@@ -6,9 +6,29 @@ export class ProjectError extends Error {
     public status: number,
     public code: string,
     message: string,
+    public retryAfter?: number,
   ) {
     super(message);
   }
+}
+
+// shortcut: process-local protection only; use shared enforcement before multi-replica deployment.
+const lookupAttempts = new Map<string, number[]>();
+function reserveLookup(ownerId: string) {
+  const now = Date.now();
+  for (const [owner, times] of lookupAttempts) {
+    const active = times.filter(time => time > now - 60_000);
+    if (active.length) lookupAttempts.set(owner, active);
+    else lookupAttempts.delete(owner);
+  }
+  const attempts = lookupAttempts.get(ownerId);
+  if (attempts && attempts.length >= 10) {
+    throw new ProjectError(429, 'LOOKUP_RATE_LIMITED', 'Too many lookup attempts. Try again later.', Math.max(1, Math.ceil((attempts[0] + 60_000 - now) / 1000)));
+  }
+  if (!attempts && lookupAttempts.size >= 10_000) {
+    throw new ProjectError(429, 'LOOKUP_RATE_LIMITED', 'Too many lookup attempts. Try again later.', 60);
+  }
+  lookupAttempts.set(ownerId, [...(attempts ?? []), now]);
 }
 
 export function projectName(body: unknown): { name: string; slug: string } {
@@ -28,6 +48,28 @@ export function projectName(body: unknown): { name: string; slug: string } {
   return { name: result.name, slug: result.slug };
 }
 
+export function collaboratorInput(body: unknown): { email: string; role: 'EDITOR' | 'VIEWER' } {
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).length !== 2 || !('email' in body) || !('role' in body) ||
+      typeof body.email !== 'string' || !body.email.trim() || body.email.trim().length > 254 ||
+      (body.role !== 'EDITOR' && body.role !== 'VIEWER')) {
+    throw new ProjectError(400, 'VALIDATION_ERROR', 'Invalid collaborator');
+  }
+  return { email: body.email.trim(), role: body.role };
+}
+
+type Recipient = {
+  id: string; banned: boolean; locked: boolean; primaryEmailAddressId: string | null;
+  emailAddresses: { id: string; emailAddress: string; verification: { status: string } | null }[];
+};
+export function eligibleRecipient(email: string, users: Recipient[], totalCount: number): string | null {
+  if (totalCount !== 1 || users.length !== 1) return null;
+  const user = users[0];
+  const primary = user.emailAddresses.find(address => address.id === user.primaryEmailAddressId);
+  return !user.banned && !user.locked && primary?.verification?.status === 'verified' &&
+    primary.emailAddress.toLowerCase() === email.toLowerCase() ? user.id : null;
+}
+
 const select = {
   id: true,
   name: true,
@@ -44,6 +86,85 @@ export async function listProjects(ownerId: string) {
     select,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
+}
+export async function listSharedProjects(userId: string) {
+  const memberships = await getPrisma().projectCollaborator.findMany({
+    where: { userId, project: { ownerId: { not: userId } } },
+    select: { role: true, project: { select } },
+    orderBy: [{ project: { createdAt: 'desc' } }, { project: { id: 'desc' } }],
+  });
+  return memberships.map(({ project, role }) => ({ ...project, accessRole: role }));
+}
+export async function getAccessibleProject(userId: string, id: string) {
+  const found = await getPrisma().project.findFirst({
+    where: { id, OR: [{ ownerId: userId }, { collaborators: { some: { userId } } }] },
+    select: { ...select, ownerId: true, collaborators: { where: { userId }, select: { role: true } } },
+  });
+  if (!found) throw notFound();
+  const { ownerId, collaborators, ...project } = found;
+  const role = ownerId === userId ? 'OWNER' : collaborators[0]?.role;
+  if (role !== 'OWNER' && role !== 'EDITOR' && role !== 'VIEWER') throw notFound();
+  return { ...project, accessRole: role };
+}
+async function requireProjectOwner(userId: string, id: string) {
+  const project = await getAccessibleProject(userId, id);
+  if (project.accessRole !== 'OWNER') throw new ProjectError(403, 'FORBIDDEN', 'Owner access required');
+}
+export async function listProjectCollaborators(userId: string, id: string, lookup: (ids: string[]) => Promise<Map<string, string>>) {
+  await requireProjectOwner(userId, id);
+  const memberships = await getPrisma().projectCollaborator.findMany({
+    where: { projectId: id, project: { ownerId: userId } },
+    select: { id: true, userId: true, role: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  let identities = new Map<string, string>();
+  try { if (memberships.length) identities = await lookup(memberships.map(member => member.userId)); }
+  catch { /* Membership remains manageable if identity lookup fails. */ }
+  return memberships.map(member => ({ ...member, email: identities.get(member.userId) ?? null }));
+}
+export async function grantProjectAccess(userId: string, id: string, body: unknown, lookup: (email: string) => Promise<string | null>) {
+  const { email, role } = collaboratorInput(body);
+  await requireProjectOwner(userId, id);
+  reserveLookup(userId);
+  let recipient: string | null;
+  try { recipient = await lookup(email); }
+  catch { throw new ProjectError(503, 'IDENTITY_UNAVAILABLE', 'Identity provider unavailable'); }
+  if (!recipient) throw new ProjectError(422, 'RECIPIENT_UNAVAILABLE', 'Eligible account not found');
+  if (recipient === userId) throw new ProjectError(409, 'MEMBERSHIP_CONFLICT', 'Access already exists');
+  try {
+    const result = await getPrisma().project.update({
+      where: { id, ownerId: userId },
+      data: { collaborators: { create: { userId: recipient, role } } },
+      select: { collaborators: { where: { userId: recipient }, select: { id: true, userId: true, role: true } } },
+    });
+    return { ...result.collaborators[0], email };
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002')
+      throw new ProjectError(409, 'MEMBERSHIP_CONFLICT', 'Access already exists');
+    throw error;
+  }
+}
+export async function changeProjectAccess(userId: string, id: string, collaboratorId: string, body: unknown) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 || !('role' in body) || (body.role !== 'EDITOR' && body.role !== 'VIEWER'))
+    throw new ProjectError(400, 'VALIDATION_ERROR', 'Invalid collaborator role');
+  await requireProjectOwner(userId, id);
+  try {
+    return await getPrisma().projectCollaborator.update({
+      where: { id: collaboratorId, projectId: id, project: { ownerId: userId } }, data: { role: body.role },
+      select: { id: true, userId: true, role: true },
+    });
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2025')
+      throw new ProjectError(404, 'COLLABORATOR_NOT_FOUND', 'Collaborator not found');
+    throw error;
+  }
+}
+export async function revokeProjectAccess(userId: string, id: string, collaboratorId: string) {
+  await requireProjectOwner(userId, id);
+  const result = await getPrisma().projectCollaborator.deleteMany({
+    where: { id: collaboratorId, projectId: id, project: { ownerId: userId } },
+  });
+  if (!result.count) throw new ProjectError(404, 'COLLABORATOR_NOT_FOUND', 'Collaborator not found');
 }
 export async function createProject(ownerId: string, body: unknown) {
   return getPrisma().project.create({

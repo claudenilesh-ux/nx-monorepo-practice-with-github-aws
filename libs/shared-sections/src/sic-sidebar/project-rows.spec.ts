@@ -2,6 +2,40 @@
 import './sic-sidebar';
 import type { SicSidebar } from './sic-sidebar';
 
+it('renders shared roles without owner actions and forwards selection', async () => {
+  const sidebar = document.createElement('sic-sidebar') as SicSidebar;
+  sidebar.sharedProjects = [{ id: 'shared', name: 'Shared', slug: 'shared', accessRole: 'VIEWER' }];
+  document.body.append(sidebar);
+  await sidebar.updateComplete;
+  const row = sidebar.shadowRoot?.querySelector('uic-list-item[secondary="Viewer"]') as HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+  expect(row).toBeTruthy();
+  await row.updateComplete;
+  expect(row.shadowRoot.querySelectorAll('uic-icon-button')).toHaveLength(0);
+  let selected = '';
+  sidebar.addEventListener('project-select', event => selected = (event as CustomEvent<{ id: string }>).detail.id);
+  row.dispatchEvent(new CustomEvent('uic-select', { bubbles: true, composed: true }));
+  expect(selected).toBe('shared');
+  sidebar.remove();
+});
+
+it('distinguishes shared loading, failure and empty states', async () => {
+  const sidebar = document.createElement('sic-sidebar') as SicSidebar;
+  document.body.append(sidebar);
+  sidebar.sharedLoading = true;
+  await sidebar.updateComplete;
+  expect(sidebar.shadowRoot?.textContent).toContain('Loading shared projects');
+  sidebar.sharedLoading = false; sidebar.sharedLoadError = true;
+  await sidebar.updateComplete;
+  let retries = 0;
+  sidebar.addEventListener('shared-retry', () => retries++);
+  (sidebar.shadowRoot?.querySelector('[slot="panel-shared"] uic-button') as HTMLElement).click();
+  expect(retries).toBe(1);
+  sidebar.sharedLoadError = false;
+  await sidebar.updateComplete;
+  expect(sidebar.shadowRoot?.querySelector('[slot="panel-shared"]')?.textContent).toContain('No projects have been shared with you yet.');
+  sidebar.remove();
+});
+
 it('renders project rows and forwards actions without selecting', async () => {
   const sidebar = document.createElement('sic-sidebar') as SicSidebar;
   sidebar.projects = [{ id: 'one', name: 'Project One', slug: 'project-one' }];
@@ -10,7 +44,7 @@ it('renders project rows and forwards actions without selecting', async () => {
   await sidebar.updateComplete;
   const row = sidebar.shadowRoot?.querySelector('uic-list-item');
   expect(row).not.toBeNull();
-  expect(row?.getAttribute('secondary')).toBe('project-one');
+  expect(row?.hasAttribute('secondary')).toBe(false);
   let selected = 0;
   let edited = '';
   sidebar.addEventListener('project-select', () => selected++);

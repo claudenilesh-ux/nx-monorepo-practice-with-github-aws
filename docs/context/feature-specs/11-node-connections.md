@@ -129,3 +129,8 @@ Desktop: add Frontend, EC2, PostgreSQL and S3. Connect Frontend -> EC2, EC2 -> P
 Proposed choices for approval: top target/bottom source, one handle per direction, smoothstep arrow, strict validation, no self-links or duplicate directed links, allow reverse/cycles, no reconnection/labels, keyboard Connect control if native handle keyboard creation is insufficient, single selection across nodes/edges, cascade incident-edge deletion, temporary graph. No implementation before approval of these details; user has approved starting Feature 11, not every individual UX choice.
 
 Retain Feature 10 mouse node movement scaling and interruption recovery (tool blocked), physical touch/panel gesture isolation, actual cross-account and identity switching, wrong-instance/non-session/untrusted authorized-party token rejection, known Turbopack worker-port restriction, prior cloud monitoring-extension discrepancy and independent local/cloud data. No production-readiness claim. Next Feature 12 sharing; Feature 13 persistence/storage authority and Liveblocks integration decision; Feature 14 collaboration. No work on later features now.
+
+
+## Visual addendum — UI-07A
+
+UI-07A is approved for visual implementation: [contract](../ui-design/contracts/UI-07A.md), [desktop mock](../ui-design/mocks/UI-07A-connect-panel.png), and [mobile mock](../ui-design/mocks/UI-07A-mobile-connect-panel.png). This addendum changes presentation only; all existing Feature 11 behavior and acceptance gates remain in force.

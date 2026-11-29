@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import Editor from '../src/app/editor/editor';
 let mockUserId = 'first';
 let mockSessionId = 'session';
@@ -10,13 +10,110 @@ const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }) }));
 jest.mock('@nx-learning/shared-sections', () => {
   for (const name of ['sic-editor-navbar', 'sic-sidebar', 'sic-project-dialog', 'uic-empty-state', 'uic-button', 'uic-icon']) {
-    if (!customElements.get(name)) customElements.define(name, class extends HTMLElement { projects: unknown[] = []; loading = false; });
+    if (!customElements.get(name)) customElements.define(name, class extends HTMLElement { projects: unknown[] = []; sharedProjects: unknown[] = []; loading = false; });
   }
   return {};
 });
 const project = { id: '11111111-1111-4111-8111-111111111111', name: 'First', slug: 'first', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
 const json = (value: unknown, status = 200) => ({ ok: true, status, json: async () => value }) as Response;
 beforeEach(() => { mockUserId = 'first'; mockSessionId = 'session'; localStorage.clear(); process.env.NEXT_PUBLIC_API_URL = 'http://localhost:3001'; global.fetch = jest.fn(); });
+it('toggles the coming-soon copilot without remounting the project canvas', async () => {
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
+  const { findByText, findByLabelText, queryByLabelText } = render(<Editor projectId={project.id} />);
+  const canvas = await findByLabelText('Project canvas');
+  const toggle = await findByText('AI');
+  fireEvent.click(toggle);
+  expect(await findByLabelText('AI Copilot')).toBeTruthy();
+  expect(await findByLabelText('Project canvas')).toBe(canvas);
+  fireEvent.click(toggle);
+  expect(queryByLabelText('AI Copilot')).toBeNull();
+});
+it('dismisses the copilot with Escape and restores focus to its toggle', async () => {
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
+  const { findByText, findByLabelText, queryByLabelText } = render(<Editor projectId={project.id} />);
+  const toggle = await findByText('AI');
+  fireEvent.click(toggle);
+  expect(await findByText('Architecture assistant')).toBeTruthy();
+  expect(await findByText('Future capabilities')).toBeTruthy();
+  fireEvent.keyDown(await findByLabelText('Close AI Copilot'), { key: 'Escape' });
+  expect(queryByLabelText('AI Copilot')).toBeNull();
+  expect(document.activeElement).toBe(toggle);
+});
+it('loads shared projects on tab entry without placing them in owned projects', async () => {
+  const shared = { ...project, accessRole: 'VIEWER' };
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith('/shared') ? json({ projects: [shared] }) : json({ projects: [] }));
+  const { container } = render(<Editor />);
+  await waitFor(() => expect(container.querySelector('sic-sidebar')).toBeTruthy());
+  const sidebar = container.querySelector('sic-sidebar') as HTMLElement & { sharedProjects: unknown[]; projects: unknown[] };
+  act(() => sidebar.dispatchEvent(new CustomEvent('tab-change', { detail: { value: 'shared' } })));
+  await waitFor(() => expect(sidebar.sharedProjects).toEqual([shared]));
+  expect(sidebar.projects).toEqual([]);
+});
+it('discards a late shared response from a previous identity', async () => {
+  let resolveOld!: (response: Response) => void;
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith('/shared') ? mockUserId === 'first' ? new Promise(resolve => { resolveOld = resolve; }) : json({ projects: [] }) : json({ projects: [] }));
+  const { container, rerender } = render(<Editor />);
+  const sidebar = await waitFor(() => { const node = container.querySelector('sic-sidebar'); if (!node) throw new Error('Sidebar not ready'); return node as HTMLElement & { sharedProjects: unknown[] }; });
+  act(() => sidebar.dispatchEvent(new CustomEvent('tab-change', { detail: { value: 'shared' } })));
+  await waitFor(() => expect(resolveOld).toBeDefined());
+  mockUserId = 'second'; mockSessionId = 'other'; rerender(<Editor />);
+  await act(async () => resolveOld(json({ projects: [{ ...project, accessRole: 'EDITOR' }] })));
+  await waitFor(() => expect(sidebar.sharedProjects).toEqual([]));
+});
+it('opens a directly authorized viewer project without relying on the owned list', async () => {
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'VIEWER' } }) : json({ projects: [] }));
+  const { findByLabelText, queryByText } = render(<Editor projectId={project.id} />);
+  expect((await findByLabelText('Project canvas')).getAttribute('data-editable')).toBe('false');
+  expect(queryByText('Components')).toBeNull();
+  expect(queryByText('Connect')).toBeNull();
+  expect(queryByText('Share')).toBeNull();
+});
+it('shows the share action only after owner access is confirmed', async () => {
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
+  const { findByText } = render(<Editor projectId={project.id} />);
+  expect(await findByText('Share')).toBeTruthy();
+});
+it('keeps the sharing form during same-owner focus revalidation', async () => {
+  let finish!: (value: Response) => void;
+  let details = 0;
+  jest.mocked(fetch).mockImplementation(async input => {
+    const url = String(input);
+    if (url.endsWith('/collaborators')) return json({ collaborators: [] });
+    if (url.endsWith(`/${project.id}`)) return ++details === 1 ? json({ project: { ...project, accessRole: 'OWNER' } }) : new Promise(resolve => { finish = resolve; });
+    return json({ projects: [project] });
+  });
+  const { findByText, getByLabelText, queryByText } = render(<Editor projectId={project.id} />);
+  const share = await findByText('Share');
+  act(() => share.click());
+  const email = await waitFor(() => getByLabelText('Email') as HTMLInputElement);
+  fireEvent.change(email, { target: { value: 'draft@example.test' } });
+  act(() => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(details).toBe(2));
+  expect(queryByText('Grant access')).toBeTruthy();
+  expect(email.disabled).toBe(true);
+  await act(async () => finish(json({ project: { ...project, accessRole: 'OWNER' } })));
+  expect(getByLabelText('Email')).toBe(email);
+  expect(email.value).toBe('draft@example.test');
+});
+it('closes the sharing form when owner access is downgraded', async () => {
+  let finish!: (value: Response) => void;
+  let details = 0;
+  jest.mocked(fetch).mockImplementation(async input => {
+    const url = String(input);
+    if (url.endsWith('/collaborators')) return json({ collaborators: [] });
+    if (url.endsWith(`/${project.id}`)) return ++details === 1 ? json({ project: { ...project, accessRole: 'OWNER' } }) : new Promise(resolve => { finish = resolve; });
+    return json({ projects: [project] });
+  });
+  const { findByText, queryByText } = render(<Editor projectId={project.id} />);
+  const share = await findByText('Share');
+  act(() => share.click());
+  await findByText('Grant access');
+  act(() => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(details).toBe(2));
+  await act(async () => finish(json({ project: { ...project, accessRole: 'VIEWER' } })));
+  await waitFor(() => expect(queryByText('Grant access')).toBeNull());
+  expect(queryByText('Share')).toBeNull();
+});
 it('loads server projects without changing legacy storage', async () => {
   const key = 'nx-learning:projects:v1:first';
   const legacy = JSON.stringify([{ id: 'old', name: 'Old', slug: 'old' }]);
@@ -93,7 +190,12 @@ it('preserves unreadable legacy data and still loads server projects', async () 
 });
 it('renames and deletes only after server confirmation', async () => {
   const renamed = { ...project, name: 'Renamed', slug: 'renamed' };
-  jest.mocked(fetch).mockResolvedValueOnce(json({ projects: [project] })).mockResolvedValueOnce(json({ project: renamed })).mockResolvedValueOnce({ ok: true, status: 204 } as Response);
+  let current = project;
+  jest.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method === 'PATCH') { current = renamed; return json({ project: renamed }); }
+    if (init?.method === 'DELETE') return { ok: true, status: 204 } as Response;
+    return String(input).endsWith(`/${project.id}`) ? json({ project: { ...current, accessRole: 'OWNER' } }) : json({ projects: [project] });
+  });
   const { container } = render(<Editor projectId={project.id} />);
   await waitFor(() => expect((container.querySelector('sic-sidebar') as HTMLElement & { projects: unknown[] })?.projects).toEqual([project]));
   const sidebar = container.querySelector('sic-sidebar'); const dialog = container.querySelector('sic-project-dialog');
@@ -101,7 +203,7 @@ it('renames and deletes only after server confirmation', async () => {
   act(() => sidebar.dispatchEvent(new CustomEvent('project-edit', { detail: { id: project.id } })));
   act(() => dialog.dispatchEvent(new CustomEvent('project-submit', { detail: { name: 'Renamed', slug: 'renamed' } })));
   await waitFor(() => expect((sidebar as HTMLElement & { projects: unknown[] }).projects).toEqual([renamed]));
-  expect(container.querySelector('[slot=center]')?.textContent).toBe('Renamed');
+  await waitFor(() => expect(container.querySelector('[slot=center] strong')?.textContent).toBe('Renamed'));
   act(() => sidebar.dispatchEvent(new CustomEvent('project-delete', { detail: { id: project.id } })));
   act(() => dialog.dispatchEvent(new CustomEvent('project-submit')));
   await waitFor(() => expect((sidebar as HTMLElement & { projects: unknown[] }).projects).toEqual([]));
@@ -175,22 +277,39 @@ it('ignores a 401 from an aborted previous identity', async () => {
 });
 
 it('shows a verified project from its workspace route', async () => {
-  jest.mocked(fetch).mockResolvedValueOnce(json({ projects: [project] }));
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
   const { findByText } = render(<Editor projectId={project.id} />);
   expect(await findByText('First')).toBeTruthy();
 });
 
 it('shows a generic unavailable state for an unknown route after loading', async () => {
-  jest.mocked(fetch).mockResolvedValueOnce(json({ projects: [project] }));
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith('/invalid') ? { ok: false, status: 400, json: async () => ({ error: { code: 'VALIDATION_ERROR' } }) } as Response : json({ projects: [project] }));
   const { container, findByText } = render(<Editor projectId="invalid" />);
-  expect(await findByText('Return to editor')).toBeTruthy();
+  const back = await findByText('Back to Editor');
+  expect(await findByText("You don't have access to this workspace.")).toBeTruthy();
+  expect(container.querySelector('sic-sidebar')).toBeNull();
+  expect(container.querySelector('sic-editor-navbar')).toBeNull();
+  fireEvent.click(back);
+  expect(mockReplace).toHaveBeenCalledWith('/editor');
   expect(container.querySelector('[aria-label="Project canvas"]')).toBeNull();
+  expect(container.textContent).not.toContain('First');
+});
+
+it('removes the workspace after access is revoked on revalidation', async () => {
+  let detailCount = 0;
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? ++detailCount === 1 ? json({ project: { ...project, accessRole: 'OWNER' } }) : { ok: false, status: 404, json: async () => ({ error: { code: 'PROJECT_NOT_FOUND' } }) } as Response : json({ projects: [project] }));
+  const { findByLabelText, findByText, container } = render(<Editor projectId={project.id} />);
+  await findByLabelText('Project canvas');
+  act(() => window.dispatchEvent(new Event('focus')));
+  await findByText("You don't have access to this workspace.");
+  expect(container.querySelector('[aria-label="Project canvas"]')).toBeNull();
+  expect(container.querySelector('sic-sidebar')).toBeNull();
   expect(container.textContent).not.toContain('First');
 });
 
 it('navigates to the selected project and replaces the route after deleting it', async () => {
   mockPush.mockClear(); mockReplace.mockClear();
-  jest.mocked(fetch).mockResolvedValueOnce(json({ projects: [project] })).mockResolvedValueOnce({ ok: true, status: 204 } as Response);
+  jest.mocked(fetch).mockImplementation(async (input, init) => init?.method === 'DELETE' ? { ok: true, status: 204 } as Response : String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
   const { container } = render(<Editor projectId={project.id} />);
   await waitFor(() => expect((container.querySelector('sic-sidebar') as HTMLElement & { projects: unknown[] })?.projects).toEqual([project]));
   const sidebar = container.querySelector('sic-sidebar'); const dialog = container.querySelector('sic-project-dialog');
@@ -201,4 +320,15 @@ it('navigates to the selected project and replaces the route after deleting it',
   act(() => dialog.dispatchEvent(new CustomEvent('project-submit')));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/editor'));
 });
-jest.mock('../src/app/editor/project-canvas', () => ({ __esModule: true, default: () => <div aria-label="Project canvas" /> }));
+jest.mock('../src/app/editor/project-canvas', () => ({ __esModule: true, default: ({ editable }: { editable: boolean }) => <div aria-label="Project canvas" data-editable={String(editable)} /> }));
+
+it('shows the home workspace and retains the create action', async () => {
+  jest.mocked(fetch).mockResolvedValueOnce(json({ projects: [] }));
+  const { container, findByText } = render(<Editor />);
+  await findByText('Create Project');
+  const empty = container.querySelector('uic-empty-state');
+  expect(empty?.getAttribute('heading')).toBe('Your architecture workspace');
+  expect(empty?.getAttribute('description')).toBe('Create or select a project to get started.');
+  expect(container.querySelector('.editor-home-surface')).not.toBeNull();
+  expect(container.textContent).toContain('Archloom');
+});

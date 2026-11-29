@@ -11,6 +11,18 @@ Spec-driven incremental development. Read all six context documents before work.
 3. Reuse existing files and components. Do not duplicate implementations, use workarounds, introduce dependencies or change unrelated files without approval.
 4. Record missing decisions in progress-tracker.md; do not implement ambiguous behavior. Do not overwrite developer changes or commit, push, deploy, delete resources or run paid services without explicit permission.
 
+## Mandatory visual design alignment
+
+For every user-facing UI development task, follow `docs/context/ui-design/visual-workflow-rules.md` and check `docs/context/ui-design/ui-index.md`:
+
+1. Before implementation, the feature spec must identify an individually approved UI mock ID and revision, its exact PNG and screen contract, responsive states and viewports, reuse plan, and separate Functional and Visual DoD. Use the master PDF for human review and the selected PNG and contract for implementation. A draft is not approval; do not invent an alternative UI.
+2. Inspect existing design tokens and UIC/SIC owners first. Reuse them and record conflicts or unresolved contracts. Obtain approval for new shared variants or changes affecting consumers. Preserve app boundaries, accessibility, authorization and the approved feature scope; a mock does not authorize functionality.
+3. Verify the actual application using Chrome DevTools MCP. Capture before and after at 1440x900, 768x1024 and 390x844 unless the contract specifies otherwise. Use stable sample data, inspect computed styles, and compare with the exact approved PNG. Record viewports, differences, overflow, focus and console/network issues; fix confirmed defects within scope.
+4. Report Functional DoD and Visual DoD separately as PASS, FAIL, BLOCKED or NOT RUN. UI closure requires user visual approval; interaction tests alone do not prove visual alignment. Never mark missing runtime evidence as PASS.
+5. Use local tests first; avoid cloud writes, repeated unrelated tests and scanning all mocks. Capture new baselines only after explicit approval and never auto-update screenshot expectations. Record actual status in the tracker; update a visual contract or index only for an approved revision.
+
+The visual workflow file contains the feature-spec template. Existing functional specifications remain authoritative for behavior and security.
+
 ## When to split work
 
 Separate workspace generation, design tokens, individual UICs, SIC composition, each frontend integration, API contract/storage, frontend API integration and deployment. If a unit cannot be verified quickly, split it. Integrate product features in Next.js only; preserve existing Angular component contracts.

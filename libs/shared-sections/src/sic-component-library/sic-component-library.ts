@@ -7,17 +7,19 @@ export type ComponentEntry = { readonly id: string; readonly label: string; read
 export class SicComponentLibrary extends LitElement {
   static override properties = { entries: { attribute: false }, query: { state: true } };
   static override styles = css`
-    :host { display: flex; flex-direction: column; box-sizing: border-box; height: 100%; background: var(--bg-surface); border-left: var(--border-width) solid var(--border-default); color: var(--text-primary); }
-    header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-4); }
-    h2, h3 { margin: 0; font-size: var(--font-size-md); }
-    .search { padding: 0 var(--space-4) var(--space-4); }
+    :host { display: flex; flex-direction: column; box-sizing: border-box; height: 100%; background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-xl); color: var(--text-primary); overflow: hidden; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-3); --control-height: var(--space-6); }
+    h2, h3 { margin: 0; font-size: var(--font-size-sm); }
+    .search { padding: 0 var(--space-3) var(--space-3); }
     .clear { margin-top: var(--space-2); }
-    uic-scroll-area { flex: 1; min-height: 0; padding: 0 var(--space-4) var(--space-4); }
+    uic-scroll-area { flex: 1; min-height: 0; padding: 0 var(--space-3) var(--space-3); }
     section { margin-bottom: var(--space-4); }
-    h3 { color: var(--text-muted); margin-bottom: var(--space-2); }
+    h3 { color: var(--text-muted); margin-bottom: var(--space-2); font-size: var(--font-size-xs); font-weight: var(--font-weight-normal); }
     .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-    uic-card { display: flex; min-width: 0; }
-    .tile { display: flex; width: 100%; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; color: inherit; background: transparent; border: 0; font: inherit; cursor: grab; }
+    uic-card { display: flex; min-width: 0; --space-4: var(--space-2); }
+    uic-card:hover, uic-card:focus-within { border-color: var(--accent-primary); }
+    .tile { display: flex; width: 100%; min-height: var(--space-6); flex-direction: column; justify-content: center; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; color: inherit; background: transparent; border: 0; font: inherit; font-size: var(--font-size-xs); cursor: grab; }
+    .tile:active { cursor: grabbing; }
     .tile:focus-visible { outline: var(--focus-width) solid var(--focus-ring); }
     uic-icon { flex: none; color: var(--accent-primary); }
     uic-empty-state { padding: var(--space-4); }

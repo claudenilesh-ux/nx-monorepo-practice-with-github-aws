@@ -6,8 +6,9 @@ import './project-canvas.css';
 import { componentCatalog } from './component-catalog';
 import type { ComponentEntry } from '@nx-learning/shared-sections';
 
-const Button = 'uic-button' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { disabled?: boolean }>;
+const Button = 'uic-button' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { disabled?: boolean; variant?: string }>;
 const Icon = 'uic-icon' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { name: ComponentEntry['icon'] }>;
+const IconButton = 'uic-icon-button' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { icon: string; label: string }>;
 const Library = 'sic-component-library' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { entries: readonly ComponentEntry[] }>;
 type FlowNode = Node<{ componentId: string }, 'architecture'>;
 const origin: [number, number] = [0.5, 0.5];
@@ -19,7 +20,7 @@ function ArchitectureNode({ data }: NodeProps<FlowNode>) {
 }
 const nodeTypes = { architecture: ArchitectureNode };
 
-export default function ProjectCanvas() {
+export default function ProjectCanvas({ editable = true, sidebarOpen = false, copilotOpen = false, blocked = false }: { editable?: boolean; sidebarOpen?: boolean; copilotOpen?: boolean; blocked?: boolean }) {
   const [nodes, setNodes, changes] = useNodesState<FlowNode>([]);
   const [edges, setEdges, edgeChanges] = useEdgesState<Edge>([]);
   const [connectOpen, setConnectOpen] = useState(false);
@@ -29,12 +30,14 @@ export default function ProjectCanvas() {
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const mounted = useRef(true);
+  const canEdit = useRef(editable);
+  canEdit.current = editable;
   nodesRef.current = nodes;
   edgesRef.current = edges;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const valid = useCallback((connection: Connection | Edge) => {
     const { source, target, sourceHandle, targetHandle } = connection;
-    return !!source && !!target && source !== target && sourceHandle === 'out' && targetHandle === 'in' &&
+    return canEdit.current && !!source && !!target && source !== target && sourceHandle === 'out' && targetHandle === 'in' &&
       nodesRef.current.some(node => node.id === source) && nodesRef.current.some(node => node.id === target) &&
       !edgesRef.current.some(edge => edge.source === source && edge.target === target);
   }, []);
@@ -59,15 +62,34 @@ export default function ProjectCanvas() {
   const placement = useRef(0);
   const pending = useRef<string | null>(null);
   const pendingFocus = useRef<string | null>(null);
+  useEffect(() => { if (copilotOpen) { setLibraryOpen(false); setConnectOpen(false); setSource(''); setTarget(''); activeDrag.current = null; pending.current = null; } }, [copilotOpen]);
+  useEffect(() => {
+    if (!editable) {
+      activeDrag.current = null; pending.current = null; pendingFocus.current = null;
+      draggingNode.current = false; setLibraryOpen(false); setConnectOpen(false);
+      setSource(''); setTarget('');
+    }
+  }, [editable]);
   const selected = nodes.find(node => node.selected);
   const selectedEdge = edges.find(edge => edge.selected);
+  const canConnect = valid({ source, target, sourceHandle: 'out', targetHandle: 'in' });
+  const labels = nodes.map(node => componentCatalog.find(entry => entry.id === node.data.componentId)?.label ?? node.data.componentId);
+  const labelCounts = new Map<string, number>();
+  const labelOrdinals = new Map<string, number>();
+  labels.forEach(label => labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1));
+  const nodeLabels = new Map(nodes.map((node, index) => {
+    const label = labels[index];
+    const ordinal = (labelOrdinals.get(label) ?? 0) + 1;
+    labelOrdinals.set(label, ordinal);
+    return [node.id, (labelCounts.get(label) ?? 0) > 1 ? `${label} (${ordinal})` : label];
+  }));
   const closeLibrary = useCallback(() => {
     activeDrag.current = null;
     setLibraryOpen(false);
     toggle.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus();
   }, []);
   const add = useCallback((id: string, x: number, y: number) => {
-    if (!flow.current || !componentCatalog.some(item => item.id === id) || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (!canEdit.current || !mounted.current || !flow.current || !componentCatalog.some(item => item.id === id) || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const position = flow.current.screenToFlowPosition({ x, y });
     if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return;
     const nodeId = crypto.randomUUID();
@@ -130,6 +152,7 @@ export default function ProjectCanvas() {
     void flow.current.setViewport({ zoom: next, x: width / 2 - (width / 2 - previous.x) * ratio, y: height / 2 - (height / 2 - previous.y) * ratio });
   };
   const remove = () => {
+    if (!canEdit.current) return;
     if (selected) {
       nodesRef.current = nodesRef.current.filter(node => node.id !== selected.id);
       edgesRef.current = edgesRef.current.filter(edge => edge.source !== selected.id && edge.target !== selected.id);
@@ -142,7 +165,7 @@ export default function ProjectCanvas() {
     } else return;
     canvas.current?.focus();
   };
-  return <div className="project-canvas-wrap">
+  return <div className={`project-canvas-wrap${sidebarOpen ? ' sidebar-open' : ''}`} inert={blocked}>
     <div ref={canvas} className="project-canvas" tabIndex={0} role="region" aria-label="Project canvas"
       onKeyDown={event => {
         if (event.target === event.currentTarget && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) && flow.current && !draggingNode.current) {
@@ -151,28 +174,31 @@ export default function ProjectCanvas() {
         }
         const target = event.target as HTMLElement;
         if ((event.key === 'Delete' || event.key === 'Backspace') && !target.closest('input, textarea, select, [contenteditable=true]') && ((selected && target.closest('.react-flow__node')?.getAttribute('data-id') === selected.id) || (selectedEdge && target.closest('.react-flow__edge')?.getAttribute('data-id') === selectedEdge.id))) { event.preventDefault(); remove(); }
-        if (event.key === 'Escape') { setNodes(previous => previous.map(node => ({ ...node, selected: false }))); setEdges(previous => previous.map(edge => ({ ...edge, selected: false }))); }
+        if (canEdit.current && event.key === 'Escape') { setNodes(previous => previous.map(node => ({ ...node, selected: false }))); setEdges(previous => previous.map(edge => ({ ...edge, selected: false }))); }
       }}
-      onDragOver={event => { if (activeDrag.current && event.dataTransfer.types.includes(mime)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
-      onDrop={event => { const id = activeDrag.current; activeDrag.current = null; if (!id || event.dataTransfer.getData(mime) !== id || !flow.current) return; event.preventDefault(); add(id, event.clientX, event.clientY); }}>
-      <ReactFlow<FlowNode> nodes={nodes} edges={edges} onEdgesChange={edgeChanges} onConnect={commit} isValidConnection={valid} connectOnClick edgesReconnectable={false} autoPanOnConnect={false} onNodeClick={() => setEdges(previous => previous.map(edge => ({ ...edge, selected: false })))} onEdgeClick={() => setNodes(previous => previous.map(node => ({ ...node, selected: false })))} nodeTypes={nodeTypes} nodeOrigin={origin} onNodesChange={changes} onInit={instance => { flow.current = instance; }} onMove={(_, viewport) => setView(viewport)} minZoom={0.25} maxZoom={2} defaultViewport={initial} nodesConnectable elementsSelectable multiSelectionKeyCode={null} selectionKeyCode={null} deleteKeyCode={null} autoPanOnNodeDrag={false} autoPanOnNodeFocus={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} panOnScroll={false} onNodeDragStart={() => { draggingNode.current = true; }} onNodeDragStop={() => { draggingNode.current = false; }}>
-        <Background variant={BackgroundVariant.Dots} gap={16} color="var(--border-default)" />
+      onDragOver={event => { if (canEdit.current && activeDrag.current && event.dataTransfer.types.includes(mime)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
+      onDrop={event => { const id = activeDrag.current; activeDrag.current = null; if (!canEdit.current || !id || event.dataTransfer.getData(mime) !== id || !flow.current) return; event.preventDefault(); add(id, event.clientX, event.clientY); }}>
+      <ReactFlow<FlowNode> nodes={nodes} edges={edges} onEdgesChange={change => { if (canEdit.current) edgeChanges(change); }} onConnect={commit} isValidConnection={valid} connectOnClick edgesReconnectable={false} autoPanOnConnect={false} onNodeClick={() => { if (canEdit.current) setEdges(previous => previous.map(edge => ({ ...edge, selected: false }))); }} onEdgeClick={() => { if (canEdit.current) setNodes(previous => previous.map(node => ({ ...node, selected: false }))); }} nodeTypes={nodeTypes} nodeOrigin={origin} onNodesChange={change => { if (canEdit.current) changes(change); }} onInit={instance => { flow.current = instance; }} onMove={(_, viewport) => setView(viewport)} minZoom={0.25} maxZoom={2} defaultViewport={initial} nodesDraggable={editable} nodesConnectable={editable} elementsSelectable={editable} multiSelectionKeyCode={null} selectionKeyCode={null} deleteKeyCode={null} autoPanOnNodeDrag={false} autoPanOnNodeFocus={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} panOnScroll={false} onNodeDragStart={() => { if (canEdit.current) draggingNode.current = true; }} onNodeDragStop={() => { draggingNode.current = false; }}>
+        <Background variant={BackgroundVariant.Lines} gap={40} color="color-mix(in srgb, var(--border-default) 50%, transparent)" />
       </ReactFlow>
     </div>
-    <div className="diagram-notice">Temporary diagram — refreshing or leaving this project will discard nodes and connections.</div>
-    <div className="component-toggle"><Button ref={toggle} onClick={() => libraryOpen ? closeLibrary() : setLibraryOpen(true)}>Components</Button></div>
-    {libraryOpen && <Library className="component-panel" role="complementary" aria-label="Components" entries={componentCatalog}
-      {...{ 'oncomponent-library-close': closeLibrary, 'oncomponent-library-activate': (event: CustomEvent<{ id: string }>) => { pending.current = event.detail.id; closeLibrary(); }, 'oncomponent-library-drag-start': (event: CustomEvent<{ id: string }>) => { activeDrag.current = event.detail.id; }, 'oncomponent-library-drag-end': () => { activeDrag.current = null; } }} />}
+    <div className="diagram-notice">Temporary diagram — not saved or shared. Leaving or refreshing discards changes.</div>
+    {editable && <div className="component-toggle"><Button variant="secondary" ref={toggle} onClick={() => libraryOpen ? closeLibrary() : setLibraryOpen(true)}>Components</Button></div>}
+    {editable && libraryOpen && <Library className="component-panel" role="complementary" aria-label="Components" entries={componentCatalog}
+      {...{ 'oncomponent-library-close': closeLibrary, 'oncomponent-library-activate': (event: CustomEvent<{ id: string }>) => { if (!canEdit.current) return; pending.current = event.detail.id; closeLibrary(); }, 'oncomponent-library-drag-start': (event: CustomEvent<{ id: string }>) => { if (canEdit.current) activeDrag.current = event.detail.id; }, 'oncomponent-library-drag-end': () => { activeDrag.current = null; } }} />}
     <div className="project-canvas-controls" aria-label="Canvas controls">
-      <Button ref={connectToggle} onClick={() => { setSource(selected?.id ?? ''); setConnectOpen(true); }}>Connect</Button>
-      {(selected || selectedEdge) && <Button onClick={remove}>Delete selected {selected ? 'node' : 'connection'}</Button>}
-      <Button disabled={view.zoom <= 0.25} onClick={() => zoom(-0.1)}>Zoom out</Button><span aria-live="polite">{Math.round(view.zoom * 100)}%</span><Button disabled={view.zoom >= 2} onClick={() => zoom(0.1)}>Zoom in</Button><Button onClick={() => { if (!draggingNode.current) void flow.current?.setViewport(initial); }}>Reset</Button>
+      {editable && <Button variant="secondary" title="Connect" ref={connectToggle} onClick={() => { setSource(selected?.id ?? ''); setConnectOpen(true); }}><Icon name="link" aria-hidden="true" /><span className="visually-hidden">Connect</span></Button>}
+      {editable && (selected || selectedEdge) && <Button variant="secondary" title={`Delete selected ${selected ? 'node' : 'connection'}`} onClick={remove}><Icon name="trash-2" aria-hidden="true" /><span className="visually-hidden">Delete selected {selected ? 'node' : 'connection'}</span></Button>}
+      <Button variant="secondary" title="Zoom out" disabled={view.zoom <= 0.25} onClick={() => zoom(-0.1)}><Icon name="minus" aria-hidden="true" /><span className="visually-hidden">Zoom out</span></Button><span aria-live="polite">{Math.round(view.zoom * 100)}%</span><Button variant="secondary" title="Zoom in" disabled={view.zoom >= 2} onClick={() => zoom(0.1)}><Icon name="plus" aria-hidden="true" /><span className="visually-hidden">Zoom in</span></Button><Button variant="secondary" title="Reset" onClick={() => { if (!draggingNode.current) void flow.current?.setViewport(initial); }}>Reset</Button>
     </div>
-    {connectOpen && <div className="connect-panel" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeConnect(); } }}>
-      <label>Source <select value={source} onChange={event => setSource(event.target.value)}><option value="">Select source</option>{nodes.map(node => <option key={node.id} value={node.id}>{componentCatalog.find(entry => entry.id === node.data.componentId)?.label} ({node.id})</option>)}</select></label>
-      <label>Target <select value={target} onChange={event => setTarget(event.target.value)}><option value="">Select target</option>{nodes.map(node => <option key={node.id} value={node.id}>{componentCatalog.find(entry => entry.id === node.data.componentId)?.label} ({node.id})</option>)}</select></label>
-      <Button disabled={!valid({ source, target, sourceHandle: 'out', targetHandle: 'in' })} onClick={() => { commit({ source, target, sourceHandle: 'out', targetHandle: 'in' }); closeConnect(); }}>Create connection</Button>
-      <Button onClick={closeConnect}>Cancel</Button>
+    {editable && connectOpen && <div className="connect-panel" role="region" aria-labelledby="connect-panel-title" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeConnect(); } }}>
+      <header className="connect-header"><span className="connect-icon"><Icon name="link" aria-hidden="true" /></span><div><h2 id="connect-panel-title">Connect nodes</h2><p>Create a directional connection.</p></div><IconButton icon="x" label="Close connect panel" title="Close connect panel" onClick={closeConnect} /></header>
+      <label>Source node <span className="connect-select"><select value={source} onChange={event => setSource(event.target.value)}><option value="">Select source</option>{nodes.map(node => <option key={node.id} value={node.id}>{nodeLabels.get(node.id)}</option>)}</select><Icon name="chevron-down" aria-hidden="true" /></span></label>
+      <span className="connect-direction" aria-hidden="true">↓</span>
+      <label>Target node <span className="connect-select"><select value={target} onChange={event => setTarget(event.target.value)}><option value="">Select target</option>{nodes.map(node => <option key={node.id} value={node.id}>{nodeLabels.get(node.id)}</option>)}</select><Icon name="chevron-down" aria-hidden="true" /></span></label>
+      {canConnect && <p className="connect-summary">{nodeLabels.get(source)} → {nodeLabels.get(target)}</p>}
+      {source && target && !canConnect && <p className="connect-error" role="status">Choose different nodes without an existing connection.</p>}
+      <footer><Button variant="secondary" onClick={closeConnect}>Cancel</Button><Button title="Create connection" disabled={!canConnect} onClick={() => { commit({ source, target, sourceHandle: 'out', targetHandle: 'in' }); closeConnect(); }}>Connect</Button></footer>
     </div>}
     {message && <div role="status" className="diagram-message">{message}</div>}
   </div>;

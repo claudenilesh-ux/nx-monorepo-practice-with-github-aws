@@ -4,7 +4,7 @@ import '@nx-learning/shared-ui';
 export class SicEditorNavbar extends LitElement {
   static override properties = { sidebarOpen: { type: Boolean } };
   static override styles = css`
-    :host { display: block; }
+    :host { display: block; position: relative; }
     uic-nav { box-sizing: border-box; height: var(--nav-height); }
     slot[name="center"] { min-width: 0; overflow: hidden; }
   `;

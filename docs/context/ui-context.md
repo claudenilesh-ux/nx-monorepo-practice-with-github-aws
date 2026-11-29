@@ -1,5 +1,17 @@
 # UI Context
 
+## Visual design specification
+
+`docs/context/ui-design/ui-index.md` indexes V01 mock IDs, PNGs and contracts; `docs/context/ui-design/ARCHLOOM-UI-V01.pdf` is the human review reference. V01 is a review draft: no individual mock is approved by this adoption. UI development requires an approved ID and contract and follows `docs/context/ui-design/visual-workflow-rules.md` and `docs/context/ai-workflow-rules.md`. Feature specifications retain authority over behavior and security. Resolve discrepancies with actual tokens and shared contracts before implementation.
+
+## Updated workspace reference — 2026-11-26
+
+- The editor navbar places the sidebar toggle and project title with a Workspace subtitle on the left; owner-only Share, AI and the Clerk user control remain on the right.
+- Projects use a floating rounded sidebar with segmented My Projects and Shared tabs. Shared continues to mean incoming projects; owned rows retain rename/delete controls and shared rows retain role labels.
+- The React Flow canvas remains the only diagram engine. Its rounded, token-colored surface uses a subtle grid and cyan/purple ambient accents. The temporary notice states that diagrams are neither saved nor shared.
+- AI opens a presentational coming-soon panel only. On wide screens the canvas narrows beside it; at narrower widths the panel sits above a shortened canvas so controls remain usable. No AI service or diagram persistence is introduced.
+- Existing sharing dialogs, access checks, keyboard controls, role restrictions and temporary graph lifecycle remain in force. These visual changes do not close outstanding Feature 12 security and database acceptance gates.
+
 ## Theme
 Dark technical workspace based on the provided editor screenshot. These are proposed reference-inspired values, not exact sampled colors. Dark only initially. Light theme may be a later exercise.
 

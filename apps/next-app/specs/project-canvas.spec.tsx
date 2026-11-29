@@ -17,13 +17,40 @@ jest.mock('@xyflow/react', () => {
   };
 });
 
+it('disables mutation controls for viewers while retaining zoom and reset', () => {
+  render(<ProjectCanvas editable={false} />);
+  expect(screen.queryByText('Components')).toBeNull();
+  expect(screen.queryByText('Connect')).toBeNull();
+  expect(screen.queryByTitle(/Delete selected/)).toBeNull();
+  fireEvent.click(screen.getByText('Zoom in'));
+  expect(screen.getByText('110%')).toBeTruthy();
+  fireEvent.click(screen.getByText('Reset'));
+  expect(screen.getByText('100%')).toBeTruthy();
+});
+
+it('rejects stale connection callbacks after editing is suspended', () => {
+  const { rerender } = render(<ProjectCanvas editable />);
+  fireEvent.click(screen.getByText('Components'));
+  const library = document.querySelector('sic-component-library');
+  for (let i = 0; i < 2; i++) {
+    act(() => library?.dispatchEvent(new CustomEvent('component-library-drag-start', { detail: { id: 'aws-ec2' }, bubbles: true })));
+    const drop = new MouseEvent('drop', { bubbles: true, clientX: 100, clientY: 100 });
+    Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'aws-ec2' } });
+    fireEvent(screen.getByLabelText('Project canvas'), drop);
+  }
+  rerender(<ProjectCanvas editable={false} />);
+  expect(screen.queryByTitle(/Delete selected/)).toBeNull();
+  fireEvent.click(screen.getByText('Native connect twice'));
+  expect(screen.queryByTestId('edge')).toBeNull();
+});
+
 it('pans by keyboard, clamps zoom and resets', () => {
   render(<ProjectCanvas />);
   const canvas = screen.getByLabelText('Project canvas');
   fireEvent.keyDown(canvas, { key: 'ArrowRight' });
   for (let i = 0; i < 20; i++) fireEvent.click(screen.getByText('Zoom in'));
   expect(screen.getByText('200%')).toBeTruthy();
-  expect(screen.getByText('Zoom in').hasAttribute('disabled')).toBe(true);
+  expect(screen.getByText('Zoom in').closest('uic-button')?.hasAttribute('disabled')).toBe(true);
   fireEvent.click(screen.getByText('Reset'));
   expect(screen.getByText('100%')).toBeTruthy();
   for (let i = 0; i < 20; i++) fireEvent.click(screen.getByText('Zoom out'));
@@ -99,23 +126,30 @@ it('validates directed connections and removes incident edges', () => {
     fireEvent(canvas, drop);
   }
   fireEvent.click(screen.getByText('Connect'));
-  const source = screen.getByLabelText('Source') as HTMLSelectElement;
-  const target = screen.getByLabelText('Target') as HTMLSelectElement;
+  const source = screen.getByLabelText('Source node') as HTMLSelectElement;
+  const target = screen.getByLabelText('Target node') as HTMLSelectElement;
   const first = source.options[1].value;
   const second = source.options[2].value;
+  expect(first).not.toBe(second);
+  expect(source.options[1].textContent).toBe('EC2 (1)');
+  expect(source.options[2].textContent).toBe('EC2 (2)');
+  expect(target.options[1].value).toBe(first);
+  expect(target.options[2].value).toBe(second);
   fireEvent.change(source, { target: { value: first } });
   fireEvent.change(target, { target: { value: first } });
-  expect(screen.getByText('Create connection').hasAttribute('disabled')).toBe(true);
+  expect(screen.getByTitle('Create connection').hasAttribute('disabled')).toBe(true);
+  expect(screen.getByText('Choose different nodes without an existing connection.')).toBeTruthy();
   fireEvent.change(target, { target: { value: second } });
-  fireEvent.click(screen.getByText('Create connection'));
+  expect(screen.getByText('EC2 (1) → EC2 (2)')).toBeTruthy();
+  fireEvent.click(screen.getByTitle('Create connection'));
   expect(screen.getAllByTestId('edge')).toHaveLength(1);
   fireEvent.click(screen.getByText('Connect'));
-  fireEvent.change(screen.getByLabelText('Source'), { target: { value: first } });
-  fireEvent.change(screen.getByLabelText('Target'), { target: { value: second } });
-  expect(screen.getByText('Create connection').hasAttribute('disabled')).toBe(true);
-  fireEvent.change(screen.getByLabelText('Source'), { target: { value: second } });
-  fireEvent.change(screen.getByLabelText('Target'), { target: { value: first } });
-  fireEvent.click(screen.getByText('Create connection'));
+  fireEvent.change(screen.getByLabelText('Source node'), { target: { value: first } });
+  fireEvent.change(screen.getByLabelText('Target node'), { target: { value: second } });
+  expect(screen.getByTitle('Create connection').hasAttribute('disabled')).toBe(true);
+  fireEvent.change(screen.getByLabelText('Source node'), { target: { value: second } });
+  fireEvent.change(screen.getByLabelText('Target node'), { target: { value: first } });
+  fireEvent.click(screen.getByTitle('Create connection'));
   expect(screen.getAllByTestId('edge')).toHaveLength(2);
   fireEvent.click(screen.getByText('Delete selected node'));
   expect(screen.queryByTestId('edge')).toBeNull();
@@ -134,4 +168,45 @@ it('revalidates rapid native duplicate submissions', () => {
   }
   fireEvent.click(screen.getByText('Native connect twice'));
   expect(screen.getAllByTestId('edge')).toHaveLength(1);
+});
+
+it('labels the icon-based zoom-in control', () => {
+  render(<ProjectCanvas />);
+  const control = screen.getByTitle('Zoom in');
+  expect(control.querySelector('uic-icon')?.getAttribute('name')).toBe('plus');
+  expect(control.textContent).toContain('Zoom in');
+});
+
+it('provides a labelled compact connection control', () => {
+  render(<ProjectCanvas />);
+  const control = screen.getByTitle('Connect');
+  expect(control.querySelector('uic-icon')?.getAttribute('name')).toBe('link');
+  expect(control.textContent).toContain('Connect');
+});
+
+
+it('offers a labelled panel that closes without creating a connection', () => {
+  render(<ProjectCanvas />);
+  fireEvent.click(screen.getByText('Connect'));
+  expect(screen.getByText('Connect nodes')).toBeTruthy();
+  expect(screen.getByLabelText('Source node')).toBeTruthy();
+  expect(screen.getByLabelText('Target node')).toBeTruthy();
+  fireEvent.click(screen.getByTitle('Close connect panel'));
+  expect(screen.queryByText('Connect nodes')).toBeNull();
+  expect(screen.queryByTestId('edge')).toBeNull();
+});
+
+
+it('shows a single component name without an instance suffix', () => {
+  render(<ProjectCanvas />);
+  fireEvent.click(screen.getByText('Components'));
+  const library = document.querySelector('sic-component-library');
+  act(() => library?.dispatchEvent(new CustomEvent('component-library-drag-start', { detail: { id: 'postgresql' }, bubbles: true })));
+  const drop = new MouseEvent('drop', { bubbles: true, clientX: 100, clientY: 100 });
+  Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'postgresql' } });
+  fireEvent(screen.getByLabelText('Project canvas'), drop);
+  fireEvent.click(screen.getByText('Connect'));
+  const source = screen.getByLabelText('Source node') as HTMLSelectElement;
+  expect(source.options[1].textContent).toBe('PostgreSQL');
+  expect(source.options[1].value).toBeTruthy();
 });

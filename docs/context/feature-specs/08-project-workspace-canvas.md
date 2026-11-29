@@ -49,3 +49,11 @@ Inspect actual paths and reuse equivalent owners. Expected touch set:
 ## Out of scope
 
 Diagram nodes, edges, AWS asset catalog, drag/drop, selection tools, undo/redo, persistence/autosave, diagram data model, sharing, collaboration, exports, new libraries, backend/API redesign, cloud migration and deployment. Evaluate a suitable diagram engine separately before implementing actual nodes/edges. No commit, push, merge or next feature without approval.
+
+## UI-12 visual addendum — 2026-11-27
+
+- UI-12 V01 is approved for implementation: [contract](../ui-design/contracts/UI-12.md) and [mock](../ui-design/mocks/UI-12-ai-placeholder.png). Final visual sign-off remains pending.
+- At 1440 × 900 the panel docks beside a resized canvas. At 768 × 1024 and 390 × 844 it overlays the unchanged canvas using the approved responsive contract.
+- Reuse the existing app-owned panel, registered icons, UICs and design tokens. The panel is presentational; no AI service or generation is authorized.
+- Functional DoD: toggle and dismiss the panel accessibly, avoid competing panels, block interaction behind the overlay, and preserve graph and viewport state.
+- Visual DoD: compare Chrome DevTools before/after screenshots at all three viewports with the UI-12 mock, inspect overflow and keyboard focus, and obtain user visual approval.

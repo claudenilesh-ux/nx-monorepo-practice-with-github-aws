@@ -1,9 +1,9 @@
 import { SignUp } from "@clerk/nextjs";
-import { AuthLayout } from "../../_components/auth-layout/auth-layout";
+import { AuthLayout, authAppearance } from "../../_components/auth-layout/auth-layout";
 export default function SignUpPage() {
   return (
     <AuthLayout>
-      <SignUp />
+      <SignUp appearance={authAppearance} />
     </AuthLayout>
   );
 }

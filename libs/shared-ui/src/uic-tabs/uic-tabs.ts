@@ -4,7 +4,7 @@ export interface TabItem { id: string; label: string }
 
 export class UicTabs extends LitElement {
   static override properties = { items: { attribute: false }, value: { type: String }, panels: { type: Boolean } };
-  static override styles = css`:host{display:block}:host([panels]){display:flex;flex-direction:column}.tabs{display:flex;gap:var(--space-2);border-bottom:var(--border-width) solid var(--border-default)}[role=tabpanel]:not([hidden]){flex:1;min-height:0;overflow-y:auto}button{border:0;background:transparent;color:var(--text-muted);padding:var(--space-3);cursor:pointer}button[aria-selected=true]{color:var(--text-primary);border-bottom:var(--focus-width) solid var(--accent-primary)}button:focus-visible{outline:var(--focus-width) solid var(--focus-ring)}`;
+  static override styles = css`:host{display:block}:host([panels]){display:flex;flex-direction:column}.tabs{display:flex;gap:var(--space-2);border-bottom:var(--border-width) solid var(--border-default)}:host([panels]) .tabs{margin:var(--space-3) 0;background:var(--bg-hover);border:0;border-radius:var(--radius-lg);padding:var(--space-1)}:host([panels]) .tabs button{flex:1;min-width:0;padding:var(--space-2) var(--space-1)}:host([panels]) button[aria-selected=true]{background:var(--bg-base);border:0;border-radius:var(--radius-md)}[role=tabpanel]:not([hidden]){flex:1;min-height:0;overflow-y:auto}button{border:0;background:transparent;color:var(--text-muted);padding:var(--space-3);cursor:pointer}button[aria-selected=true]{color:var(--text-primary);border-bottom:var(--focus-width) solid var(--accent-primary)}button:focus-visible{outline:var(--focus-width) solid var(--focus-ring)}`;
   declare items: TabItem[];
   declare value: string;
   declare panels: boolean;

@@ -1,0 +1,6 @@
+.access-state { box-sizing: border-box; display: grid; place-items: center; min-height: 100dvh; max-width: none; margin: 0; padding: var(--space-4); background: var(--bg-base); }
+.access-card { box-sizing: border-box; width: min(100%, 520px); padding: var(--space-6); text-align: center; background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-xl); }
+.access-icon { display: inline-grid; place-items: center; width: calc(var(--control-height) + var(--space-3)); height: calc(var(--control-height) + var(--space-3)); color: var(--text-muted); background: var(--bg-hover); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-xl); }
+.access-icon svg { width: var(--icon-md); height: var(--icon-md); }
+.access-card h1 { margin: var(--space-4) 0; font-size: var(--font-size-lg); line-height: var(--line-height-normal); }
+.access-card p { max-width: 24rem; margin: 0 auto var(--space-4); color: var(--text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
