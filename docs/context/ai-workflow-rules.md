@@ -185,3 +185,15 @@ Rules:
 - Never add actual secrets to configuration templates.
 - Missing developer-managed configuration must block only dependent implementation or verification, not independent work.
 - Report all outstanding configuration requirements together.
+
+## Progress Tracker Rules
+
+- Keep `docs/context/progress-tracker.md` short and up to date.
+- Update existing feature rows instead of appending new session reports.
+- Use DONE, OPEN, NEXT or PLANNED status.
+- Maintain one current task and one next task.
+- Record only actual results, remaining blockers and outstanding acceptance checks.
+- Keep detailed test logs, screenshots and debugging reports outside the tracker.
+- Never mark acceptance complete without required verification.
+- Do not duplicate requirements already documented in feature specifications.
+- Target approximately 100 lines; expand only when necessary.
