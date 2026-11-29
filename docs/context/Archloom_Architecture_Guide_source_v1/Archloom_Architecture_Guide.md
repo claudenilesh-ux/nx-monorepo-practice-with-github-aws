@@ -1,17 +1,16 @@
 # Archloom Architecture Guide
-Version 1.0 | 29 November 2026 | Learning and architecture reference
+Version 1.1 | 29 November 2026 | Learning and architecture reference
 
-This handbook is a snapshot of the Archloom master handoff v2.0 and the subsequent proposed microservices migration. It is not an approved implementation specification. Use it for revision and interviews; use the current repository specifications for implementation. No repository inspection, deployment or live tests were performed for this edition.
+This handbook describes the Archloom architecture and the incremental microservices migration through Feature 12A.6. Use it for learning, revision and interviews; the current repository specifications remain authoritative for implementation. Isolated verification is not production acceptance.
 
 ## 01 | The big picture
 **What is Archloom?** A collaborative architecture diagram editor. Users create projects, drag system components onto a canvas, connect them, share access and eventually collaborate in real time and generate diagrams with AI.
 
 **Why build it?** To learn real full-stack engineering through one application rather than unrelated tutorials. Every technology should solve a problem. The target is an incremental migration from a modular Express backend to independently deployable business services, not an immediate rewrite.
 
-@flow Next.js / Angular > API layer > Business services > Data stores
-@flow Business event > Kafka > Independent consumers > Background work
+![Overview architecture diagram](architecture-diagrams/overview.png)
 
-**One example:** An owner shares a project. The API grants permission immediately, records an event safely, and a background service sends an email later. The recipient signs in and opens the project. Later the diagram service saves edits, Liveblocks synchronizes collaborators, and AI helps generate architecture ideas.
+**One example:** An owner shares a project. The API grants permission immediately, records an event safely, and a background service sends an email later. The recipient signs in and opens the project. The notification workflow has been implemented and tested in isolated mock mode; no real email is enabled. Diagram persistence, Liveblocks collaboration and real AI remain future work.
 
 **Remember:** The frontend is what users interact with. The backend enforces rules. The database remembers data. Kafka carries events. Workers do background work. Redis provides fast shared state. Docker packages services; AWS runs them; CI/CD automates delivery.
 
@@ -19,6 +18,7 @@ This handbook is a snapshot of the Archloom master handoff v2.0 and the subseque
 
 ## 02 | Technology map
 | Technology | Job in Archloom |
+| --- | --- |
 | Nx | Organizes apps, libraries, dependency graph and affected builds. |
 | Next.js / React | Main editor and user workspace. |
 | Angular | Secondary app for cross-framework learning. |
@@ -30,7 +30,7 @@ This handbook is a snapshot of the Archloom master handoff v2.0 and the subseque
 | PostgreSQL / Prisma | Durable relational data, queries and migrations. |
 | Kafka | Durable event streaming between services. |
 | Resend | Planned email provider. |
-| Redis | Planned shared rate limits and cache. |
+| Redis | Candidate for shared rate limits and future cache. |
 | Liveblocks | Planned real-time presence and collaboration. |
 | LLM | Planned AI Copilot, structured generation. |
 | Docker / Compose | Local reproducible service infrastructure. |
@@ -40,34 +40,35 @@ This handbook is a snapshot of the Archloom master handoff v2.0 and the subseque
 
 ## 03 | What is already built?
 | Area | Handoff status |
+| --- | --- |
 | Foundation | Nx apps, shared Lit UI, design tokens and Clerk implemented. |
 | Projects | Creation, rename, deletion, workspace, My Projects and Shared with me implemented. |
 | Editor | Drag/drop, move/delete nodes, directed connections, validation, keyboard connect panel, zoom/pan implemented. Diagram data remains temporary. |
 | Sharing (Feature 12) | Owner/Editor/Viewer, role change, revoke access, copy link and Access Denied implemented; acceptance pending. |
 | Rate limiter | Process-local Clerk recipient lookup limit implemented. |
-| Kafka | Isolated practical learning completed; not integrated into Archloom. |
-| Upcoming | Notification service, Redis, persistence, collaboration, real AI and cloud deployment not implemented. |
+| Kafka | Dedicated Archloom broker, outbox, consumer and mock delivery implemented and verified in isolation. |
+| Notification Service | Independent database, secure REST access client, worker, mock ledger and failure publisher implemented. |
+| Upcoming | UI-10 and Resend, integrated acceptance, Redis, persistence, collaboration, real AI and cloud deployment. |
 
 **Feature 12 evidence reported:** 15 two-account manual checks passed (user verified); four PostgreSQL integration tests passed. Reported focused suites included 22 backend tests, 21 frontend tests and a later 17-test access suite. Do not add overlapping suites as unique totals.
 
 **Still open:** isolated build verification, application-level signed-token checks, authenticated 429 browser state, Viewer hydration warning, responsive Share dialog verification, mandatory D1-D6 evidence and production authentication/distributed rate limiting. Keep Feature 12 marked IMPLEMENTED - ACCEPTANCE PENDING.
 
-**Known issues:** Share dialog width fix restored proposed 520px maximum; responsive evidence remains. Grammarly attributes suggest extension-related hydration mismatch, not confirmed. Express port 3001 previously stopped listening; root cause unknown.
+**Latest browser smoke:** isolated sharing UI passed dialog opening, Viewer/Editor selection, link copy, malformed-email validation and mobile layout. The 12A.5 regression required Next.js `--hostname localhost` to match `http://localhost:3100`; binding Next.js to 127.0.0.1 while browsing localhost caused a Clerk rewrite/proxy loop and ECONNRESET. This does not close the two-account lifecycle or all Feature 12 gates. Grammarly-related hydration remains an unconfirmed historical diagnosis.
 
 ## 04 | Monolith to microservices
-@flow Frontend > Express API > Shared PostgreSQL
-Current monolith: one backend application owns project management, sharing and permissions. It can still be modular internally. It is simple to deploy, test and transact against one database.
+![Beforeafter architecture diagram](architecture-diagrams/beforeafter.png)
+Original monolith: one backend application owns project management, sharing and permissions. It can still be modular internally. It is simple to deploy, test and transact against one database.
 
-@flow Express API > Outbox publisher > Kafka > Notification worker
+`Express API → Outbox publisher → Kafka → Notification worker`  
 Hybrid option: separate workers perform background work but share the core database. Useful, but less independent when data models are shared.
 
-@flow API gateway > Project service > Project database
-@flow Project outbox > Kafka > Notification service > Notification database
-Target microservices: each business service owns its data and deploys independently. A service may use the same physical database server as another, but must not query or modify the other's private tables.
+Current isolated microservices architecture: each business service owns its data and deploys independently. A service may use the same physical database server as another, but must not query or modify the other's private tables.
 
 **Recommendation:** Strangler Fig migration. Preserve existing Express API, extract the new Notification Service first, introduce Diagram Service when implementing persistence, then evaluate Collaboration and AI. Do not create a service for every table or UI component. API gateway can wait until multiple HTTP services need routing.
 
 | Monolith | Microservices |
+| --- | --- |
 | Simpler transactions, debugging and deployment | Separate deployments, selective scaling, stronger boundaries |
 | Lower initial operational cost | More network failures, security, tracing and consistency work |
 
@@ -76,12 +77,12 @@ Target microservices: each business service owns its data and deploys independen
 ## 05 | Nx monorepo and service boundaries
 Nx keeps multiple applications and reusable libraries in one Git repository. A monorepo is a source-code organization choice, not a deployment architecture. Each app may have its own build and Docker image.
 
-@code
+```text
 apps/
   next-app/                 existing editor
   angular-app/              existing secondary app
-  express-api/              existing; future Project Service
-  notification-service/     proposed Feature 12A
+  express-api/              Project Service
+  notification-service/     implemented; isolated tests
   api-gateway/              proposed later
   diagram-service/          proposed Feature 13
   collaboration-service/    proposed Feature 14
@@ -89,21 +90,20 @@ apps/
 libs/
   shared-ui/                existing
   shared-sections/          existing
-  event-contracts/          proposed
-  kafka-client/             proposed
+  notification-events/      shared event contract
   redis-client/             proposed later
   shared-auth/, shared-logging/  evaluate when needed
-@end
+```
 
 **Rules:** Verify actual Nx conventions before adding directories. Share technical contracts and utilities, not private business data models. Use dependency boundaries to stop apps importing another service's internals. Keep outbox publisher under Project Service ownership; it may run as a separate process using that service's code and credentials.
 
 **Revision commands:** `npx nx show projects`, `npx nx graph`, and `npx nx affected -t build,test` are illustrative Nx commands; verify installed version and configured targets first. Use affected builds only when the base/head comparison is correctly configured.
 
 ## 06 | Frontend: Next.js, Angular and Lit
-Next.js is the main editor. React Flow is React-specific and handles interactive nodes and edges. Angular is a second application for practicing cross-framework reuse. TypeScript describes data shapes and catches many errors before runtime; external input still needs runtime validation.
+Next.js is the main editor. React Flow is React-specific and handles interactive nodes and edges. Angular is a secondary application reserved for a separate future project and cross-framework learning. TypeScript describes data shapes and catches many errors before runtime; external input still needs runtime validation.
 
-@flow Next.js > Lit UICs / SICs > Shared design tokens
-@flow Angular > Lit UICs / SICs > Shared design tokens
+`Next.js → Lit UICs / SICs → Shared design tokens`  
+`Angular → Lit UICs / SICs → Shared design tokens`  
 
 **UIC (UI component):** Small reusable control, such as uic-button, uic-card or uic-input. **SIC (section/interface composite):** Larger reusable section composed from controls, such as a sidebar or navigation section. Names are illustrative; check actual components.
 
@@ -116,27 +116,30 @@ Next.js is the main editor. React Flow is React-specific and handles interactive
 ## 07 | Authentication and authorization
 Authentication means who you are. Authorization means what you are allowed to do. Clerk provides identity; Archloom owns project access rules. Never trust the browser to enforce permissions by itself.
 
-@flow Browser with Clerk token > Express verifies token > Project permission check > Allowed operation
+`Browser with Clerk token → Express verifies token → Project permission check → Allowed operation`  
 
 | Role | Rights |
+| --- | --- |
 | Owner | Rename/delete, grant access, change roles, revoke access. |
 | Editor | Modify authorized diagram; no owner-only operations. |
 | Viewer | Read diagram, pan/zoom; no mutations. |
 
 Only eligible registered users with verified primary email addresses can receive access. Copying a project link grants no permissions. Public links, unregistered invitations and ownership transfer are excluded from current scope.
 
-**Future services:** validate token signature, issuer, expiry and intended audience/authorized parties as applicable. Authenticate internal calls separately. The Project Service is authoritative for access decisions. The Diagram and Notification services must not read its database directly. Fail closed if required authorization cannot be checked. A prior valid permission response does not guarantee permission remains valid forever; explicitly design revocation races and collaboration-session expiry.
+**Service security:** validate token signature, issuer, expiry and intended audience/authorized parties as applicable. Authenticate internal calls separately. The Project Service is authoritative for access decisions. The Diagram and Notification services must not read its database directly. Fail closed if required authorization cannot be checked. A prior valid permission response does not guarantee permission remains valid forever; explicitly design revocation races and collaboration-session expiry.
 
 **Security example:** A Viewer changes the frontend button state using DevTools and sends a mutation manually. Backend must reject it. An isolated SDK token test alone does not prove middleware or deployed authentication works.
 
 ## 08 | PostgreSQL and Prisma
 PostgreSQL stores durable relational data. Prisma provides typed queries and migrations. A primary key identifies a row; a foreign key links related data; a unique constraint prevents duplicates; an index speeds suitable queries. A transaction groups writes so they either all succeed or all roll back.
 
-@flow Express / Prisma > Transaction > Collaborator row + Outbox row
+`Express / Prisma → Transaction → Collaborator row + Outbox row`  
 
 **Example:** Grant access and save its event together. If either insert fails, both roll back. A uniqueness constraint on project/user prevents concurrent duplicate grants even if two requests arrive together. Separate grant generation identity is needed when access is revoked and granted again.
 
-**Database ownership proposal:** Keep existing archloom database as Project Service data; do not rename or migrate merely for 12A. Create archloom_notifications for the new service. Later consider archloom_diagrams and archloom_ai. Each has its own role/credentials, Prisma schema and migrations. Same PostgreSQL instance locally; separate physical servers only when justified. Avoid cross-service foreign keys and direct queries.
+**Implemented database ownership:** Project Service owns `archloom`; Notification Service owns `archloom_notifications`. Each has its own restricted runtime role, Prisma schema and migrations. Separate test databases are `archloom_test` and `archloom_notifications_test`. Both logical databases share the local PostgreSQL instance; cross-database access is denied for restricted runtime roles. Later consider separate diagram and AI databases. Avoid cross-service foreign keys and direct queries.
+
+![Databases architecture diagram](architecture-diagrams/databases.png)
 
 **Safe migration:** Review generated SQL, test against disposable database, back up before production migration, use backward-compatible schema changes where possible, and never reset the main development database. Production migrations are explicit deployment steps, not every replica racing to migrate.
 
@@ -145,15 +148,16 @@ PostgreSQL stores durable relational data. Prisma provides typed queries and mig
 ## 09 | HTTP, gateway and internal APIs
 HTTP is synchronous request/response: a caller waits for the answer. REST is a resource-oriented API style. Kafka is asynchronous: producer records an event without waiting for every consumer to finish.
 
-@flow Browser > API gateway > Project Service
-@flow Browser > API gateway > Diagram Service
-@flow Diagram Service > Internal Project API > Access decision
+`Browser → API gateway → Project Service`  
+`Browser → API gateway → Diagram Service`  
+`Diagram Service → Internal Project API → Access decision`  
 
-**Illustrative future ports:** gateway 3001, project 3002, diagram 3003, AI 3004. These are not approved routes or actual running services. Today Express listens on 3001 and Next.js on 3000. Preserve existing public routes while migrating; clients should not need to know internal service locations.
+**Illustrative future ports:** gateway 3001, project 3002, diagram 3003, AI 3004. These are not approved routes or actual running services. Current local defaults are Project Service 3001, Notification Service health 3002 and Next.js 3000. An existing instance on 3001 may use a cloud profile; verify the actual target before testing. Preserve existing public routes while migrating; clients should not need to know internal service locations.
 
 **Gateway responsibilities:** routing, public TLS termination where appropriate, request limits, correlation IDs; do not rely on gateway auth alone. Internal APIs need authenticated service identity, timeouts, bounded retries for safe operations, health checks and clear error contracts. Docker network DNS can resolve services locally; cloud service discovery comes later.
 
 | HTTP status | Meaning |
+| --- | --- |
 | 401 | Authentication missing/invalid |
 | 403 | Authenticated but forbidden (or use approved concealment policy) |
 | 409 | Conflict, such as duplicate operation when contract specifies it |
@@ -165,9 +169,9 @@ HTTP is synchronous request/response: a caller waits for the answer. REST is a r
 ## 10 | Kafka fundamentals
 Kafka is an event streaming platform. A producer publishes messages to a topic. A broker stores them. A topic is split into partitions; each partition is an ordered log. A consumer reads records and tracks offsets (positions). A consumer group shares partitions across its members.
 
-@flow Producer > Topic: partition 0 / 1 / 2 > Consumer group
-@flow Same topic > Notification group > Email jobs
-@flow Same topic > Future analytics group > Activity records
+`Producer → Topic: partition 0 / 1 / 2 → Consumer group`  
+`Same topic → Notification group → Email jobs`  
+`Same topic → Future analytics group → Activity records`  
 
 **Key:** a project ID as message key generally maps related events to one partition under stable partitioning. Ordering is per partition, not global. Multiple producers, retries and outbox scheduling still require careful ordering design. A group can have at most one active consumer per partition at a time; extra consumers may be idle for consumption. Different groups independently receive the stream.
 
@@ -175,87 +179,127 @@ Kafka is an event streaming platform. A producer publishes messages to a topic. 
 
 **Retention and replay:** Kafka keeps records according to policy, not merely until a consumer reads them. Replay can repeat side effects unless deduplicated. Lag is how far a group is behind. Rebalancing redistributes partitions as group membership changes.
 
+**Archloom broker (12A.1):** dedicated `apache/kafka:4.2.2` KRaft broker in Compose profile `notifications`; host loopback port 9092, internal listener `kafka:29092`, named volume `archloom-kafka-data`. Business and DLT topics each have 3 partitions, replication factor 1, and retention of 7 and 30 days respectively. Explicit provisioning; automatic topic creation disabled. Container recreation preserved messages and topics. Local RF1 is not production HA.
+
 **Learning result:** three partitions, eight events; one worker received three events, another five. After the second stopped, the first received all partitions. Workload need not be evenly distributed. Local single broker, replication factor 1, is not high availability.
 
 ## 11 | Transactional outbox and duplicate protection
 The dual-write problem: if Express saves access and then publishes to Kafka separately, a crash between them can leave access saved but no email event. Reversing the writes can create an event for access that was never committed.
 
-@flow Grant request > ONE PostgreSQL transaction > Access row + PENDING event
-@flow Outbox publisher > Kafka acknowledgement > Mark PUBLISHED
+![Outbox architecture diagram](architecture-diagrams/outbox.png)
 
 **Outbox:** a durable table of events waiting to publish. The publisher claims due records, sends them, waits for broker acknowledgement, and records publication. On failure it retries. Multiple publishers need recoverable claims, expiry and safe updates. A crash after broker acknowledgement but before database update may publish the event twice.
 
 **Idempotency:** doing the same logical work repeatedly has the same effect as doing it once. A JavaScript Set is only process-local and disappears on restart. A database unique event ID is durable and shared across workers.
 
-@code
+```text
 INSERT INTO processed_events (event_id)
 VALUES ($1)
 ON CONFLICT (event_id) DO NOTHING;
-@end
+```
 Illustrative learning SQL; actual service must use approved Prisma schema and an atomic job insert. In the learning exercise two Kafka offsets carried one event ID; PostgreSQL ended with one record. This proves duplicate database effect protection, not exactly-once external email.
 
 **Important:** PUBLISHED means recorded as published to Kafka, not email sent. Provider acceptance and inbox delivery are different states.
 
+![Duplicates architecture diagram](architecture-diagrams/duplicates.png)
+
+**12A.3 status — implemented, acceptance OPEN:** membership and event creation, rollback, rejected requests, concurrent claims, broker recovery and Chrome sharing verification passed in isolated tests. KafkaJS 2.2.4 is pinned; `tools/patch-kafkajs.cjs` applies a reproducible empty-queue timer-loop fix at postinstall. Preserve that fix in packaging. Producer idempotence is disabled because the supported-producer requirement remains unresolved. Stable event IDs and database deduplication protect the consumer, but do not replace that requirement. Even a supported idempotent producer does not eliminate all outbox replay duplicates after process restart.
+
 ## 12 | Feature 12A: first independent microservice
-Objective: successful NEW Editor or Viewer grants trigger email without delaying sharing for Kafka or email delivery. Duplicate grants, invalid/unregistered recipients, unauthorized or rate-limited requests, role changes, revocations and copy-link actions trigger no email. Regrant after removal may create a new event.
+**Objective:** A successful NEW Editor or Viewer grant records an event without delaying the sharing response for Kafka or email. Duplicate grants, invalid/unregistered recipients, unauthorized or rate-limited requests, role changes, revocations and copy-link actions trigger no new notification. Regrant after removal creates a fresh grant generation.
 
-@flow Next.js > Express validates > Project DB transaction > Return success
-@flow Project outbox > Publisher > Kafka > Notification consumer
-@flow Notification DB jobs > Delivery worker > Resend > Outcome
-@flow Delivery worker > Authenticated Project API > Current grant decision
+![Full architecture diagram](architecture-diagrams/full.png)
 
-**Boundary change from previous proposal:** Notification Service owns its own logical database and migrations. It cannot read the Project DB. Outbox stays with Project Service. Notification consumer and delivery scheduler may run as responsibilities within one independently deployable service. Keep existing Express name and database for now.
+**Service boundaries:** Project Service owns permissions and the outbox. Notification Service owns its own database, consumer, delivery worker and failure publisher. They communicate through Kafka for events and secure REST for current permission decisions. No direct cross-service database access. Normal capture and real sends remain disabled.
 
-**Proposed event contract:** eventId UUID, eventType PROJECT_ACCESS_GRANTED, schemaVersion 1, projectId, recipientUserId, grantId (or generation), role, occurredAt. Topic archloom.project-access-granted.v1; message key projectId; group archloom-notifications-v1. Do not put emails, tokens or secrets in Kafka. Validate schema; quarantine malformed messages durably before acknowledging.
+**Event contract:** Shared contract in `libs/notification-events/src/index.ts`. Versioned `PROJECT_ACCESS_GRANTED` events use stable event, project and grant UUIDs, recipient identity, role (`EDITOR` or `VIEWER`) and event time. The collaborator ID is the grant generation; revoking and regranting creates a new ID. Topic `archloom.project-access-granted.v1`; key project ID. No email addresses, tokens or secrets in Kafka. The intended business consumer group is `archloom-notifications-v1`.
 
-**Email UI-15:** dark Archloom branding, cyan accent, project name, role-specific explanation, Open Project button and authorized-account reminder. Responsive compatible HTML and plain-text alternative; no Lit or JavaScript. Original mock not retrieved; approval pending.
 
-**Scope:** No Redis, real AI, diagram persistence, AWS provisioning or public invitations in 12A. Original v1.0 spec not retrieved; all updated design decisions remain proposals.
+### 12A.4 | Consumer: receive once, persist safely
+![Consumer architecture diagram](architecture-diagrams/consumer.png)
+
+The consumer validates each event, then saves one NotificationJob per grant generation using database uniqueness. An identical replay is harmless; conflicting identities or payloads are quarantined without overwriting the original. Malformed events are stored with safe reason codes and source coordinates; a FailureOutbox record is committed atomically. Commit the next Kafka offset only after the durable database outcome. If the database fails or the process crashes before committing, replay is safe.
+
+| Table | Responsibility |
+| --- | --- |
+| NotificationJob | Durable job, grant/event identities, expiry, immutable mode and status. |
+| EventQuarantine | Safe record of malformed or conflicting events. |
+| FailureOutbox | Durable failure event waiting for Kafka publication. |
+| MockAcceptance | Durable mock provider ledger, added in 12A.6. |
+
+**Verified:** 28 focused tests and real Kafka scenarios covered duplicate/concurrent ingestion, expiry, malformed/conflicting events, database failure, replay, commit failure, rebalance and shutdown. A remaining offset-gap limitation can stop processing when Kafka hides control records or valid gaps occur. Resolve before integrated activation. Keep durable identities until the replay/restore retention policy is approved.
+
+
+### 12A.5 | Secure service-to-service access checks
+![Auth architecture diagram](architecture-diagrams/auth.png)
+
+The internal read-only endpoint is `POST /internal/v1/notification-access/resolve`. The client submits event, project, grant and recipient identities. Project Service verifies the exact current grant and current eligible recipient, then returns an access decision and current name, role and verified email when valid. Service tokens and Clerk user tokens are deliberately not interchangeable.
+
+**Authentication:** RS256 JWT; private signing key stays in Notification Service; Project Service has trusted public keys. The spec limits token lifetime to 60 seconds and defines issuer, audience, subject, scope, key ID and timestamp validation. A short-lived token is not a single-use token. Use a 5-second access deadline; any timeout, bad response, auth/config failure or unavailable eligibility check fails closed. Deployed use still requires reviewed TLS, private networking and shared rate limiting.
+
+**Example:** John receives Editor access at 10:00. At 10:02 the owner revokes it. At 10:03 the worker asks Project Service whether the exact grant still exists. It does not, so no new send is authorized. An access check cannot undo an email already accepted during a concurrent revocation.
+
+**Verified:** separate processes communicated over loopback with synthetic keys and mocked Clerk. Both cross-token misuse tests returned 401. Grant replacement, deletion, revocation, current role, recipient eligibility and failures were tested. Browser smoke passed after fixing the Next.js hostname mismatch; full two-account acceptance remains open under Feature 12.
 
 ## 13 | Notification jobs, leases and retries
-@flow PENDING > PROCESSING > SENT / RETRY_PENDING / FAILED / CANCELLED
-@flow RETRY_PENDING > Due time > PROCESSING
-@flow FAILED > Failure outbox > Kafka dead letter topic
+### 12A.6 | Delivery worker: implemented in isolated mock mode
+![Worker architecture diagram](architecture-diagrams/worker.png)
 
-Proposed notification job fields: unique event ID, grant identity, type, references, status, attempts, max attempts, next retry time, lease expiry, claim token, timestamps, provider message ID, stable idempotency key and safe failure info. Exact schema requires approval.
+The worker claims due jobs with a fresh fencing token and a time-limited lease. It revalidates access through 12A.5 before every attempt. The database transaction is short; network calls happen outside it. A stale worker cannot finalize another worker's claim. Expired leases allow recovery. Disabled or mismatched mode must never invoke the provider. Mock jobs cannot become real jobs.
 
-**Claiming work:** In a short database transaction, select a due row (FOR UPDATE SKIP LOCKED or equivalent), mark PROCESSING with lease and claim token, commit, then call the provider outside the transaction. Expired leases allow recovery; conditional updates prevent old workers overwriting new claims. Lease duration/renewal and provider timeout must be designed together. Concurrent workers should not send duplicate logical emails.
+| Verified mock policy | Meaning |
+| --- | --- |
+| Attempt 1 | Immediately when due. |
+| Attempt 2 | 60 seconds after a temporary provider failure. |
+| Attempt 3 | Another 300 seconds later; maximum three attempts. |
+| Lifetime | One hour from the original event time, including replay. |
+| Permanent failure | No automatic retry. |
 
-| Proposed policy | Meaning |
-| Attempt 1 | Immediately when due |
-| Attempt 2 | After 1 minute for temporary failure |
-| Attempt 3 | After another 5 minutes |
-| Lifetime | Maximum 1 hour from defined event/job origin; finalize origin in spec |
-| Permanent failure | No automatic retry |
+![Retry architecture diagram](architecture-diagrams/retry.png)
 
-Respect provider retry instructions within lifetime. Learning settings were 10s and 20s delays, 2s polling and 3 attempts; do not confuse with production proposal. The Kafka consumer persists a job then commits offsets; it must not sleep for long email retries.
+Honor longer Retry-After values only inside expiry. The due time is stored in PostgreSQL and survives restart. Temporary access-check failures retry safely without consuming provider attempt budget; definitive invalid access cancels if no possible send. Auth/config errors stop automatic processing. An unresolved possible send is recorded as FAILED/DELIVERY_UNKNOWN rather than incorrectly claiming cancellation.
 
-**DLT:** proposed archloom.project-access-granted.dlt.v1. Save FAILED state and failure outbox atomically, publish later. Replay only after checking expiry, permission and idempotency. Monitor lag, due jobs, expired claims and terminal failures.
+
+### Crash recovery and durable mock idempotence
+![Crash architecture diagram](architecture-diagrams/crash.png)
+
+The worker reserves an attempt durably before calling the provider. The stable idempotency key and authenticated encrypted snapshot preserve exactly the same payload across retries. If access or recipient data changes after a possible send, automatic retry stops rather than changing the payload. Terminal transitions clear the encrypted snapshot. The durable MockAcceptance ledger returns the same acceptance for the same key and payload, including after a process restart; a mismatched payload is rejected.
+
+**Fencing example:** Worker A claims a job, then crashes. Its lease expires. Worker B takes a new claim token. If A returns later, its old token cannot overwrite B's state. Leases alone do not guarantee an external provider never receives duplicate requests; use provider idempotency and uncertainty handling as well.
+
+### Failure publication and the dead letter topic
+![Dlt architecture diagram](architecture-diagrams/dlt.png)
+
+When a job fails terminally, its FAILED status and a stable FailureOutbox record are committed together. The independent failure publisher retries broker outages, waits for Kafka acknowledgement and marks publication. Ack-loss replay preserves the same failure ID; no automatic DLT replay. The planned business DLT is `archloom.project-access-granted.dlt.v1`; only disposable DLTs were used in testing. Ingestion-quarantine failures also publish through this outbox.
+
+**Verification (12A.6):** 83 tests across 16 suites passed; Prisma validation, generation and migration status, lint, typecheck, build and diff checks passed. Real isolated PostgreSQL/Kafka tests exercised concurrent workers, expired leases, stale fencing, crashes before/after reservation and after acceptance, lost responses, access failures, retries, expiry, broker recovery, publisher restart and SIGTERM. Mock acceptance is not proof of real inbox delivery or unconditional exactly-once delivery.
 
 ## 14 | Email provider and security edge cases
-Resend is planned, not integrated. Modes proposed: disabled (default), mock (deterministic local tests), resend (explicitly approved real delivery). Exact behavior for disabled and mode transitions is not yet approved. No real emails should be sent before verified domain, secure configuration and template approval.
+![Provider architecture diagram](architecture-diagrams/provider.png)
 
-**Provider idempotency:** Use a stable key such as project-shared/<eventId>. Freeze the exact request payload before the first external attempt. If response is lost, retrying the same key/payload within the supported provider window can prevent duplicate acceptance. Verify current official Resend documentation for key retention, payload requirements, errors, rate limits and SDK before implementation; previous discussion cited a 24-hour window, not independently rechecked for this handbook.
+**12A.7 — next:** approve UI-10 email design and implement Resend adapter. Mock delivery is complete in isolation; real provider not integrated. Disabled is the default; real sends require separate approval and verified sender domain. Do not promote mock jobs to real delivery.
 
-| Change before sending | Proposed behavior |
-| Revoked grant / deleted project / ineligible user | Cancel job |
-| Role or project name changes before first attempt | Resolve current authorized values |
-| Email changes before first attempt | Resolve current verified address |
-| Removed then regranted | Cancel old generation; new event for new grant |
-| Material change after uncertain provider attempt | Stop automatic retries; investigate rather than mutate payload |
+**UI-10:** dark Archloom branding, cyan accent, project name, role-specific explanation, Open Project button, authorized-account reminder, responsive HTML and plain-text alternative. Do not imply diagram data is already persisted or synchronized. Template approval is pending.
 
-Access revalidation uses authenticated internal Project API. Temporary API failure is not permission approval; retry safely within policy. Protect email content stored for retries with minimal retention and restricted access. Never log tokens or raw private payloads. A revoke that races an already accepted email cannot unsend it. Opening the link always requires current permission.
+**Provider idempotency:** the mock contract uses stable key `project-shared/<eventId>`, the same frozen request payload and a durable acceptance ledger. Before implementing real delivery, verify current official Resend key retention, identical-payload rules, rate limits, supported errors and SDK. A previous design discussion cited a 24-hour window; this edition does not establish the current vendor guarantee.
 
-**Remember:** SENT means provider accepted the request, not inbox delivery. Exactly-once external side effects cannot be promised unconditionally.
+| Change before sending | Required safe behavior |
+| --- | --- |
+| Revoked grant / deleted project / ineligible user | Cancel if no possible send. |
+| Role, project name or email changes before first attempt | Resolve current authorized values. |
+| Removed then regranted | Old generation invalid; new grant has a new event. |
+| Material change after uncertain provider attempt | Stop automatic retries; record unresolved outcome. |
+
+**Remember:** SENT means provider acceptance, not inbox delivery. Exactly-once external side effects cannot be promised unconditionally. Opening an invitation still requires current project access. Protect credentials and private payloads; never put email addresses or secrets into Kafka events or logs.
 
 ## 15 | Redis: distributed rate limiting (Feature 12B)
 Current recipient lookup limiter: maximum 10 per authenticated owner in a rolling 60 seconds, across projects in one process. Invalid or unauthorized requests are rejected before lookup. Blocked calls return 429 plus Retry-After, do not call Clerk and do not mutate DB. Bounded memory and expired-entry cleanup are part of existing contract.
 
-@flow Express replica 1 > Redis shared limiter
-@flow Express replica 2 > Redis shared limiter
-@flow Express replica 3 > Redis shared limiter
+`Express replica 1 → Redis shared limiter`  
+`Express replica 2 → Redis shared limiter`  
+`Express replica 3 → Redis shared limiter`  
 
-**Problem:** three independent in-memory counters could permit 30 lookups instead of 10. Redis gives every replica one shared counter/window. For an exact rolling window, a sorted set of request timestamps with unique members plus an atomic script can remove expired entries, count and insert allowed entries in one operation. Use server time consistently, key expiry and correct Retry-After based on oldest allowed entry. Avoid non-atomic read-then-write races.
+**Problem:** three independent in-memory counters could permit 30 lookups instead of 10. Redis is a proposed option to give every replica one shared counter/window; the final mechanism still requires approval. For an exact rolling window, a sorted set of request timestamps with unique members plus an atomic script can remove expired entries, count and insert allowed entries in one operation. Use server time consistently, key expiry and correct Retry-After based on oldest allowed entry. Avoid non-atomic read-then-write races.
 
 **Security:** key by trusted owner identity, not client-supplied email. Define fail-closed or another explicitly approved safe outage policy; do not silently bypass the limit. A 429 response must not trigger lookup or database mutation. Test multiple replicas concurrently against one Redis instance. Redis authentication, private network and resource limits matter.
 
@@ -264,9 +308,9 @@ Current recipient lookup limiter: maximum 10 per authenticated owner in a rollin
 ## 16 | Redis caching (Feature 13A)
 Caching keeps a copy of frequently read data in a fast store. PostgreSQL remains authoritative. Choose a real expensive repeated read and measure it before introducing a cache; do not cache a static catalog merely to use Redis.
 
-@flow API read > Redis lookup > HIT: return cached result
-@flow Cache MISS > PostgreSQL query > Populate cache with TTL > Return
-@flow Successful DB write > Invalidate relevant cache keys
+`API read → Redis lookup → HIT: return cached result`  
+`Cache MISS → PostgreSQL query → Populate cache with TTL → Return`  
+`Successful DB write → Invalidate relevant cache keys`  
 
 **Cache-aside:** application checks Redis first, loads from database on miss, then stores a copy with time-to-live (TTL). Invalidate after a successful database change; design for concurrent read/write races. TTL is a safety limit, not proof data is current.
 
@@ -279,9 +323,9 @@ Caching keeps a copy of frequently read data in a fast store. PostgreSQL remains
 ## 17 | Diagram persistence (Feature 13)
 Today React Flow nodes and connections are temporary. Persistence means diagrams survive refresh and can be safely updated by authorized editors.
 
-@flow React Flow canvas > Diagram API > Access check via Project Service
-@flow Diagram API > Diagram database > Saved version
-@flow Refresh > Fetch saved diagram > Restore canvas
+`React Flow canvas → Diagram API → Access check via Project Service`  
+`Diagram API → Diagram database → Saved version`  
+`Refresh → Fetch saved diagram → Restore canvas`  
 
 **Target service proposal:** Diagram Service owns nodes, edges, versions and autosave. It stores project IDs as references, not direct foreign keys to another service's database. Validate node IDs, positions, edge endpoints and allowed connection types. Define ownership of project deletion cleanup through Kafka events.
 
@@ -289,13 +333,13 @@ Today React Flow nodes and connections are temporary. Persistence means diagrams
 
 **Authorization:** check current access for reads and writes; Viewer cannot save. Project Service outage must not become authorization bypass. A synchronous check can race a revoke; define expected semantics and how downstream operations respond to revocation/deletion events.
 
-**Learning topics:** data modeling, relational integrity, transactions, indexing, optimistic locking, schema migrations and API contract testing. No persistence, autosave or versioning is implemented per handoff.
+**Learning topics:** data modeling, relational integrity, transactions, indexing, optimistic locking, schema migrations and API contract testing. No persistence, autosave or versioning has been reported as implemented.
 
 ## 18 | Real-time collaboration (Feature 14)
 Liveblocks is planned to support multiple users editing the same project. Presence means who is online, cursor location or selection. Shared state means changes propagate between collaborators. These are related but separate concepts.
 
-@flow User A editor > Authorized collaboration room > User B editor
-@flow Collaboration updates > Approved persistence boundary > Diagram DB
+`User A editor → Authorized collaboration room → User B editor`  
+`Collaboration updates → Approved persistence boundary → Diagram DB`  
 
 **Example:** A moves a database node while B adds a connection. Both users should see changes without refreshing. Simultaneous changes need a conflict policy or collaboration data model, not simply last HTTP request wins.
 
@@ -308,9 +352,9 @@ Liveblocks is planned to support multiple users editing the same project. Presen
 ## 19 | AI Copilot (Feature 15)
 The current AI Copilot is a UI placeholder, not real generation. The future AI Service receives a prompt, calls an LLM and returns a validated architecture proposal.
 
-@flow User prompt > AI API > Permission / usage check > Durable AI job
-@flow AI worker > LLM > Structured output validation > Proposed diagram
-@flow User review > Diagram Service > Authorized save
+`User prompt → AI API → Permission / usage check → Durable AI job`  
+`AI worker → LLM → Structured output validation → Proposed diagram`  
+`User review → Diagram Service → Authorized save`  
 
 **Example:** User asks for a scalable shopping website. AI proposes frontend, API, database, cache and message broker nodes with connections. Validate the generated structure against supported node types, unique IDs, edge endpoints and bounds. Do not trust free-form output as executable code or instructions.
 
@@ -323,8 +367,8 @@ The current AI Copilot is a UI placeholder, not real generation. The future AI S
 ## 20 | Distributed consistency and reliability
 Microservices cannot rely on one database transaction across all business services. Each service commits locally and communicates changes through durable events or APIs.
 
-@flow Project delete + outbox > Kafka PROJECT_DELETED > Diagram cleanup
-@flow Same deletion event > Notification cancellation > Collaboration revocation
+`Project delete + outbox → Kafka PROJECT_DELETED → Diagram cleanup`  
+`Same deletion event → Notification cancellation → Collaboration revocation`  
 
 **Eventual consistency:** downstream services catch up after the source commits. Immediately block access in authoritative Project Service. Design cleanup to be repeatable and tolerate late/duplicate events. A tombstone or generation/version can prevent old events recreating deleted data. Define ordering and retention requirements.
 
@@ -335,35 +379,44 @@ Microservices cannot rely on one database transaction across all business servic
 **Observability:** correlation IDs link requests, events and jobs. Structured logs explain what happened; metrics count errors, latency, backlog and lag; traces show service-to-service timing. Alert on sustained failures and stalled work, not every transient retry. Avoid private data in logs. Test crash points explicitly.
 
 ## 21 | Docker and local development
-Docker image is a packaged application; a container is a running instance. A volume persists data beyond container replacement. Compose defines related services, networks, ports, volumes and optional profiles. Host clients use mapped ports; containers normally use service DNS names and internal ports.
+Docker image is a packaged application; a container is a running instance. A volume persists data beyond container replacement. Compose defines services, networks, ports, volumes and optional profiles. Host clients use mapped ports; containers use service DNS names and internal ports.
 
-| Local service (handoff) | Address / role |
-| Next.js | localhost:3000 |
-| Express | localhost:3001 |
-| Main PostgreSQL | 127.0.0.1:5432; archloom |
-| Kafka learning | 127.0.0.1:9092; standalone broker |
-| Learning PostgreSQL | 127.0.0.1:5433; kafka_learning |
-| Integration database | archloom_test; disposable only |
+| Local service | Address / role |
+| --- | --- |
+| Next.js | localhost:3000 (isolated browser test: localhost:3100) |
+| Project Service | localhost:3001 default; verify profile before writing |
+| Notification health server | 127.0.0.1:3002/health |
+| PostgreSQL | 127.0.0.1:5432; four logical dev/test DBs |
+| Dedicated Kafka | 127.0.0.1:9092; internal kafka:29092 |
 
-@code
+```text
 npm run dev:archloom -- --local
-docker ps
-docker ps -a
-docker images
-docker compose --env-file apps/express-api/.env.local ps
-@end
-Commands are from handoff; run from repository root where appropriate. Verify actual files and environment first; never print credentials. Known containers: nx-learning-postgres-1 (postgres:17), archloom-kafka-learning (apache/kafka:4.2.2), kafka-learning-postgres (postgres:17). Learning broker is outside main Compose.
+docker compose --env-file apps/express-api/.env.local --profile notifications up -d --no-deps --wait kafka
+docker compose --env-file apps/express-api/.env.local --profile notifications stop kafka
+npx nx serve notification-service
+```
 
-**Proposed integration:** optional Kafka profile with readiness checks, explicit advertised listeners for host/container use, private ports, no conflict with standalone broker on 9092. Preserve volumes. Build app images from monorepo using correct workspace dependency graph and lockfile; exclude secrets and node_modules from context. Use multi-stage builds and non-root runtime when appropriate.
+Run from repo root; verify actual local profile, credentials and health. Kafka uses profile `notifications` and named volume `archloom-kafka-data`; PostgreSQL volume `nx-learning_postgres-data` stays intact. Standalone learning containers have been removed. Never prune active anonymous Kafka volumes, reset the main database or delete named volumes.
 
-Never run destructive volume removal or reset main database. No AWS infrastructure needed for these exercises.
+**Config:** app-local ignored `.env.local`, safe `.env.example`, process environment for deployment. Runtime and guarded migration credentials are distinct. Four restricted roles: `archloom_project_dev`, `archloom_project_test`, `archloom_notification_dev`, `archloom_notification_test`; `archloom_local` is local administrator only. Never print secrets or run main/cloud writes in isolated tests.
+
+### Independent process commands (test-only)
+Use the private test configuration in the Notification Service README. Explicitly verify test database and disposable Kafka topic/group before starting. Set the disposable DLT configuration for the failure publisher; never substitute a business topic.
+
+```text
+RUN_DATABASE_TESTS=1 KAFKA_BROKERS=127.0.0.1:9092 KAFKA_TOPIC=archloom-notification-test-example KAFKA_GROUP_ID=archloom-notification-test-example npx nx consumer notification-service
+RUN_DATABASE_TESTS=1 NOTIFICATION_DELIVERY_MODE=mock npx nx delivery notification-service
+RUN_DATABASE_TESTS=1 NOTIFICATION_FAILURE_PUBLISHER=1 KAFKA_BROKERS=127.0.0.1:9092 npx nx failure-publisher notification-service
+```
+
+Stop independent processes with Ctrl+C or SIGTERM. The Project Service outbox publisher has its own command/configuration in the repository guide; verify actual command there. Isolated browser tests: start Next.js with `--hostname localhost` when browsing localhost. Confirm API database is `archloom_test` before any write. Never use the normal project fixture for isolated tests.
 
 ## 22 | AWS deployment and independent CI/CD (Feature 16)
 AWS is future scope. A possible low-complexity production design uses container hosting (ECS or EC2), an Application Load Balancer, private backend services, managed PostgreSQL, managed Redis and Kafka where justified. Do not provision until cost and architecture are approved.
 
-@flow Browser > DNS / TLS > Load balancer / gateway > API containers
-@flow Private service network > PostgreSQL / Kafka / Redis
-@flow GitHub Actions > Test and build > Container registry > Deploy affected service
+`Browser → DNS / TLS → Load balancer / gateway → API containers`  
+`Private service network → PostgreSQL / Kafka / Redis`  
+`GitHub Actions → Test and build → Container registry → Deploy affected service`  
 
 **AWS vocabulary:** VPC = isolated network; subnets = network segments; security groups = network access rules; ALB = HTTP routing/load balancing; ECR = container image registry; ECS = container orchestration; RDS = managed relational database; ElastiCache = managed cache; MSK = managed Kafka; CloudWatch = logs/metrics. S3 and CloudFront may host suitable static assets, not arbitrary server-side Next.js runtime. Choose hosting based on rendering needs.
 
@@ -373,8 +426,9 @@ AWS is future scope. A possible low-complexity production design uses container 
 
 ## 23 | Delivery roadmap and approval gates
 | Milestone | Work and gate |
+| --- | --- |
 | Feature 12 | Resolve outstanding acceptance evidence; explicit approval needed to reorder dependencies. |
-| 12A | Retrieve v1.0, approve independent Notification Service boundary, UI-15 and v1.1 spec; implement incrementally. |
+| 12A | Independent Notification Service implemented through mock delivery; UI-10/Resend and integrated acceptance next. |
 | 12B | Isolated Redis learning, distributed lookup limiter, multi-instance tests. |
 | 13 | Approve gateway/Diagram Service boundaries, persistence, autosave, versioning. |
 | 13A | Measure and introduce justified cache; invalidation and failure tests. |
@@ -382,7 +436,21 @@ AWS is future scope. A possible low-complexity production design uses container 
 | 15 | Approve AI service, structured output, usage and cost controls. |
 | 16 | Approve AWS topology, deployment, security, observability and costs. |
 
-**12A implementation order (proposed):** infrastructure/contracts; project transaction/outbox; publisher; consumer and notification DB; claims and mock worker; retries and provider idempotency; permission revalidation; DLT and monitoring; approved template and real provider; integration, browser and acceptance evidence.
+### Feature 12A progress (29 November 2026)
+![Progress architecture diagram](architecture-diagrams/progress.png)
+
+| Unit | Status |
+| --- | --- |
+| 12A.1 Kafka infrastructure | DONE — local broker and persistence |
+| 12A.2 Service foundation | DONE — independent DB and restricted roles |
+| 12A.3 Transactional Outbox | OPEN — implemented; supported producer idempotence pending |
+| 12A.4 Consumer | DONE — scoped isolated verification; offset-gap limitation remains |
+| 12A.5 Service authentication | DONE — scoped verification and browser smoke |
+| 12A.6 Mock delivery | DONE — isolated worker, ledger and failure publisher |
+| 12A.7 UI-10 + Resend | OFFLINE COMPLETE — approved UI-10 template and isolated adapter verified; live provider smoke requires separate approval |
+| 12A.8 Integrated acceptance | PLANNED — all required gates |
+
+**Activation gates:** Feature 12 D1–D6, supported producer idempotence, consumer offset-gap handling, reviewed production TLS/private networking/shared rate limits, UI-10 and verified real provider, replay/restore and cleanup policy. Feature 12A is not production-accepted. Normal capture remains disabled. Test records and disposable DLTs retained for replay evidence must be tracked and cleaned only when authorized.
 
 **Mandatory workflow:** requirements -> approved architecture -> approved UI -> approved spec -> implementation -> verification -> acceptance. Before edits, verify repo, branch, HEAD, working tree, actual owners and spec. Preserve unrelated changes and next-env.d.ts; no speculative features, unapproved dependencies, refactors, commits, pushes or merges.
 
@@ -390,6 +458,7 @@ AWS is future scope. A possible low-complexity production design uses container 
 
 ## 24 | Reliability test checklist for Feature 12A
 | Test | Expected behavior |
+| --- | --- |
 | New Editor / Viewer grant | Correct access; one event and one job |
 | Duplicate / concurrent grants | No additional event for same grant |
 | Unauthorized / invalid / rate limited | No event or job; no blocked Clerk call |
@@ -452,18 +521,18 @@ AWS is future scope. A possible low-complexity production design uses container 
 Repository location from handoff (verify on your Mac):
 /Users/nilesh/Documents/Interview Learning/nx-monorepo-practice-with-github-aws/nx-learning
 
-Last known branch: dev. Known local project: wikipoint1, http://localhost:3000/editor/de0ed3f9-bbf0-470e-b1f1-4ba808f18610. Reuse existing fixtures; do not publish credentials or real test-account details in a shareable handbook.
+Last reported branch: dev; HEAD fdef26a (working-tree changes were reported, no commit/push). Known local project: wikipoint1, http://localhost:3000/editor/de0ed3f9-bbf0-470e-b1f1-4ba808f18610. Reuse existing fixtures; do not publish credentials or real test-account details in a shareable handbook.
 
-@code
+```text
 git branch --show-current
 git rev-parse --short HEAD
 git status --short
 find docs -type f -iname '*12a*'
 find docs -type f -iname '*15*'
-@end
+```
 
-**Recommended documentation structure:** AGENTS.md and CLAUDE.md for agent rules; docs/context/project-overview.md, architecture.md, code-standards.md, ai-workflow-rules.md, ui-context.md and progress-tracker.md; feature-specs/ for authoritative approved requirements; ui-design/ for mocks/contracts. Maintain an architecture decision record for each significant approved boundary. Suggested handbook source: docs/context/ARCHLOOM-ARCHITECTURE-GUIDE.md (proposed, not created in repo).
+**Recommended documentation structure:** AGENTS.md and CLAUDE.md for agent rules; docs/context/project-overview.md, architecture.md, code-standards.md, ai-workflow-rules.md, ui-context.md and progress-tracker.md; feature-specs/ for authoritative approved requirements; ui-design/ for mocks/contracts. Maintain an architecture decision record for each significant approved boundary. Handbook source: `docs/context/Archloom_Architecture_Guide.md`.
 
 **Update after each accepted feature:** record date/version, changed boundaries, implemented vs proposed status, migration/test evidence, actual configuration references, remaining blockers. Regenerate PDF from editable Markdown so no chat history is needed. Keep old versions for comparison.
 
-**Source basis:** ARCHLOOM master handoff v2.0 (provided in session), attached generic context templates, and subsequent microservices discussion. Original Feature 12A v1.0 and UI-15 were not retrieved; actual repo/HEAD not inspected. This reference reconstructs planned design and includes clearly marked general engineering guidance. Verify current vendor docs and actual repository before coding.
+**Source basis:** Archloom Architecture Guide v1.0; Feature 12A overview and individual specifications 01–06; implementation and verification reports through 29 November 2026. Reported test evidence is scoped to isolated environments. Future chapters describe planned architecture and learning concepts, not deployed capabilities. Verify current vendor docs and actual repository before coding.

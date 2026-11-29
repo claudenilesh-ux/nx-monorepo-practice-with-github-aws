@@ -1,6 +1,6 @@
 # Archloom UI Design Specification — V01
 
-Status: REVIEW DRAFT — 26 November 2026, except the UI-04 through UI-09 approvals below. Other newly composed mock PNGs and numeric layout targets await user visual approval. Approval of a mock does not authorize additional functionality.
+Status: REVIEW DRAFT — 26 November 2026, except the UI-04 through UI-10 approvals below. Other newly composed mock PNGs and numeric layout targets await user visual approval. Approval of a mock does not authorize additional functionality.
 
 ## Authority and scope
 The current approved feature specification owns behavior and security. The latest user-approved UI contract and its PNG own appearance. Repository design tokens and shared UIC/SIC contracts govern implementation. If these conflict, report the conflict before changing code. A mock never authorizes extra functionality.
@@ -21,11 +21,12 @@ References are sanitized copies of the screenshots provided by the user. Generat
 | UI-07 | Nodes and connections | V01 desktop accepted; tablet/mobile usability checks pending | [Contract](contracts/UI-07.md) |
 | UI-08 | Share project | V01 visual implementation approved; Copy link approved | [Contract](contracts/UI-08.md) |
 | UI-09 | Access denied and errors | V01 reference approved; final implementation review pending | [Contract](contracts/UI-09.md) |
+| UI-10 | Project access email | Visual design and copy approved on 29 November 2026; email-client rendering pending | [Preview](previews/UI-10-email-preview.html) |
 | UI-12 | AI Copilot placeholder | Desktop, tablet and mobile visual layouts approved; existing functional gates remain open | [Contract](contracts/UI-12.md) |
 | UI-13 | Responsive layouts | DRAFT | [Contract](contracts/UI-13.md) |
 | UI-14 | Project dialogs | V01 approved for implementation; visual review pending | [Contract](contracts/UI-14.md) |
 
-UI-10 (email notifications) and UI-11 (real-time collaboration) are reserved. Do not implement them from this package; their feature-specific mocks and contracts will be added before development. UI-12 is only an AI placeholder.
+UI-10 is approved for template implementation; its synthetic preview is not a delivery service. UI-11 (real-time collaboration) remains reserved. UI-12 is only an AI placeholder.
 
 ## Supplied reference images
 - REF-01: workspace layout

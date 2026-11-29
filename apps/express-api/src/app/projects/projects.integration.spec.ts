@@ -43,11 +43,13 @@ integration('project service with PostgreSQL', () => {
     const membership = await getPrisma().projectCollaborator.findFirstOrThrow({ where: { projectId: project.id, userId: other } });
     expect((await getAccessibleProject(other, project.id)).accessRole).toBe('VIEWER');
     await changeProjectAccess(owner, project.id, membership.id, { role: 'EDITOR' });
+    expect((await getPrisma().projectCollaborator.findUniqueOrThrow({ where: { id: membership.id } })).id).toBe(membership.id);
     expect((await getAccessibleProject(other, project.id)).accessRole).toBe('EDITOR');
     await revokeProjectAccess(owner, project.id, membership.id);
     expect(await getPrisma().projectCollaborator.findUnique({ where: { id: membership.id } })).toBeNull();
     await expect(getAccessibleProject(other, project.id)).rejects.toMatchObject({ status: 404 });
-    await grantProjectAccess(owner, project.id, body, lookup);
+    const regrant = await grantProjectAccess(owner, project.id, body, lookup);
+    expect(regrant.id).not.toBe(membership.id);
     await deleteProject(owner, project.id);
     expect(await getPrisma().projectCollaborator.count({ where: { projectId: project.id } })).toBe(0);
   });

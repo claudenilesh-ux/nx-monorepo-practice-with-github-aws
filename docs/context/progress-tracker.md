@@ -1,6 +1,6 @@
 # Archloom — Progress Tracker
 
-Updated: 2026-11-29 | Target branch: `dev` | Current unit: **12A.1 — Kafka infrastructure**
+Updated: 2026-11-29 | Target branch: `dev` | Current unit: **12A.3 — Transactional Outbox implementation complete; producer idempotence acceptance open**
 
 ## 1. Current focus
 
@@ -8,8 +8,8 @@ Updated: 2026-11-29 | Target branch: `dev` | Current unit: **12A.1 — Kafka inf
 - [x] Repository audit and specification review; unresolved decisions tracked in Feature 12A overview.
 - [x] Learning Docker containers and volumes removed; main PostgreSQL volume preserved (user terminal evidence).
 - [x] Simplified specifications placed in repository (user confirmed).
-- [ ] Implement and verify `feature-specs/12a/01-kafka-infrastructure.md` after approval. No implementation result received yet.
-- Next: 12A.2 — Notification Service foundation and separate database.
+- [x] Kafka infrastructure verified: listener messaging, topic settings and persistence after recreation passed; smoke topic removed; Kafka and PostgreSQL healthy with volumes preserved.
+- Next: evaluate supported producer idempotence before integrated acceptance; Project Service integration prerequisites remain separately approved.
 
 ## 2. Feature status
 
@@ -32,7 +32,7 @@ Status: DONE = scoped completion recorded; OPEN = implemented or partially imple
 | 10 | React Flow nodes | OPEN | Native movement/interruption, physical touch, identity |
 | 11 | Node connections | OPEN | D1–D7 not closed; gesture, geometry, lifecycle checks |
 | 12 | Project sharing and roles | OPEN | Implemented; D1–D6 acceptance blocked |
-| 12A | Kafka email notifications | NEXT | Unit 01; independent service, mock-first |
+| 12A | Kafka email notifications | OPEN | Unit 01 verified; independent service, mock-first |
 | 12B | Shared rate limiting (Redis proposed) | PLANNED | Learn Redis; approve mechanism and verify replicas |
 | 13 | Diagram persistence | PLANNED | Nodes, edges, autosave and versioning |
 | 13A | Redis caching | PLANNED | Approve a genuine cache use case |
@@ -44,13 +44,13 @@ Status: DONE = scoped completion recorded; OPEN = implemented or partially imple
 
 | Unit | Scope | Status |
 |---|---|---|
-| 01 | Kafka infrastructure | NEXT |
-| 02 | Notification Service foundation | PLANNED |
-| 03 | Transactional outbox | PLANNED |
-| 04 | Notification consumer | PLANNED |
-| 05 | Service authentication | PLANNED |
-| 06 | Email delivery and reliability | PLANNED |
-| 07 | UI-10 email and Resend | PLANNED |
+| 01 | Kafka infrastructure | DONE — persistence, connectivity and PostgreSQL preservation verified |
+| 02 | Notification Service foundation | DONE — isolated roles, environment configuration, health checks, Prisma and local browser regression verified |
+| 03 | Transactional outbox | IMPLEMENTATION COMPLETE — isolated database, Kafka recovery and authenticated browser sharing verified; producer idempotence acceptance OPEN |
+| 04 | Notification consumer | DONE — isolated mock-only consumer; PostgreSQL/Kafka replay, failure, rebalance and shutdown verified |
+| 05 | Service authentication | OPEN — token isolation, focused failure tests, separate-process loopback and isolated Share UI smoke passed; broader acceptance gates remain open |
+| 06 | Email delivery and reliability | IMPLEMENTATION COMPLETE — isolated mock delivery, recovery and DLT verified; integrated and production gates remain open |
+| 07 | UI-10 email and Resend | OFFLINE ACCEPTED — UI-10 and isolated implementation accepted; live provider verification OPEN; real delivery disabled |
 | 08 | Integrated acceptance | PLANNED |
 
 Authority: `feature-specs/12a/overview.md` and the approved unit spec. Resolve open technical decisions before their dependent implementation. Isolated development is approved; integrated acceptance requires all Feature 12 D1–D6 gates. Real email activation requires separate approval.
@@ -83,17 +83,18 @@ Feature 12 evidence retained: 15 user-confirmed manual checks; four isolated Pos
 | 07A | Desktop/tablet approved; mobile and functional acceptance open |
 | 08 | Copy link approved; multi-collaborator/removal layout reopened; verify 520px max, scrolling, zero/one/multiple rows at all viewports |
 | 09 | Reference approved and implemented; final visual approval and actual unauthorized/revocation lifecycle open |
-| 10 | Email notification mock/copy not approved; no template implementation |
+| 10 | Email preview and copy approved for template implementation; email-client rendering and live provider evidence remain open |
 | 12 | Desktop/tablet/mobile visual approval complete; wider functional/security gates still open |
 | 14 | Project dialogs implemented; final visual review, destructive styling decision and CRUD/authorization acceptance open |
 
 ## 6. Known issues / environment
 
+- Sensitive-information review: nine flagged database URL literals in `apps/express-api/src/app/config/migration-target.spec.ts`, `apps/express-api/src/app/config/test-target.spec.ts` and `apps/notification-service/src/service.spec.ts` were reviewed as synthetic test fixtures. Repeat the review against the exact staged diff before any eventual commit; exclude private local configuration.
 - Intermittent Express port 3001 connection refusal; root cause unknown. Investigate if repeated.
 - Viewer hydration warning cause unconfirmed; do not suppress SSR warnings as a workaround.
 - Prior default Turbopack worker-port restriction; webpack builds historically passed. Angular Sass crash and missing `./nx-welcome` test fixture remain recorded; latest outcomes not verified.
 - Monitoring-extension catalog mismatch unexplained.
-- Local: Next `http://localhost:3000/editor`, Express `http://localhost:3001`, PostgreSQL `127.0.0.1:5432` (`archloom`, `archloom_test`). Main volume `nx-learning_postgres-data` preserved. Dedicated Kafka proposed on 9092; not yet provisioned.
+- Local: Next `http://localhost:3000/editor`, Express `http://localhost:3001`, PostgreSQL `127.0.0.1:5432` (`archloom`, `archloom_test`). PostgreSQL is healthy on `nx-learning_postgres-data`; Kafka is healthy on 9092 with `archloom-kafka-data` and its original anonymous mounts.
 
 ## 7. Tracker maintenance rules
 

@@ -197,3 +197,12 @@ Rules:
 - Never mark acceptance complete without required verification.
 - Do not duplicate requirements already documented in feature specifications.
 - Target approximately 100 lines; expand only when necessary.
+
+## Configuration File Safety
+
+- Real credentials and private configuration remain protected.
+- Safe `.env.example` templates may be updated when required by an approved specification.
+- Synthetic temporary configuration fixtures are permitted for automated testing.
+- Explicit user authorization permits narrowly scoped access to protected local configuration.
+- Never expose or commit real credentials.
+- Do not request repeated approval for actions already explicitly authorized within the same task.

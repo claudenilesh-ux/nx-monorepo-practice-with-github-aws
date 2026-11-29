@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
-    "dev:archloom": "node tools/dev-archloom.cjs"
+    "dev:archloom": "node tools/dev-archloom.cjs",
+    "postinstall": "node tools/patch-kafkajs.cjs"
   },
   "private": true,
   "devDependencies": {
@@ -87,6 +88,7 @@
     "axios": "^1.6.0",
     "dotenv": "18.0.10",
     "express": "^5.1.0",
+    "kafkajs": "2.2.4",
     "lit": "^3.3.3",
     "lucide": "^1.79.0",
     "next": "~16.4.1",

@@ -1,0 +1,5 @@
+{
+  "name": "notification-events",
+  "sourceRoot": "libs/notification-events/src",
+  "projectType": "library"
+}

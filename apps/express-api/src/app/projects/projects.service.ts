@@ -1,5 +1,7 @@
 import { validateProjectName } from "@nx-learning/project-data";
 import { getPrisma } from "../database/prisma";
+import { randomUUID } from "node:crypto";
+import { validateProjectAccessGranted } from "@nx-learning/notification-events";
 
 export class ProjectError extends Error {
   constructor(
@@ -132,11 +134,32 @@ export async function grantProjectAccess(userId: string, id: string, body: unkno
   if (!recipient) throw new ProjectError(422, 'RECIPIENT_UNAVAILABLE', 'Eligible account not found');
   if (recipient === userId) throw new ProjectError(409, 'MEMBERSHIP_CONFLICT', 'Access already exists');
   try {
-    const result = await getPrisma().project.update({
+    const prisma = getPrisma();
+    const enabled = process.env.PROJECT_OUTBOX_ENABLED === 'true';
+    if (enabled && (process.env.ARCHLOOM_DATABASE_PROFILE !== 'test' || process.env.RUN_DATABASE_TESTS !== '1'))
+      throw new Error('Project outbox capture requires the isolated test profile');
+    const grant = (project: typeof prisma.project) => project.update({
       where: { id, ownerId: userId },
       data: { collaborators: { create: { userId: recipient, role } } },
       select: { collaborators: { where: { userId: recipient }, select: { id: true, userId: true, role: true } } },
     });
+    const result = enabled ? await prisma.$transaction(async tx => {
+      const created = await grant(tx.project as typeof prisma.project);
+      const member = created.collaborators[0];
+      const occurredAt = new Date();
+      const event = validateProjectAccessGranted({
+        eventId: randomUUID(), eventType: 'PROJECT_ACCESS_GRANTED', schemaVersion: 1,
+        projectId: id, grantId: member.id, recipientUserId: member.userId, role: member.role,
+        occurredAt: occurredAt.toISOString(),
+      }, id);
+      try {
+        await tx.projectOutbox.create({ data: { eventId: event.eventId, grantId: event.grantId, payload: event, occurredAt } });
+      } catch (error) {
+        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') throw new Error('OUTBOX_INSERT_FAILED');
+        throw error;
+      }
+      return created;
+    }) : await grant(prisma.project);
     return { ...result.collaborators[0], email };
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002')

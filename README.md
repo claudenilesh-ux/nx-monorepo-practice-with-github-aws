@@ -202,3 +202,5 @@ Start with local Docker database npm run dev:archloom -- --local
 Explicitly start cloud mode npm run dev:archloom -- --cloud
 
 npx prisma studio
+open docker desktop app
+open -a Docker

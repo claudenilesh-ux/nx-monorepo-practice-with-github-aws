@@ -1,0 +1,90 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated"
+  moduleFormat = "cjs"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model NotificationJob {
+  eventId         String   @id @db.Uuid
+  grantId         String   @unique @db.Uuid
+  fingerprint     String
+  eventType       String
+  schemaVersion   Int
+  projectId       String   @db.Uuid
+  recipientUserId String
+  role            String
+  occurredAt      DateTime
+  expiresAt       DateTime
+  status          String
+  reason          String?
+  environment     String   @default("isolated-test")
+  mode            String   @default("mock")
+  attemptCount Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  claimToken String? @db.Uuid
+  leaseExpiresAt DateTime?
+  firstAttemptAt DateTime?
+  possibleSend Boolean @default(false)
+  providerKey String? @unique
+  payloadFingerprint String?
+  snapshot Bytes?
+  acceptanceId String?
+  failure FailureOutbox?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([status, leaseExpiresAt])
+  @@index([status, expiresAt])
+  @@index([projectId])
+}
+
+model EventQuarantine {
+  id          String   @id @db.Uuid
+  topic       String
+  partition   Int
+  offset      String
+  payloadHash String
+  reason      String
+  createdAt   DateTime @default(now())
+  failure     FailureOutbox?
+
+  @@unique([topic, partition, offset])
+}
+
+model FailureOutbox {
+  id           String          @id @db.Uuid
+  quarantineId String?         @unique @db.Uuid
+  quarantine   EventQuarantine? @relation(fields: [quarantineId], references: [id])
+  eventId      String? @unique @db.Uuid
+  job          NotificationJob? @relation(fields: [eventId], references: [eventId])
+  status       String @default("PENDING")
+  attemptCount Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  claimToken String? @db.Uuid
+  leaseExpiresAt DateTime?
+  publishedAt DateTime?
+  reason       String
+  createdAt    DateTime        @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([status, leaseExpiresAt])
+}
+
+model MockAcceptance {
+  providerKey String @id
+  fingerprint String
+  acceptanceId String @unique @db.Uuid
+  createdAt DateTime @default(now())
+}
+
+model ConsumerGroupRegistry {
+  groupId   String   @id
+  topic     String
+  createdAt DateTime @default(now())
+}
