@@ -11,7 +11,10 @@ import {
 import type { SidebarTab, SicSidebar } from "@nx-learning/shared-sections";
 import type { LitElement } from "lit";
 import ProjectCanvas from "./project-canvas";
-import { ProjectsApi, ProjectsApiError, type ApiProject } from "./projects-api";
+import { ProjectsApi, ProjectsApiError, type ApiProject, type AccessibleProject } from "./projects-api";
+import { useProjectAccess } from './use-project-access';
+import ShareDialog from './share-dialog';
+import './access-state.css';
 
 type ElementProps = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement>;
 const Navbar = "sic-editor-navbar" as React.ElementType<
@@ -25,6 +28,10 @@ const Sidebar = "sic-sidebar" as React.ElementType<
     selectedId?: string | null;
     loading?: boolean;
     loadError?: boolean;
+    sharedProjects?: AccessibleProject[];
+    sharedLoading?: boolean;
+    sharedLoadError?: boolean;
+    "onshared-retry"?: () => void;
     "onproject-create"?: () => void;
     "onproject-select"?: (event: CustomEvent<{ id: string }>) => void;
     "onproject-edit"?: (event: CustomEvent<{ id: string }>) => void;
@@ -51,13 +58,13 @@ const Dialog = "sic-project-dialog" as React.ElementType<
   }
 >;
 const EmptyState = "uic-empty-state" as React.ElementType<
-  ElementProps & { heading?: string }
+  ElementProps & { heading?: string; description?: string }
 >;
 const Icon = "uic-icon" as React.ElementType<
   ElementProps & { name?: string; size?: string }
 >;
 const Button = "uic-button" as React.ElementType<
-  ElementProps & { slot?: string }
+  ElementProps & { slot?: string; variant?: string }
 >;
 type Store = {
   identity: string;
@@ -89,11 +96,17 @@ export default function Editor({
   const rejected = useRef("");
   const [ready, setReady] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [narrowWorkspace, setNarrowWorkspace] = useState(false);
+  const copilotToggle = useRef<HTMLButtonElement>(null);
   const [activeTab, setActiveTab] = useState<SidebarTab>("mine");
+  const [shared, setShared] = useState<{ identity: string; projects: AccessibleProject[]; status: 'loading' | 'loaded' | 'error' } | null>(null);
+  const [sharedRetry, setSharedRetry] = useState(0);
   const [store, setStore] = useState<Store | null>(null);
   const selectedId = projectId;
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [pending, setPending] = useState(false);
+  const [shareKey, setShareKey] = useState('');
   const [message, setMessage] = useState("");
   const [rejectedIdentity, setRejectedIdentity] = useState("");
   const [signOutFailed, setSignOutFailed] = useState(false);
@@ -104,14 +117,11 @@ export default function Editor({
     error: boolean;
   } | null>(null);
   const navbar = useRef<HTMLElement>(null);
+  const shareButton = useRef<HTMLElement>(null);
   const sidebar = useRef<SicSidebar>(null);
   const projectDialog = useRef<HTMLElement>(null);
   const visible = store?.identity === identity && identity ? store : null;
   const projects = visible?.projects ?? [];
-  const selected =
-    visible?.status === "loaded"
-      ? projects.find((project) => project.id === selectedId)
-      : undefined;
 
   useEffect(() => {
     if (isLoaded && !isSignedIn) router.replace("/sign-in");
@@ -122,8 +132,22 @@ export default function Editor({
       setReady(true);
     });
   }, []);
+  useEffect(() => {
+    const update = () => setNarrowWorkspace(window.innerWidth < 1200);
+    update(); window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  useEffect(() => { if (narrowWorkspace && copilotOpen) setSidebarOpen(false); }, [narrowWorkspace, copilotOpen]);
+  useEffect(() => {
+    if (!copilotOpen) return;
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); setCopilotOpen(false); copilotToggle.current?.focus(); } };
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [copilotOpen]);
+  const closeCopilot = () => { setCopilotOpen(false); copilotToggle.current?.focus(); };
   const clearProtected = () => {
     setStore(null);
+    setShared(null);
     setDialog(null);
     setPending(false);
     submitting.current = false;
@@ -150,6 +174,13 @@ export default function Editor({
   };
   const client = () =>
     new ProjectsApi(process.env.NEXT_PUBLIC_API_URL ?? "", () => getToken());
+  const access = useProjectAccess(ready && rejectedIdentity !== identity ? identity : '', projectId,
+    (id, signal) => client().detail(id, signal), () => rejectSession(identity));
+  const selected = access.project;
+  const currentShareKey = selected ? `${identity}:${selected.id}:${selected.accessRole}` : '';
+  useEffect(() => {
+    setShareKey(previous => (access.status !== 'loaded' && access.status !== 'loading') || selected?.accessRole !== 'OWNER' || previous !== currentShareKey ? '' : previous);
+  }, [access.status, currentShareKey]);
   const load = async (id: string, retain = false): Promise<boolean> => {
     const version = ++loadVersion.current;
     const controller = new AbortController();
@@ -223,6 +254,28 @@ export default function Editor({
     };
     // Identity determines the lifetime of all requests and protected state.
   }, [ready, identity, userId]);
+  useEffect(() => {
+    if (!ready || !identity || activeTab !== 'shared' || rejectedIdentity === identity) return;
+    const controller = new AbortController();
+    let pending = false;
+    const refresh = async () => {
+      if (pending || controller.signal.aborted) return;
+      pending = true;
+      setShared(previous => ({ identity, projects: previous?.identity === identity ? previous.projects : [], status: 'loading' }));
+      try {
+        const projects = await client().listShared(controller.signal);
+        if (!controller.signal.aborted && currentIdentity.current === identity) setShared({ identity, projects, status: 'loaded' });
+      } catch (error) {
+        if (controller.signal.aborted || currentIdentity.current !== identity) return;
+        if (error instanceof ProjectsApiError && error.code === 'UNAUTHORIZED') rejectSession(identity);
+        else setShared({ identity, projects: [], status: 'error' });
+      } finally { pending = false; }
+    };
+    const visibility = () => { if (document.visibilityState === 'visible') void refresh(); };
+    void refresh();
+    window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', visibility);
+    return () => { controller.abort(); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', visibility); };
+  }, [ready, identity, activeTab, rejectedIdentity, sharedRetry]);
   const openDialog = (
     mode: DialogState["mode"],
     project: ApiProject | null = null,
@@ -331,6 +384,7 @@ export default function Editor({
           router.push(`/editor/${result.id}`);
           setActiveTab("mine");
         }
+        if (dialog.mode === 'rename' && dialog.project?.id === selectedId) access.revalidate();
       }
       setDialog(null);
     } catch (error) {
@@ -398,16 +452,26 @@ export default function Editor({
         )}
       </main>
     );
+  if (projectId && (access.status === 'unavailable' || access.status === 'error')) {
+    const denied = access.status === 'unavailable';
+    return <main className="access-state"><section className="access-card" aria-labelledby="access-title">
+      <span className="access-icon" aria-hidden="true">{denied ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.01"/></svg>}</span>
+      <h1 id="access-title">{denied ? "You don't have access to this workspace." : 'Unable to verify project access.'}</h1>
+      <p>{denied ? 'Head back to your editor home to open a project you can access.' : 'Check your connection and try again.'}</p>
+      <Button onClick={denied ? () => router.replace('/editor') : access.revalidate}>{denied ? 'Back to Editor' : 'Retry'}</Button>
+    </section></main>;
+  }
   return (
     <div style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
       <Navbar
         ref={navbar}
         sidebarOpen={sidebarOpen}
-        onsidebar-toggle={() => setSidebarOpen((value) => !value)}
+        onsidebar-toggle={() => { if (narrowWorkspace && copilotOpen) setCopilotOpen(false); setSidebarOpen((value) => !value); }}
       >
-        {selected && (
+        {(selected || !projectId) && (
           <span
             slot="center"
+            className="workspace-title"
             style={{
               display: "block",
               overflow: "hidden",
@@ -415,14 +479,17 @@ export default function Editor({
               whiteSpace: "nowrap",
             }}
           >
-            {selected.name}
+            <strong>{selected?.name ?? 'Archloom'}</strong><small>Workspace</small>
           </span>
         )}
-        <div slot="right">
+        <div slot="right" className="workspace-actions">
+          {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> Share</Button>}
+          <button ref={copilotToggle} type="button" className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else { if (narrowWorkspace) setSidebarOpen(false); setCopilotOpen(true); } }}><Icon name="sparkles" /> AI</button>
           <UserButton />
         </div>
       </Navbar>
       <main
+        className={`editor-workspace${sidebarOpen ? ' has-sidebar' : ''}${copilotOpen ? ' has-copilot' : ''}`}
         style={{
           position: "relative",
           flex: 1,
@@ -434,6 +501,7 @@ export default function Editor({
           maxWidth: "none",
         }}
       >
+        {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel" aria-label="AI Copilot" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></aside></>}
         <Sidebar
           ref={sidebar}
           isOpen={sidebarOpen}
@@ -442,6 +510,10 @@ export default function Editor({
           selectedId={visible ? selectedId : null}
           loading={!visible || visible.status === "loading"}
           loadError={visible?.status === "error"}
+          sharedProjects={shared?.identity === identity ? shared.projects : []}
+          sharedLoading={activeTab === 'shared' && (shared?.identity !== identity || shared.status === 'loading')}
+          sharedLoadError={shared?.identity === identity && shared.status === 'error'}
+          onshared-retry={() => setSharedRetry(value => value + 1)}
           onproject-create={() => openDialog("create")}
           onproject-select={(event: CustomEvent<{ id: string }>) =>
             router.push(`/editor/${event.detail.id}`)
@@ -463,15 +535,7 @@ export default function Editor({
             setActiveTab(event.detail.value)
           }
         />
-        <div
-          style={{
-            position: "absolute",
-            zIndex: 1,
-            top: 0,
-            right: 0,
-            padding: "var(--space-4)",
-          }}
-        >
+        <div className="workspace-notices">
           {legacy?.identity === identity &&
             (legacy.error ? (
               <p role="alert">
@@ -497,29 +561,30 @@ export default function Editor({
             </Button>
           )}
         </div>
-        {visible?.status === "loading" && (
+        {!projectId && visible?.status === "loading" && (
           <p role="status">Loading projects…</p>
         )}
-        {visible?.status === "loaded" && (
+        {(projectId || visible?.status === "loaded") && (
           <div
             style={{ height: "100%", display: "grid", placeItems: "center" }}
           >
-            {selected ? (
-              <ProjectCanvas key={`${identity}:${selected.id}`} />
-            ) : projectId ? (
-              <EmptyState heading="Project unavailable">
-                <Button slot="action" onClick={() => router.replace("/editor")}>
-                  Return to editor
-                </Button>
-              </EmptyState>
-            ) : (
-              <EmptyState heading="No project selected">
-                <Button slot="action" onClick={() => openDialog("create")}>
-                  <Icon name="plus" size="sm" />
-                  Create Project
-                </Button>
-              </EmptyState>
-            )}
+            {projectId && selected && (access.status === 'loaded' || access.status === 'loading') ? (
+              <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} editable={access.status === 'loaded' && selected.accessRole !== 'VIEWER'} />
+            ) : projectId && access.status === 'loading' ? (
+              <p role="status">Checking project access…</p>
+            ) : !projectId ? (
+              <div className="project-canvas-wrap editor-home-surface">
+                <div className="editor-home-copy">
+                  <span className="editor-home-icon" aria-hidden="true"><Icon name="network" /></span>
+                  <EmptyState heading="Your architecture workspace" description="Create or select a project to get started.">
+                    <Button slot="action" onClick={() => openDialog("create")}>
+                      <Icon name="plus" size="sm" />
+                      Create Project
+                    </Button>
+                  </EmptyState>
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
         <Dialog
@@ -544,6 +609,8 @@ export default function Editor({
           }}
           onproject-submit={submit}
         />
+        {(access.status === 'loaded' || access.status === 'loading') && selected?.accessRole === 'OWNER' && shareKey === currentShareKey && !!shareKey &&
+          <ShareDialog key={shareKey} projectId={selected.id} projectName={selected.name} api={client()} suspended={access.status !== 'loaded'} onClose={() => { setShareKey(''); queueMicrotask(() => shareButton.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus()); }} onUnauthorized={() => rejectSession(identity)} onAccessLost={() => { setShareKey(''); access.revalidate(); }} />}
       </main>
     </div>
   );

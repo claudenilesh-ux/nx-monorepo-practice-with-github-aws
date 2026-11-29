@@ -7,5 +7,8 @@ it('renders a Lucide SVG inside its shadow root', async () => {
   document.body.append(icon);
   await icon.updateComplete;
   expect(icon.shadowRoot?.querySelector('svg path, svg line')).not.toBeNull();
+  icon.name = 'minus';
+  await icon.updateComplete;
+  expect(icon.shadowRoot?.querySelector('svg path, svg line')).not.toBeNull();
   icon.remove();
 });

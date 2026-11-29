@@ -5,10 +5,20 @@ import { projectsRouter } from './projects.routes';
 jest.mock('@clerk/express', () => ({
   clerkMiddleware: () => (_req: unknown, _res: unknown, next: () => void) => next(),
   getAuth: (req: express.Request) => ({ isAuthenticated: req.get('Authorization') === 'Bearer valid', userId: 'test-user' }),
+  clerkClient: { users: { getUserList: jest.fn() } },
 }));
 jest.mock('./projects.service', () => ({
   ...jest.requireActual('./projects.service'),
   listProjects: async () => [],
+  listSharedProjects: async () => [{ id: 'shared', accessRole: 'VIEWER' }],
+  getAccessibleProject: async (_userId: string, id: string) => ({ id, accessRole: 'EDITOR' }),
+  listProjectCollaborators: async () => [],
+  grantProjectAccess: async (_user: string, _project: string, body: { limited?: boolean }) => {
+    if (body.limited) throw new (jest.requireActual('./projects.service').ProjectError)(429, 'LOOKUP_RATE_LIMITED', 'Too many lookup attempts.', 23);
+    return { id: 'membership', role: 'VIEWER', userId: 'recipient', email: null };
+  },
+  changeProjectAccess: async () => ({ id: 'membership', role: 'EDITOR', userId: 'recipient' }),
+  revokeProjectAccess: async () => undefined,
 }));
 
 describe('project HTTP boundary (mocked Clerk)', () => {
@@ -52,5 +62,28 @@ describe('project HTTP boundary (mocked Clerk)', () => {
     expect((await fetch(`${base}/bad`, { method: 'PATCH', headers, body: '{}' })).status).toBe(400);
     expect((await fetch(base, { method: 'POST', headers, body: JSON.stringify({ name: 'ok', ownerId: 'forged' }) })).status).toBe(400);
     expect((await fetch(base, { method: 'POST', headers, body: JSON.stringify({ name: 'x'.repeat(17000) }) })).status).toBe(413);
+  });
+  it('requires authentication and validates IDs for shared and detail routes', async () => {
+    const headers = { Authorization: 'Bearer valid' };
+    expect((await fetch(`${base}/shared`)).status).toBe(401);
+    expect(await (await fetch(`${base}/shared`, { headers })).json()).toEqual({ projects: [{ id: 'shared', accessRole: 'VIEWER' }] });
+    expect((await fetch(`${base}/bad`, { headers })).status).toBe(400);
+    const id = '11111111-1111-1111-1111-111111111111';
+    expect(await (await fetch(`${base}/${id}`, { headers })).json()).toEqual({ project: { id, accessRole: 'EDITOR' } });
+  });
+  it('protects collaborator routes and validates both UUIDs', async () => {
+    const headers = { Authorization: 'Bearer valid', 'Content-Type': 'application/json' };
+    const id = '11111111-1111-1111-1111-111111111111';
+    const member = '22222222-2222-2222-2222-222222222222';
+    const path = `${base}/${id}/collaborators`;
+    expect((await fetch(path)).status).toBe(401);
+    expect((await fetch(`${path}/bad`, { method: 'PATCH', headers, body: '{}' })).status).toBe(400);
+    expect((await fetch(path, { headers })).status).toBe(200);
+    expect((await fetch(path, { method: 'POST', headers, body: '{}' })).status).toBe(201);
+    const limited = await fetch(path, { method: 'POST', headers, body: '{"limited":true}' });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe('23');
+    expect((await fetch(`${path}/${member}`, { method: 'PATCH', headers, body: '{}' })).status).toBe(200);
+    expect((await fetch(`${path}/${member}`, { method: 'DELETE', headers })).status).toBe(204);
   });
 });

@@ -1,0 +1,37 @@
+# Archloom UI Design Specification — V01
+
+Status: REVIEW DRAFT — 26 November 2026, except the UI-04 through UI-09 approvals below. Other newly composed mock PNGs and numeric layout targets await user visual approval. Approval of a mock does not authorize additional functionality.
+
+## Authority and scope
+The current approved feature specification owns behavior and security. The latest user-approved UI contract and its PNG own appearance. Repository design tokens and shared UIC/SIC contracts govern implementation. If these conflict, report the conflict before changing code. A mock never authorizes extra functionality.
+
+References are sanitized copies of the screenshots provided by the user. Generated PNGs are static conceptual mockups, not screenshots of the running Archloom application. Their colors and fonts are illustrative until mapped to the repository.
+
+## Reference index
+
+| ID | Screen | Status | Contract |
+|---|---|---|---|
+| UI-01 | Design system | DRAFT | [Contract](contracts/UI-01.md) |
+| UI-02 | Authentication | Desktop sign-in and sign-up visually approved; tablet/mobile and authentication acceptance pending | [Contract](contracts/UI-02.md) |
+| UI-03 | Editor home | Desktop visually approved; tablet/mobile and functional acceptance pending | [Contract](contracts/UI-03.md) |
+| UI-04 | Editor workspace | V01 demonstrated workspace accepted; AI and functional review pending | [Contract](contracts/UI-04.md) |
+| UI-05 | Project sidebar | V01 owned sidebar accepted; incoming roles and functional review pending | [Contract](contracts/UI-05.md) |
+| UI-06 | Component library | V01 desktop and tablet/mobile panel accepted; responsive diagram checks pending | [Contract](contracts/UI-06.md) |
+| UI-07A | Connect nodes panel | Desktop and tablet visual layouts accepted; mobile review and functional gates pending; [desktop mock](mocks/UI-07A-connect-panel.png), [mobile mock](mocks/UI-07A-mobile-connect-panel.png) | [Contract](contracts/UI-07A.md) |
+| UI-07 | Nodes and connections | V01 desktop accepted; tablet/mobile usability checks pending | [Contract](contracts/UI-07.md) |
+| UI-08 | Share project | V01 visual implementation approved; Copy link approved | [Contract](contracts/UI-08.md) |
+| UI-09 | Access denied and errors | V01 reference approved; final implementation review pending | [Contract](contracts/UI-09.md) |
+| UI-12 | AI Copilot placeholder | Desktop, tablet and mobile visual layouts approved; existing functional gates remain open | [Contract](contracts/UI-12.md) |
+| UI-13 | Responsive layouts | DRAFT | [Contract](contracts/UI-13.md) |
+| UI-14 | Project dialogs | V01 approved for implementation; visual review pending | [Contract](contracts/UI-14.md) |
+
+UI-10 (email notifications) and UI-11 (real-time collaboration) are reserved. Do not implement them from this package; their feature-specific mocks and contracts will be added before development. UI-12 is only an AI placeholder.
+
+## Supplied reference images
+- REF-01: workspace layout
+- REF-02: Share dialog workspace context and copy-link section
+- REF-03: Share dialog detail and roles
+- REF-04: access denied card
+
+## Adoption
+Copy the package into `docs/context/ui-design/` after approval. Update the actual repository docs via the supplied agent prompt; do not overwrite existing context files with template snapshots.

@@ -39,3 +39,7 @@ For future apps, create an app-local placeholder template and ignored local file
 ## Feature 07 frontend integration
 
 Next.js requests owner-scoped projects through a typed fetch client with per-request Clerk session tokens. The editor clears identity-scoped state and cancels stale requests; confirmed API responses drive mutations. Legacy browser projects remain local and can be exported. Live end-to-end verification remains pending.
+
+## Feature 12 project access (implementation in progress)
+
+Express resolves each project request from the verified session and current database ownership or membership. Owners manage metadata and collaborators; Editors and Viewers may access project metadata, with Viewer canvas mutations disabled in the client. The owned and shared lists are separate. Project diagrams remain temporary and are not shared or persisted. The browser revalidates access on workspace entry and return to focus or visibility. Two-account lifecycle, isolated database concurrency and remaining security acceptance checks are still open; this implementation is not production-ready.

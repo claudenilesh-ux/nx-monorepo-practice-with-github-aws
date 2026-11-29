@@ -4,12 +4,21 @@ export interface ApiProject extends Project {
   createdAt: string;
   updatedAt: string;
 }
+export type AccessRole = 'OWNER' | 'EDITOR' | 'VIEWER';
+export interface AccessibleProject extends ApiProject { accessRole: AccessRole }
+export type CollaboratorRole = 'EDITOR' | 'VIEWER';
+export interface Collaborator { id: string; userId: string; role: CollaboratorRole; email: string | null }
 export type ApiErrorCode =
   | "UNAUTHORIZED"
   | "VALIDATION_ERROR"
   | "PROJECT_NOT_FOUND"
   | "SLUG_CONFLICT"
   | "PAYLOAD_TOO_LARGE"
+  | "FORBIDDEN"
+  | "MEMBERSHIP_CONFLICT"
+  | "COLLABORATOR_NOT_FOUND"
+  | "RECIPIENT_UNAVAILABLE"
+  | "LOOKUP_RATE_LIMITED"
   | "UNAVAILABLE";
 export class ProjectsApiError extends Error {
   constructor(public readonly code: ApiErrorCode) {
@@ -39,6 +48,17 @@ function record(value: unknown): Record<string, unknown> | null {
     ? (value as Record<string, unknown>)
     : null;
 }
+function accessibleProject(value: unknown): value is AccessibleProject {
+  if (!project(value)) return false;
+  const role = (value as ApiProject & { accessRole?: unknown }).accessRole;
+  return role === 'OWNER' || role === 'EDITOR' || role === 'VIEWER';
+}
+function collaborator(value: unknown): value is Collaborator {
+  const item = record(value);
+  return !!item && typeof item.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id) &&
+    typeof item.userId === 'string' && !!item.userId && (item.role === 'EDITOR' || item.role === 'VIEWER') &&
+    (typeof item.email === 'string' || item.email === null);
+}
 export class ProjectsApi {
   private readonly origin: string;
   constructor(
@@ -60,7 +80,7 @@ export class ProjectsApi {
   private async request(
     method: string,
     path: string,
-    name?: string,
+    body?: unknown,
     signal?: AbortSignal,
   ): Promise<unknown> {
     let token: string | null;
@@ -78,9 +98,9 @@ export class ProjectsApi {
         signal,
         headers: {
           Authorization: `Bearer ${token}`,
-          ...(name === undefined ? {} : { "Content-Type": "application/json" }),
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
-        ...(name === undefined ? {} : { body: JSON.stringify({ name }) }),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         credentials: "omit",
         cache: "no-store",
         redirect: "error",
@@ -105,9 +125,13 @@ export class ProjectsApi {
         413: "PAYLOAD_TOO_LARGE",
       };
       const mapped = expected[response.status];
+      const sharingCodes: ApiErrorCode[] = ['FORBIDDEN', 'MEMBERSHIP_CONFLICT', 'COLLABORATOR_NOT_FOUND', 'RECIPIENT_UNAVAILABLE', 'LOOKUP_RATE_LIMITED'];
+      const sharingStatus: Record<string, number> = { FORBIDDEN: 403, MEMBERSHIP_CONFLICT: 409, COLLABORATOR_NOT_FOUND: 404, RECIPIENT_UNAVAILABLE: 422, LOOKUP_RATE_LIMITED: 429 };
       throw new ProjectsApiError(
         response.status === 401
           ? "UNAUTHORIZED"
+          : typeof code === 'string' && sharingCodes.includes(code as ApiErrorCode) && sharingStatus[code] === response.status
+            ? code as ApiErrorCode
           : mapped && code === mapped
             ? mapped
             : "UNAVAILABLE",
@@ -128,13 +152,43 @@ export class ProjectsApi {
       throw new ProjectsApiError("UNAVAILABLE");
     return body.projects;
   }
+  async listShared(signal?: AbortSignal): Promise<AccessibleProject[]> {
+    const body = record(await this.request('GET', '/shared', undefined, signal));
+    if (!Array.isArray(body?.projects) || !body.projects.every((item: unknown) => accessibleProject(item) && item.accessRole !== 'OWNER'))
+      throw new ProjectsApiError('UNAVAILABLE');
+    return body.projects;
+  }
+  async detail(id: string, signal?: AbortSignal): Promise<AccessibleProject> {
+    const body = record(await this.request('GET', `/${encodeURIComponent(id)}`, undefined, signal));
+    if (!accessibleProject(body?.project) || body.project.id !== id) throw new ProjectsApiError('UNAVAILABLE');
+    return body.project;
+  }
+  async collaborators(id: string, signal?: AbortSignal): Promise<Collaborator[]> {
+    const body = record(await this.request('GET', `/${encodeURIComponent(id)}/collaborators`, undefined, signal));
+    if (!Array.isArray(body?.collaborators) || !body.collaborators.every(collaborator)) throw new ProjectsApiError('UNAVAILABLE');
+    return body.collaborators;
+  }
+  private async collaboratorMutation(method: string, path: string, input: unknown, signal?: AbortSignal): Promise<Collaborator> {
+    const body = record(await this.request(method, path, input, signal));
+    if (!collaborator(body?.collaborator)) throw new ProjectsApiError('UNAVAILABLE');
+    return body.collaborator;
+  }
+  grant(id: string, email: string, role: CollaboratorRole, signal?: AbortSignal) {
+    return this.collaboratorMutation('POST', `/${encodeURIComponent(id)}/collaborators`, { email, role }, signal);
+  }
+  changeRole(id: string, memberId: string, role: CollaboratorRole, signal?: AbortSignal) {
+    return this.collaboratorMutation('PATCH', `/${encodeURIComponent(id)}/collaborators/${encodeURIComponent(memberId)}`, { role }, signal);
+  }
+  async revoke(id: string, memberId: string, signal?: AbortSignal) {
+    await this.request('DELETE', `/${encodeURIComponent(id)}/collaborators/${encodeURIComponent(memberId)}`, undefined, signal);
+  }
   private async mutation(
     method: string,
     path: string,
     name: string,
     signal?: AbortSignal,
   ): Promise<ApiProject> {
-    const body = record(await this.request(method, path, name, signal));
+    const body = record(await this.request(method, path, { name }, signal));
     if (!project(body?.project)) throw new ProjectsApiError("UNAVAILABLE");
     return body.project;
   }

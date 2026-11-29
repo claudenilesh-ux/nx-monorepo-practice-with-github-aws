@@ -6,6 +6,27 @@ const project = { id: '11111111-1111-4111-8111-111111111111', name: 'Test', slug
 const response = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
 
 afterEach(() => jest.restoreAllMocks());
+it('maps a lookup limit response without reporting a successful grant', async () => {
+  jest.spyOn(global, 'fetch').mockResolvedValue(response(429, { error: { code: 'LOOKUP_RATE_LIMITED' } }));
+  await expect(new ProjectsApi('http://localhost:3001', async () => 'session').grant(project.id, 'person@example.com', 'VIEWER')).rejects.toMatchObject({ code: 'LOOKUP_RATE_LIMITED' });
+});
+it('validates shared and direct project roles and rejects unknown roles', async () => {
+  jest.spyOn(global, 'fetch').mockResolvedValueOnce(response(200, { projects: [{ ...project, accessRole: 'VIEWER' }] })).mockResolvedValueOnce(response(200, { project: { ...project, accessRole: 'EDITOR' } })).mockResolvedValueOnce(response(200, { project: { ...project, accessRole: 'ADMIN' } }));
+  const api = new ProjectsApi('http://localhost:3001', async () => 'session');
+  expect(await api.listShared()).toEqual([{ ...project, accessRole: 'VIEWER' }]);
+  expect(await api.detail(project.id)).toEqual({ ...project, accessRole: 'EDITOR' });
+  await expect(api.detail(project.id)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+});
+it('uses explicit collaborator operations and validates their results', async () => {
+  const member = { id: project.id, userId: 'recipient', role: 'VIEWER', email: null };
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce(response(200, { collaborators: [member] })).mockResolvedValueOnce(response(201, { collaborator: member })).mockResolvedValueOnce(response(200, { collaborator: { ...member, role: 'EDITOR' } })).mockResolvedValueOnce(response(204));
+  const api = new ProjectsApi('http://localhost:3001', async () => 'session');
+  expect(await api.collaborators(project.id)).toEqual([member]);
+  expect(await api.grant(project.id, 'person@example.com', 'VIEWER')).toEqual(member);
+  expect(await api.changeRole(project.id, member.id, 'EDITOR')).toEqual({ ...member, role: 'EDITOR' });
+  await api.revoke(project.id, member.id);
+  expect(fetchMock.mock.calls[1][1]?.body).toBe('{"email":"person@example.com","role":"VIEWER"}');
+});
 it('sends a fresh token and handles all project contracts', async () => {
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce(response(200, { projects: [project] })).mockResolvedValueOnce(response(201, { project })).mockResolvedValueOnce(response(200, { project })).mockResolvedValueOnce(response(204));
   const token = jest.fn().mockResolvedValue('session');

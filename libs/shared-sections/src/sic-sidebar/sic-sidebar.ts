@@ -12,13 +12,16 @@ export class SicSidebar extends LitElement {
     selectedId: { attribute: false },
     loading: { type: Boolean },
     loadError: { type: Boolean },
+    sharedProjects: { attribute: false },
+    sharedLoading: { type: Boolean },
+    sharedLoadError: { type: Boolean },
   };
 
   static override styles = css`
     :host {
       position: absolute;
-      inset: 0 auto 0 0;
-      width: min(var(--sidebar-width), 100%);
+      inset: var(--space-3) auto var(--space-3) var(--space-3);
+      width: min(var(--sidebar-width), calc(100% - 2 * var(--space-3)));
       pointer-events: none;
       z-index: 1;
     }
@@ -31,7 +34,7 @@ export class SicSidebar extends LitElement {
       background: var(--bg-surface);
       border: var(--border-width) solid var(--border-default);
       border-radius: var(--radius-lg);
-      transform: translateX(-100%);
+      transform: translateX(calc(-100% - var(--space-3)));
       transition: transform var(--motion-sidebar) ease;
       pointer-events: none;
       overflow: hidden;
@@ -42,8 +45,9 @@ export class SicSidebar extends LitElement {
       align-items: center;
       justify-content: space-between;
       padding: var(--space-3) var(--space-4);
+      border-bottom: var(--border-width) solid var(--border-default);
     }
-    h2 { font-size: var(--font-size-lg); margin: 0; }
+    h2 { font-size: var(--font-size-sm); margin: 0; }
     uic-tabs {
       display: flex;
       flex-direction: column;
@@ -54,7 +58,7 @@ export class SicSidebar extends LitElement {
     }
     uic-scroll-area { height: 100%; min-height: 0; }
     uic-empty-state { padding: var(--space-4); }
-    footer { flex: 0 0 auto; padding: var(--space-4); }
+    footer { flex: 0 0 auto; padding: var(--space-3); border-top: var(--border-width) solid var(--border-default); }
     @media (prefers-reduced-motion: reduce) {
       aside { transition: none; }
     }
@@ -66,10 +70,13 @@ export class SicSidebar extends LitElement {
   declare selectedId: string | null;
   declare loading: boolean;
   declare loadError: boolean;
+  declare sharedProjects: (Project & { accessRole: 'EDITOR' | 'VIEWER' })[];
+  declare sharedLoading: boolean;
+  declare sharedLoadError: boolean;
 
   private readonly items = [
     { id: 'mine', label: 'My Projects' },
-    { id: 'shared', label: 'Shared' },
+    { id: 'shared', label: 'Shared with me' },
   ];
 
   constructor() {
@@ -80,6 +87,9 @@ export class SicSidebar extends LitElement {
     this.selectedId = null;
     this.loading = false;
     this.loadError = false;
+    this.sharedProjects = [];
+    this.sharedLoading = false;
+    this.sharedLoadError = false;
   }
 
   private emit(name: string) {
@@ -132,14 +142,17 @@ export class SicSidebar extends LitElement {
         >
           <uic-scroll-area slot="panel-mine">
             ${this.loading ? html`<p role="status">Loading projects…</p>` : this.loadError ? html`<p>Projects could not be loaded.</p>` : this.projects.length ? this.projects.map(project => html`
-              <uic-list-item label=${project.name} secondary=${project.slug} ?selected=${project.id === this.selectedId}
+              <uic-list-item label=${project.name} ?selected=${project.id === this.selectedId}
                 @uic-select=${(event: Event) => this.projectAction(event, 'project-select', project.id)}
                 @uic-edit=${(event: Event) => this.projectAction(event, 'project-edit', project.id)}
                 @uic-delete=${(event: Event) => this.projectAction(event, 'project-delete', project.id)}></uic-list-item>
             `) : html`<uic-empty-state heading="No projects yet"></uic-empty-state>`}
           </uic-scroll-area>
           <uic-scroll-area slot="panel-shared">
-            <uic-empty-state heading="No shared projects yet"></uic-empty-state>
+            ${this.sharedLoading ? html`<p role="status">Loading shared projects…</p>` : this.sharedLoadError ? html`<p role="alert">Shared projects could not be loaded.</p><uic-button @click=${() => this.emit('shared-retry')}>Retry</uic-button>` : this.sharedProjects.length ? this.sharedProjects.map(project => html`
+              <uic-list-item label=${project.name} secondary=${project.accessRole === 'EDITOR' ? 'Editor' : 'Viewer'} ?selected=${project.id === this.selectedId} .hideActions=${true}
+                @uic-select=${(event: Event) => this.projectAction(event, 'project-select', project.id)}></uic-list-item>
+            `) : html`<p>No projects have been shared with you yet.</p>`}
           </uic-scroll-area>
         </uic-tabs>
 
