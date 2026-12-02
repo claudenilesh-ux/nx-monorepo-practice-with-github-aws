@@ -10,12 +10,16 @@ const errors = {
   UNAUTHORIZED: [401, 'Authentication required'],
   FORBIDDEN: [403, 'You do not have permission for this action'],
   PROJECT_NOT_FOUND: [404, 'Project not found'],
+  REVISION_CONFLICT: [409, 'The diagram has changed since it was loaded'],
+  IDEMPOTENCY_KEY_REUSED: [409, 'This operation ID was already used for a different save'],
+  PAYLOAD_TOO_LARGE: [413, 'Request body is too large'],
   ACCESS_UNAVAILABLE: [503, 'Authorization is unavailable'],
+  DIAGRAM_UNAVAILABLE: [503, 'Diagram storage is unavailable'],
 } as const;
 
-function fail(response: Response, code: keyof typeof errors) {
+export function fail(response: Response, code: keyof typeof errors, details: { currentRevision?: number } = {}) {
   const [status, message] = errors[code];
-  response.status(status).json({ error: { code, message } });
+  response.status(status).json({ error: { code, message, ...details } });
 }
 
 /**

@@ -268,3 +268,15 @@ At the verified baseline, apps/next-app/src/app/editor/component-catalog.ts cont
 The existing Diagram Prisma schema has no models. Preserve separate migration/runtime credentials, guarded migration target, database identity probe and bounded shutdown. The current service exposes only /health. Existing userGuard and projectAccess must protect the new endpoints; validate the bounded save body before the fresh WRITE decision and keep that decision adjacent to transaction admission. Verify actual database/role identity at the protected operation boundary, not merely via an earlier health response.
 
 The isolated activation gate must not become a normal-development opt-in bypass: verify test-profile database identity and isolated Project Service fixtures before enabling test persistence. Ordinary development must remain health-only with respect to diagram persistence until the approved deletion lifecycle. Use guarded local test runtime for 13.03 and dependent isolated integration in 13.04–13.05. Exact gate configuration, transaction bounds, receipt pruning mechanism and race reconciliation implementation are implementation details to document; flag any decision that would change approved behavior before coding it. Do not apply normal-development migrations, change privileges, or reset databases based solely on specification approval. Present the actual migration and grant SQL and obtain applicable authorization first.
+
+---
+
+## Post-approval clarification C1 — receipt retention (2 December 2026)
+
+**Everything above this line is the original approved revision `ef8416213564dd1a838c8fcef401b8c80ce362f3`, unchanged.** This section was added later, on the developer's publication instruction of 2 December 2026, which makes it subject to developer approval. Explicit approval is to be confirmed with Feature 13.03 acceptance. It clarifies R7 and D11 and changes no API contract.
+
+- The 24-hour limit is a strict logical retry-recognition window.
+- Expired receipts must never be honoured for idempotent replay.
+- Physical deletion may occur during a subsequent successful save of the same diagram.
+- The maximum of 1,000 stored receipts per diagram remains enforced.
+- Scheduled physical cleanup is deferred for consideration in Feature 13.06.

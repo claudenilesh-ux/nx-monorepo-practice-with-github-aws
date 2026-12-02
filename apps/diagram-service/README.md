@@ -1,6 +1,6 @@
-# Diagram Service (Features 13.01-13.02)
+# Diagram Service (Features 13.01-13.03)
 
-Independent Express and TypeScript service for future diagram persistence. The running service exposes only `GET /health`, with a guarded PostgreSQL connection and a Prisma client with no models. It starts without the Project or Notification services and uses no Kafka or Redis.
+Independent Express and TypeScript service for diagram persistence. In normal development it exposes only `GET /health`; the diagram API exists for isolated tests (below). It starts without the Project or Notification services and uses no Kafka or Redis.
 
 ## Run
 
@@ -19,7 +19,7 @@ The target guard accepts only a loopback URL for database `archloom_diagrams` an
 
 ## Authorization (Feature 13.02)
 
-No diagram route exists yet. Feature 13.03 mounts routes behind these server-only pieces:
+`src/diagram-routes.ts` mounts the diagram routes behind these server-only pieces:
 
 ```ts
 const { clerk, project } = loadAccessConfig();                 // throws unless all six variables are valid
@@ -31,9 +31,21 @@ router.put('/:projectId', allow('WRITE'), save);
 
 Every call asks the Project Service (`POST /internal/v1/diagram-access/resolve`) with a 60 s RS256 token bound to user, project and action; one 2 s deadline from the start of the call (signing to parsing), no cache, no retry. The token is not single-use: `jti` is not recorded, so a captured token can repeat the same lookup until it expires. Public outcomes: 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN` (viewer writing), 404 `PROJECT_NOT_FOUND`, 503 `ACCESS_UNAVAILABLE`. Contract: `libs/diagram-access`.
 
-Before real writes (13.03): a request authorized just before a revocation may still be in flight, so an in-flight write policy is required.
+A save authorized just before a revocation may still finish within its transaction bounds (2 s to start, 3 s enforced by PostgreSQL). Every new request and retry is authorized again.
 
 **Local keys.** Generate a Diagram-only pair; put the private key and its ID in `apps/diagram-service/.env.local` (`DIAGRAM_SIGNING_KEY`, `DIAGRAM_SIGNING_KEY_ID`) and `{"<id>":"<public PEM>"}` in `apps/express-api/.env.local` as `DIAGRAM_SERVICE_PUBLIC_KEYS`, then restart the Project Service. An empty value rejects every Diagram call; a key shared with the Notification Service stops startup.
+
+## Persistence (Feature 13.03, isolated tests only)
+
+`GET` and `PUT /api/projects/:projectId/diagram`; contract in `docs/context/feature-specs/13-diagram-persistence/03-diagram-persistence-api.spec.md`.
+
+| Setting | Effect |
+|---|---|
+| `DIAGRAM_PERSISTENCE` unset | Off: diagram routes do not exist |
+| `DIAGRAM_PERSISTENCE=isolated-test` with `RUN_DATABASE_TESTS=1`, all authorization variables, an access URL not on port 3001 and a key ID starting with `isolated-test-` | On, against `archloom_diagrams_test` only |
+| Anything else | Startup fails |
+
+No setting enables it for normal development before Feature 13.06 is accepted. After a 503 the outcome of a save is unknown: repeat the identical request (same `operationId`) within 24 hours.
 
 ## Tests
 
@@ -64,4 +76,4 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO archloom_diagrams_test;
 ```
 
-No tables exist and no migration was created. Table and sequence grants for the runtime roles arrive with the first reviewed migration (Feature 13.03). Migrations will use `DIAGRAM_MIGRATION_URL` (administrator, loopback, matching `DIAGRAM_MIGRATION_TARGET`), never runtime configuration. Rollback, on request only: drop these two databases and roles.
+Migrations use `DIAGRAM_MIGRATION_URL` (administrator `archloom_local`, loopback, matching `DIAGRAM_MIGRATION_TARGET`), never runtime configuration, and need explicit approval each time. Supply the URL privately: `RUN_DATABASE_TESTS=1 DIAGRAM_MIGRATION_TARGET=archloom_diagrams_test npx prisma migrate deploy --config apps/diagram-service/prisma.config.ts`, then run `prisma/runtime-grants-test.sql` in an administrator psql session on that database. Both were applied to `archloom_diagrams_test` only; `archloom_diagrams` has no tables. Database tests leave synthetic diagrams behind because the runtime role cannot delete them. Rollback, on request only: drop these two databases and roles.
