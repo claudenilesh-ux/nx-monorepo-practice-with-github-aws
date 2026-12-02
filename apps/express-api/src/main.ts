@@ -8,6 +8,7 @@ import * as path from "path";
 import { disconnectPrisma } from "./app/database/prisma";
 import { projectsRouter } from "./app/projects/projects.routes";
 import { internalNotificationRouter } from "./app/projects/notification-access-runtime";
+import { closeRedis, startRedis } from "./app/redis/redis-runtime";
 
 const app = express();
 app.use("/internal/v1/notification-access", internalNotificationRouter());
@@ -28,6 +29,8 @@ const server = app.listen(port, host, async (error?: Error) => {
     return;
   }
   console.log(`Listening at http://localhost:${port}/api`);
+  // Non-blocking: Redis may be down without affecting project routes.
+  startRedis();
   // Set when Nx waits for this server to be ready
   if (process.env.NX_READY_SIGNAL_SOCKET) {
     try {
@@ -56,6 +59,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     shuttingDown = true;
     server.close(async () => {
       try {
+        // Redis first: it stops reconnect work within its own 1.5 s budget and never throws.
+        await closeRedis().catch(() => undefined);
         await disconnectPrisma();
         process.exitCode = 0;
       } catch {

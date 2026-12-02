@@ -14,7 +14,7 @@ Configure the existing app-local settings, then run from the workspace root:
 npm run dev:archloom
 ```
 
-The command uses Prisma Postgres, then starts the Next.js editor at http://localhost:3000/editor and Express at http://localhost:3001. Press Ctrl+C to stop both application processes. For local PostgreSQL, start Docker Desktop and run `npm run dev:archloom -- --local`; it waits for database health and preserves the volume on shutdown.
+The command uses Prisma Postgres, then starts the Next.js editor at http://localhost:3000/editor and Express at http://localhost:3001. Press Ctrl+C to stop both application processes. For the full local stack, start Docker Desktop and run `npm run dev:archloom -- --local` (see [Local launcher](#local-launcher)); it waits for infrastructure health and preserves all volumes on shutdown.
 
 To skip Compose for an already running local PostgreSQL instance, set `ARCHLOOM_SKIP_LOCAL_DATABASE=1` when running the command. For Prisma Postgres, use the cloud mode below.
 
@@ -22,7 +22,7 @@ To skip Compose for an already running local PostgreSQL instance, set `ARCHLOOM_
 
 Use the existing Prisma Postgres Free-plan development database. In the ignored Express cloud profile, the developer privately sets `DATABASE_URL` to the pooled TCP URL and `DIRECT_URL` to the matching direct TCP URL from Prisma Console, both with `sslmode=require`. Do not share or commit those values. Process variables take precedence; the loader then reads the cloud profile before the existing local profile. Check for stale inherited database variables before selecting cloud. Keep database values out of frontend configuration.
 
-Select cloud with `npm run dev:archloom -- --cloud`; it skips Compose. Use `npm run dev:archloom -- --local` for local PostgreSQL. Prisma CLI commands select cloud using `ARCHLOOM_DATABASE_PROFILE=cloud`; runtime uses the pooled endpoint and CLI/Studio the direct endpoint. See [Prisma connection guidance](https://www.prisma.io/docs/postgres/database/connecting-to-your-database).
+Select cloud with `npm run dev:archloom -- --cloud`; it skips Compose. Use `npm run dev:archloom -- --local` for the full local stack (PostgreSQL, Kafka, Redis, apps and workers). Prisma CLI commands select cloud using `ARCHLOOM_DATABASE_PROFILE=cloud`; runtime uses the pooled endpoint and CLI/Studio the direct endpoint. See [Prisma connection guidance](https://www.prisma.io/docs/postgres/database/connecting-to-your-database).
 
 The current cloud database contains the approved restored records and migration history. Check migrations with `ARCHLOOM_DATABASE_PROFILE=cloud npx prisma migrate status`; use `migrate deploy` only for approved pending migrations. Preserve the local volume and never reset either database. Roll back with `--local`; cloud-only writes are not synchronized back.
 
@@ -205,13 +205,67 @@ npx prisma studio
 open docker desktop app
 open -a Docker
 
+## Local launcher
+
+One command, `tools/dev-archloom.cjs`, owns local startup and lifecycle (helpers in `tools/archloom-control.cjs`).
+
+```sh
+npm run dev:archloom -- --local                 # PostgreSQL, Kafka, Redis, Next.js, Project Service, Notification Service and workers; MOCK email
+npm run dev:archloom -- --local --live-email    # same, but real SMTP delivery; keeps every existing live guard (migrations, live topic, SMTP config, HTTPS certificate)
+npm run dev:archloom -- --cloud                 # unchanged: cloud database, no Compose
+npm run archloom:status                         # launcher, processes, endpoints and container health, probed live
+npm run archloom:start -- redis                 # postgres | kafka | redis; start only that Compose service (never recreates a healthy one)
+npm run archloom:stop -- redis                  # stop only that service, volume kept; applications keep running
+npm run archloom:restart -- redis               # Project Service reconnects by itself
+npm run archloom:stop -- apps                   # graceful SIGTERM of the launcher and every process it started
+npm run archloom:stop                           # apps, then postgres, kafka and redis (docker compose stop; never down, -v or volume commands)
+```
+
+- Redis is optional: if it cannot start, the launcher warns and everything else runs. Redis settings reach only Project Service.
+- Only one launcher can run: a second start is refused with the running pid. The lock is `tmp/archloom/launcher.json` (git-ignored); a stale lock from a crash is replaced automatically.
+- `status` reads that lock plus live checks (process liveness, TCP probes of Express, Next.js and Notification Service, `docker compose ps`). A launcher started before this feature has no lock and is reported as not running; stop it with Ctrl+C.
+- Lifecycle commands address only the Archloom Compose services `postgres`, `kafka` and `redis`. Data volumes are never removed.
+
+## Local Redis (Feature 12B.01)
+
+Redis 8.2.11 runs from the same Compose project, loopback only (`127.0.0.1:6379`), password-protected, AOF `everysec`, `maxmemory 128mb` with `noeviction`, data in the named volume `archloom-redis-data`. Set `REDIS_PASSWORD` in `apps/express-api/.env.local` (see `.env.example`). `npm run dev:archloom -- --local` starts Redis after PostgreSQL and Kafka; a Redis failure only prints a warning.
+
+```
+docker compose --env-file apps/express-api/.env.local up -d --wait redis     # start only Redis
+docker compose --env-file apps/express-api/.env.local stop redis             # stop; keeps the volume
+docker exec -it nx-learning-redis-1 sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli'   # secure CLI
+```
+
+Never run `docker compose down -v`, `FLUSHALL` or `FLUSHDB`. Practise only on keys named `archloom:learning:*`.
+
+After any Redis restart (or on a fresh Redis) the share-grant recipient lookup returns `503 RATE_LIMIT_UNAVAILABLE` with `Retry-After` for up to 60 seconds (restart-safety quarantine, Feature 12B.05); all other routes are unaffected. With `--cloud` Redis is never enabled, so those lookups always return the same 503.
+
+### Express Redis client (Feature 12B.02)
+
+Express opens one managed node-redis client (`apps/express-api/src/app/redis/`) after it starts listening. Settings: `REDIS_PASSWORD` (required to enable), optional `REDIS_URL` (credential-free loopback `redis://` only, default `redis://127.0.0.1:6379`) and `REDIS_COMMAND_TIMEOUT_MS` (50-5000, default 500). Redis stays off on the cloud profile. A log line `Redis ready` / `Redis connection problem: <reason>` shows the state; project routes never depend on it yet.
+
+```
+RUN_REDIS_TESTS=1 npx jest -c apps/express-api/jest.config.cts apps/express-api/src/app/redis   # unit + real-Redis tests (synthetic keys only)
+lsof -nP -a -p <express-pid> -iTCP:6379                                                           # one connection per Express process
+docker exec nx-learning-redis-1 sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli client list'    # lib-name=node-redis rows
+docker compose --env-file apps/express-api/.env.local stop redis                                  # outage; Express keeps serving, reconnects on start
+```
+
 ## Project outbox publisher (isolated acceptance)
 
 `npx nx run express-api:outbox-build` builds the separate publisher in `dist/apps/express-api-outbox`; `npx nx run express-api:outbox` runs it. Its native Confluent Kafka module must match the active Node version. The publisher accepts the guarded isolated-test profile or the explicit local-development profile, each with separate targets and environment-bound records. Both publisher migrations passed isolated Step A verification; integrated local-development acceptance remains open.
 
+## Automated browser sign-in (Feature 12B.02A)
+
+Coding agents sign in to the local editor through Chrome DevTools MCP without manual steps, using four Clerk development test accounts (`archloom-owner|editor|viewer|outsider+clerk_test@example.com`) and Clerk's test code `424242`. The canonical procedure, sign-in script, fixture recipe and expected role results are in [`docs/context/ai-workflow-rules.md`](docs/context/ai-workflow-rules.md) ("Automated Browser Authentication").
+
+- Setup: start the stack with `npm run dev:archloom -- --local` (mock email). `.mcp.json` adds the `archloom-browser` MCP server (`--isolated`: fresh temporary profile each launch); restart Claude Code once and approve the project server. Until then `chrome-devtools-viva` is the same isolated server.
+- Switch account: `window.Clerk.signOut()`, open `/sign-in`, run the script with another email, type `424242`.
+- Troubleshooting: "profile is already in use" means the non-isolated `chrome-devtools` server was used (use an `--isolated` one; do not delete lock files). A Cloudflare "Verifying your request" page on UI sign-up is a bot check; do not bypass it. Missing accounts are created through the Clerk Backend API, development keys only. Sign-in shows a password step for Owner: choose "Use another method" then "Email code".
+
 ## Local notification pipeline
 
-`npm run dev:archloom -- --local --notifications` selects real SMTP delivery; add `--mock-email` for mock delivery. Live mode fails closed when the reviewed migrations, dedicated live topic, SMTP configuration or HTTPS certificate are missing. See [local SMTP setup](docs/context/local-smtp-setup.md) for Gmail app-password steps, retry and uncertain-delivery rules, mock isolation and Amazon SES. SMTP has no idempotency, so an email whose delivery is uncertain is never resent. An SMTP outage does not stop the services. The app opens at `https://localhost:3443/editor`. Ctrl+C stops application processes. Existing `--local` and cloud startup modes remain separate.
+`npm run dev:archloom -- --local` starts this pipeline in mock delivery by default; `--live-email` selects real SMTP delivery (`--notifications` and `--mock-email` are accepted for compatibility, and `--notifications` alone now means mock, never real email). Live mode fails closed when the reviewed migrations, dedicated live topic, SMTP configuration or HTTPS certificate are missing. See [local SMTP setup](docs/context/local-smtp-setup.md) for Gmail app-password steps, retry and uncertain-delivery rules, mock isolation and Amazon SES. SMTP has no idempotency, so an email whose delivery is uncertain is never resent. An SMTP outage does not stop the services. The app opens at `https://localhost:3443/editor`. Ctrl+C stops application processes. Existing `--local` and cloud startup modes remain separate.
 
 Mock mode uses `archloom-local-project-access` and group `archloom-local-notifications`; live mode requires the separate `archloom-local-project-access-live` topic and `archloom-local-notifications-live` group. Both use `archloom-local-notification-dlt`. The live topic exists and the SMTP mode migrations are applied to the local and isolated databases. Run `nvm use` to select Node 22.23.2. Old unclassified outbox records remain untouched, and historical mock jobs never become live jobs.
 
@@ -224,3 +278,29 @@ On 30 November 2026 the user reported 13 Owner, Editor, Viewer and revoked-acces
 The isolated database connections were verified by query as `archloom_test` / `archloom_project_test` and `archloom_notifications_test` / `archloom_notification_test`. The existing port 3001 API queried as `archloom` / `archloom_project_dev`, so test writes used an isolated API on port 3101. Focused backend and frontend Jest suites, lint, typecheck and both production builds passed. During a Kafka outage, an isolated UI grant committed; after broker recovery its event reached one mock SENT job and acceptance. A later isolated test verified automatic consumer session recovery and deduplicated replay after an injected uncommitted offset failure. Production process supervision remains open. Five synthetic collaborator rows were inspected at desktop, tablet and mobile; final visual approval remains open.
 
 With the local Kafka broker running, `node tools/test-kafka-ack-loss.cjs` creates a disposable topic and uses a loopback proxy to drop one Produce acknowledgement. It verifies that the internal retry leaves one broker record and removes the topic. The proxy uses port 19093.
+
+Start Redis:
+docker compose --env-file apps/express-api/.env.local up -d --wait redis
+
+Stop Redis:
+docker compose --env-file apps/express-api/.env.local stop redis
+
+npm run dev:archloom -- --local
+
+Start individual services
+npm run archloom:start -- redis
+npm run archloom:start -- kafka
+npm run archloom:start -- postgres
+
+Stop individual services
+npm run archloom:stop -- redis
+npm run archloom:stop -- kafka
+npm run archloom:stop -- postgres
+
+Restart individual services
+npm run archloom:restart -- redis
+npm run archloom:restart -- kafka
+npm run archloom:restart -- postgres
+
+Service status dashboard in terminal
+npm run archloom:status

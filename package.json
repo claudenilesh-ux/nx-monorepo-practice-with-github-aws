@@ -4,6 +4,10 @@
   "license": "MIT",
   "scripts": {
     "dev:archloom": "node tools/dev-archloom.cjs",
+    "archloom:status": "node tools/dev-archloom.cjs status",
+    "archloom:start": "node tools/dev-archloom.cjs start",
+    "archloom:stop": "node tools/dev-archloom.cjs stop",
+    "archloom:restart": "node tools/dev-archloom.cjs restart",
     "postinstall": "node tools/patch-kafkajs.cjs"
   },
   "private": true,
@@ -96,6 +100,7 @@
     "pg": "8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "redis": "^6.4.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.9.1"
   }

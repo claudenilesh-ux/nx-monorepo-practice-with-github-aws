@@ -43,7 +43,31 @@ services:
       retries: 12
       start_period: 30s
     stop_grace_period: 30s
+  redis:
+    image: redis:8.2.11
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    # Refuse to start without a password; the password never appears in the process arguments of the host.
+    command:
+      - sh
+      - -c
+      - >-
+        [ -n "$$REDIS_PASSWORD" ] || { echo 'REDIS_PASSWORD is not set' >&2; exit 1; };
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --appendfsync everysec
+        --maxmemory 128mb --maxmemory-policy noeviction --dir /data
+    mem_limit: 256m
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
 volumes:
   postgres-data:
   kafka-data:
     name: archloom-kafka-data
+  redis-data:
+    name: archloom-redis-data

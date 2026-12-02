@@ -3,6 +3,8 @@ import { getPrisma } from "../database/prisma";
 import { randomUUID } from "node:crypto";
 import { validateProjectAccessGranted } from "@nx-learning/notification-events";
 import { validateProjectDevelopmentTarget } from "../config/load-local";
+import { getRedis } from "../redis/redis-runtime";
+import { createSlidingWindowLimiter } from "../redis/sliding-window-limiter";
 
 export class ProjectError extends Error {
   constructor(
@@ -15,23 +17,18 @@ export class ProjectError extends Error {
   }
 }
 
-// shortcut: process-local protection only; use shared enforcement before multi-replica deployment.
-const lookupAttempts = new Map<string, number[]>();
-function reserveLookup(ownerId: string) {
-  const now = Date.now();
-  for (const [owner, times] of lookupAttempts) {
-    const active = times.filter(time => time > now - 60_000);
-    if (active.length) lookupAttempts.set(owner, active);
-    else lookupAttempts.delete(owner);
-  }
-  const attempts = lookupAttempts.get(ownerId);
-  if (attempts && attempts.length >= 10) {
-    throw new ProjectError(429, 'LOOKUP_RATE_LIMITED', 'Too many lookup attempts. Try again later.', Math.max(1, Math.ceil((attempts[0] + 60_000 - now) / 1000)));
-  }
-  if (!attempts && lookupAttempts.size >= 10_000) {
-    throw new ProjectError(429, 'LOOKUP_RATE_LIMITED', 'Too many lookup attempts. Try again later.', 60);
-  }
-  lookupAttempts.set(ownerId, [...(attempts ?? []), now]);
+// Shared recipient-lookup quota: 10 per owner per rolling 60 s across projects and Express instances (Redis).
+// Fails closed: Redis disabled, down, timed out or malformed all become 503. Never retried, never counted locally.
+async function reserveLookup(ownerId: string) {
+  const redis = getRedis();
+  const unavailable = () => new ProjectError(503, 'RATE_LIMIT_UNAVAILABLE', 'Rate limiting unavailable');
+  if (!redis) throw unavailable();
+  let decision;
+  try { decision = await createSlidingWindowLimiter(redis, { scope: 'recipient-lookup-v1', limit: 10, windowMs: 60_000 }).check(ownerId); }
+  catch { throw unavailable(); }
+  // Quarantine after a Redis restart: quota history may be lost, so no fresh admission. Same 503 code, plus the time left.
+  if (decision.quarantined) throw new ProjectError(503, 'RATE_LIMIT_UNAVAILABLE', 'Rate limiting unavailable', decision.retryAfterSeconds);
+  if (!decision.allowed) throw new ProjectError(429, 'LOOKUP_RATE_LIMITED', 'Too many lookup attempts. Try again later.', decision.retryAfterSeconds);
 }
 
 export function projectName(body: unknown): { name: string; slug: string } {
@@ -128,7 +125,7 @@ export async function listProjectCollaborators(userId: string, id: string, looku
 export async function grantProjectAccess(userId: string, id: string, body: unknown, lookup: (email: string) => Promise<string | null>) {
   const { email, role } = collaboratorInput(body);
   await requireProjectOwner(userId, id);
-  reserveLookup(userId);
+  await reserveLookup(userId);
   let recipient: string | null;
   try { recipient = await lookup(email); }
   catch { throw new ProjectError(503, 'IDENTITY_UNAVAILABLE', 'Identity provider unavailable'); }

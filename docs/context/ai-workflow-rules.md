@@ -38,6 +38,47 @@ Do not edit node_modules, generated output, lockfiles manually, unrelated applic
 - Browser-accessible changes: use Chrome DevTools MCP to test Next.js `http://localhost:3000/editor` when available; inspect console, errors, network, DOM, and capture meaningful screenshots. API target: `http://localhost:3001/api/health` and relevant project endpoints. Check desktop and 390px viewport for UI. Run relevant shared-library tests when shared components change. If MCP or another target is unavailable, report NOT RUN/BLOCKED; do not claim a pass. Before editor routes exist, use actual generated root routes.
 - Update tracker with real evidence, exact commands, PASS/FAIL/NOT RUN, and next unit. Keep specs synchronized only with approved decisions.
 
+## Automated Browser Authentication (canonical procedure)
+
+Use whenever browser verification needs a signed-in user (Feature 12B.02A; evidence in the tracker). No manual sign-in, no personal Chrome profile, no new dependency, no auth bypass.
+
+**Browser.** Use a Chrome DevTools MCP server started with `--isolated` (fresh temporary profile, no lock conflicts). Project config `.mcp.json` defines `archloom-browser` for this (needs one Claude Code restart and project-server approval); **Approved fallback (developer decision 2026-12-02):** when `archloom-browser` tools are not exposed to the session (ToolSearch finds nothing), use `chrome-devtools-viva`, the previously verified `--isolated` server (fresh temporary profile), for the same procedure; record in the evidence which server was used and why. The fallback never extends to the plain `chrome-devtools` server or `plugin_chrome-devtools-mcp` (shared persistent personal profile): never use those. Confirm isolation first (`list_pages` shows only your own pages; no signed-in personal session). For a clean session mid-test, `new_page` with a new `isolatedContext` name; never delete lock files or kill browsers.
+
+**Pre-flight (before any write).** Express and Next `CLERK_*` keys are `pk_test_`/`sk_test_` for the same instance (decode the publishable key; print prefixes only), `DATABASE_URL` host is 127.0.0.1, and the delivery process runs `NOTIFICATION_DELIVERY_MODE=mock` (launcher `mode` in `tmp/archloom/launcher.json` reads "mock email"; start with `npm run dev:archloom -- --local`). If any check fails, stop dependent tests.
+
+**Identities** (Clerk development instance, retained between runs; project-specific roles, not Clerk roles):
+
+| Scenario | Email | Notes |
+|---|---|---|
+| Owner | `archloom-owner+clerk_test@example.com` | has an unrecorded random password; sign in with the email code |
+| Editor / Viewer / Outsider | `archloom-editor+clerk_test@example.com`, `…viewer…`, `…outsider…` | passwordless; email code only |
+
+**Sign in / switch.** (1) Check identity: `window.Clerk.user?.primaryEmailAddress?.emailAddress`. (2) If different, `await window.Clerk.signOut()` then navigate to `http://localhost:3000/sign-in`. (3) Run the script below via `evaluate_script` with the wanted email; it ends with the focused code field. (4) `type_text` `424242` (Clerk's documented test code; works only for `+clerk_test` emails in development). (5) Wait for "My Projects" on `/editor`, re-check identity, then run scoped checks. Retry at most twice; then report the blocker.
+
+```js
+async () => { const email = 'archloom-editor+clerk_test@example.com';
+  const w = ms => new Promise(r => setTimeout(r, ms));
+  const until = async (f, n = 80) => { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await w(250); } return null; };
+  const btn = t => [...document.querySelectorAll('button,a')].find(b => t.test(b.textContent.trim()));
+  const head = () => document.querySelector('h1')?.textContent.trim();
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const inp = await until(() => document.querySelector('input[name=identifier],input[type=email],input[type=text]'));
+  inp.focus(); set.call(inp, email); inp.dispatchEvent(new Event('input', { bubbles: true }));
+  await w(200); btn(/^Continue$/).click();
+  await until(() => /Enter your password|Check your email/.test(head() || ''));
+  if (/Enter your password/.test(head())) { btn(/^Use another method$/).click(); (await until(() => btn(/^Email code to/))).click(); await until(() => /Check your email/.test(head() || '')); }
+  const code = await until(() => document.querySelector('input[autocomplete=one-time-code],input[aria-label*="verification code"]')); code?.focus();
+  return { step: head(), codeField: !!code }; }
+```
+
+**Authenticated evidence without exposing tokens.** Call the API from inside the page and return only status, role and counts: `const t = await window.Clerk.session.getToken({skipCache:true}); fetch('http://localhost:3001/api/projects/<id>', {headers:{Authorization:'Bearer '+t}})`. Never print or save tokens, cookies, `__clerk_db_jwt` URLs, storage or OTP-bearing URLs (`list_network_requests` shows `__clerk_db_jwt`; do not paste it).
+
+**Fixtures.** Owner creates one uniquely named synthetic project through the UI (`12B02A synthetic … <suffix>`), grants Editor and Viewer in the Share dialog (mock mode), leaves Outsider ungranted. Expected existing contract: project read Owner/Editor/Viewer 200 (`accessRole` OWNER/EDITOR/VIEWER), Outsider 404 `PROJECT_NOT_FOUND` (UI: "You don't have access"); collaborators list Owner 200, Editor/Viewer 403 `FORBIDDEN`, Outsider 404. Do not claim mutation or diagram-persistence enforcement from these reads. Clean up by deleting only your fixture project in the UI; keep the test identities.
+
+**Blockers.** A Cloudflare Turnstile "protect-check" can appear on repeated UI sign-ups. Do not click or evade it. A missing identity is provisioned in the verified development instance only, through the Clerk Backend API with the local `CLERK_SECRET_KEY` read in-process (never printed): `POST https://api.clerk.com/v1/users` with `{"email_address":["<email>"],"skip_password_requirement":true}`. Ask the developer only for real external blockers (Clerk dashboard policy, instance mismatch, MCP restart).
+
+**Report** actual identity, project role and runtime outcome for every identity-sensitive check; never PASS without them.
+
 ## Final report
 
 Objective and result; files changed with paths; summary of diffs; exact tests/build commands and outcomes; browser/API evidence; manual reproduction steps; unrelated failures and known limitations; next action. No fabricated evidence or completion claims.
