@@ -42,8 +42,8 @@ Approved: independent Notification Service with its own database and credentials
 | 04 | Consumer, durable jobs and deduplication | Pending |
 | 05 | Internal service authentication and access revalidation | Pending |
 | 06 | Mock delivery, claims, retries, expiry and DLT | Pending |
-| 07 | Approved UI-10 template and SMTP delivery ([spec](07-smtp-delivery.md)) | Done (scoped) |
-| 08 | Integrated acceptance and documentation ([record](08-acceptance.md)) | Scoped local acceptance done 2026-12-02 |
+| 07 | Approved UI-10 template and SMTP delivery ([spec](07-smtp-email-delivery.spec.md)) | Done (scoped) |
+| 08 | Integrated acceptance and documentation ([record](08-notification-service-acceptance.spec.md)) | Scoped local acceptance done 2026-12-02 |
 
 The status column is the original planning state; the progress tracker is authoritative for every unit.
 
@@ -76,4 +76,4 @@ Never send expired events, including after replay or restore. Removing and regra
 
 ## 6. References
 
-Existing Feature 12 spec: `docs/context/feature-specs/12-project-access-sharing.md` (authoritative for sharing). Retain the original 311-line 12A candidate and latest validation report as historical technical references; do not execute them as approved specs. Original candidate is currently reported at `docs/context/12a-project-sharing-email-notifications.md`. This overview supersedes its organization, not its unresolved safeguards. Detailed decisions and tests must be carried into each unit before approval. UI-10 is the verified email design identifier.
+Existing Feature 12 spec: `docs/context/feature-specs/12-project-access-sharing.spec.md` (authoritative for sharing). Retain the original 311-line 12A candidate and latest validation report as historical technical references; do not execute them as approved specs. Original candidate is currently reported at `docs/context/12a-project-sharing-email-notifications.md`. This overview supersedes its organization, not its unresolved safeguards. Detailed decisions and tests must be carried into each unit before approval. UI-10 is the verified email design identifier.

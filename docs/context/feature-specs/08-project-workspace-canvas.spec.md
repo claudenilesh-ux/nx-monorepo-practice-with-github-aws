@@ -35,7 +35,7 @@ Inspect actual paths and reuse equivalent owners. Expected touch set:
 - `apps/next-app/src/app/editor/projects-api.ts` only if necessary to reuse current typed list contract; no transport redesign.
 - `libs/shared-sections/src/sic-editor-navbar/` and `libs/shared-sections/src/sic-sidebar/` only necessary compatible seams; reuse existing UICs and icon registry. Route/auth state remains in Next.js, not Lit.
 - `apps/next-app/specs/editor.spec.tsx` and focused canvas tests; relevant shared-section tests only if changed. Existing Clerk proxy only if nested routes are not already protected.
-- `docs/context/feature-specs/08-project-workspace-canvas.md`, `docs/context/progress-tracker.md`; update architecture/UI context only if a real boundary or contract changes.
+- `docs/context/feature-specs/08-project-workspace-canvas.spec.md`, `docs/context/progress-tracker.md`; update architecture/UI context only if a real boundary or contract changes.
 
 ## 5. Definition of Done
 

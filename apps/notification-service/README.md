@@ -103,7 +103,7 @@ The current Project Service entry point is HTTP-only. Its internal route rejects
 
 ## Local-development notification mode
 
-The unified launcher selects real SMTP delivery by default; `--mock-email` selects mock mode. Live mode requires the SMTP mode migrations, the dedicated live topic, `NOTIFICATION_SMTP_*` settings and an HTTPS application origin. See [local SMTP setup](../../docs/context/local-smtp-setup.md) for configuration and delivery rules. Only the delivery worker receives SMTP settings from the launcher; other service processes receive blank values. Processes of the same OS user can still read the private file.
+The unified launcher selects real SMTP delivery by default; `--mock-email` selects mock mode. Live mode requires the SMTP mode migrations, the dedicated live topic, `NOTIFICATION_SMTP_*` settings and an HTTPS application origin. See [local SMTP setup](../../docs/runbooks/local-smtp-setup.md) for configuration and delivery rules. Only the delivery worker receives SMTP settings from the launcher; other service processes receive blank values. Processes of the same OS user can still read the private file.
 
 ## Isolated mock delivery (12A.6)
 
@@ -144,7 +144,7 @@ The isolated crash fixtures use `NOTIFICATION_TEST_CRASH_AFTER_RESERVATION=1` or
 
 The [UI-10 review preview](../../docs/context/ui-design/previews/UI-10-email-preview.html) was approved for template implementation. The email renders HTML and plain text, escapes project names, uses the existing `/editor/[projectId]` route and accepts only a configured HTTPS application origin. Browser checks do not establish rendering in every email client.
 
-SMTP (Nodemailer) replaced the earlier Resend adapter on 2026-12-02; see [the spec](../../docs/context/feature-specs/12a/07-smtp-delivery.md). Temporary failures retry after 60 s and 300 s (three attempts, one hour); an attempt that may have reached the server and has an unknown outcome is `DELIVERY_UNKNOWN` and never repeated; mock and SMTP are separated by an immutable per-grant mode, separate topics and groups; Amazon SES needs only configuration changes. Email text elements carry an inline Arial stack. Historical `resend` jobs in the isolated database are kept unchanged and no worker claims them. Adapter and worker tests use injected transports only:
+SMTP (Nodemailer) replaced the earlier Resend adapter on 2026-12-02; see [the spec](../../docs/context/feature-specs/email-notifications/07-smtp-email-delivery.spec.md). Temporary failures retry after 60 s and 300 s (three attempts, one hour); an attempt that may have reached the server and has an unknown outcome is `DELIVERY_UNKNOWN` and never repeated; mock and SMTP are separated by an immutable per-grant mode, separate topics and groups; Amazon SES needs only configuration changes. Email text elements carry an inline Arial stack. Historical `resend` jobs in the isolated database are kept unchanged and no worker claims them. Adapter and worker tests use injected transports only:
 
 ```sh
 npx jest --config apps/notification-service/jest.config.cts --runInBand smtp delivery-runtime-safety email-template

@@ -40,7 +40,7 @@ FailureOutbox -> Failure publisher -> disposable DLT
 
 - `apps/express-api/src/outbox-publisher.ts`, project routes/service and focused tests; `apps/notification-service/src/consumer.ts`, failure publisher and focused tests; existing Kafka patch/config and package manifest/lock only after approval where applicable.
 - `apps/next-app/src/app/editor/share-dialog.tsx`, `projects-api.ts`, existing sharing tests: regression targets, not permission for unrelated UI edits.
-- `docs/context/feature-specs/12-project-access-sharing.md`, `docs/context/feature-specs/12a/overview.md` and units 01–07: acceptance references; update existing tracker row, architecture guide and relevant README with evidence and commands.
+- `docs/context/feature-specs/12-project-access-sharing.spec.md`, `docs/context/feature-specs/email-notifications/overview.md` and units 01–07: acceptance references; update existing tracker row, architecture guide and relevant README with evidence and commands.
 
 ## 5. Out of scope
 
