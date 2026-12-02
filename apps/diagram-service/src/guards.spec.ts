@@ -36,6 +36,7 @@ beforeAll(async () => {
   router.get('/:projectId', projectAccess('READ', resolve), done);
   router.put('/:projectId', projectAccess('WRITE', resolve), done);
   router.get('/', projectAccess('READ', resolve), done); // wiring mistake: no project parameter
+  router.delete('/:projectId', projectAccess('DELETE' as never, resolve), done); // wiring mistake: unsupported action
   app.use('/test-only', router);
   app.get('/unguarded/:projectId', projectAccess('READ', resolve), done); // wiring mistake: no userGuard
   server = await new Promise((ready) => { const listener = app.listen(0, '127.0.0.1', () => ready(listener)); });
@@ -106,6 +107,26 @@ describe('project authorization guard', () => {
     const response = await call(`/test-only/${projectId}`, session());
     expect(response.status).toBe(status);
     expect(await code(response)).toBe(expected);
+  });
+
+  it.each<[string, string, unknown]>([
+    ['VIEWER allowed to write', 'PUT', { outcome: 'ALLOWED', role: 'VIEWER' }],
+    ['unknown role reading', 'GET', { outcome: 'ALLOWED', role: 'ADMIN' }],
+    ['unknown role writing', 'PUT', { outcome: 'ALLOWED', role: 'ADMIN' }],
+    ['missing role', 'GET', { outcome: 'ALLOWED' }],
+    ['owner with an unsupported route action', 'DELETE', { outcome: 'ALLOWED', role: 'OWNER' }],
+    ['unknown outcome', 'GET', { outcome: 'YES', role: 'OWNER' }],
+    ['no result', 'GET', undefined],
+  ])('answers 503 for an inconsistent resolver result: %s', async (_name, method, result) => {
+    resolve.mockResolvedValue(result as AccessOutcome);
+    const response = await call(`/test-only/${projectId}`, session(), { method });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: { code: 'ACCESS_UNAVAILABLE', message: 'Authorization is unavailable' } });
+  });
+
+  it.each([['OWNER', 'GET'], ['OWNER', 'PUT'], ['EDITOR', 'GET'], ['EDITOR', 'PUT'], ['VIEWER', 'GET']])('still admits %s on %s', async (role, method) => {
+    resolve.mockResolvedValue({ outcome: 'ALLOWED', role } as AccessOutcome);
+    expect((await call(`/test-only/${projectId}`, session(), { method })).status).toBe(200);
   });
 
   it('hides unexpected resolver failures', async () => {

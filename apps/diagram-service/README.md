@@ -29,7 +29,7 @@ router.get('/:projectId', allow('READ'), load);                 // the route, ne
 router.put('/:projectId', allow('WRITE'), save);
 ```
 
-Every call asks the Project Service (`POST /internal/v1/diagram-access/resolve`) with a 60 s RS256 token bound to user, project and action; 2 s deadline, no cache, no retry. The token is not single-use: `jti` is not recorded, so a captured token can repeat the same lookup until it expires. Public outcomes: 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN` (viewer writing), 404 `PROJECT_NOT_FOUND`, 503 `ACCESS_UNAVAILABLE`. Contract: `libs/diagram-access`.
+Every call asks the Project Service (`POST /internal/v1/diagram-access/resolve`) with a 60 s RS256 token bound to user, project and action; one 2 s deadline from the start of the call (signing to parsing), no cache, no retry. The token is not single-use: `jti` is not recorded, so a captured token can repeat the same lookup until it expires. Public outcomes: 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN` (viewer writing), 404 `PROJECT_NOT_FOUND`, 503 `ACCESS_UNAVAILABLE`. Contract: `libs/diagram-access`.
 
 Before real writes (13.03): a request authorized just before a revocation may still be in flight, so an in-flight write policy is required.
 

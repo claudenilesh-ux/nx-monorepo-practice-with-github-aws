@@ -86,4 +86,8 @@ describe('diagram service tokens', () => {
     expect(['OWNER', 'EDITOR', 'VIEWER', 'ADMIN', undefined].map((role) => [permits(role, 'READ'), permits(role, 'WRITE')]))
       .toEqual([[true, true], [true, true], [true, false], [false, false], [false, false]]);
   });
+
+  it.each([undefined, null, '', 'read', 'write', 'DELETE', 'ADMIN', ['READ'], {}])('permits no role the unsupported action %p', (action) => {
+    for (const role of ['OWNER', 'EDITOR', 'VIEWER', 'ADMIN', undefined]) expect(permits(role, action)).toBe(false);
+  });
 });

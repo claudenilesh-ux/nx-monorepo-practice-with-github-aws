@@ -80,6 +80,28 @@ describe('authorization client against a fake Project Service', () => {
     expect(calls).toBe(1);
   });
 
+  it.each<[string, unknown]>([
+    ['empty object', {}],
+    ['null error', { error: null }],
+    ['string error', { error: 'PROJECT_NOT_FOUND' }],
+    ['array error', { error: ['PROJECT_NOT_FOUND', 'Project not found'] }],
+    ['missing message', { error: { code: 'PROJECT_NOT_FOUND' } }],
+    ['missing code', { error: { message: 'Project not found' } }],
+    ['non-string message', { error: { code: 'PROJECT_NOT_FOUND', message: 1 } }],
+    ['empty message', { error: { code: 'PROJECT_NOT_FOUND', message: '' } }],
+    ['other code', { error: { code: 'ROUTE_NOT_FOUND', message: 'Project not found' } }],
+    ['extra error field', { error: { ...notFound.error, projectName: 'x' } }],
+    ['extra top-level field', { ...notFound, allowed: true }],
+    ['array body', [notFound]],
+    ['non-JSON', 'Not Found'],
+    ['truncated JSON', '{"error":{"code":"PROJECT_NOT_FOUND"'],
+    ['empty body', ''],
+  ])('treats a 404 with %s as unavailable, not as a missing project', async (_name, body) => {
+    handler = reply(404, body);
+    expect(await resolve()).toEqual({ outcome: 'UNAVAILABLE' });
+    expect(calls).toBe(1);
+  });
+
   it('refuses redirects, without following them', async () => {
     handler = (_req, res) => { res.writeHead(307, { location: url }); res.end(); };
     expect(await resolve()).toEqual({ outcome: 'UNAVAILABLE' });
@@ -96,6 +118,27 @@ describe('authorization client against a fake Project Service', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(1900);
     expect(Date.now() - started).toBeLessThan(3000);
     expect(calls).toBe(1);
+  });
+
+  // The key getter stands in for slow synchronous work (validation, signing) before the request is sent.
+  const slowSigning = (ms: number, timeoutMs: number) => ({
+    url, keyId: 'active', timeoutMs,
+    get key() { const until = performance.now() + ms; while (performance.now() < until); return privateKey; },
+  });
+
+  it('counts signing time against the one deadline', async () => {
+    handler = () => undefined;
+    const started = performance.now();
+    expect(await resolveDiagramAccess(request, slowSigning(400, 600))).toEqual({ outcome: 'UNAVAILABLE' });
+    expect(performance.now() - started).toBeGreaterThanOrEqual(580);
+    expect(performance.now() - started).toBeLessThan(900); // 400 + 600 if the clock only started at fetch
+    expect(calls).toBe(1);
+  });
+
+  it('sends nothing when the deadline passed before the request', async () => {
+    handler = reply(200, allowed);
+    expect(await resolveDiagramAccess(request, slowSigning(150, 100))).toEqual({ outcome: 'UNAVAILABLE' });
+    expect(calls).toBe(0);
   });
 
   it('fails closed on outage, unsafe endpoint and unusable credentials without sending anything', async () => {

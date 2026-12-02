@@ -28,9 +28,10 @@ export function validateAccessRequest(value: unknown): AccessRequest {
   return { userId: v.userId, projectId: v.projectId, action: v.action };
 }
 
-/** OWNER and EDITOR read and write, VIEWER reads; anything else is denied. */
-export function permits(role: unknown, action: DiagramAction): role is ProjectRole {
-  return role === 'OWNER' || role === 'EDITOR' || (role === 'VIEWER' && action === 'READ');
+/** OWNER and EDITOR read and write, VIEWER reads; any other role or action is denied, whatever the types claim. */
+export function permits(role: unknown, action: unknown): role is ProjectRole {
+  if (role === 'OWNER' || role === 'EDITOR') return action === 'READ' || action === 'WRITE';
+  return role === 'VIEWER' && action === 'READ';
 }
 
 function strongRsa(key: KeyObject): KeyObject {

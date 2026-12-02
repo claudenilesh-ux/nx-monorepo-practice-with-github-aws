@@ -1,7 +1,7 @@
 import { clerkMiddleware, createClerkClient, getAuth } from '@clerk/express';
 import { RequestHandler, Response } from 'express';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { AccessRequest, DiagramAction, isProjectId, isUserId } from '../../../libs/diagram-access/src';
+import { AccessRequest, DiagramAction, isProjectId, isUserId, permits } from '../../../libs/diagram-access/src';
 import { AccessOutcome } from './access-client';
 import { AccessConfig } from './access-config';
 
@@ -59,9 +59,10 @@ export function projectAccess(action: DiagramAction, resolve: (request: AccessRe
     response.set('Cache-Control', 'no-store');
     if (!isUserId(userId)) { fail(response, 'UNAUTHORIZED'); return; }
     if (!isProjectId(projectId)) { fail(response, 'VALIDATION_ERROR'); return; }
-    let result: AccessOutcome;
-    try { result = await resolve({ userId, projectId, action }); } catch { result = { outcome: 'UNAVAILABLE' }; }
-    if (result.outcome === 'ALLOWED') { response.locals.accessRole = result.role; next(); return; }
-    fail(response, result.outcome === 'FORBIDDEN' ? 'FORBIDDEN' : result.outcome === 'NOT_FOUND' ? 'PROJECT_NOT_FOUND' : 'ACCESS_UNAVAILABLE');
+    let result: AccessOutcome | undefined;
+    try { result = await resolve({ userId, projectId, action }); } catch { /* Answered as unavailable below. */ }
+    // The role is re-checked against the route's action: an inconsistent ALLOWED is a dependency fault, never access.
+    if (result?.outcome === 'ALLOWED' && permits(result.role, action)) { response.locals.accessRole = result.role; next(); return; }
+    fail(response, result?.outcome === 'FORBIDDEN' ? 'FORBIDDEN' : result?.outcome === 'NOT_FOUND' ? 'PROJECT_NOT_FOUND' : 'ACCESS_UNAVAILABLE');
   };
 }

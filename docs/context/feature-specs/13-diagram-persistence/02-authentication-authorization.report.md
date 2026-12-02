@@ -6,7 +6,7 @@
 - Approved spec commit SHA / approval reference: `21a067893da77921e4cc5e4baf0ad9b728e64354`; developer approval in ChatGPT, 2 December 2026
 - Integration branch and base SHA: `dev` at `25f2d648f9dfab5976972facd7f0b91a06da1970`
 - Feature branch / PR: `feature/diagram-auth-authorization`; PR to `dev` recorded in the PR itself
-- Tested implementation SHA: working tree on top of `21a067893da77921e4cc5e4baf0ad9b728e64354`; that tree is the content of the implementation commit recorded in the PR. After the runtime evidence only one spec file (lint correction below) and documentation changed
+- Tested implementation SHA: working tree on top of `21a067893da77921e4cc5e4baf0ad9b728e64354`; that tree is the content of the implementation commit recorded in the PR. After the runtime evidence only one spec file (lint correction below) and documentation changed. Published as `7c2911670a29e4642a276f608faec0a15336e646`; the G1–G3 corrections below were tested on the working tree on top of it, which is the content of the correction commit recorded in PR #18
 - Report-only commit: none
 - Implementation status: COMPLETE
 - Acceptance: PENDING — independent GitHub source review and developer acceptance
@@ -69,7 +69,7 @@ Public guard also returns 401 `UNAUTHORIZED` (session) and 400 `VALIDATION_ERROR
 | D5 | Internal endpoint minimal result, malformed rejected | PASS | `diagram-access.spec.ts` (17 tests) including 400, 413, 401-before-parse; runtime 200/401 |
 | D6 | Owner/Editor/Viewer/Outsider READ/WRITE | PASS | Genuine sessions (table below) and isolated-database integration |
 | D7 | Downgrade and revocation on next check | PASS | Genuine session: Editor after downgrade 200/403, after revocation 404/404, same signed-in browser context. Database integration also covers project deletion |
-| D8 | Timeout, outage, malformed, bad credentials fail closed | PASS | Runtime: suspended Project Service → 503 after 2007 ms, 200 after resume; stopped → 503; wrong signing key → 503; malformed dependency reply → 503. 27 client tests add stalled body, redirect, oversize, wrong echo, extra field |
+| D8 | Timeout, outage, malformed, bad credentials fail closed | PASS | Runtime: suspended Project Service → 503 after 2007 ms, 200 after resume; stopped → 503; wrong signing key → 503; malformed dependency reply → 503. Client tests (44 after G1–G3) add stalled body, redirect, oversize, wrong echo, extra field, malformed 404 |
 | D9 | No cross-service DB access, no tracked credentials, no sensitive errors | PASS | Diagram source imports no Project code or database configuration; private config ignored; scan of changed paths found no key or token; scanned harness, test-instance and launcher logs held none; fixed error bodies |
 | D10 | Regressions, lint, typecheck, builds | PASS | Table below. Notification delivery stayed healthy with the extracted key parser: mock ledger `SENT` 8 → 11, backlog 0, uncertain 0 |
 | D11 | Real integration and genuine Clerk development sessions | PASS | Isolated browser, real Clerk, real Project Service and database; guards and client run from the compiled build inside a temporary test application (below) |
@@ -110,15 +110,15 @@ plus variants with a wrong signing key and a fake malformed dependency, and a re
 | Check | Exact command | Result |
 |---|---|---|
 | TypeScript, ESLint, unit tests, builds | `npx nx run-many -t typecheck lint test build -p diagram-service express-api notification-service --parallel=1 --skip-nx-cache --output-style=static` | PASS |
-| Diagram tests | in the command above | 155 pass, 4 database-gated skipped |
+| Diagram tests | in the command above | 155 pass, 4 database-gated skipped; 193 pass, 4 skipped after G1–G3 |
 | Project Service tests | in the command above | 120 pass, 36 gated skipped |
 | Notification tests | in the command above | 105 pass, 31 gated skipped |
 | Lint warnings | `npx eslint apps/diagram-service/src --ignore-pattern 'src/generated/**'` | Diagram: 0 errors, 0 warnings after the correction below. Project Service: 0 errors, 1 pre-existing warning (`projects.routes.ts:169` unused `_next`, present at the baseline, file not touched) |
 | Shared library | `npx eslint libs/diagram-access/src`; `npx tsc --noEmit --strict --target es2022 --module commonjs --moduleResolution node --ignoreDeprecations 6.0 --types node --skipLibCheck libs/diagram-access/src/index.ts` | PASS |
-| Diagram database integration | `set -a; . apps/diagram-service/.env.test.local; set +a; RUN_DATABASE_TESTS=1 npx jest --config apps/diagram-service/jest.config.cts --runInBand` | 159/159 |
+| Diagram database integration | `set -a; . apps/diagram-service/.env.test.local; set +a; RUN_DATABASE_TESTS=1 npx jest --config apps/diagram-service/jest.config.cts --runInBand` | 159/159; 197/197 after G1–G3 |
 | Project database integration (`archloom_test`, role `archloom_project_test`, loopback) | `set -a; . apps/express-api/.env.test.local; set +a; RUN_DATABASE_TESTS=1 ARCHLOOM_DATABASE_PROFILE=test npx jest --config apps/express-api/jest.config.cts --runInBand 'diagram-access\|projects.integration\|notification-resolution\|prisma.integration\|outbox.integration'` | 6 suites, 27/27 |
 | Diagram runtime | `node dist/apps/diagram-service/src/main.js` | `/health` 200; diagram, internal and project paths 404 |
-| New tests | per spec file | token 21, config 16, client 27, guards 24, Project router 17, Project integration 1 |
+| New tests | per spec file | token 30, config 16, client 44, guards 36, Project router 17, Project integration 1 (after G1–G3; previously 21, 16, 27, 24, 17, 1) |
 | Redis, Kafka and SMTP gated suites | — | NOT RUN (code unaffected) |
 | Git diff check | `git diff --check` | PASS |
 
@@ -152,6 +152,30 @@ The token is bound to one user, project and action and carries a unique `jti`, b
 | Re-run after the correction | Diagram: eslint clean, `tsc` for app and spec exit 0, 155 pass / 4 gated skipped. Project Service `notification\|diagram-access\|projects.routes\|project-access`: 68 pass / 2 gated skipped |
 | Project Service health | `:3001` `/api` 200; unauthenticated Diagram, Notification and project routes 401; launcher `local, mock email` with all children running; PostgreSQL, Kafka and Redis healthy |
 | Reverted edits and leftovers | `main.ts` differs from the baseline only by the import and the mount; no test process or port (3003, 3911, 3913, 3914) left; both private files mode 600 and ignored |
+
+## Independent review corrections G1–G3 (2 December 2026)
+
+Review of `7c2911670a29e4642a276f608faec0a15336e646`. No new dependency, endpoint, contract or configuration. The new tests were first run against the reviewed sources (type diagnostics off, because the `permits` signature changed): 22 of 110 failed. With the corrections all pass.
+
+| Finding | Correction | Evidence | Status |
+|---|---|---|---|
+| G1 Strict 404 | `access-client.ts`: NOT_FOUND only for exactly `{error: {code: 'PROJECT_NOT_FOUND', message: <non-empty string>}}`, with no other field at either level. Anything else is UNAVAILABLE. The message text is not pinned | 15 malformed, incomplete or unexpected 404 bodies, each one request and UNAVAILABLE; the valid body still maps to NOT_FOUND. Runtime: a dependency 404 without `message` → 503; a real missing project → 404 | PASS |
+| G2 Defensive policy | `libs/diagram-access`: `permits()` takes untyped input and allows only READ/WRITE, for OWNER and EDITOR too. `guards.ts`: `projectAccess` re-checks the returned role against the route action; an inconsistent, unknown or missing result is 503 `ACCESS_UNAVAILABLE` | 9 unsupported actions against 5 roles; 7 inconsistent resolver results; 5 valid role/action combinations still admitted. Runtime: resolver answering ALLOWED/VIEWER on a WRITE route → 503 | PASS |
+| G3 Total deadline | One deadline measured from function entry on the monotonic clock, see below | 2 new tests, existing stall tests; runtime suspended Project Service → 503 after 2006 ms, 200 after resume | PASS |
+
+**Deadline semantics.** 2 s by default from entry to `resolveDiagramAccess`, covering endpoint validation, token signing, connect, headers, body and JSON parsing. The abort signal is created on entry. Because synchronous work can delay a timer, the clock is also checked after signing (nothing is sent if the time has passed) and after parsing (a late answer, positive or negative, is UNAVAILABLE). Still one request, no retry, 1 KiB response limit. Limits: synchronous work cannot be interrupted, so a blocked event loop can delay the 503 itself past 2 s; aborting does not cancel a lookup already running in the Project Service; Clerk session verification happens earlier in `userGuard` and is outside this deadline. The check after parsing has no isolated test, since the abort signal normally fires first.
+
+| Verification | Result |
+|---|---|
+| `npx nx run-many -t typecheck lint test build -p diagram-service express-api --parallel=1 --skip-nx-cache --output-style=static` | PASS. Diagram 193 pass / 4 gated skipped; Project Service 120 pass / 36 gated skipped; lint 0 errors, 1 pre-existing Project Service warning |
+| Diagram suite with the isolated database | 197/197 |
+| Project Service `diagram-access\|projects.integration` with the isolated database | 3 suites, 21/21 |
+| `libs/diagram-access` eslint and strict `tsc` | PASS |
+| Notification Service | NOT RE-RUN: no file it uses changed; earlier 105/105 retained |
+| Genuine Clerk sessions, corrected build, temporary test application with an ephemeral key and its own Project Service instance (`chrome-devtools-viva`) | Owner READ/WRITE 200/200; Editor 200/200; same identity downgraded to Viewer 200/403; revoked 404/404; nonexistent project 404; malformed 200, malformed 404, inconsistent resolver and wrong signing key 503 |
+| Retained, not re-run | Outsider session, token substitution, session negatives and persisted-configuration checks: that code did not change |
+
+One synthetic project and one mock-mode grant were created; the project was deleted.
 
 ## Remaining issues
 

@@ -332,7 +332,7 @@ Spec `21a067893da77921e4cc5e4baf0ad9b728e64354` on `feature/diagram-auth-authori
 | D10 | PASS | typecheck/lint/test/build for diagram, project and notification services: 155 / 120 / 105 tests pass (gated skipped); DB integration 159/159 and 27/27 |
 | D11–D12 | PASS | Isolated browser (`chrome-devtools-viva` fallback), temporary test application, persisted config re-verified against `:3001` |
 
-Local Diagram-only key pair provisioned with developer approval into ignored `.env.local` files. Pre-publication review: parser extraction matches the baseline on 19 inputs; new lint warnings fixed. Open: independent source review and developer acceptance; service tokens are replayable within their lifetime (`jti` is not enforced as single-use); one unexplained, non-recurring Notification suite failure (report); 13.03 must define the in-flight write policy before real writes.
+Local Diagram-only key pair provisioned with developer approval into ignored `.env.local` files. Pre-publication review: parser extraction matches the baseline on 19 inputs; new lint warnings fixed. Independent review of `7c29116` raised G1 (strict 404), G2 (defensive policy) and G3 (total deadline): corrected and verified locally (Diagram 193 tests, 197/197 with database; Project Service 120), published to PR #18. Open: review of the corrections and developer acceptance; service tokens are replayable within their lifetime (`jti` is not enforced as single-use); one unexplained, non-recurring Notification suite failure (report); 13.03 must define the in-flight write policy before real writes.
 
 ## 4. Open acceptance gates
 
