@@ -9,7 +9,7 @@
 - Tested implementation SHA: working tree on top of `21a067893da77921e4cc5e4baf0ad9b728e64354`; that tree is the content of the implementation commit recorded in the PR. After the runtime evidence only one spec file (lint correction below) and documentation changed. Published as `7c2911670a29e4642a276f608faec0a15336e646`; the G1–G3 corrections below were tested on the working tree on top of it, which is the content of the correction commit recorded in PR #18
 - Report-only commit: none
 - Implementation status: COMPLETE
-- Acceptance: PENDING — independent GitHub source review and developer acceptance
+- Acceptance: ACCEPTED — scoped local acceptance explicitly approved by developer in ChatGPT, 2026-12-02; reviewed correction head `a8914bce9466586b3a677e83451d19169facfb76`
 
 ## Objective and actual result
 
@@ -191,4 +191,4 @@ One synthetic project and one mock-mode grant were created; the project was dele
 - Tracker rows updated: header, row 13, new section 3J
 - Next proposed unit: 13.03 specification, after 13.02 acceptance
 - Ready for technical review: YES; commit, push and PR authorized by the developer 2 December 2026
-- Developer acceptance / merge authorization: PENDING
+- Developer acceptance / merge authorization: ACCEPTED and explicitly authorized in ChatGPT, 2026-12-02. PR #18 merged into dev at `5c53010672b8e05803a512d3d72e749a5b385cb6` with exact approved head `a8914bce9466586b3a677e83451d19169facfb76`. Independent source review verified G1–G3; D1–D12 accepted for local scope using agent-reported verification (197/197 Diagram Service database-enabled tests). No independent runtime rerun or CI workflow/status evidence. Retained and not-run suites, deadline limitations, replay, unexplained Notification test failure and production/prerequisite gates remain documented. Feature 13.03 must define the in-flight write policy before enabling writes; implementation is not authorized.
