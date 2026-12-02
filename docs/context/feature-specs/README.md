@@ -41,3 +41,7 @@ Use `NN-descriptive-name.spec.md` (and matching `NN-descriptive-name.report.md` 
 | `12b/overview.md` | [12b-distributed-rate-limiting/overview.md](12b-distributed-rate-limiting/overview.md) |
 
 The Resend integration specification is historical and superseded by the SMTP delivery specification. Keep both. The two overview documents retain their original contents and feature IDs.
+
+## Historical reference note
+
+The original 12A candidate formerly reported at `docs/context/12a-project-sharing-email-notifications.md` is not present in the current tree. This path is historical only; the approved 12A overview and unit specifications in `12a-email-notifications/` govern implementation. Do not recreate the missing candidate or infer its contents. The architecture guide has moved to [docs/learning/architecture-guide/Archloom_Architecture_Guide.md](../../learning/architecture-guide/Archloom_Architecture_Guide.md).
