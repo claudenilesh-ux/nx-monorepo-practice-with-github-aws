@@ -1,0 +1,30 @@
+{
+  "name": "diagram-service",
+  "projectType": "application",
+  "sourceRoot": "apps/diagram-service/src",
+  "targets": {
+    "prisma-generate": {
+      "command": "prisma generate --config apps/diagram-service/prisma.config.ts"
+    },
+    "build": {
+      "command": "tsc -p apps/diagram-service/tsconfig.app.json",
+      "dependsOn": ["prisma-generate"]
+    },
+    "serve": {
+      "command": "node dist/apps/diagram-service/src/main.js",
+      "dependsOn": ["build"],
+      "continuous": true
+    },
+    "typecheck": {
+      "command": "tsc --noEmit -p apps/diagram-service/tsconfig.app.json",
+      "dependsOn": ["prisma-generate"]
+    },
+    "test": {
+      "command": "jest --config apps/diagram-service/jest.config.cts --runInBand",
+      "dependsOn": ["prisma-generate"]
+    },
+    "lint": {
+      "command": "eslint apps/diagram-service/src --ignore-pattern 'src/generated/**'"
+    }
+  }
+}

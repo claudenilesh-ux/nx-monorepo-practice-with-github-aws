@@ -1,0 +1,11 @@
+// Feature 13.01 foundation: no models yet. Diagram tables arrive in a later approved unit (13.03).
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated"
+  moduleFormat        = "cjs"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

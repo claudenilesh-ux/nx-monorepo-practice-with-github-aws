@@ -1,0 +1,41 @@
+export const DEV_DATABASE = 'archloom_diagrams';
+export const TEST_DATABASE = 'archloom_diagrams_test';
+export const DEV_ROLE = 'archloom_diagrams_dev';
+export const TEST_ROLE = 'archloom_diagrams_test';
+export const ADMIN_ROLE = 'archloom_local';
+
+const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]'];
+const URL_OVERRIDES = ['host', 'hostaddr', 'port', 'dbname', 'service', 'options'];
+
+/** libpq-style variables could silently redirect a connection; none may be present. */
+export function assertNoOverrides(env: NodeJS.ProcessEnv): void {
+  if (env.DIRECT_URL !== undefined || Object.keys(env).some((key) => key.startsWith('PG'))) throw new Error('Alternate database overrides are forbidden');
+}
+
+function parse(url: string): URL {
+  try { return new URL(url); } catch { throw new Error('Invalid database target'); }
+}
+
+/** Accepts only a loopback PostgreSQL URL for exactly `database`, optionally for exactly `role`. */
+export function validateTarget(url: string, database: string, role: string | undefined, env: NodeJS.ProcessEnv): void {
+  assertNoOverrides(env);
+  const target = parse(url);
+  if (!['postgres:', 'postgresql:'].includes(target.protocol) || !LOOPBACK.includes(target.hostname) || target.pathname !== `/${database}` || [...target.searchParams.keys()].some((key) => URL_OVERRIDES.includes(key.toLowerCase()))) throw new Error('Invalid database target');
+  if (role !== undefined && decodeURIComponent(target.username) !== role) throw new Error('Invalid database target');
+}
+
+export function validateRuntimeTarget(url: string, test: boolean, env: NodeJS.ProcessEnv): void {
+  validateTarget(url, test ? TEST_DATABASE : DEV_DATABASE, test ? TEST_ROLE : DEV_ROLE, env);
+}
+
+/** Migrations use the administrator on one of the two Diagram databases; test mode only allows the test database. */
+export function validateMigrationTarget(url: string, database: string, env: NodeJS.ProcessEnv): void {
+  if (![DEV_DATABASE, TEST_DATABASE].includes(database) || (env.RUN_DATABASE_TESTS === '1' && database !== TEST_DATABASE)) throw new Error('Invalid migration target');
+  validateTarget(url, database, ADMIN_ROLE, env);
+}
+
+/** The database and role the URL claims; compared with what PostgreSQL reports on the live connection. */
+export function expectedIdentity(url: string): { database: string; role: string } {
+  const target = parse(url);
+  return { database: target.pathname.slice(1), role: decodeURIComponent(target.username) };
+}
