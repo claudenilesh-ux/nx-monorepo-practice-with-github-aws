@@ -1,0 +1,68 @@
+/**
+ * Diagram Service <-> Project Service authorization contract (Feature 13.02). Server-only.
+ * Separate identity from the Notification Service: own issuer, subject, scope and key pair.
+ */
+import { KeyObject, createPrivateKey, createPublicKey, randomUUID, sign, verify } from 'node:crypto';
+
+export const RESOLVE_PATH = '/internal/v1/diagram-access/resolve';
+
+export type DiagramAction = 'READ' | 'WRITE';
+export type ProjectRole = 'OWNER' | 'EDITOR' | 'VIEWER';
+export type AccessRequest = { userId: string; projectId: string; action: DiagramAction };
+type Key = string | Buffer | KeyObject;
+
+const issuer = 'archloom-diagram-service';
+const audience = 'archloom-project-service';
+const subject = 'diagram-service';
+const scope = 'diagram:resolve';
+
+export const isProjectId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+export const isUserId = (value: unknown): value is string => typeof value === 'string' && /^user_[A-Za-z0-9]{1,64}$/.test(value);
+export const isKeyId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
+
+export function validateAccessRequest(value: unknown): AccessRequest {
+  const v = value as AccessRequest;
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3 ||
+      !isUserId(v.userId) || !isProjectId(v.projectId) || (v.action !== 'READ' && v.action !== 'WRITE')) throw new Error('Invalid access request');
+  return { userId: v.userId, projectId: v.projectId, action: v.action };
+}
+
+/** OWNER and EDITOR read and write, VIEWER reads; anything else is denied. */
+export function permits(role: unknown, action: DiagramAction): role is ProjectRole {
+  return role === 'OWNER' || role === 'EDITOR' || (role === 'VIEWER' && action === 'READ');
+}
+
+function strongRsa(key: KeyObject): KeyObject {
+  if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) throw new Error('Invalid service key');
+  return key;
+}
+export const signingKey = (key: Key) => strongRsa(key instanceof KeyObject ? key : createPrivateKey(key));
+export const verificationKey = (key: Key) => strongRsa(key instanceof KeyObject && key.type === 'public' ? key : createPublicKey(key));
+
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/** A 60 second RS256 token bound to exactly one user, project and action. */
+export function signDiagramToken(request: AccessRequest, key: Key, kid: string, now = Math.floor(Date.now() / 1000)): string {
+  if (!isKeyId(kid)) throw new Error('Invalid key ID');
+  const claims = { iss: issuer, aud: audience, sub: subject, scope, jti: randomUUID(), iat: now, exp: now + 60, ...validateAccessRequest(request) };
+  const input = `${encode({ alg: 'RS256', typ: 'JWT', kid })}.${encode(claims)}`;
+  return `${input}.${sign('RSA-SHA256', Buffer.from(input), signingKey(key)).toString('base64url')}`;
+}
+
+/** Returns the request the token is bound to, or null. Ten seconds of clock tolerance, as for notification tokens. */
+export function verifyDiagramToken(token: string, keys: Record<string, Key>, now = Math.floor(Date.now() / 1000)): AccessRequest | null {
+  try {
+    if (token.length > 4096) return null;
+    const parts = token.split('.');
+    if (parts.length !== 3 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) return null;
+    const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
+    if (!header || header.alg !== 'RS256' || header.typ !== 'JWT' || !isKeyId(header.kid) || !Object.prototype.hasOwnProperty.call(keys, header.kid)) return null;
+    if (!verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), verificationKey(keys[header.kid]), Buffer.from(parts[2], 'base64url'))) return null;
+    const c = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+    if (!c || c.iss !== issuer || c.aud !== audience || c.sub !== subject || c.scope !== scope ||
+        typeof c.jti !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(c.jti) ||
+        !Number.isSafeInteger(c.iat) || !Number.isSafeInteger(c.exp) || c.exp <= c.iat || c.exp - c.iat > 60 || c.iat > now + 10 || c.exp <= now - 10) return null;
+    return validateAccessRequest({ userId: c.userId, projectId: c.projectId, action: c.action });
+  } catch { return null; }
+}

@@ -1,6 +1,6 @@
 # Archloom — Progress Tracker
 
-Updated: 2026-12-02 | Target branch: `dev` | Current unit: **Feature 12B — DONE (local acceptance), 12B.06 closed with G1 and G2 corrected (tracker 3I-2); production-only items remain OPEN; Feature 13.01 — DONE (local acceptance), PR #16 merged into dev; 13.02 NEXT for specification only**
+Updated: 2026-12-02 | Target branch: `dev` | Current unit: **Feature 12B — DONE (local acceptance), 12B.06 closed with G1 and G2 corrected (tracker 3I-2); production-only items remain OPEN; Feature 13.01 — DONE (local acceptance), PR #16 merged into dev; 13.02 implemented and locally verified (D1–D12 PASS, section 3J), PR to `dev` for independent review, acceptance PENDING**
 
 ## 1. Current focus
 
@@ -34,7 +34,7 @@ Status: DONE = scoped completion recorded; OPEN = implemented or partially imple
 | 12 | Project sharing and roles | OPEN | Implemented; D1–D6 acceptance blocked |
 | 12A | Kafka email notifications | DONE | Scoped local acceptance 2026-12-02 (mock + Gmail SMTP). Production, D13 mutation tests and broad final review open |
 | 12B | Shared rate limiting (Redis) | DONE (local acceptance) | 12B.04 limiter integration DONE locally (3G, D1-D10 PASS). 12B.01 infrastructure DONE (3B); 12B.02 client DONE locally (3C; D5 PASS via 3E); 12B.02A automated browser auth DONE locally (3E). 12B.03 limiter module DONE locally (3F; spec was missing and drafted from the overview on developer instruction). 12B.05 distributed verification DONE locally (3H shared quota/outage/persistence; 3H-2 restart-safety quarantine gate, D1-D9 PASS). 12B.06 final acceptance DONE locally (3I, 3I-2): all evidence reconciled, G1 (`#!lua` memory protection) and G2 (test import) corrected and verified. Production-only items stay OPEN (3I) |
-| 13 | Diagram persistence | OPEN | Overview and 7-unit roadmap approved 2026-12-02. 13.01 DONE (local acceptance): D1–D11 and G1–G3 accepted by developer 2026-12-02; 71/71 agent-reported tests, independent source review at `c01a9ae05d50fdef80473228b08c4560c8497a09`; PR #16 merged into dev at `1bc39dc7ba542638d023c161da894c6ca47f8248`. See `feature-specs/13-diagram-persistence/01-diagram-service-foundation.report.md`. 13.02 NEXT for specification, not authorized for implementation; 13.03–13.07 PLANNED. Existing prerequisite and production gates remain open. |
+| 13 | Diagram persistence | OPEN | Overview and 7-unit roadmap approved 2026-12-02. 13.01 DONE (local acceptance): D1–D11 and G1–G3 accepted by developer 2026-12-02; 71/71 agent-reported tests, independent source review at `c01a9ae05d50fdef80473228b08c4560c8497a09`; PR #16 merged into dev at `1bc39dc7ba542638d023c161da894c6ca47f8248`. See `feature-specs/13-diagram-persistence/01-diagram-service-foundation.report.md`. 13.02 OPEN: approved spec `21a067893da77921e4cc5e4baf0ad9b728e64354` implemented and locally verified, D1–D12 PASS (3J), published for independent review, developer acceptance PENDING; 13.03–13.07 PLANNED. Existing prerequisite and production gates remain open. |
 | 13A | Redis caching | PLANNED | Approve a genuine cache use case |
 | 14 | Real-time collaboration | PLANNED | Liveblocks |
 | 15 | AI Copilot | PLANNED | Actual AI integration; UI placeholder already exists |
@@ -319,6 +319,20 @@ Spec: `feature-specs/12b-distributed-rate-limiting/02-redis-client.spec.md` sect
 Notes: the first `--local` start attempt raced with the earlier stop (Compose briefly restarted containers; `status` showed "not running" for ~1 min while the launcher was starting), then settled; no data was lost. The fixture was created via authenticated API POST because the script could not reach the UI "Create Project" button; UI creation was covered in 3E. Evidence reuses 3E for sign-in procedure and prior tests were not repeated.
 
 Limitations: a launcher started before this change has no lock, so `status` reports "not running" and `stop` cannot reach it (Ctrl+C it); `status` shows process and port health, not application-level health; endpoints for Next.js default to port 3000 unless HTTPS is used; `archloom:stop` waits up to 80 s for the launcher.
+
+## 3J. Feature 13.02 — Diagram authentication and authorization (local verification 2026-12-02)
+
+Spec `21a067893da77921e4cc5e4baf0ad9b728e64354` on `feature/diagram-auth-authorization`; implementation commit recorded in the PR. Full evidence: `feature-specs/13-diagram-persistence/02-authentication-authorization.report.md`.
+
+| DoD | Status | Evidence summary |
+|---|---|---|
+| D1–D5 | PASS | Contracts and prerequisites checked; user, service and substitution negatives (automated and genuine runtime) |
+| D6–D7 | PASS | Genuine Clerk sessions: Owner/Editor 200/200, Viewer 200/403, Outsider 404/404; downgrade 200/403; revocation 404/404 |
+| D8–D9 | PASS | Timeout 2007 ms, outage, bad key and malformed reply → 503; no cross-service DB access or tracked secrets |
+| D10 | PASS | typecheck/lint/test/build for diagram, project and notification services: 155 / 120 / 105 tests pass (gated skipped); DB integration 159/159 and 27/27 |
+| D11–D12 | PASS | Isolated browser (`chrome-devtools-viva` fallback), temporary test application, persisted config re-verified against `:3001` |
+
+Local Diagram-only key pair provisioned with developer approval into ignored `.env.local` files. Pre-publication review: parser extraction matches the baseline on 19 inputs; new lint warnings fixed. Open: independent source review and developer acceptance; service tokens are replayable within their lifetime (`jti` is not enforced as single-use); one unexplained, non-recurring Notification suite failure (report); 13.03 must define the in-flight write policy before real writes.
 
 ## 4. Open acceptance gates
 
