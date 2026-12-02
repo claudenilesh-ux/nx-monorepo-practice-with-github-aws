@@ -7,7 +7,7 @@ Prerequisite: Feature 01 - Design System and Shared UI Primitives.
 
 ## Objective
 
-Read root `AGENTS.md`, the six project context files and `docs/context/feature-specs/design-system.spec.md` before starting.
+Read root `AGENTS.md`, the six project context files and `docs/context/feature-specs/01-design-system.spec.md` before starting.
 
 Create the reusable chrome that frames every editor screen: a top navbar, floating left project sidebar, empty editor canvas and a reusable dialog layout pattern. Demonstrate the same UI in Angular and Next.js using the existing Lit UICs, shared SCSS tokens and framework-neutral icons. This is a layout-only iteration, not project management.
 

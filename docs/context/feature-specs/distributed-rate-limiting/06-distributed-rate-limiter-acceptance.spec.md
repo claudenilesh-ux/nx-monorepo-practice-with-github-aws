@@ -33,7 +33,7 @@ Authenticated owner --> Project Service A / B --> shared Redis
 
 ## 4. Files
 
-- `docs/context/feature-specs/distributed-rate-limiting/distributed-rate-limiter-acceptance.spec.md` — final checklist/status.
+- `docs/context/feature-specs/distributed-rate-limiting/06-distributed-rate-limiter-acceptance.spec.md` — final checklist/status.
 - `docs/context/feature-specs/distributed-rate-limiting/overview.md` — reconcile approved restart-safety contract and final scope.
 - `docs/context/progress-tracker.md` — concise evidence mapping and remaining gates.
 - Existing architecture/README documentation, only where stale.

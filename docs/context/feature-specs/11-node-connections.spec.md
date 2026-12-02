@@ -2,7 +2,7 @@
 
 Product: Archloom | Branch: `dev` | Revision: 1
 Status: Proposed implementation contract for review; Feature 10 approved for continued development, not acceptance-closed.
-Repository destination: `docs/context/feature-specs/node-connections.spec.md`
+Repository destination: `docs/context/feature-specs/11-node-connections.spec.md`
 Depends on: Feature 10 (React Flow integration). Next: Feature 12 (Project Access & Sharing).
 
 ## 1. Objective

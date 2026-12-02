@@ -56,12 +56,12 @@ All Project Service instances share the same Redis rate-limiting state. PostgreS
 
 | Unit | Specification                     | Scope                              |
 | ---- | --------------------------------- | ---------------------------------- |
-| 01   | redis-infrastructure.spec.md        | Docker infrastructure              |
-| 02   | redis-client.spec.md                | Connection lifecycle               |
-| 03   | redis-sliding-window-limiter.spec.md      | Atomic rate-limiting algorithm     |
-| 04   | project-service-rate-limiter-integration.spec.md | Replace process-local limiter      |
-| 05   | distributed-rate-limiter-verification.spec.md    | Multi-instance and failure tests   |
-| 06   | distributed-rate-limiter-acceptance.spec.md                  | Final acceptance and documentation |
+| 01   | 01-redis-infrastructure.spec.md        | Docker infrastructure              |
+| 02   | 02-redis-client.spec.md                | Connection lifecycle               |
+| 03   | 03-redis-sliding-window-limiter.spec.md      | Atomic rate-limiting algorithm     |
+| 04   | 04-project-service-rate-limiter-integration.spec.md | Replace process-local limiter      |
+| 05   | 05-distributed-rate-limiter-verification.spec.md    | Multi-instance and failure tests   |
+| 06   | 06-distributed-rate-limiter-acceptance.spec.md                  | Final acceptance and documentation |
 
 Implement and verify one unit at a time. Learn the associated Redis and system-design concepts during implementation.
 

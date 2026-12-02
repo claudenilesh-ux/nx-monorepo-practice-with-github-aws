@@ -1,7 +1,7 @@
 # 12A.7 - UI-10 Email and SMTP Delivery
 
-**Status:** Implemented. Scoped local acceptance recorded 2026-12-02 ([notification-service-acceptance.spec.md](notification-service-acceptance.spec.md) section 7). Production use is separately gated.
-**Supersedes:** [resend-integration.spec.md](resend-integration.spec.md), kept as history. Resend was replaced by Nodemailer over SMTP on 2026-12-02 by user decision (no purchased domain; provider choice must be configuration only).
+**Status:** Implemented. Scoped local acceptance recorded 2026-12-02 ([08-notification-service-acceptance.spec.md](08-notification-service-acceptance.spec.md) section 7). Production use is separately gated.
+**Supersedes:** [07-resend-integration.spec.md](07-resend-integration.spec.md), kept as history. Resend was replaced by Nodemailer over SMTP on 2026-12-02 by user decision (no purchased domain; provider choice must be configuration only).
 
 ## 1. Objective
 
@@ -74,6 +74,6 @@ Webhooks, inbox or open tracking, bounce processing, bulk mail, provider-specifi
 
 - [x] Offline: classification of 4xx/5xx/drop/timeout/login failure against Nodemailer and a scripted SMTP server; no repeat of an unknown outcome; outage, recovery and continued processing against a throwaway PostgreSQL.
 - [x] Migrations applied to isolated then local databases with backups; history and historical rows unchanged.
-- [x] Live: one real invitation from the Share UI accepted by Gmail SMTP and received (evidence in notification-service-acceptance.spec.md).
+- [x] Live: one real invitation from the Share UI accepted by Gmail SMTP and received (evidence in 08-notification-service-acceptance.spec.md).
 - [x] Template: inline Arial verified in a browser at desktop and 390 px; content identical to the approved version.
 - [ ] Production: SES (or other) sandbox exit, sender domain authentication, runtime profile and secret storage; other email clients beyond Mailinator.
