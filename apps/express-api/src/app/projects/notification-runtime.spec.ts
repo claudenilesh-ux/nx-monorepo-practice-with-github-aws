@@ -3,6 +3,9 @@ import { createServer } from 'node:http';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { signServiceToken } from '../../../../../libs/notification-events/src/service-token';
+// Loaded at file level (after the hoisted jest.mock calls) so the TypeScript transform and module graph load are not counted against the
+// 5 s test timeout, which CPU starvation exceeded when the full suite ran next to builds (12B.06 G2). The module reads its env lazily.
+import { internalNotificationRouter } from './notification-access-runtime';
 
 const lookup = jest.fn();
 const project = jest.fn();
@@ -11,7 +14,6 @@ jest.mock('@clerk/express', () => ({ clerkClient: { users: { getUserList: (...ar
 jest.mock('../database/prisma', () => ({ getPrisma: () => ({ project: { findUnique: project }, projectCollaborator: { findUnique: member } }) }));
 
 it('classifies current Clerk eligibility and provider failures safely', async () => {
-  const { internalNotificationRouter } = await import('./notification-access-runtime');
   const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const previous = process.env.NOTIFICATION_SERVICE_PUBLIC_KEYS;
   process.env.NOTIFICATION_SERVICE_PUBLIC_KEYS = JSON.stringify({ synthetic: pair.publicKey.export({ type:'spki', format:'pem' }) });

@@ -1,5 +1,8 @@
 import { getAccessibleProject, listSharedProjects, collaboratorInput, eligibleRecipient, grantProjectAccess, changeProjectAccess, revokeProjectAccess, listProjectCollaborators } from './projects.service';
 
+import { getRedis } from '../redis/redis-runtime';
+import { RedisCommandError } from '../redis/redis-client';
+
 const findFirst = jest.fn();
 const findMany = jest.fn();
 const update = jest.fn();
@@ -9,7 +12,8 @@ jest.mock('../database/prisma', () => ({
   getPrisma: () => ({ project: { findFirst, update }, projectCollaborator: { findMany, update: updateMember, deleteMany } }),
 }));
 
-beforeEach(() => jest.resetAllMocks());
+jest.mock('../redis/redis-runtime', () => ({ getRedis: jest.fn() }));
+beforeEach(() => { jest.resetAllMocks(); (getRedis as jest.Mock).mockReturnValue({ eval: async () => [1, 9, 0] }); });
 
 it('rejects invalid grant input before identity lookup', async () => {
   const lookup = jest.fn();
@@ -18,63 +22,70 @@ it('rejects invalid grant input before identity lookup', async () => {
   expect(lookup).not.toHaveBeenCalled();
 });
 
-it('limits owner lookups across projects and permits requests after the rolling window', async () => {
-  findFirst.mockResolvedValue({ ownerId: 'limit-owner', collaborators: [] });
-  const lookup = jest.fn().mockResolvedValue(null);
-  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000000);
-  try {
-    for (let attempt = 0; attempt < 10; attempt++) {
-      await expect(grantProjectAccess('limit-owner', 'project', { email: 'test@example.com', role: 'VIEWER' }, lookup)).rejects.toMatchObject({ status: 422 });
-    }
-    await expect(grantProjectAccess('limit-owner', 'other-project', { email: 'test@example.com', role: 'VIEWER' }, lookup)).rejects.toMatchObject({ status: 429, retryAfter: 60 });
-    expect(lookup).toHaveBeenCalledTimes(10);
-    clock.mockReturnValue(1012500);
-    await expect(grantProjectAccess('limit-owner', 'project', { email: 'test@example.com', role: 'VIEWER' }, lookup)).rejects.toMatchObject({ status: 429, retryAfter: 48 });
-    clock.mockReturnValue(1060000);
-    await expect(grantProjectAccess('limit-owner', 'project', { email: 'test@example.com', role: 'VIEWER' }, lookup)).rejects.toMatchObject({ status: 422 });
-    expect(lookup).toHaveBeenCalledTimes(11);
-    expect(update).not.toHaveBeenCalled();
-  } finally {
-    clock.mockRestore();
-  }
-});
+const evalFn = jest.fn();
+const getRedisMock = getRedis as jest.Mock;
+const body = { email: 'test@example.com', role: 'VIEWER' };
 
-it('limits concurrent attempts independently for each owner', async () => {
-  findFirst.mockImplementation(async ({ where }: { where: { OR: { ownerId?: string }[] } }) => ({ ownerId: where.OR[0].ownerId, collaborators: [] }));
-  const lookup = jest.fn().mockResolvedValue(null);
-  const body = { email: 'test@example.com', role: 'VIEWER' };
-  const results = await Promise.allSettled(Array.from({ length: 11 }, () => grantProjectAccess('concurrent-owner', 'project', body, lookup)));
-  expect(results.filter(result => result.status === 'rejected' && result.reason.status === 422)).toHaveLength(10);
-  expect(results.filter(result => result.status === 'rejected' && result.reason.status === 429)).toHaveLength(1);
-  await expect(grantProjectAccess('another-owner', 'project', body, lookup)).rejects.toMatchObject({ status: 422 });
-  expect(lookup).toHaveBeenCalledTimes(11);
-  expect(update).not.toHaveBeenCalled();
-});
+describe('shared Redis lookup limiter', () => {
+  beforeEach(() => { getRedisMock.mockReturnValue({ eval: evalFn }); evalFn.mockResolvedValue([1, 9, 0]); });
 
-it('fails closed at global capacity and frees expired owners', async () => {
-  const clock = jest.spyOn(Date, 'now').mockReturnValue(2_000_000_000_000);
-  findFirst.mockImplementation(async ({ where }: { where: { OR: { ownerId?: string }[] } }) => ({ ownerId: where.OR[0].ownerId, collaborators: [] }));
-  const lookup = jest.fn().mockResolvedValue(null);
-  const body = { email: 'test@example.com', role: 'VIEWER' };
-  try {
-    for (let i = 0; i < 10_000; i++) {
-      await grantProjectAccess(`capacity-${i}`, 'project', body, lookup).catch(() => undefined);
-    }
-    expect(lookup).toHaveBeenCalledTimes(10_000);
-    await expect(grantProjectAccess('capacity-overflow', 'project', body, lookup)).rejects.toMatchObject({ status: 429, retryAfter: 60 });
-    expect(lookup).toHaveBeenCalledTimes(10_000);
+  it('reserves one owner-scoped slot (no project ID) after authorization and before the identity lookup', async () => {
+    findFirst.mockResolvedValue({ ownerId: 'owner_1', collaborators: [] });
+    const order: string[] = [];
+    evalFn.mockImplementation(async () => { order.push('redis'); return [1, 9, 0]; });
+    const lookup = jest.fn(async () => { order.push('lookup'); return null; });
+    await expect(grantProjectAccess('owner_1', 'project-a', body, lookup)).rejects.toMatchObject({ status: 422 });
+    await expect(grantProjectAccess('owner_1', 'project-b', body, lookup)).rejects.toMatchObject({ status: 422 });
+    expect(order).toEqual(['redis', 'lookup', 'redis', 'lookup']);
+    expect(evalFn.mock.calls.map(call => call[1])).toEqual(Array(2).fill(['archloom:ratelimit:recipient-lookup-v1:owner_1', 'archloom:ratelimit-gate:recipient-lookup-v1']));
+    expect(evalFn.mock.calls[0][2].slice(0, 2)).toEqual(['10', '60000']);
+  });
+
+  it('returns 429 with Retry-After and skips the identity lookup and PostgreSQL write when rejected', async () => {
+    findFirst.mockResolvedValue({ ownerId: 'owner', collaborators: [] });
+    evalFn.mockResolvedValue([0, 0, 12500]);
+    const lookup = jest.fn();
+    await expect(grantProjectAccess('owner', 'project', body, lookup)).rejects.toMatchObject({ status: 429, code: 'LOOKUP_RATE_LIMITED', retryAfter: 13 });
+    expect(lookup).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
-    clock.mockReturnValue(2_000_000_060_000);
-    await expect(grantProjectAccess('capacity-overflow', 'project', body, lookup)).rejects.toMatchObject({ status: 422 });
-    expect(lookup).toHaveBeenCalledTimes(10_001);
-  } finally {
-    clock.mockRestore();
-  }
-}, 120_000);
+  });
+
+  it('answers a post-restart quarantine with 503 RATE_LIMIT_UNAVAILABLE plus the remaining seconds, no lookup or write', async () => {
+    findFirst.mockResolvedValue({ ownerId: 'owner', collaborators: [] });
+    evalFn.mockResolvedValue([2, 0, 41200]);
+    const lookup = jest.fn();
+    await expect(grantProjectAccess('owner', 'project', body, lookup)).rejects.toMatchObject({ status: 503, code: 'RATE_LIMIT_UNAVAILABLE', retryAfter: 42 });
+    expect(lookup).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(evalFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not touch Redis for validation or authorization failures', async () => {
+    findFirst.mockResolvedValue(null);
+    await expect(grantProjectAccess('owner', 'project', { email: '', role: 'VIEWER' }, jest.fn())).rejects.toMatchObject({ status: 400 });
+    await expect(grantProjectAccess('stranger', 'project', body, jest.fn())).rejects.toMatchObject({ status: 404 });
+    expect(evalFn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['unavailable', () => evalFn.mockRejectedValue(new RedisCommandError('unavailable'))],
+    ['timeout', () => evalFn.mockRejectedValue(new RedisCommandError('timeout'))],
+    ['malformed reply', () => evalFn.mockResolvedValue('nope')],
+    ['Redis OOM rejection', () => evalFn.mockRejectedValue(new RedisCommandError('error'))],
+    ['Redis not configured', () => getRedisMock.mockReturnValue(undefined)],
+  ])('fails closed with 503 on %s, without lookup, mutation or retry', async (_name, arrange) => {
+    findFirst.mockResolvedValue({ ownerId: 'owner', collaborators: [] });
+    arrange();
+    const lookup = jest.fn();
+    await expect(grantProjectAccess('owner', 'project', body, lookup)).rejects.toMatchObject({ status: 503, code: 'RATE_LIMIT_UNAVAILABLE', message: 'Rate limiting unavailable' });
+    expect(lookup).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(evalFn.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+});
 
 it('rejects self grants, missing recipients and provider failures without mutation', async () => {
   findFirst.mockResolvedValue({ ownerId: 'owner', collaborators: [] });
-  const body = { email: 'test@example.com', role: 'VIEWER' };
   await expect(grantProjectAccess('owner', 'project', body, async () => 'owner')).rejects.toMatchObject({ status: 409 });
   await expect(grantProjectAccess('owner', 'project', body, async () => null)).rejects.toMatchObject({ status: 422 });
   await expect(grantProjectAccess('owner', 'project', body, async () => { throw new Error('private provider detail'); })).rejects.toMatchObject({ status: 503, message: 'Identity provider unavailable' });

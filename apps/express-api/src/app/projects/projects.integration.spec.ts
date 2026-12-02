@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { disconnectPrisma, getPrisma } from '../database/prisma';
 import { createProject, deleteProject, listProjects, renameProject, grantProjectAccess, getAccessibleProject, changeProjectAccess, revokeProjectAccess } from './projects.service';
 
+jest.mock('../redis/redis-runtime', () => ({ getRedis: () => ({ eval: async () => [1, 9, 0] }) }));
+
 const integration = process.env.RUN_DATABASE_TESTS === '1' ? describe : describe.skip;
 integration('project service with PostgreSQL', () => {
   const owner = `test-${randomUUID()}`, other = `test-${randomUUID()}`;

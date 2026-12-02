@@ -317,7 +317,7 @@ Current recipient lookup limiter: maximum 10 per authenticated owner in a rollin
 
 **Security:** key by trusted owner identity, not client-supplied email. Define fail-closed or another explicitly approved safe outage policy; do not silently bypass the limit. A 429 response must not trigger lookup or database mutation. Test multiple replicas concurrently against one Redis instance. Redis authentication, private network and resource limits matter.
 
-**Learning plan:** isolated Redis Docker exercises first: strings, expiry, sorted sets, atomic operations, concurrent workers and failure behavior. Then approve Feature 12B spec. No Redis integration exists yet.
+**Learning plan:** isolated Redis Docker exercises first: strings, expiry, sorted sets, atomic operations, concurrent workers and failure behavior. Then approve Feature 12B spec. Status 2026-12-02: the Redis limiter is integrated and verified across two Express instances; a shared run_id quarantine gate now blocks lookups for 60 s after any Redis restart or lost gate (see `docs/context/architecture.md` and the tracker, 3H-2).
 
 ## 16 | Redis caching (Feature 13A)
 Caching keeps a copy of frequently read data in a fast store. PostgreSQL remains authoritative. Choose a real expensive repeated read and measure it before introducing a cache; do not cache a static catalog merely to use Redis.
