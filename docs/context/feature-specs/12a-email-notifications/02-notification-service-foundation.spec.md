@@ -31,7 +31,7 @@ Create an independent Express + TypeScript Nx application with its own PostgreSQ
 
 - `apps/notification-service/` — Nx configuration, Express entry, health route, Prisma setup and focused tests.
 - Root workspace configuration/lockfile only if necessary for the new app.
-- `docs/context/Archloom_Architecture_Guide.md` — startup and database setup commands.
+- `docs/learning/architecture-guide/Archloom_Architecture_Guide.md` — startup and database setup commands.
 - `docs/context/progress-tracker.md` — update existing row, not a session log.
 - Inspect existing `apps/express-api/prisma/schema.prisma`, Prisma config and database client as patterns only.
 

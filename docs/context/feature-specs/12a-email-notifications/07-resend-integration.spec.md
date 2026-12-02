@@ -32,7 +32,7 @@ NotificationJob -> Existing delivery worker -> Secure access revalidation
 - `apps/notification-service/src/`: inspect existing worker/provider interfaces; add minimal Resend adapter, approved template and focused tests; reuse `delivery-policy.ts` and `access-client.ts`.
 - `apps/notification-service/prisma/schema.prisma`, `prisma/migrations/`: additive changes only if needed for provider identity and safe outcome metadata; guarded test migration only.
 - `apps/notification-service/.env.example`, README, existing Nx targets only if required; use existing configuration conventions. `docs/context/ui-design/ui-index.md`: record UI-10 approval and preview location.
-- `docs/context/Archloom_Architecture_Guide.md`, existing `docs/context/progress-tracker.md` row.
+- `docs/learning/architecture-guide/Archloom_Architecture_Guide.md`, existing `docs/context/progress-tracker.md` row.
 
 ## 5. Out of scope
 

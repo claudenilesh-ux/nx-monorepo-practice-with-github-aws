@@ -33,7 +33,7 @@ Notification DB -> FailureOutbox publisher -> Isolated Kafka DLT
 - `apps/notification-service/prisma/schema.prisma`, `prisma/migrations/`: additive service-owned schema and guarded test migration; minimal runtime grants.
 - `apps/notification-service/src/access-client.ts`: reuse current access client; no unrelated API changes.
 - `apps/notification-service/src/`: delivery worker, mock adapter, failure publisher and focused tests; inspect actual layout before adding minimal files/Nx targets.
-- Safe `.env.example`, README, `docs/context/Archloom_Architecture_Guide.md`, existing `docs/context/progress-tracker.md` row.
+- Safe `.env.example`, README, `docs/learning/architecture-guide/Archloom_Architecture_Guide.md`, existing `docs/context/progress-tracker.md` row.
 
 ## 5. Out of scope
 

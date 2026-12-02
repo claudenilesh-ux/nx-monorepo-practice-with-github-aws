@@ -55,7 +55,7 @@ Status: DONE = scoped completion recorded; OPEN = implemented or partially imple
 
 Authority: `feature-specs/12a-email-notifications/overview.md` and the approved unit spec. Resolve open technical decisions before their dependent implementation. Isolated development is approved; integrated acceptance requires all Feature 12 D1–D6 gates. Real email activation requires approval; the local Gmail path was approved and used once on 2026-12-02.
 
-## 3A. Feature 12B readiness (planning record; decisions now approved in feature-specs/distributed-rate-limiting)
+## 3A. Feature 12B readiness (planning record; decisions now approved in feature-specs/12b-distributed-rate-limiting)
 
 - **Today:** `reserveLookup` in `apps/express-api/src/app/projects/projects.service.ts` is process-local: 10 recipient lookups per owner per rolling 60 s, `429` with `Retry-After`, at most 10,000 tracked owners. Three Express replicas would allow 30.
 - **Goal:** one shared window across replicas, keyed by the authenticated owner ID (never client-supplied email), same `429` contract, no silent bypass.
