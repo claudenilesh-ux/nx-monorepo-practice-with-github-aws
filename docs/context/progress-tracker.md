@@ -1,6 +1,6 @@
 # Archloom — Progress Tracker
 
-Updated: 2026-12-02 | Target branch: `dev` | Current unit: **Feature 12B — DONE (local acceptance), 12B.06 closed with G1 and G2 corrected (tracker 3I-2); production-only items remain OPEN; Feature 13.01 implemented locally, acceptance PENDING (see report)**
+Updated: 2026-12-02 | Target branch: `dev` | Current unit: **Feature 12B — DONE (local acceptance), 12B.06 closed with G1 and G2 corrected (tracker 3I-2); production-only items remain OPEN; Feature 13.01 — DONE (local acceptance), PR #16 merged into dev; 13.02 NEXT for specification only**
 
 ## 1. Current focus
 
@@ -34,7 +34,7 @@ Status: DONE = scoped completion recorded; OPEN = implemented or partially imple
 | 12 | Project sharing and roles | OPEN | Implemented; D1–D6 acceptance blocked |
 | 12A | Kafka email notifications | DONE | Scoped local acceptance 2026-12-02 (mock + Gmail SMTP). Production, D13 mutation tests and broad final review open |
 | 12B | Shared rate limiting (Redis) | DONE (local acceptance) | 12B.04 limiter integration DONE locally (3G, D1-D10 PASS). 12B.01 infrastructure DONE (3B); 12B.02 client DONE locally (3C; D5 PASS via 3E); 12B.02A automated browser auth DONE locally (3E). 12B.03 limiter module DONE locally (3F; spec was missing and drafted from the overview on developer instruction). 12B.05 distributed verification DONE locally (3H shared quota/outage/persistence; 3H-2 restart-safety quarantine gate, D1-D9 PASS). 12B.06 final acceptance DONE locally (3I, 3I-2): all evidence reconciled, G1 (`#!lua` memory protection) and G2 (test import) corrected and verified. Production-only items stay OPEN (3I) |
-| 13 | Diagram persistence | OPEN | Overview and 7-unit roadmap approved 2026-12-02. 13.01 Diagram Service foundation: implemented locally, D1-D11 PASS with agent-run evidence (report `feature-specs/13-diagram-persistence/01-diagram-service-foundation.report.md`); published on `feature/diagram-service-foundation` with a PR to `dev` for technical review; developer acceptance and merge PENDING. 13.02 Authentication and authorization is NEXT after acceptance; 13.03-13.07 PLANNED |
+| 13 | Diagram persistence | OPEN | Overview and 7-unit roadmap approved 2026-12-02. 13.01 DONE (local acceptance): D1–D11 and G1–G3 accepted by developer 2026-12-02; 71/71 agent-reported tests, independent source review at `c01a9ae05d50fdef80473228b08c4560c8497a09`; PR #16 merged into dev at `1bc39dc7ba542638d023c161da894c6ca47f8248`. See `feature-specs/13-diagram-persistence/01-diagram-service-foundation.report.md`. 13.02 NEXT for specification, not authorized for implementation; 13.03–13.07 PLANNED. Existing prerequisite and production gates remain open. |
 | 13A | Redis caching | PLANNED | Approve a genuine cache use case |
 | 14 | Real-time collaboration | PLANNED | Liveblocks |
 | 15 | AI Copilot | PLANNED | Actual AI integration; UI placeholder already exists |
