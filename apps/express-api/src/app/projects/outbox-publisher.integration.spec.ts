@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { Kafka, logLevel, Producer } from 'kafkajs';
+import { Kafka, logLevel } from 'kafkajs';
+import { KafkaJS } from '@confluentinc/kafka-javascript';
 import { getPrisma, disconnectPrisma } from '../database/prisma';
-import { publishOne } from '../../outbox-publisher';
+import { createReliableSender, publishOne } from '../../outbox-publisher';
 import { ProjectAccessGranted } from '@nx-learning/notification-events';
 
 const integration = process.env.RUN_DATABASE_TESTS === '1' ? describe : describe.skip;
@@ -11,18 +12,19 @@ integration('isolated outbox publisher with Kafka', () => {
   const topic = `archloom-test-${randomUUID()}`;
   const kafka = new Kafka({ clientId: 'outbox-integration', brokers: ['127.0.0.1:9092'], retry: { retries: 0 }, requestTimeout: 5000, connectionTimeout: 2000, logLevel: logLevel.NOTHING });
   const admin = kafka.admin();
-  let producer: Producer;
+  const confluent = new KafkaJS.Kafka({ kafkaJS: { brokers: ['127.0.0.1:9092'], connectionTimeout: 3000, authenticationTimeout: 1000, retry: { retries: 0 }, logLevel: KafkaJS.logLevel.NOTHING } });
+  const sender = createReliableSender(() => confluent.producer({ 'message.timeout.ms': 10000, partitioner: 'murmur2_random', kafkaJS: { allowAutoTopicCreation: false, idempotent: true, acks: -1, maxInFlightRequests: 5, timeout: 10000, retry: { retries: 5, initialRetryTime: 100, maxRetryTime: 500 } } }), topic);
   const ids: string[] = [];
   const add = async () => {
     const now = new Date();
     const event: ProjectAccessGranted = { eventId: randomUUID(), eventType: 'PROJECT_ACCESS_GRANTED', schemaVersion: 1, projectId: randomUUID(), grantId: randomUUID(), recipientUserId: 'synthetic-test', role: 'VIEWER', occurredAt: now.toISOString() };
     ids.push(event.eventId);
-    await db.projectOutbox.create({ data: { eventId: event.eventId, grantId: event.grantId, payload: event, occurredAt: now } });
+    await db.projectOutbox.create({ data: { eventId: event.eventId, grantId: event.grantId, payload: event, occurredAt: now, environment:'isolated-test' } });
     return event;
   };
-  const send = async (event: ProjectAccessGranted) => { await producer.send({ topic, acks: -1, timeout: 5000, messages: [{ key: event.projectId, value: JSON.stringify(event) }] }); };
-  beforeAll(async () => { await admin.connect(); await admin.createTopics({ topics: [{ topic, numPartitions: 1, replicationFactor: 1 }], waitForLeaders: true }); producer = kafka.producer({ allowAutoTopicCreation: false, retry: { retries: 0 } }); await producer.connect(); });
-  afterAll(async () => { if (ids.length) await db.projectOutbox.deleteMany({ where: { eventId: { in: ids } } }); await producer?.disconnect(); await admin.deleteTopics({ topics: [topic] }); await admin.disconnect(); await disconnectPrisma(); });
+  const send = sender.send;
+  beforeAll(async () => { await admin.connect(); await admin.createTopics({ topics: [{ topic, numPartitions: 1, replicationFactor: 1 }], waitForLeaders: true }); });
+  afterAll(async () => { if (ids.length) await db.projectOutbox.deleteMany({ where: { eventId: { in: ids } } }); await sender.close(); await admin.deleteTopics({ topics: [topic] }); await admin.disconnect(); await disconnectPrisma(); });
   it('retries a failed publication and publishes after recovery', async () => {
     const event = await add();
     const unavailable = new Kafka({ clientId: 'outbox-unavailable-test', brokers: ['127.0.0.1:19092'], retry: { retries: 0 }, connectionTimeout: 1000, logLevel: logLevel.NOTHING }).producer({ allowAutoTopicCreation: false, retry: { retries: 0 } });

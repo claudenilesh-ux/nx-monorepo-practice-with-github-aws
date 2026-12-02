@@ -15,7 +15,7 @@ flowchart TD
     N --> NDB[(archloom_notifications)]
     NDB --> W[Delivery worker]
     W -->|Authenticated access check| API
-    W --> E[Mock / Resend]
+    W --> E[Mock / SMTP]
     W -->|Retry or failure outbox| NDB
     NDB -->|Failure publisher| DLT[Kafka DLT]
 ```
@@ -29,7 +29,7 @@ Approved: independent Notification Service with its own database and credentials
 - Preserve sharing behavior and the existing `201 { collaborator: ... }` response. Never wait for Kafka or email in the request.
 - Save access and outbox event in one transaction; delivery failure must not revoke committed access.
 - Notification Service owns its data; no direct Project DB access. Revalidate current grant and recipient via authenticated internal API before every send.
-- Default disabled; isolated mock delivery first. Real Resend activation requires separate approval.
+- Default disabled; isolated mock delivery first. Real email activation requires separate approval.
 - UI-10 email: branding, project name, role, accurate access explanation, Open Project link and authorized-account reminder. Do not imply diagrams are persisted or synchronized. Approve mock before template implementation.
 
 ## 3. Small implementation units
@@ -42,8 +42,10 @@ Approved: independent Notification Service with its own database and credentials
 | 04 | Consumer, durable jobs and deduplication | Pending |
 | 05 | Internal service authentication and access revalidation | Pending |
 | 06 | Mock delivery, claims, retries, expiry and DLT | Pending |
-| 07 | Approved UI-10 template and Resend adapter | Pending |
-| 08 | Integrated acceptance and documentation | Pending |
+| 07 | Approved UI-10 template and SMTP delivery ([spec](07-smtp-delivery.md)) | Done (scoped) |
+| 08 | Integrated acceptance and documentation ([record](08-acceptance.md)) | Scoped local acceptance done 2026-12-02 |
+
+The status column is the original planning state; the progress tracker is authoritative for every unit.
 
 These are implementation-unit numbers, not replacements for historical preparation milestones. Unit 03 project integration requires separately approved prerequisites; use synthetic events for isolated consumer work if needed.
 
@@ -59,7 +61,7 @@ The following are proposals or open decisions, not implementation authorization.
 | 04 | Commit contiguous offsets only after durable persistence; atomic deduplication across jobs/tombstones, replay/restore horizon, malformed-event quarantine, retention and expiry clock policy |
 | 05 | Separate internal route outside Clerk user router; proposed short-lived signed service JWT, issuer/audience/scope, key rotation, transport security; fail closed; no user/service token interchange |
 | 06 | Recoverable fenced leases, no external calls inside DB transactions; proposed 3 attempts (60s/300s), 1-hour grant lifetime; immutable mode/environment binding, encrypted frozen payload, stable provider key, possible-send recovery and unknown outcomes; durable failure outbox, DLT, no automatic replay; metrics and cleanup |
-| 07 | Verify provider idempotency window, identical retry payload, error classification, quotas and SDK; approved template/domain/credentials; provider acceptance is not inbox delivery |
+| 07 | Provider is configuration only (Nodemailer SMTP). SMTP has no idempotency key: reserve before sending, never repeat an unknown outcome, bounded timeouts, classify 4xx/5xx/unknown; credentials only in the delivery worker; provider acceptance is not inbox delivery |
 | 08 | All failure, concurrency, security, restart and replay evidence; existing UI regression; document revocation/send race and no unconditional exactly-once guarantee |
 
 Never send expired events, including after replay or restore. Removing and regranting access must not reactivate an old notification. Mock jobs must never send real email.

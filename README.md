@@ -204,3 +204,23 @@ Explicitly start cloud mode npm run dev:archloom -- --cloud
 npx prisma studio
 open docker desktop app
 open -a Docker
+
+## Project outbox publisher (isolated acceptance)
+
+`npx nx run express-api:outbox-build` builds the separate publisher in `dist/apps/express-api-outbox`; `npx nx run express-api:outbox` runs it. Its native Confluent Kafka module must match the active Node version. The publisher accepts the guarded isolated-test profile or the explicit local-development profile, each with separate targets and environment-bound records. Both publisher migrations passed isolated Step A verification; integrated local-development acceptance remains open.
+
+## Local notification pipeline
+
+`npm run dev:archloom -- --local --notifications` selects real SMTP delivery; add `--mock-email` for mock delivery. Live mode fails closed when the reviewed migrations, dedicated live topic, SMTP configuration or HTTPS certificate are missing. See [local SMTP setup](docs/context/local-smtp-setup.md) for Gmail app-password steps, retry and uncertain-delivery rules, mock isolation and Amazon SES. SMTP has no idempotency, so an email whose delivery is uncertain is never resent. An SMTP outage does not stop the services. The app opens at `https://localhost:3443/editor`. Ctrl+C stops application processes. Existing `--local` and cloud startup modes remain separate.
+
+Mock mode uses `archloom-local-project-access` and group `archloom-local-notifications`; live mode requires the separate `archloom-local-project-access-live` topic and `archloom-local-notifications-live` group. Both use `archloom-local-notification-dlt`. The live topic exists and the SMTP mode migrations are applied to the local and isolated databases. Run `nvm use` to select Node 22.23.2. Old unclassified outbox records remain untouched, and historical mock jobs never become live jobs.
+
+The seven processes and notification health endpoint were verified locally. After sign-in, Chrome opened the editor and project API requests returned 200. Clerk-related requests still reported DNS failures; controlled project-sharing acceptance remains open. Open `http://localhost:3000/editor` for the separately controlled manual sharing test.
+
+Step C remains open. Both isolated publishers and the consumer accept the common `archloom-test-` topic prefix. A signed-in isolated UI grant reached Kafka and one mock acceptance; duplicate, role-change, copy-link and revocation checks passed. The two-account role lifecycle and integrated broker outage remain unverified. See the progress tracker for retained evidence and remaining gates.
+
+On 30 November 2026 the user reported 13 Owner, Editor, Viewer and revoked-access manual checks passed. These are user-verified acceptance evidence; their overlap with prior checks is unknown. Feature 12 specifies that only Owners may rename or delete projects. Chrome DevTools confirmed the Owner's empty Share dialog fits desktop, tablet and mobile viewports, and Escape restores focus. Full D1–D6 acceptance remains open.
+
+The isolated database connections were verified by query as `archloom_test` / `archloom_project_test` and `archloom_notifications_test` / `archloom_notification_test`. The existing port 3001 API queried as `archloom` / `archloom_project_dev`, so test writes used an isolated API on port 3101. Focused backend and frontend Jest suites, lint, typecheck and both production builds passed. During a Kafka outage, an isolated UI grant committed; after broker recovery its event reached one mock SENT job and acceptance. A later isolated test verified automatic consumer session recovery and deduplicated replay after an injected uncommitted offset failure. Production process supervision remains open. Five synthetic collaborator rows were inspected at desktop, tablet and mobile; final visual approval remains open.
+
+With the local Kafka broker running, `node tools/test-kafka-ack-loss.cjs` creates a disposable topic and uses a loopback proxy to drop one Produce acknowledgement. It verifies that the internal retry leaves one broker record and removes the topic. The proxy uses port 19093.

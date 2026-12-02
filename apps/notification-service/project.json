@@ -51,6 +51,11 @@
         "build"
       ],
       "continuous": true
+    },
+    "failure-publisher-build": {
+      "command": "webpack --config apps/notification-service/webpack.failure.config.js --mode production",
+      "dependsOn": ["prisma-generate"],
+      "outputs": ["{workspaceRoot}/dist/apps/notification-failure-publisher"]
     }
   }
 }

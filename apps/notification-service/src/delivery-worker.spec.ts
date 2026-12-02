@@ -48,3 +48,9 @@ test('access authentication failure stops before mock invocation',async()=>{
   const f=fixture();await deliverOne(f.db,randomBytes(32),async()=>({status:'AUTH_OR_CONFIG_FAILURE'}));
   expect(f.changes).toEqual({status:'FAILED',reason:'ACCESS_AUTH_CONFIG'});expect(f.accepts).toBe(0);
 });
+
+test('local-development jobs use mock delivery with a local environment binding', async()=>{
+  const f=fixture();f.job.environment='local-development';
+  await deliverOne(f.db,randomBytes(32),async()=>({...f.job,status:'VALID',role:'EDITOR',projectName:'Synthetic',email:'person@example.invalid'}),null,'accept',120,undefined,undefined,undefined,'local-development');
+  expect(f.changes).toEqual({status:'SENT',reason:'MOCK_ACCEPTED'});expect(f.accepts).toBe(1);
+});

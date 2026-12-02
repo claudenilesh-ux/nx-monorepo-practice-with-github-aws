@@ -16,3 +16,9 @@ it.each(['http://example.invalid','https://user@example.invalid','https://exampl
 it('rejects an invalid project identity',()=>{
   expect(()=>renderProjectAccessEmail({...base,projectId:'../elsewhere',role:'VIEWER'})).toThrow('INVALID_PROJECT_ID');
 });
+it('sets the Arial font stack inline on every text element',()=>{
+  const {html}=renderProjectAccessEmail({...base,role:'EDITOR'});
+  const tags=[...html.matchAll(/<(body|td|p|h1|strong|span|a|div)\b[^>]*>/g)].map(match=>match[0]);
+  expect(tags).toHaveLength(14);
+  for(const tag of tags) expect(tag).toContain('font-family:Arial,Helvetica,sans-serif');
+});

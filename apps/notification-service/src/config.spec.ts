@@ -39,4 +39,15 @@ describe('runtime configuration', () => {
     expect(() => loadRuntimeConfig({ RUN_DATABASE_TESTS:'1', DATABASE_URL: remote }, directory)).toThrow();
     expect(() => loadRuntimeConfig({ RUN_DATABASE_TESTS:'1', DATABASE_URL:'postgresql://test:placeholder@127.0.0.1/archloom_notifications_test', PGHOST:'other' }, directory)).toThrow();
   });
+  it('restricts local-development to the exact loopback database and runtime role', () => {
+    const url = 'postgresql://archloom_notification_dev:placeholder@127.0.0.1:5432/archloom_notifications';
+    const env = { ARCHLOOM_NOTIFICATION_MODE:'local-development', DATABASE_URL:url };
+    expect(loadRuntimeConfig(env, directory)).toBe(url);
+    for (const bad of [
+      { DATABASE_URL:url.replace('127.0.0.1', 'remote.example') },
+      { DATABASE_URL:url.replace('archloom_notification_dev', 'other') },
+      { DATABASE_URL:url.replace('archloom_notifications', 'archloom_notifications_test') },
+      { PGHOST:'remote' }, { RUN_DATABASE_TESTS:'1' },
+    ]) expect(() => loadRuntimeConfig({...env, ...bad}, directory)).toThrow();
+  });
 });

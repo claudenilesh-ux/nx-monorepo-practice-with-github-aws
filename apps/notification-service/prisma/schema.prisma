@@ -59,10 +59,11 @@ model EventQuarantine {
 
 model FailureOutbox {
   id           String          @id @db.Uuid
+  environment  String?
   quarantineId String?         @unique @db.Uuid
-  quarantine   EventQuarantine? @relation(fields: [quarantineId], references: [id])
+  quarantine   EventQuarantine? @relation(fields: [quarantineId], references: [id], onDelete: Restrict)
   eventId      String? @unique @db.Uuid
-  job          NotificationJob? @relation(fields: [eventId], references: [eventId])
+  job          NotificationJob? @relation(fields: [eventId], references: [eventId], onDelete: Restrict)
   status       String @default("PENDING")
   attemptCount Int @default(0)
   nextAttemptAt DateTime @default(now())

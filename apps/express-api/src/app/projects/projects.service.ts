@@ -2,6 +2,7 @@ import { validateProjectName } from "@nx-learning/project-data";
 import { getPrisma } from "../database/prisma";
 import { randomUUID } from "node:crypto";
 import { validateProjectAccessGranted } from "@nx-learning/notification-events";
+import { validateProjectDevelopmentTarget } from "../config/load-local";
 
 export class ProjectError extends Error {
   constructor(
@@ -136,7 +137,11 @@ export async function grantProjectAccess(userId: string, id: string, body: unkno
   try {
     const prisma = getPrisma();
     const enabled = process.env.PROJECT_OUTBOX_ENABLED === 'true';
-    if (enabled && (process.env.ARCHLOOM_DATABASE_PROFILE !== 'test' || process.env.RUN_DATABASE_TESTS !== '1'))
+    const localNotifications = process.env.ARCHLOOM_NOTIFICATION_MODE === 'local-development';
+    const deliveryMode = localNotifications && process.env.ARCHLOOM_LOCAL_DELIVERY_BINDING === '1' ? (process.env.NOTIFICATION_DELIVERY_MODE || 'mock') : undefined;
+    if (deliveryMode !== undefined && deliveryMode !== 'mock' && deliveryMode !== 'smtp') throw new Error('Invalid local delivery mode');
+    if (enabled && localNotifications) validateProjectDevelopmentTarget(process.env);
+    else if (enabled && (process.env.ARCHLOOM_DATABASE_PROFILE !== 'test' || process.env.RUN_DATABASE_TESTS !== '1'))
       throw new Error('Project outbox capture requires the isolated test profile');
     const grant = (project: typeof prisma.project) => project.update({
       where: { id, ownerId: userId },
@@ -144,16 +149,20 @@ export async function grantProjectAccess(userId: string, id: string, body: unkno
       select: { collaborators: { where: { userId: recipient }, select: { id: true, userId: true, role: true } } },
     });
     const result = enabled ? await prisma.$transaction(async tx => {
+      if (localNotifications) {
+        const identity = await tx.$queryRaw<Array<{current_database:string;current_user:string}>>`SELECT current_database(), current_user`;
+        if (identity.length !== 1 || identity[0].current_database !== 'archloom' || identity[0].current_user !== 'archloom_project_dev') throw new Error('Invalid project database identity');
+      }
       const created = await grant(tx.project as typeof prisma.project);
       const member = created.collaborators[0];
       const occurredAt = new Date();
       const event = validateProjectAccessGranted({
-        eventId: randomUUID(), eventType: 'PROJECT_ACCESS_GRANTED', schemaVersion: 1,
+        eventId: randomUUID(), eventType: 'PROJECT_ACCESS_GRANTED', ...(deliveryMode ? {schemaVersion: 2, deliveryMode} : {schemaVersion: 1}),
         projectId: id, grantId: member.id, recipientUserId: member.userId, role: member.role,
         occurredAt: occurredAt.toISOString(),
       }, id);
       try {
-        await tx.projectOutbox.create({ data: { eventId: event.eventId, grantId: event.grantId, payload: event, occurredAt } });
+        await tx.projectOutbox.create({ data: { eventId: event.eventId, grantId: event.grantId, payload: event, occurredAt, environment: localNotifications ? 'local-development' : 'isolated-test', deliveryMode }, select: { eventId:true } });
       } catch (error) {
         if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') throw new Error('OUTBOX_INSERT_FAILED');
         throw error;

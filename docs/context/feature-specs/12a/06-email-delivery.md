@@ -37,7 +37,7 @@ Notification DB -> FailureOutbox publisher -> Isolated Kafka DLT
 
 ## 5. Out of scope
 
-UI-10, Resend, real email, business topic/DLT consumption or publication, capture activation, Project Service behavior changes, Kafka client replacement, Redis, AWS, production deployment and automatic replay/retention cleanup. No new dependency without approval. No main/cloud DB writes, resets or volume deletion.
+UI-10, real provider delivery, business topic/DLT consumption or publication, capture activation, Project Service behavior changes, Kafka client replacement, Redis, AWS, production deployment and automatic replay/retention cleanup. No new dependency without approval. No main/cloud DB writes, resets or volume deletion.
 
 ## 6. Definition of Done
 

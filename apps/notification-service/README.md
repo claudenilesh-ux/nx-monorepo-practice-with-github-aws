@@ -55,11 +55,13 @@ If rollback is necessary, restore the recorded ACLs and prior project runtime co
 
 ## Isolated notification consumer (12A.4)
 
-The consumer is a separate opt-in process; the health server does not start it. It accepts only the restricted notification test role, the loopback `archloom_notifications_test` database, loopback Kafka brokers, and disposable topic and group names beginning `archloom-notification-test-`. Create the topic separately with Kafka administration; the consumer never creates topics. Set the test `DATABASE_URL` privately in the process environment before starting:
+Step B accepts broker-delivered offset gaps while rejecting offsets behind committed progress. It commits only after durable processing and still rejects missing or out-of-range group offsets. Isolated Kafka tests covered committed and aborted transactions, control records, actual compaction gaps, independent partitions, deduplication, database failure, rebalance and process crash before commit. An injected commit failure after durable persistence left the offset uncommitted; restart replayed the event, retained one job and committed offset 1. Step B passes in isolation. Both existing business topics currently use `cleanup.policy=delete`; access-granted retention is 7 days and DLT retention is 30 days. Recheck these settings for deployment, because compaction can remove unprocessed records within retained bounds.
+
+The consumer is a separate opt-in process; the health server does not start it. It accepts only the restricted notification test role, the loopback `archloom_notifications_test` database, loopback Kafka brokers, disposable topics beginning `archloom-test-`, and groups beginning `archloom-notification-test-`. Create the topic separately with Kafka administration; the consumer never creates topics. Set the test `DATABASE_URL` privately in the process environment before starting:
 
 ```sh
 RUN_DATABASE_TESTS=1 KAFKA_BROKERS=127.0.0.1:9092 \
-  KAFKA_TOPIC=archloom-notification-test-example \
+  KAFKA_TOPIC=archloom-test-example \
   KAFKA_GROUP_ID=archloom-notification-test-example \
   npx nx consumer notification-service
 ```
@@ -68,11 +70,13 @@ Use a fresh topic and group for each isolated exercise. Stop with Ctrl+C or send
 
 Apply the additive migration only to the guarded test database using the administrator procedure above. Grant the restricted test role `SELECT, INSERT` on `NotificationJob`, `EventQuarantine`, `FailureOutbox`, and `ConsumerGroupRegistry`; do not grant migration-table access or use administrator credentials at runtime.
 
-Jobs use the event ID and grant ID as durable unique identities. Replays with identical validated fields do not create another job. Invalid or conflicting records create a quarantine record and failure outbox entry together; raw records are not stored. Jobs expire one hour after occurrence and are isolated mock-only. The delivery worker and failure publisher are independent opt-in processes and remain unverified. Records are retained; cleanup and tombstone compaction require a separately approved retention and replay policy.
+Jobs use the event ID and grant ID as durable unique identities. Replays with identical validated fields do not create another job. Invalid or conflicting records create a quarantine record and failure outbox entry together; raw records are not stored. Jobs expire one hour after occurrence and are isolated mock-only. The delivery worker and failure publisher are independent opt-in processes. Records are retained; cleanup and tombstone compaction require a separately approved retention and replay policy.
 
-New groups receive the current earliest offsets before consumption and are registered in the test database. Existing groups must have offsets for every partition within the broker's retained range. A missing, expired, or conflicting group stops for operator review rather than silently resetting. The consumer also stops if the next visible record does not match the committed offset; Kafka-filtered control records or compacted gaps can therefore require operator review. Do not reuse a registered group after deleting its topic or offsets. Commits occur only after durable persistence; commit failure can replay a record safely. A startup interruption during group initialization also requires operator review.
+New groups receive the current earliest offsets before consumption and are registered in the test database. Existing groups must have offsets for every partition within the broker's retained range. A missing, expired, or conflicting group stops for operator review rather than silently resetting. Broker-visible offset gaps are permitted; delivered offsets behind committed progress are rejected. Do not reuse a registered group after deleting its topic or offsets. Commits occur only after durable persistence; commit failure can replay a record safely. A startup interruption during group initialization also requires operator review.
 
-The consumer is restricted to isolated synthetic tests. It does not enable Project Service event capture, business-topic consumption, email, or the remaining Feature 12 acceptance gates. Producer idempotence acceptance remains open.
+The consumer now retries recognized transient Kafka connection/request failures and the narrowly identified test-database connectivity failures with exponential backoff and jitter capped at 30 seconds. Each retry closes the previous session and revalidates the test database identity, broker, topic, group and offsets. Unknown, configuration and integrity errors stop the process; no offset is reset. SIGTERM interrupts retry waiting. A real isolated PostgreSQL/Kafka integration test injected a startup connection failure and a commit failure after durable persistence with the broker offset still at zero; the same process recovered, replayed the record, committed offset one and retained one job. The commit fault was injected before the broker commit, so this test does not independently prove a lost broker acknowledgement after commit. Production process supervision remains open.
+
+The consumer supports the isolated synthetic-test mode and the explicitly guarded local-development mode described below. Neither mode enables real email or closes the remaining Feature 12 acceptance gates. Producer idempotence acceptance remains open.
 
 ## Service access revalidation (12A.5, verification in progress)
 
@@ -97,16 +101,22 @@ git diff --check
 
 The current Project Service entry point is HTTP-only. Its internal route rejects non-loopback plaintext; production TLS termination and private routing require a reviewed deployment design. The health server does not load or invoke the access client.
 
+## Local-development notification mode
+
+The unified launcher selects real SMTP delivery by default; `--mock-email` selects mock mode. Live mode requires the SMTP mode migrations, the dedicated live topic, `NOTIFICATION_SMTP_*` settings and an HTTPS application origin. See [local SMTP setup](../../docs/context/local-smtp-setup.md) for configuration and delivery rules. Only the delivery worker receives SMTP settings from the launcher; other service processes receive blank values. Processes of the same OS user can still read the private file.
+
 ## Isolated mock delivery (12A.6)
 
-The delivery and failure publisher processes are isolated test processes, not accepted for normal capture. The delivery process defaults to disabled; mock mode is explicitly opt-in. Both require `RUN_DATABASE_TESTS=1` and the restricted test database connection. The worker additionally requires `NOTIFICATION_DELIVERY_MODE=mock`, a loopback `NOTIFICATION_ACCESS_URL`, `NOTIFICATION_SIGNING_KEY_ID`, a test signing key in `NOTIFICATION_SIGNING_KEY`, and a 32-byte base64 test key in `NOTIFICATION_SNAPSHOT_KEY`. The publisher requires `NOTIFICATION_FAILURE_PUBLISHER=1`, `KAFKA_BROKERS=127.0.0.1:9092`, and a pre-created disposable `NOTIFICATION_DLT_TOPIC` beginning `archloom-notification-test-`. Supply sensitive values privately in the process environment.
+The delivery and failure publisher processes are isolated test processes, not accepted for normal capture. The delivery process defaults to disabled; mock mode is explicitly opt-in. Both require `RUN_DATABASE_TESTS=1` and the restricted test database connection. The worker additionally requires `NOTIFICATION_DELIVERY_MODE=mock`, a loopback `NOTIFICATION_ACCESS_URL`, `NOTIFICATION_SIGNING_KEY_ID`, a test signing key in `NOTIFICATION_SIGNING_KEY`, and a 32-byte base64 test key in `NOTIFICATION_SNAPSHOT_KEY`. The publisher requires `NOTIFICATION_FAILURE_PUBLISHER=1`, `KAFKA_BROKERS=127.0.0.1:9092`, and a pre-created disposable `NOTIFICATION_DLT_TOPIC` beginning `archloom-test-`. Supply sensitive values privately in the process environment.
 
 ```sh
 RUN_DATABASE_TESTS=1 NOTIFICATION_DELIVERY_MODE=mock npx nx delivery notification-service
 RUN_DATABASE_TESTS=1 NOTIFICATION_FAILURE_PUBLISHER=1 KAFKA_BROKERS=127.0.0.1:9092 npx nx failure-publisher notification-service
 ```
 
-Stop each process with SIGTERM or Ctrl+C. The migrations and reviewed test-only role grants were applied to the isolated test database. The additional grants are `UPDATE` on `NotificationJob` and `FailureOutbox`, and `SELECT, INSERT` on `MockAcceptance`; existing ingestion grants remain necessary. The isolated tests cover integration, crash recovery, retry classifications and target isolation; integrated and production acceptance remain open. The Resend adapter is implemented for isolated tests; no live provider call has been authorized or made. A revocation can race the access check. Mock acceptance is not inbox delivery.
+Step A failure producer verification passed in isolation with Confluent Kafka JavaScript 1.11.0: acknowledgement loss and internal retry, broker pause/recovery, process crash after acknowledgement, claim expiry, stale-token fencing, stable replay payload and graceful SIGTERM. At-least-once replay can produce duplicate DLT records. Run `npx nx run notification-service:failure-publisher-build` to generate the separate package in `dist/apps/notification-failure-publisher`; install dependencies on the target platform so the native client and existing KafkaJS admin repair are included. `node tools/test-kafka-ack-loss.cjs --failure-dlt` exercises a disposable DLT. Integrated and production acceptance remain open.
+
+Stop each process with SIGTERM or Ctrl+C. The migrations and reviewed test-only role grants were applied to the isolated test database. The additional grants are `UPDATE` on `NotificationJob` and `FailureOutbox`, and `SELECT, INSERT` on `MockAcceptance`; existing ingestion grants remain necessary. The isolated tests cover integration, crash recovery, retry classifications and target isolation; integrated and production acceptance remain open. Isolated tests are mock-only. A revocation can race the access check. Mock acceptance is not inbox delivery.
 
 The optional `NOTIFICATION_TEST_EVENT_ID` and `NOTIFICATION_TEST_FAILURE_ID` limit the respective process to a single synthetic fixture. Synthetic jobs and disposable Kafka topics created during validation are retained for replay evidence; no cleanup runs automatically.
 
@@ -130,19 +140,12 @@ Real PostgreSQL tests cover concurrent claims, stale leases, expired jobs, uncer
 
 The isolated crash fixtures use `NOTIFICATION_TEST_CRASH_AFTER_RESERVATION=1` or `NOTIFICATION_TEST_CRASH_AFTER_ACCEPT=1` with `NOTIFICATION_TEST_EVENT_ID`, and `NOTIFICATION_TEST_CRASH_AFTER_ACK=1` with `NOTIFICATION_TEST_FAILURE_ID`. These flags deliberately terminate the selected test process; never set them for ordinary operation.
 
-## Approved UI-10 and offline Resend (12A.7)
+## Approved UI-10 email and SMTP delivery (12A.7)
 
 The [UI-10 review preview](../../docs/context/ui-design/previews/UI-10-email-preview.html) was approved for template implementation. The email renders HTML and plain text, escapes project names, uses the existing `/editor/[projectId]` route and accepts only a configured HTTPS application origin. Browser checks do not establish rendering in every email client.
 
-Offline adapter and worker tests use synthetic inputs and injected transports only. The isolated migration permits new `resend` test jobs while preventing changes to a job's mode or environment. Normal ingestion continues to create mock jobs. Requests use a frozen encrypted payload and stable key; the configured account and request cap are bound to that snapshot. Retry scheduling respects the original one-hour expiry and the provider's 24-hour idempotency window. Mock jobs cannot be promoted to real mode.
-
-Live Resend calls remain **unapproved**. A separate approval must specify the verified sender, recipient and request cap before any smoke test. The future isolated entry point requires `RUN_DATABASE_TESTS=1`, `NOTIFICATION_DELIVERY_MODE=resend`, `NOTIFICATION_RESEND_LIVE_APPROVED=1`, one `NOTIFICATION_TEST_EVENT_ID`, a sender, verified domain, account identifier, private API key, HTTPS `NOTIFICATION_APP_ORIGIN`, `NOTIFICATION_RESEND_TEST_RECIPIENT=delivered@resend.dev`, and an explicit `NOTIFICATION_RESEND_MAX_ATTEMPTS` from 1 to 3. The worker also requires the existing test database, access endpoint and snapshot-key settings. It rejects any resolved recipient other than the simulated address. The approval flag defaults to `0`; do not set it without the separate approval. A verified sender domain and sending-only key must be checked by the operator.
-
-Focused offline checks, after building and supplying the restricted test connection privately:
+SMTP (Nodemailer) replaced the earlier Resend adapter on 2026-12-02; see [the spec](../../docs/context/feature-specs/12a/07-smtp-delivery.md). Temporary failures retry after 60 s and 300 s (three attempts, one hour); an attempt that may have reached the server and has an unknown outcome is `DELIVERY_UNKNOWN` and never repeated; mock and SMTP are separated by an immutable per-grant mode, separate topics and groups; Amazon SES needs only configuration changes. Email text elements carry an inline Arial stack. Historical `resend` jobs in the isolated database are kept unchanged and no worker claims them. Adapter and worker tests use injected transports only:
 
 ```sh
-npx nx build notification-service
-RUN_DATABASE_TESTS=1 npx jest --config apps/notification-service/jest.config.cts --runInBand apps/notification-service/src/email-template.spec.ts apps/notification-service/src/resend-adapter.spec.ts apps/notification-service/src/resend-config.spec.ts apps/notification-service/src/resend-worker.spec.ts apps/notification-service/src/resend-worker.integration.spec.ts apps/notification-service/src/resend-process.integration.spec.ts
+npx jest --config apps/notification-service/jest.config.cts --runInBand smtp delivery-runtime-safety email-template
 ```
-
-The mocked response ID is not evidence of provider acceptance or inbox delivery. Provider documentation: [idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys), [error codes](https://resend.com/docs/api-reference/errors), and [test addresses](https://resend.com/changelog/sending-test-emails).

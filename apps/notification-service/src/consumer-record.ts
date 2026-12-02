@@ -19,7 +19,7 @@ export function classifyRecord(value: Buffer | null, key: Buffer | null, now = D
     if (!value || !key || value.length > 16384 || key.length > 256) throw new Error('invalid');
     const decoder = new TextDecoder('utf-8', { fatal: true });
     const event = validateProjectAccessGranted(JSON.parse(decoder.decode(value)), decoder.decode(key), now);
-    const canonical = JSON.stringify([event.eventId, event.eventType, event.schemaVersion, event.projectId, event.grantId, event.recipientUserId, event.role, event.occurredAt]);
+    const canonical = JSON.stringify([event.eventId, event.eventType, event.schemaVersion, event.projectId, event.grantId, event.recipientUserId, event.role, event.occurredAt, ...(event.schemaVersion === 2 ? [event.deliveryMode] : [])]);
     const fingerprint = createHash('sha256').update(canonical).digest('hex');
     const expiresAt = new Date(Date.parse(event.occurredAt) + 3600000);
     const expired = expiresAt.getTime() <= now;

@@ -47,6 +47,8 @@ enum ProjectOutboxStatus {
 
 model ProjectOutbox {
   eventId        String              @id @db.Uuid
+  environment    String?
+  deliveryMode   String?
   grantId        String              @unique @db.Uuid
   payload        Json
   occurredAt     DateTime

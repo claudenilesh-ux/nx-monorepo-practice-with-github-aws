@@ -37,7 +37,7 @@ Notification Service <-- validated access result ---- Project Service
 
 ## 5. Out of scope
 
-- Email delivery, Resend, DLT publication, new DB schema, capture activation, Kafka client changes, Redis, AWS and unrelated refactoring.
+- Email delivery, DLT publication, new DB schema, capture activation, Kafka client changes, Redis, AWS and unrelated refactoring.
 - No main/cloud database writes, new Clerk accounts, real emails or production activation. Use synthetic fixtures and guarded local `archloom_test` for DB writes if required. No resets or volume deletion.
 
 ## 6. Definition of Done

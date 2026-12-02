@@ -95,6 +95,7 @@ export default function Editor({
   const submitting = useRef(false);
   const rejected = useRef("");
   const [ready, setReady] = useState(false);
+  const [componentsFailed, setComponentsFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [narrowWorkspace, setNarrowWorkspace] = useState(false);
@@ -130,7 +131,7 @@ export default function Editor({
     import("@nx-learning/shared-sections").then(() => {
       setSidebarOpen(window.innerWidth >= 768);
       setReady(true);
-    });
+    }).catch(() => setComponentsFailed(true));
   }, []);
   useEffect(() => {
     const update = () => setNarrowWorkspace(window.innerWidth < 1200);
@@ -432,7 +433,8 @@ export default function Editor({
       ?.shadowRoot?.querySelector("button")
       ?.focus();
   };
-  if (!ready || !isLoaded || !isSignedIn || !identity) return null;
+  if (componentsFailed) return <main><p role="alert">Unable to load the editor. Reload the page to try again.</p><button type="button" onClick={() => window.location.reload()}>Reload</button></main>;
+  if (!ready || !isLoaded || !isSignedIn || !identity) return <main><p role="status">Loading editor…</p></main>;
   if (rejectedIdentity === identity)
     return (
       <main>

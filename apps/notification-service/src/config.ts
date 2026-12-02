@@ -1,6 +1,6 @@
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
-import { validateTestTarget } from './target';
+import { validateTarget, validateTestTarget } from './target';
 
 export function loadRuntimeConfig(env: NodeJS.ProcessEnv = process.env, directory = resolve(process.cwd(), 'apps/notification-service')): string {
   if (env.RUN_DATABASE_TESTS !== '1') config({ path: resolve(directory, '.env.local'), processEnv: env, quiet: true });
@@ -10,6 +10,13 @@ export function loadRuntimeConfig(env: NodeJS.ProcessEnv = process.env, director
   let target: URL;
   try { target = new URL(value); } catch { throw new Error('Invalid runtime database configuration'); }
   if (target.username === 'archloom_local' || ['archloom_project_dev', 'archloom_project_test'].includes(target.username) || ['/archloom', '/archloom_test'].includes(target.pathname)) throw new Error('Invalid runtime database configuration');
+  if (env.ARCHLOOM_NOTIFICATION_MODE === 'local-development') {
+    if (env.RUN_DATABASE_TESTS !== undefined || target.username !== 'archloom_notification_dev' || (target.port && target.port !== '5432')) throw new Error('Invalid runtime database configuration');
+    const overrides = { ...env };
+    delete overrides.DATABASE_URL;
+    validateTarget(value, 'archloom_notifications', overrides);
+    return value;
+  }
   if (env.RUN_DATABASE_TESTS === '1') {
     const overrides = { ...env };
     delete overrides.DATABASE_URL;

@@ -29,7 +29,7 @@ This handbook describes the Archloom architecture and the incremental microservi
 | Clerk | Sign-in, identity and token verification. |
 | PostgreSQL / Prisma | Durable relational data, queries and migrations. |
 | Kafka | Durable event streaming between services. |
-| Resend | Planned email provider. |
+| SMTP (Nodemailer) | Email provider chosen by configuration: Gmail locally, Amazon SES or another SMTP provider later. |
 | Redis | Candidate for shared rate limits and future cache. |
 | Liveblocks | Planned real-time presence and collaboration. |
 | LLM | Planned AI Copilot, structured generation. |
@@ -48,9 +48,13 @@ This handbook describes the Archloom architecture and the incremental microservi
 | Rate limiter | Process-local Clerk recipient lookup limit implemented. |
 | Kafka | Dedicated Archloom broker, outbox, consumer and mock delivery implemented and verified in isolation. |
 | Notification Service | Independent database, secure REST access client, worker, mock ledger and failure publisher implemented. |
-| Upcoming | UI-10 and Resend, integrated acceptance, Redis, persistence, collaboration, real AI and cloud deployment. |
+| Upcoming | Feature 12B Redis rate limiting, persistence, collaboration, real AI and cloud deployment. |
 
 **Feature 12 evidence reported:** 15 two-account manual checks passed (user verified); four PostgreSQL integration tests passed. Reported focused suites included 22 backend tests, 21 frontend tests and a later 17-test access suite. Do not add overlapping suites as unique totals.
+
+On 30 November 2026 the user also reported 13 Owner, Editor, Viewer and revoked-access manual checks passed. Their overlap with earlier checks is unknown. The Feature 12 specification reserves rename and delete for Owners. This manual evidence does not independently close D1–D6. Chrome DevTools inspected the Owner's empty Share dialog at 1440×900, 768×1024 and 390×844: it fit the viewport with no document overflow; Escape restored focus. Multi-collaborator layouts and broader responsive acceptance remain open. Local Kafka and PostgreSQL containers were healthy; integrated Kafka outage/recovery was not run.
+
+Subsequent read-only database identity queries confirmed the isolated project and notification test connections as `archloom_test` / `archloom_project_test` and `archloom_notifications_test` / `archloom_notification_test`. The existing port 3001 API uses `archloom` / `archloom_project_dev`; test writes used a separate isolated API. Focused Jest suites passed (29 backend, 64 frontend), as did Express/Next lint, typecheck and production builds. An isolated UI grant committed while Kafka was paused; after restoration its outbox event was published and produced one mock SENT job and acceptance. A subsequent isolated test verified automatic consumer session recovery and deduplicated replay after an injected failure before offset commit. Production process supervision remains open. Five synthetic collaborator rows were inspected at desktop, tablet and mobile after a successful authenticated collaborator GET; final visual approval remains open.
 
 **Still open:** isolated build verification, application-level signed-token checks, authenticated 429 browser state, Viewer hydration warning, responsive Share dialog verification, mandatory D1-D6 evidence and production authentication/distributed rate limiting. Keep Feature 12 marked IMPLEMENTED - ACCEPTANCE PENDING.
 
@@ -203,7 +207,11 @@ Illustrative learning SQL; actual service must use approved Prisma schema and an
 
 ![Duplicates architecture diagram](architecture-diagrams/duplicates.png)
 
-**12A.3 status — implemented, acceptance OPEN:** membership and event creation, rollback, rejected requests, concurrent claims, broker recovery and Chrome sharing verification passed in isolated tests. KafkaJS 2.2.4 is pinned; `tools/patch-kafkajs.cjs` applies a reproducible empty-queue timer-loop fix at postinstall. Preserve that fix in packaging. Producer idempotence is disabled because the supported-producer requirement remains unresolved. Stable event IDs and database deduplication protect the consumer, but do not replace that requirement. Even a supported idempotent producer does not eliminate all outbox replay duplicates after process restart.
+**12A.3 producer acceptance — isolated PASS:** the project publisher uses Confluent Kafka JavaScript 1.11.0 with idempotence and all-ISR acknowledgements. Node 22.23.2 and Kafka 4.2.2 were tested. The independently installed package started against the isolated project test database. A disposable-topic proxy dropped one broker acknowledgement: two Produce requests produced one record. Pausing and resuming the broker allowed a send to recover. A separate process exited after acknowledgement, then an expired claim replay produced a second record; the existing consumer created one job and deduplicated the replay. Five focused integration cases passed, including stale-token fencing. Stable event IDs and database deduplication remain necessary: idempotence does not eliminate outbox replay duplicates after process restart.
+
+The failure publisher also uses Confluent 1.11.0 with supported idempotence and all-ISR acknowledgements. Scoped Step A verification passed: a disposable DLT acknowledgement was dropped and retried without duplication; broker pause/recovery, process crash after acknowledgement, expired claims, stale-token fencing, stable replay key/payload and graceful shutdown passed. The independent package includes the native client and existing KafkaJS queue fix for its admin client. The KafkaJS consumer remains unchanged. `node tools/test-kafka-ack-loss.cjs --failure-dlt` uses a loopback proxy and disposable DLT.
+
+The restricted test role cannot delete evidence. Retained synthetic notification job: `bffddea2-b2cc-474e-81f0-682fe5813090`. Retained synthetic failures: `bced1901-7c3b-577e-a2ad-6175d39f86fe` and `37a5b1ca-0cac-5ca0-ad46-df0d0bb0eda8`; their quarantine IDs are `277c1423-5e0c-5b0b-afe5-08e491011fce` and `f7af3186-d92f-587e-a015-9d6a957a57ca`. Integrated acceptance, production security and Feature 12 gates remain open.
 
 ## 12 | Feature 12A: first independent microservice
 **Objective:** A successful NEW Editor or Viewer grant records an event without delaying the sharing response for Kafka or email. Duplicate grants, invalid/unregistered recipients, unauthorized or rate-limited requests, role changes, revocations and copy-link actions trigger no new notification. Regrant after removal creates a fresh grant generation.
@@ -227,7 +235,11 @@ The consumer validates each event, then saves one NotificationJob per grant gene
 | FailureOutbox | Durable failure event waiting for Kafka publication. |
 | MockAcceptance | Durable mock provider ledger, added in 12A.6. |
 
-**Verified:** 28 focused tests and real Kafka scenarios covered duplicate/concurrent ingestion, expiry, malformed/conflicting events, database failure, replay, commit failure, rebalance and shutdown. A remaining offset-gap limitation can stop processing when Kafka hides control records or valid gaps occur. Resolve before integrated activation. Keep durable identities until the replay/restore retention policy is approved.
+**Step B — isolated PASS:** the consumer processes broker-delivered records sequentially per partition and accepts an offset at or beyond committed progress. It persists before committing and still rejects missing offsets or a committed offset outside broker bounds. Actual Kafka tests passed for committed and aborted transactions, filtered control records, two independent partitions, duplicate events, compaction (first delivered offset 29 with log start 0), database failure before a later record, a two-member rebalance, crash after durable insert before commit and restart, and a log-start advance beyond committed progress. A test-injected commit failure after persistence left the group at offset 0; restart deduplicated the replay and committed offset 1. The existing local business topics both report `cleanup.policy=delete`: access-granted `retention.ms=604800000` (7 days), DLT `retention.ms=2592000000` (30 days). No business-topic configuration was changed. Compaction can remove records inside retained bounds; recheck topic policy and retention on deployment. Keep durable identities until the replay/restore retention policy is approved.
+
+**Consumer recovery — isolated PASS:** a single-process session loop closes each failed session before retrying recognized temporary infrastructure failures with capped exponential jitter. Each attempt revalidates the test database identity, broker metadata, topic, group and committed offsets. Unknown, configuration and integrity failures remain fatal; retry waits stop on SIGTERM. A real PostgreSQL/Kafka test injected a startup connection failure and a commit failure after job persistence while the offset remained zero. The same process replayed the event, committed offset one and retained one job. The fault was injected before the broker commit; post-commit acknowledgement loss was not independently tested here. Production process supervision remains a separate requirement.
+
+Isolated evidence is retained under restricted test roles. Synthetic jobs from these checks include `d2b367c8-355b-4709-8df0-a5d96aa784b6`, `4b1cdea6-a8be-4ca0-88c1-e4603adf62d8`, `66d5b07f-d6d2-46fa-a84d-314479f516b8`, `1bb6e179-ae60-4ba1-b61f-59e6610b9da8`, `1440ec21-4588-4b6d-b9f5-4348a8c58703`, `b251b723-9ffc-464d-9401-cc477887360c`, `074925af-95d7-478f-9e43-8617d10aa775`, `48d4d54e-5500-4288-a0c8-1769f9bdd97f`, `1c266a76-5ccd-47db-a35f-4ffbea485851`, `f08a3dfd-5c15-42f5-af8f-8b3255c62db3`, `407882b6-3764-41ee-ae75-f93d9206c015`, `165a2b24-c3d8-4616-8c3a-50c43a34c942`, `d4a98220-496d-42db-9433-5696a5cff74f`, `07690e62-53ce-4b8d-9a2d-d43f091490e8` and commit-failure replay `bde50afb-3a50-4b4b-8d9b-e363e5c2c62a`. Quarantine `a5196de8-50bd-5060-ad93-3bca590ad289` and failure `f84835ec-51f2-5797-a076-f675c5f856ca` were retained. A prior failed crash-test attempt also left synthetic evidence whose IDs were not captured. Disposable topics were removed; their registry rows are retained.
 
 
 ### 12A.5 | Secure service-to-service access checks
@@ -277,11 +289,13 @@ When a job fails terminally, its FAILED status and a stable FailureOutbox record
 ## 14 | Email provider and security edge cases
 ![Provider architecture diagram](architecture-diagrams/provider.png)
 
-**12A.7 — next:** approve UI-10 email design and implement Resend adapter. Mock delivery is complete in isolation; real provider not integrated. Disabled is the default; real sends require separate approval and verified sender domain. Do not promote mock jobs to real delivery.
+**12A.7 — done (scoped local acceptance 2026-12-02):** UI-10 is approved and implemented, and Nodemailer SMTP replaced the earlier Resend adapter. Gmail is the local provider; Amazon SES or another SMTP provider is a configuration change. Never promote mock jobs to real delivery.
 
-**UI-10:** dark Archloom branding, cyan accent, project name, role-specific explanation, Open Project button, authorized-account reminder, responsive HTML and plain-text alternative. Do not imply diagram data is already persisted or synchronized. Template approval is pending.
+**UI-10:** dark Archloom branding, cyan accent, project name, role-specific explanation, Open Project button, authorized-account reminder, responsive HTML and plain-text alternative. Do not imply diagram data is already persisted or synchronized. The template is approved and implemented, with an inline Arial font stack on every text element.
 
-**Provider idempotency:** the mock contract uses stable key `project-shared/<eventId>`, the same frozen request payload and a durable acceptance ledger. Before implementing real delivery, verify current official Resend key retention, identical-payload rules, rate limits, supported errors and SDK. A previous design discussion cited a 24-hour window; this edition does not establish the current vendor guarantee.
+**Provider idempotency:** the mock contract uses stable key `project-shared/<eventId>`, the same frozen request payload and a durable acceptance ledger. SMTP offers no idempotency key, so an attempt with an unknown outcome ends as `DELIVERY_UNKNOWN` and is never repeated.
+
+**SMTP failure handling:** a login or connection failure, or an explicit 4xx, is retried after 60 s then 300 s (three attempts, one hour). A rejected login or explicit 5xx fails the job with a failure-outbox record. A dropped connection, timeout, malformed reply or crash after sending began is `DELIVERY_UNKNOWN`: the worker accepts that the collaborator may get no email rather than risk a duplicate. DNS, connect and greeting each wait at most 5 s, an idle socket 10 s and a whole attempt 30 s, and an SMTP outage never stops the consumer or the other workers. Mock and SMTP are separated by an immutable per-grant delivery mode, separate topics and groups and database constraints; historical Resend test jobs are kept but never claimed. See `feature-specs/12a/07-smtp-delivery.md`.
 
 | Change before sending | Required safe behavior |
 | --- | --- |
@@ -404,7 +418,7 @@ Run from repo root; verify actual local profile, credentials and health. Kafka u
 Use the private test configuration in the Notification Service README. Explicitly verify test database and disposable Kafka topic/group before starting. Set the disposable DLT configuration for the failure publisher; never substitute a business topic.
 
 ```text
-RUN_DATABASE_TESTS=1 KAFKA_BROKERS=127.0.0.1:9092 KAFKA_TOPIC=archloom-notification-test-example KAFKA_GROUP_ID=archloom-notification-test-example npx nx consumer notification-service
+RUN_DATABASE_TESTS=1 KAFKA_BROKERS=127.0.0.1:9092 KAFKA_TOPIC=archloom-test-example KAFKA_GROUP_ID=archloom-notification-test-example npx nx consumer notification-service
 RUN_DATABASE_TESTS=1 NOTIFICATION_DELIVERY_MODE=mock npx nx delivery notification-service
 RUN_DATABASE_TESTS=1 NOTIFICATION_FAILURE_PUBLISHER=1 KAFKA_BROKERS=127.0.0.1:9092 npx nx failure-publisher notification-service
 ```
@@ -428,15 +442,15 @@ AWS is future scope. A possible low-complexity production design uses container 
 | Milestone | Work and gate |
 | --- | --- |
 | Feature 12 | Resolve outstanding acceptance evidence; explicit approval needed to reorder dependencies. |
-| 12A | Independent Notification Service implemented through mock delivery; UI-10/Resend and integrated acceptance next. |
-| 12B | Isolated Redis learning, distributed lookup limiter, multi-instance tests. |
+| 12A | Independent Notification Service with mock and SMTP delivery; scoped local acceptance complete 2026-12-02, production gates open. |
+| 12B | Next: isolated Redis learning, distributed lookup limiter, multi-instance tests. |
 | 13 | Approve gateway/Diagram Service boundaries, persistence, autosave, versioning. |
 | 13A | Measure and introduce justified cache; invalidation and failure tests. |
 | 14 | Approve collaboration design; integrate provider and permission controls. |
 | 15 | Approve AI service, structured output, usage and cost controls. |
 | 16 | Approve AWS topology, deployment, security, observability and costs. |
 
-### Feature 12A progress (29 November 2026)
+### Feature 12A progress (updated 2 December 2026)
 ![Progress architecture diagram](architecture-diagrams/progress.png)
 
 | Unit | Status |
@@ -444,13 +458,13 @@ AWS is future scope. A possible low-complexity production design uses container 
 | 12A.1 Kafka infrastructure | DONE — local broker and persistence |
 | 12A.2 Service foundation | DONE — independent DB and restricted roles |
 | 12A.3 Transactional Outbox | OPEN — implemented; supported producer idempotence pending |
-| 12A.4 Consumer | DONE — scoped isolated verification; offset-gap limitation remains |
+| 12A.4 Consumer | DONE — isolated gap, fail-closed, commit-failure replay and local topic-policy verification |
 | 12A.5 Service authentication | DONE — scoped verification and browser smoke |
 | 12A.6 Mock delivery | DONE — isolated worker, ledger and failure publisher |
-| 12A.7 UI-10 + Resend | OFFLINE COMPLETE — approved UI-10 template and isolated adapter verified; live provider smoke requires separate approval |
-| 12A.8 Integrated acceptance | PLANNED — all required gates |
+| 12A.7 UI-10 + SMTP | DONE (scoped) — SMTP delivery verified offline and by one real invitation; production provider and sender domain remain |
+| 12A.8 Integrated acceptance | DONE (scoped local) — mock and live SMTP paths, broker outage and role-change checks passed; Feature 12 lifecycle and production gates remain open |
 
-**Activation gates:** Feature 12 D1–D6, supported producer idempotence, consumer offset-gap handling, reviewed production TLS/private networking/shared rate limits, UI-10 and verified real provider, replay/restore and cleanup policy. Feature 12A is not production-accepted. Normal capture remains disabled. Test records and disposable DLTs retained for replay evidence must be tracked and cleaned only when authorized.
+**Activation gates:** Feature 12 D1–D6, supported producer idempotence, consumer offset-gap handling, reviewed production TLS/private networking/shared rate limits, a production SMTP provider with an authenticated sender domain (for example Amazon SES), replay/restore and cleanup policy. Feature 12A is not production-accepted. Normal capture remains disabled. Test records and disposable DLTs retained for replay evidence must be tracked and cleaned only when authorized.
 
 **Mandatory workflow:** requirements -> approved architecture -> approved UI -> approved spec -> implementation -> verification -> acceptance. Before edits, verify repo, branch, HEAD, working tree, actual owners and spec. Preserve unrelated changes and next-env.d.ts; no speculative features, unapproved dependencies, refactors, commits, pushes or merges.
 
@@ -534,5 +548,7 @@ find docs -type f -iname '*15*'
 **Recommended documentation structure:** AGENTS.md and CLAUDE.md for agent rules; docs/context/project-overview.md, architecture.md, code-standards.md, ai-workflow-rules.md, ui-context.md and progress-tracker.md; feature-specs/ for authoritative approved requirements; ui-design/ for mocks/contracts. Maintain an architecture decision record for each significant approved boundary. Handbook source: `docs/context/Archloom_Architecture_Guide.md`.
 
 **Update after each accepted feature:** record date/version, changed boundaries, implemented vs proposed status, migration/test evidence, actual configuration references, remaining blockers. Regenerate PDF from editable Markdown so no chat history is needed. Keep old versions for comparison.
+
+**Local notification development:** The unified local launcher uses distinct project and notification runtime roles, loopback Kafka, dedicated development topics and mock delivery. Project outbox, notification job and failure outbox environment bindings prevent cross-environment claims; legacy unclassified records are retained. On 30 November 2026, approved local migrations and minimal runtime grants were applied, dedicated topics provisioned and the seven processes started. Kafka reported one stable consumer. After sign-in, Chrome opened the editor and project API requests returned 200; Clerk-related DNS failures remain visible and controlled sharing acceptance remains open. Isolated-test behavior remains a separate mode.
 
 **Source basis:** Archloom Architecture Guide v1.0; Feature 12A overview and individual specifications 01–06; implementation and verification reports through 29 November 2026. Reported test evidence is scoped to isolated environments. Future chapters describe planned architecture and learning concepts, not deployed capabilities. Verify current vendor docs and actual repository before coding.
