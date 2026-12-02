@@ -3,7 +3,17 @@
 ## Instructions
 
 Read AGENTS.md and all required context files.
-Work on dev. Inspect existing implementation first.
+Use dev as the integration baseline; work on the approved descriptive feature branch per the GitHub workflow. Inspect existing implementation first.
+
+## Specification metadata
+
+- Feature ID:
+- Descriptive filename: `<feature-name>.spec.md`
+- Integration branch / base SHA:
+- Feature branch:
+- Status: DRAFT / APPROVED (developer approval reference)
+- Approved revision: record the published spec commit SHA in the handoff/PR, not inside the same commit.
+- Companion report: `<feature-name>.report.md`
 
 ## Objective
 
@@ -75,7 +85,7 @@ Read AGENTS.md and the existing project context files:
 - code-standards.md
 - ai-workflow-rules.md
 - progress-tracker.md
-- feature-roadmap.md
+- feature-roadmap.md (if present; otherwise use the tracker and approved specs)
 
 Inspect existing relevant feature specifications and implementation when accessible.
 
@@ -100,7 +110,7 @@ Prefer existing architecture and reusable components.
 
 Ask only essential questions that materially affect implementation. Group them together to minimize back-and-forth communication.
 
-Prepare the feature specification using docs/context/feature-specs/\_template.md.
+Prepare the feature specification using `docs/context/template.md`. Follow the descriptive naming and GitHub handoff rules in `docs/context/ai-workflow-rules.md`; use `docs/context/implementation-report-template.md` for reporting.
 
 Do not implement code. Present the specification for developer approval first.
 
