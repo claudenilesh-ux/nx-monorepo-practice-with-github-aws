@@ -1,6 +1,7 @@
 # Nx Learning — Agent Instructions
 
 Before planning or editing, read these authoritative project context files in order:
+
 1. `docs/context/project-overview.md`
 2. `docs/context/architecture.md`
 3. `docs/context/ui-context.md`
@@ -20,6 +21,12 @@ Follow approved scope; flag missing or conflicting requirements. Inspect actual 
 - Continue independent work when one verification requirement is blocked.
 
 For UI development, follow the mandatory visual workflow in `docs/context/ai-workflow-rules.md` and `docs/context/ui-design/visual-workflow-rules.md`. Each task requires an approved mock ID and contract; report Functional DoD and Visual DoD separately.
+
+## Automated Browser Authentication
+
+Whenever Chrome DevTools MCP verification needs a signed-in user, follow the canonical procedure in `docs/context/ai-workflow-rules.md` ("Automated Browser Authentication") automatically, without asking the developer: isolated browser, Clerk development test accounts (Owner, Editor, Viewer, Outsider) with the `424242` test code, mock email mode, synthetic fixtures, and cleanup of only your own fixtures. Never bypass Clerk middleware, forge or expose tokens, cookies or session state, or disable authorization. Report the actual identity, project role and runtime outcome; never mark an authenticated test PASS without them. Ask the developer only for a real external blocker.
+
+Public Mailinator inboxes must not be used for OTPs, authentication links or sensitive messages. Use an approved private test inbox for actual email-delivery verification.
 
 ## GitHub collaboration
 

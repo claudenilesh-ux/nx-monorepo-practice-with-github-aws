@@ -1,6 +1,6 @@
 # 12A.7 - UI-10 and Resend Integration
 
-> **Superseded 2026-12-02 by user decision:** Resend was replaced with provider-independent SMTP through Nodemailer. The current spec is [07-smtp-delivery.md](07-smtp-delivery.md); setup is in [local-smtp-setup.md](../../local-smtp-setup.md). This file is kept as history only.
+> **Superseded 2026-12-02 by user decision:** Resend was replaced with provider-independent SMTP through Nodemailer. The current spec is [07-smtp-email-delivery.spec.md](07-smtp-email-delivery.spec.md); setup is in [local-smtp-setup.md](../../../runbooks/local-smtp-setup.md). This file is kept as history only.
 
 **Status:** Proposed for approval. Offline implementation first; live provider calls require separate approval.
 

@@ -1,5 +1,10 @@
 import * as crypto from 'node:crypto';
 jest.mock('node:crypto', () => { const actual = jest.requireActual('node:crypto'); return { ...actual, randomUUID: jest.fn(actual.randomUUID) }; });
+// Redis is exercised in the limiter's own real-Redis suite; here a per-owner counter stands in so the DB path stays hermetic.
+const lookupCounts = new Map<string, number>();
+jest.mock('../redis/redis-runtime', () => ({
+  getRedis: () => ({ eval: async (_script: string, [key]: string[]) => { const n = (lookupCounts.get(key) ?? 0) + 1; lookupCounts.set(key, n); return n <= 10 ? [1, 10 - n, 0] : [0, 0, 60000]; } }),
+}));
 import { getPrisma, disconnectPrisma } from '../database/prisma';
 import { changeProjectAccess, createProject, grantProjectAccess, revokeProjectAccess } from './projects.service';
 
@@ -43,7 +48,8 @@ integration('isolated transactional outbox', () => {
     const db = getPrisma();
     const duplicate = eventIds[0];
     const uuid = jest.requireMock('node:crypto').randomUUID as jest.Mock;
-    uuid.mockReturnValueOnce(duplicate);
+    // The limiter's request member draws the first UUID (it runs before the event insert); the second is the duplicate event id.
+    uuid.mockReturnValueOnce('limiter-member').mockReturnValueOnce(duplicate);
     await expect(grantProjectAccess(owner, projectId, body, async () => 'rollback-recipient')).rejects.toThrow('OUTBOX_INSERT_FAILED');
     expect(await db.projectCollaborator.findFirst({ where: { projectId, userId: 'rollback-recipient' } })).toBeNull();
   });

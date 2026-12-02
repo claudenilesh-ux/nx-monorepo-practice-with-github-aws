@@ -7,13 +7,15 @@ Use dev as the integration baseline; work on the approved descriptive feature br
 
 ## Specification metadata
 
-- Feature ID:
-- Descriptive filename: `<feature-name>.spec.md`
+- Feature ID / execution unit:
+- Numbered feature directory (if grouped), e.g. `13-diagram-persistence`:
+- Execution sequence (preserve existing numbers; use lowercase suffixes for inserted units):
+- Descriptive filename: `NN-descriptive-name.spec.md`
 - Integration branch / base SHA:
 - Feature branch:
 - Status: DRAFT / APPROVED (developer approval reference)
 - Approved revision: record the published spec commit SHA in the handoff/PR, not inside the same commit.
-- Companion report: `<feature-name>.report.md`
+- Companion report: `NN-descriptive-name.report.md`
 
 ## Objective
 

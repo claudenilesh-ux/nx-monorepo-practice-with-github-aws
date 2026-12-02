@@ -13,8 +13,10 @@ jest.mock('./projects.service', () => ({
   listSharedProjects: async () => [{ id: 'shared', accessRole: 'VIEWER' }],
   getAccessibleProject: async (_userId: string, id: string) => ({ id, accessRole: 'EDITOR' }),
   listProjectCollaborators: async () => [],
-  grantProjectAccess: async (_user: string, _project: string, body: { limited?: boolean }) => {
+  grantProjectAccess: async (_user: string, _project: string, body: { limited?: boolean; unavailable?: boolean }) => {
     if (body.limited) throw new (jest.requireActual('./projects.service').ProjectError)(429, 'LOOKUP_RATE_LIMITED', 'Too many lookup attempts.', 23);
+    if ((body as { quarantine?: boolean }).quarantine) throw new (jest.requireActual('./projects.service').ProjectError)(503, 'RATE_LIMIT_UNAVAILABLE', 'Rate limiting unavailable', 41);
+    if ((body as { unavailable?: boolean }).unavailable) throw new (jest.requireActual('./projects.service').ProjectError)(503, 'RATE_LIMIT_UNAVAILABLE', 'Rate limiting unavailable');
     return { id: 'membership', role: 'VIEWER', userId: 'recipient', email: null };
   },
   changeProjectAccess: async () => ({ id: 'membership', role: 'EDITOR', userId: 'recipient' }),
@@ -83,6 +85,14 @@ describe('project HTTP boundary (mocked Clerk)', () => {
     const limited = await fetch(path, { method: 'POST', headers, body: '{"limited":true}' });
     expect(limited.status).toBe(429);
     expect(limited.headers.get('retry-after')).toBe('23');
+    const closed = await fetch(path, { method: 'POST', headers, body: '{"unavailable":true}' });
+    expect(closed.status).toBe(503);
+    expect(closed.headers.get('retry-after')).toBeNull();
+    expect(await closed.json()).toEqual({ error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Rate limiting unavailable' } });
+    const quarantined = await fetch(path, { method: 'POST', headers, body: '{"quarantine":true}' });
+    expect(quarantined.status).toBe(503);
+    expect(quarantined.headers.get('retry-after')).toBe('41');
+    expect((await quarantined.json()).error.code).toBe('RATE_LIMIT_UNAVAILABLE');
     expect((await fetch(`${path}/${member}`, { method: 'PATCH', headers, body: '{}' })).status).toBe(200);
     expect((await fetch(`${path}/${member}`, { method: 'DELETE', headers })).status).toBe(204);
   });

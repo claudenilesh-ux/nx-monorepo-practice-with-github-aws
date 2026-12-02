@@ -2,6 +2,7 @@ import { grantProjectAccess } from './projects.service';
 import { getPrisma } from '../database/prisma';
 
 jest.mock('../database/prisma', () => ({ getPrisma: jest.fn() }));
+jest.mock('../redis/redis-runtime', () => ({ getRedis: () => ({ eval: async () => [1, 9, 0] }) }));
 const projectId = '22222222-2222-4222-8222-222222222222';
 const grantId = '33333333-3333-4333-8333-333333333333';
 const member = { id: grantId, userId: 'recipient', role: 'VIEWER' };

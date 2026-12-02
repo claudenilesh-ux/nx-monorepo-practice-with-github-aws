@@ -38,6 +38,47 @@ Do not edit node_modules, generated output, lockfiles manually, unrelated applic
 - Browser-accessible changes: use Chrome DevTools MCP to test Next.js `http://localhost:3000/editor` when available; inspect console, errors, network, DOM, and capture meaningful screenshots. API target: `http://localhost:3001/api/health` and relevant project endpoints. Check desktop and 390px viewport for UI. Run relevant shared-library tests when shared components change. If MCP or another target is unavailable, report NOT RUN/BLOCKED; do not claim a pass. Before editor routes exist, use actual generated root routes.
 - Update tracker with real evidence, exact commands, PASS/FAIL/NOT RUN, and next unit. Keep specs synchronized only with approved decisions.
 
+## Automated Browser Authentication (canonical procedure)
+
+Use whenever browser verification needs a signed-in user (Feature 12B.02A; evidence in the tracker). No manual sign-in, no personal Chrome profile, no new dependency, no auth bypass.
+
+**Browser.** Use a Chrome DevTools MCP server started with `--isolated` (fresh temporary profile, no lock conflicts). Project config `.mcp.json` defines `archloom-browser` for this (needs one Claude Code restart and project-server approval); **Approved fallback (developer decision 2026-12-02):** when `archloom-browser` tools are not exposed to the session (ToolSearch finds nothing), use `chrome-devtools-viva`, the previously verified `--isolated` server (fresh temporary profile), for the same procedure; record in the evidence which server was used and why. The fallback never extends to the plain `chrome-devtools` server or `plugin_chrome-devtools-mcp` (shared persistent personal profile): never use those. Confirm isolation first (`list_pages` shows only your own pages; no signed-in personal session). For a clean session mid-test, `new_page` with a new `isolatedContext` name; never delete lock files or kill browsers.
+
+**Pre-flight (before any write).** Express and Next `CLERK_*` keys are `pk_test_`/`sk_test_` for the same instance (decode the publishable key; print prefixes only), `DATABASE_URL` host is 127.0.0.1, and the delivery process runs `NOTIFICATION_DELIVERY_MODE=mock` (launcher `mode` in `tmp/archloom/launcher.json` reads "mock email"; start with `npm run dev:archloom -- --local`). If any check fails, stop dependent tests.
+
+**Identities** (Clerk development instance, retained between runs; project-specific roles, not Clerk roles):
+
+| Scenario | Email | Notes |
+|---|---|---|
+| Owner | `archloom-owner+clerk_test@example.com` | has an unrecorded random password; sign in with the email code |
+| Editor / Viewer / Outsider | `archloom-editor+clerk_test@example.com`, `…viewer…`, `…outsider…` | passwordless; email code only |
+
+**Sign in / switch.** (1) Check identity: `window.Clerk.user?.primaryEmailAddress?.emailAddress`. (2) If different, `await window.Clerk.signOut()` then navigate to `http://localhost:3000/sign-in`. (3) Run the script below via `evaluate_script` with the wanted email; it ends with the focused code field. (4) `type_text` `424242` (Clerk's documented test code; works only for `+clerk_test` emails in development). (5) Wait for "My Projects" on `/editor`, re-check identity, then run scoped checks. Retry at most twice; then report the blocker.
+
+```js
+async () => { const email = 'archloom-editor+clerk_test@example.com';
+  const w = ms => new Promise(r => setTimeout(r, ms));
+  const until = async (f, n = 80) => { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await w(250); } return null; };
+  const btn = t => [...document.querySelectorAll('button,a')].find(b => t.test(b.textContent.trim()));
+  const head = () => document.querySelector('h1')?.textContent.trim();
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const inp = await until(() => document.querySelector('input[name=identifier],input[type=email],input[type=text]'));
+  inp.focus(); set.call(inp, email); inp.dispatchEvent(new Event('input', { bubbles: true }));
+  await w(200); btn(/^Continue$/).click();
+  await until(() => /Enter your password|Check your email/.test(head() || ''));
+  if (/Enter your password/.test(head())) { btn(/^Use another method$/).click(); (await until(() => btn(/^Email code to/))).click(); await until(() => /Check your email/.test(head() || '')); }
+  const code = await until(() => document.querySelector('input[autocomplete=one-time-code],input[aria-label*="verification code"]')); code?.focus();
+  return { step: head(), codeField: !!code }; }
+```
+
+**Authenticated evidence without exposing tokens.** Call the API from inside the page and return only status, role and counts: `const t = await window.Clerk.session.getToken({skipCache:true}); fetch('http://localhost:3001/api/projects/<id>', {headers:{Authorization:'Bearer '+t}})`. Never print or save tokens, cookies, `__clerk_db_jwt` URLs, storage or OTP-bearing URLs (`list_network_requests` shows `__clerk_db_jwt`; do not paste it).
+
+**Fixtures.** Owner creates one uniquely named synthetic project through the UI (`12B02A synthetic … <suffix>`), grants Editor and Viewer in the Share dialog (mock mode), leaves Outsider ungranted. Expected existing contract: project read Owner/Editor/Viewer 200 (`accessRole` OWNER/EDITOR/VIEWER), Outsider 404 `PROJECT_NOT_FOUND` (UI: "You don't have access"); collaborators list Owner 200, Editor/Viewer 403 `FORBIDDEN`, Outsider 404. Do not claim mutation or diagram-persistence enforcement from these reads. Clean up by deleting only your fixture project in the UI; keep the test identities.
+
+**Blockers.** A Cloudflare Turnstile "protect-check" can appear on repeated UI sign-ups. Do not click or evade it. A missing identity is provisioned in the verified development instance only, through the Clerk Backend API with the local `CLERK_SECRET_KEY` read in-process (never printed): `POST https://api.clerk.com/v1/users` with `{"email_address":["<email>"],"skip_password_requirement":true}`. Ask the developer only for real external blockers (Clerk dashboard policy, instance mismatch, MCP restart).
+
+**Report** actual identity, project role and runtime outcome for every identity-sensitive check; never PASS without them.
+
 ## Final report
 
 Objective and result; files changed with paths; summary of diffs; exact tests/build commands and outcomes; browser/API evidence; manual reproduction steps; unrelated failures and known limitations; next action. No fabricated evidence or completion claims.
@@ -123,14 +164,13 @@ Never mark an unverified requirement as PASS.
 
 ## Progress Tracker Rules
 
-- Keep `progress-tracker.md` concise and up to date.
-- Maintain one short entry per completed feature.
-- Update existing entries instead of repeatedly appending session history.
-- Record only meaningful implementation progress, verification results and unresolved blockers.
-- Remove obsolete blockers once resolved.
-- Keep detailed logs, command outputs, screenshots and file-level changes in implementation reports or pull requests.
-- Never mark unverified functionality as PASS.
-- Update Current Phase, Current Goal, In Progress and Next Up after every feature.
+- Keep `docs/context/progress-tracker.md` concise and up to date; target approximately 100 lines, expanding only when necessary.
+- Maintain one short entry per completed feature. Update existing feature rows instead of appending session reports.
+- Use DONE, OPEN, NEXT or PLANNED. Maintain one current task and one next task; update Current Phase, Current Goal, In Progress and Next Up after every feature.
+- Record only meaningful actual progress, verification results, unresolved blockers and outstanding acceptance checks. Remove obsolete blockers once resolved.
+- Keep detailed logs, screenshots, debugging reports and file-level changes in implementation reports or PRs.
+- Never mark unverified functionality as PASS or acceptance complete without required verification.
+- Do not duplicate requirements already documented in feature specifications.
 
 ## Final Implementation Report
 
@@ -186,18 +226,6 @@ Rules:
 - Missing developer-managed configuration must block only dependent implementation or verification, not independent work.
 - Report all outstanding configuration requirements together.
 
-## Progress Tracker Rules
-
-- Keep `docs/context/progress-tracker.md` short and up to date.
-- Update existing feature rows instead of appending new session reports.
-- Use DONE, OPEN, NEXT or PLANNED status.
-- Maintain one current task and one next task.
-- Record only actual results, remaining blockers and outstanding acceptance checks.
-- Keep detailed test logs, screenshots and debugging reports outside the tracker.
-- Never mark acceptance complete without required verification.
-- Do not duplicate requirements already documented in feature specifications.
-- Target approximately 100 lines; expand only when necessary.
-
 ## Configuration File Safety
 
 - Real credentials and private configuration remain protected.
@@ -220,13 +248,13 @@ This is the shared collaboration procedure for Archloom and the reusable baselin
 
 ### Names and artifacts
 
-Keep existing approved files and links intact. For new work use descriptive lowercase kebab-case names, not number-only filenames. Use the existing feature-specs directory; new feature families may use descriptive folders. Example: `docs/context/feature-specs/diagram-persistence/diagram-autosave.spec.md` and sibling `diagram-autosave.report.md`. Use `overview.md` for a family overview where useful. Keep feature IDs in the document and tracker. Do not create empty future files. Use `docs/context/template.md` and `docs/context/implementation-report-template.md`.
+Keep existing approved files and links intact. For new work use mandatory execution-sequence prefixes and descriptive lowercase kebab-case names: `NN-descriptive-name.spec.md` and matching `NN-descriptive-name.report.md`. Preserve existing feature/unit numbers; lowercase suffixes (e.g. `02a`) identify inserted units. Feature families use numbered descriptive directories, e.g. `13-diagram-persistence`. Example: `docs/context/feature-specs/13-diagram-persistence/04-diagram-autosave.spec.md` and sibling `04-diagram-autosave.report.md`. Read the family overview first, then numbered units; approved dependencies and acceptance gates govern execution. A superseded spec is historical, not an extra required unit. Maintain `docs/context/feature-specs/README.md` as the navigation index. Use `overview.md` for a family overview where useful. Keep feature IDs in the document and tracker. Do not create empty future files. Use `docs/context/template.md` and `docs/context/implementation-report-template.md`.
 
 ### One implementation unit, one branch and PR
 
 1. Inspect the integration branch (Archloom: `dev`), exact HEAD, relevant specs, prerequisites and local/remote divergence. Preserve local changes. If the remote baseline is stale, reconcile it with developer approval before dependent work; never reset, force-push or silently overwrite. Remote-only reviewers must disclose that local unpushed work is invisible.
 2. ChatGPT drafts the spec with confirmed requirements, proposed decisions, exclusions, affected paths, test targets and measurable DoD. Resolve conflicting requirements before implementation. UI approval and all existing visual requirements still apply.
-3. Developer approves the exact spec and authorizes publication. Create a descriptive branch such as `feature/diagram-autosave` from the verified integration baseline; publish the approved spec there and record its commit SHA and approval reference in the handoff/PR. Use `docs/...` for documentation-only work. No direct integration-branch writes or merges as part of publication.
+3. Developer approves the exact spec and authorizes publication. Create a descriptive branch such as `feature/diagram-autosave` from the verified integration baseline; publish the approved spec there and record its commit SHA and approval reference in the handoff/PR. Use `docs/...` for documentation-only work. No direct agent commits or pushes to the integration branch for feature development; all feature changes enter through reviewed PRs after separate developer merge approval. No direct integration-branch writes or merges as part of publication.
 4. Claude fetches the named branch, verifies the approved spec revision and checks local changes before checkout. Implement and verify only the approved scope. If the spec changes materially, stop affected work until the new revision is approved; record its SHA. Keep unrelated local changes out of the PR.
 5. Prepare the report and update existing tracker rows with actual evidence, remaining gates and next unit. Use the report template. After explicit commit/push authorization, publish scoped changes and report, and open or update one PR targeting the integration branch. Record the tested implementation commit SHA (or precise tested tree/diff if not yet committed); if a report-only commit follows testing, identify it separately. Do not claim tests ran against a revision they did not cover.
 6. ChatGPT reviews the approved spec, PR base/head, changed files, security and architectural boundaries, DoD mapping and available test/CI/browser evidence. Distinguish independently inspected evidence, agent-reported tests and user-confirmed results. Publish review findings only when authorized; classify required fixes and optional suggestions separately. Never approve on the developer's behalf.

@@ -4,10 +4,19 @@ const { existsSync } = require('node:fs');
 const { homedir } = require('node:os');
 const { join } = require('node:path');
 
+const lifecycle = require('./archloom-control.cjs');
+
 const children = new Set();
 const args = process.argv.slice(2);
-const notifications = args.includes('--notifications');
-const mockEmail = args.includes('--mock-email');
+if (['status', 'start', 'stop', 'restart'].includes(args[0])) {
+  lifecycle.control(args[0], args.slice(1)).then(code => { process.exitCode = code; }, error => { console.error(error.message); process.exitCode = 1; });
+  return;
+}
+// `--local` starts the whole local stack. Email is mock unless --live-email is given; --notifications and --mock-email
+// are accepted for compatibility (--notifications alone now means the default mock delivery, never real email).
+const liveEmail = args.includes('--live-email');
+const notifications = args.includes('--local');
+const mockEmail = notifications && !liveEmail;
 const externalFrontend = args.includes('--external-frontend');
 let stopping = false;
 let exitCode = 0;
@@ -16,7 +25,10 @@ let forceTimer;
 function start(command, args, env, capture = false) {
   const child = spawn(command, args, { env, stdio: capture ? ['inherit', 'pipe', 'inherit'] : 'inherit', detached: process.platform !== 'win32' });
   children.add(child);
+  const label = args.filter(arg => !arg.startsWith('-')).slice(0, 2).join(' ');
+  lifecycle.updateLock(state => { state.children[child.pid] = `${command} ${label}`; });
   child.once('error', () => { console.error(`Could not start ${command}.`); stop(1); });
+  child.once('exit', () => lifecycle.updateLock(state => { delete state.children[child.pid]; }));
   child.once('close', (code, signal) => {
     children.delete(child);
     if (!stopping) {
@@ -52,8 +64,13 @@ const withSystemCa = env => ({ ...env, NODE_OPTIONS:`${env.NODE_OPTIONS || ''} -
 function startApps(env, httpsOrigin) {
   if (stopping) return;
   console.log('Starting Next.js and Express. Press Ctrl+C to stop them.');
+  lifecycle.updateLock(state => { state.endpoints = [
+    { name: 'express-api', host: notifications ? '::1' : 'localhost', port: Number(env.PORT || 3001) },
+    ...(externalFrontend ? [] : [{ name: 'next-app', host: 'localhost', port: httpsOrigin ? Number(new URL(httpsOrigin).port || 443) : 3000 }]),
+    ...(notifications ? [{ name: 'notification-service', host: '127.0.0.1', port: 3002 }] : []),
+  ]; });
   const frontend = notifications ? { ...env } : env;
-  if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
+  if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key.startsWith('REDIS_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
   if (!externalFrontend) {
     if (httpsOrigin) start('nx', ['dev', 'next-app', '--hostname=localhost', `--port=${new URL(httpsOrigin).port || '443'}`, '--experimental-https', `--experimental-https-key=${certificateKey}`, `--experimental-https-cert=${certificate}`], withSystemCa(frontend));
     else start('nx', notifications ? ['dev', 'next-app', '--hostname=localhost'] : ['dev', 'next-app'], frontend);
@@ -76,6 +93,14 @@ function runOnce(command, args, env) {
   });
 }
 
+// Redis is optional infrastructure: any failure here is reported and startup continues without it.
+async function startLocalRedis(env) {
+  if (!env.REDIS_PASSWORD) { console.warn('REDIS_PASSWORD is not set; skipping Redis. Project functions continue without it.'); return; }
+  console.log('Starting local Redis (optional).');
+  try { await runOnce('docker', ['compose', 'up', '-d', '--wait', '--wait-timeout', '30', 'redis'], env); }
+  catch { if (!stopping) console.warn('Redis did not become ready; continuing without it. Project functions are unaffected.'); }
+}
+
 async function startNotifications() {
   const { validateProjectDevelopmentTarget } = require('../apps/express-api/src/app/config/load-local.ts');
   const { loadRuntimeConfig } = require('../apps/notification-service/src/config.ts');
@@ -89,6 +114,7 @@ async function startNotifications() {
   const notification = { ...process.env, ARCHLOOM_NOTIFICATION_MODE:'local-development', NOTIFICATION_DELIVERY_MODE:mode, NX_LOAD_DOT_ENV_FILES:'false' };
   delete notification.DATABASE_URL;
   delete notification.DIRECT_URL;
+  for (const key of Object.keys(notification)) if (key.startsWith('REDIS_')) delete notification[key];
   if (process.env.RUN_DATABASE_TESTS !== undefined || (process.env.NOTIFICATION_DELIVERY_MODE && process.env.NOTIFICATION_DELIVERY_MODE !== mode) || Object.keys(process.env).some(key => key.startsWith('NOTIFICATION_TEST_'))) throw new Error('Unsafe runtime configuration');
   for (const key of Object.keys(project)) if (isProviderKey(key)) delete project[key];
   validateProjectDevelopmentTarget(project);
@@ -193,10 +219,19 @@ async function startNotifications() {
   });
 }
 const appEnv = { ...process.env };
-if (args.some(arg => !['--local', '--cloud', '--notifications', '--mock-email','--external-frontend'].includes(arg)) || (externalFrontend && (!args.includes('--local') || !args.includes('--notifications') || mockEmail)) || (mockEmail && (!args.includes('--local') || !args.includes('--notifications'))) || (args.includes('--local') && args.includes('--cloud')) || (notifications && !args.includes('--local'))) {
-  console.error('Choose either --local or --cloud.');
+function modeLabel() { return args.includes('--local') ? (liveEmail ? 'local, live email' : 'local, mock email') : 'cloud'; }
+const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend'];
+if (args.some(arg => !known.includes(arg)) || (args.includes('--local') && args.includes('--cloud')) || (!args.includes('--local') && args.some(arg => ['--notifications', '--mock-email', '--live-email', '--external-frontend'].includes(arg))) || (liveEmail && args.includes('--mock-email')) || (externalFrontend && !liveEmail)) {
+  console.error('Choose either --local or --cloud. --live-email and --external-frontend require --local (--external-frontend also requires --live-email).');
   process.exit(1);
 }
+try { lifecycle.acquireLock({ mode: modeLabel() }); }
+catch (error) {
+  console.error(error.message.startsWith('ALREADY_RUNNING:') ? `An Archloom launcher is already running (pid ${error.message.split(':')[1]}). Use "npm run archloom:status" or "npm run archloom:stop".` : 'Could not record the launcher state.');
+  process.exit(1);
+}
+process.on('exit', () => lifecycle.releaseLock());
+if (liveEmail) console.warn('LIVE EMAIL MODE: real invitation emails will be sent through the configured SMTP account.');
 const cloud = args.includes('--cloud') || (!args.includes('--local') && process.env.ARCHLOOM_SKIP_LOCAL_DATABASE !== '1');
 appEnv.ARCHLOOM_DATABASE_PROFILE = cloud ? 'cloud' : 'local';
 if (cloud) {
@@ -212,7 +247,7 @@ if (cloud || (process.env.ARCHLOOM_SKIP_LOCAL_DATABASE === '1' && !args.includes
 } else {
   require('@swc-node/register');
   require('../apps/express-api/src/app/config/load-local.ts').loadExpressLocal();
-  const composeEnv = { ...appEnv, POSTGRES_USER: process.env.POSTGRES_USER, POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD };
+  const composeEnv = { ...appEnv, POSTGRES_USER: process.env.POSTGRES_USER, POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD, REDIS_PASSWORD: process.env.REDIS_PASSWORD };
   for (const key of Object.keys(composeEnv)) if (isProviderKey(key)) delete composeEnv[key];
   console.log('Starting local PostgreSQL and waiting for readiness.');
   const database = start('docker', notifications ? ['compose', '--profile', 'notifications', 'up', '-d', '--wait', 'postgres', 'kafka'] : ['compose', 'up', '-d', '--wait', 'postgres'], composeEnv);
@@ -222,11 +257,14 @@ if (cloud || (process.env.ARCHLOOM_SKIP_LOCAL_DATABASE === '1' && !args.includes
     children.delete(database);
     if (stopping) { if (!children.size) { clearTimeout(forceTimer); process.exitCode = exitCode; } return; }
     if (code === 0 && !signal) {
+      startLocalRedis(composeEnv).then(() => {
+      if (stopping) return;
       if (notifications) startNotifications().catch(error => {
         const safe = new Set(['INVALID_SMTP_CONFIGURATION','Notification access settings are missing','Local live delivery migration is missing','Local live notification migration is missing','Invalid Kafka configuration','INVALID_APP_ORIGIN','Local HTTPS certificate is missing']);
         console.error(safe.has(error?.message) ? `Notification preflight failed: ${error.message}` : 'Notification preflight failed. Verify local identities, schema, topics and runtime configuration.'); stop(1);
       });
       else startApps(appEnv);
+      });
     }
     else { console.error('PostgreSQL did not become ready.'); stop(code || 1); }
   });

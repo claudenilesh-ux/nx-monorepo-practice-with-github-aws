@@ -1,6 +1,7 @@
 # Implementation report — <descriptive feature name>
 
-- Feature ID:
+- Feature ID / execution unit:
+- Filename: `NN-descriptive-name.report.md` (same prefix and descriptive stem as the approved spec)
 - Spec path:
 - Approved spec commit SHA / approval reference:
 - Integration branch and base SHA:

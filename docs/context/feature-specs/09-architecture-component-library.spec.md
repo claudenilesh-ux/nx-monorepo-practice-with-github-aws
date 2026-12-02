@@ -48,7 +48,7 @@ Confirm existing repo paths before edits; names below are proposed where new. Ke
 - `libs/shared-sections/src/sic-component-library/` (new): Lit presentational section, typed entry contract, local filter and accessible panel. Export/register through actual existing shared-sections entry point; reuse existing React integration convention.
 - `libs/shared-ui/src/uic-icon/` only if registry additions necessary; no changes to other existing UIC internals unless an explicit incompatible contract is reported for approval.
 - `apps/next-app/specs/editor.spec.tsx` and focused catalog/section tests using existing test infrastructure. Add tests to affected shared library only as needed.
-- `docs/context/feature-specs/09-architecture-component-library.md` and `docs/context/progress-tracker.md`. Update UI context only for new panel contract; architecture only if an actual boundary changes. Keep Feature 08 and prior security gates documented.
+- `docs/context/feature-specs/09-architecture-component-library.spec.md` and `docs/context/progress-tracker.md`. Update UI context only for new panel contract; architecture only if an actual boundary changes. Keep Feature 08 and prior security gates documented.
 
 ## 4. Definition of Done
 

@@ -295,7 +295,7 @@ When a job fails terminally, its FAILED status and a stable FailureOutbox record
 
 **Provider idempotency:** the mock contract uses stable key `project-shared/<eventId>`, the same frozen request payload and a durable acceptance ledger. SMTP offers no idempotency key, so an attempt with an unknown outcome ends as `DELIVERY_UNKNOWN` and is never repeated.
 
-**SMTP failure handling:** a login or connection failure, or an explicit 4xx, is retried after 60 s then 300 s (three attempts, one hour). A rejected login or explicit 5xx fails the job with a failure-outbox record. A dropped connection, timeout, malformed reply or crash after sending began is `DELIVERY_UNKNOWN`: the worker accepts that the collaborator may get no email rather than risk a duplicate. DNS, connect and greeting each wait at most 5 s, an idle socket 10 s and a whole attempt 30 s, and an SMTP outage never stops the consumer or the other workers. Mock and SMTP are separated by an immutable per-grant delivery mode, separate topics and groups and database constraints; historical Resend test jobs are kept but never claimed. See `feature-specs/12a/07-smtp-delivery.md`.
+**SMTP failure handling:** a login or connection failure, or an explicit 4xx, is retried after 60 s then 300 s (three attempts, one hour). A rejected login or explicit 5xx fails the job with a failure-outbox record. A dropped connection, timeout, malformed reply or crash after sending began is `DELIVERY_UNKNOWN`: the worker accepts that the collaborator may get no email rather than risk a duplicate. DNS, connect and greeting each wait at most 5 s, an idle socket 10 s and a whole attempt 30 s, and an SMTP outage never stops the consumer or the other workers. Mock and SMTP are separated by an immutable per-grant delivery mode, separate topics and groups and database constraints; historical Resend test jobs are kept but never claimed. See `feature-specs/email-notifications/07-smtp-email-delivery.spec.md`.
 
 | Change before sending | Required safe behavior |
 | --- | --- |
@@ -317,7 +317,7 @@ Current recipient lookup limiter: maximum 10 per authenticated owner in a rollin
 
 **Security:** key by trusted owner identity, not client-supplied email. Define fail-closed or another explicitly approved safe outage policy; do not silently bypass the limit. A 429 response must not trigger lookup or database mutation. Test multiple replicas concurrently against one Redis instance. Redis authentication, private network and resource limits matter.
 
-**Learning plan:** isolated Redis Docker exercises first: strings, expiry, sorted sets, atomic operations, concurrent workers and failure behavior. Then approve Feature 12B spec. No Redis integration exists yet.
+**Learning plan:** isolated Redis Docker exercises first: strings, expiry, sorted sets, atomic operations, concurrent workers and failure behavior. Then approve Feature 12B spec. Status 2026-12-02: the Redis limiter is integrated and verified across two Express instances; a shared run_id quarantine gate now blocks lookups for 60 s after any Redis restart or lost gate (see `docs/context/architecture.md` and the tracker, 3H-2).
 
 ## 16 | Redis caching (Feature 13A)
 Caching keeps a copy of frequently read data in a fast store. PostgreSQL remains authoritative. Choose a real expensive repeated read and measure it before introducing a cache; do not cache a static catalog merely to use Redis.
