@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
-    "dev:archloom": "node tools/dev-archloom.cjs"
+    "dev:archloom": "node tools/dev-archloom.cjs",
+    "postinstall": "node tools/patch-kafkajs.cjs"
   },
   "private": true,
   "devDependencies": {
@@ -61,7 +62,6 @@
     "sass": "1.97.2",
     "ts-jest": "^29.4.7",
     "ts-node": "10.9.1",
-    "tslib": "^2.3.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.58.0",
     "webpack": "~5.110.0",
@@ -81,18 +81,22 @@
     "@clerk/express": "^2.1.98",
     "@clerk/nextjs": "^7.10.8",
     "@clerk/ui": "^1.45.0",
+    "@confluentinc/kafka-javascript": "1.11.0",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@xyflow/react": "^13.0.3",
     "axios": "^1.6.0",
     "dotenv": "18.0.10",
     "express": "^5.1.0",
+    "kafkajs": "2.2.4",
     "lit": "^3.3.3",
     "lucide": "^1.79.0",
     "next": "~16.4.1",
+    "nodemailer": "10.6.2",
     "pg": "8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "rxjs": "~7.8.0"
+    "rxjs": "~7.8.0",
+    "tslib": "^2.9.1"
   }
 }

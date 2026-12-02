@@ -76,6 +76,16 @@
         "cwd": "."
       }
     },
+    "outbox-build": {
+      "command": "webpack --config apps/express-api/webpack.outbox.config.js --mode production",
+      "dependsOn": ["prisma-generate"],
+      "outputs": ["{workspaceRoot}/dist/apps/express-api-outbox"]
+    },
+    "outbox": {
+      "command": "node dist/apps/express-api-outbox/main.js",
+      "dependsOn": ["outbox-build"],
+      "continuous": true
+    },
     "build": {
       "dependsOn": [
         "prisma-generate"

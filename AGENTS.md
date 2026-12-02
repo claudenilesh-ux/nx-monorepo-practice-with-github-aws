@@ -10,4 +10,13 @@ Before planning or editing, read these authoritative project context files in or
 
 Follow approved scope; flag missing or conflicting requirements. Inspect actual Nx setup and Git status, implement one unit at a time, verify with local tests/builds and Chrome DevTools MCP where applicable, and update the tracker with evidence. Do not commit, deploy, introduce unapproved dependencies or use paid services. Proposed decisions must be approved before implementation.
 
+## Local configuration policy
+
+- Agents have standing authorization to securely read, load and use relevant local-development and isolated-test configuration for local startup, implementation, debugging, database identity verification, Kafka integration, automated testing, runtime verification and approved service integration. Repeated approval is not required.
+- Access only configuration relevant to the task. Never access unrelated credentials or accounts, or use cloud or production credentials without separate approval.
+- Never expose credentials in reports, terminal output, screenshots or logs; never copy secrets into source or documentation; never stage or commit private configuration.
+- Never bypass database, Kafka or delivery safety guards. Verify isolated database identities before test writes.
+- Database resets, password changes, privilege changes, normal-development or cloud migrations, and real email delivery require explicit approval.
+- Continue independent work when one verification requirement is blocked.
+
 For UI development, follow the mandatory visual workflow in `docs/context/ai-workflow-rules.md` and `docs/context/ui-design/visual-workflow-rules.md`. Each task requires an approved mock ID and contract; report Functional DoD and Visual DoD separately.

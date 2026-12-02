@@ -7,8 +7,10 @@ import express from "express";
 import * as path from "path";
 import { disconnectPrisma } from "./app/database/prisma";
 import { projectsRouter } from "./app/projects/projects.routes";
+import { internalNotificationRouter } from "./app/projects/notification-access-runtime";
 
 const app = express();
+app.use("/internal/v1/notification-access", internalNotificationRouter());
 app.use("/api/projects", projectsRouter());
 
 app.use("/assets", express.static(path.join(__dirname, "assets")));
@@ -20,7 +22,7 @@ app.get("/api", (req, res) => {
 const host = process.env.HOST || "localhost";
 const port = process.env.PORT ? Number(process.env.PORT) : 3001;
 
-const server = app.listen(port, async (error?: Error) => {
+const server = app.listen(port, host, async (error?: Error) => {
   // A failed listen also reaches the 'error' listener below
   if (error) {
     return;

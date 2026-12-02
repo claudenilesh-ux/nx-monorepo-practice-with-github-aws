@@ -1,13 +1,20 @@
 #!/usr/bin/env node
 const { spawn } = require('node:child_process');
+const { existsSync } = require('node:fs');
+const { homedir } = require('node:os');
+const { join } = require('node:path');
 
 const children = new Set();
+const args = process.argv.slice(2);
+const notifications = args.includes('--notifications');
+const mockEmail = args.includes('--mock-email');
+const externalFrontend = args.includes('--external-frontend');
 let stopping = false;
 let exitCode = 0;
 let forceTimer;
 
-function start(command, args, env) {
-  const child = spawn(command, args, { env, stdio: 'inherit', detached: process.platform !== 'win32' });
+function start(command, args, env, capture = false) {
+  const child = spawn(command, args, { env, stdio: capture ? ['inherit', 'pipe', 'inherit'] : 'inherit', detached: process.platform !== 'win32' });
   children.add(child);
   child.once('error', () => { console.error(`Could not start ${command}.`); stop(1); });
   child.once('close', (code, signal) => {
@@ -28,20 +35,165 @@ function stop(code) {
   stopping = true; exitCode = code;
   for (const child of children) signalChild(child, 'SIGTERM');
   if (!children.size) { process.exitCode = code; return; }
-  forceTimer = setTimeout(() => { for (const child of children) signalChild(child, 'SIGKILL'); }, 5000);
+  forceTimer = setTimeout(() => { for (const child of children) signalChild(child, 'SIGKILL'); }, notifications ? 65000 : 5000);
 }
 process.on('SIGINT', () => stop(0));
 process.on('SIGTERM', () => stop(0));
+// Children are detached, so a closed terminal would otherwise orphan them on their ports.
+process.on('SIGHUP', () => stop(0));
 
-function startApps(env) {
+// Trusted mkcert certificate kept outside the repository; loopback use only.
+const certificate = join(homedir(), '.archloom/https/localhost-cert.pem');
+const certificateKey = join(homedir(), '.archloom/https/localhost-key.pem');
+const isLoopback = origin => ['localhost','127.0.0.1','[::1]'].includes(new URL(origin).hostname);
+const isProviderKey = key => key.startsWith('NOTIFICATION_SMTP_') || key === 'NOTIFICATION_APP_ORIGIN';
+const withSystemCa = env => ({ ...env, NODE_OPTIONS:`${env.NODE_OPTIONS || ''} --use-system-ca`.trim() });
+
+function startApps(env, httpsOrigin) {
   if (stopping) return;
   console.log('Starting Next.js and Express. Press Ctrl+C to stop them.');
-  start('nx', ['dev', 'next-app'], env);
-  start('nx', ['serve', 'express-api'], env.ARCHLOOM_DATABASE_PROFILE === 'cloud' ? { ...env, NX_LOAD_DOT_ENV_FILES: 'false' } : env);
+  const frontend = notifications ? { ...env } : env;
+  if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
+  if (!externalFrontend) {
+    if (httpsOrigin) start('nx', ['dev', 'next-app', '--hostname=localhost', `--port=${new URL(httpsOrigin).port || '443'}`, '--experimental-https', `--experimental-https-key=${certificateKey}`, `--experimental-https-cert=${certificate}`], withSystemCa(frontend));
+    else start('nx', notifications ? ['dev', 'next-app', '--hostname=localhost'] : ['dev', 'next-app'], frontend);
+  }
+  start('nx', ['serve', 'express-api'], notifications ? { ...env, HOST:'::1' } : env.ARCHLOOM_DATABASE_PROFILE === 'cloud' ? { ...env, NX_LOAD_DOT_ENV_FILES: 'false' } : env);
+}
+
+function runOnce(command, args, env) {
+  return new Promise((resolve, reject) => {
+    const child = start(command, args, env);
+    child.removeAllListeners('close');
+    child.once('close', (code, signal) => {
+      children.delete(child);
+      if (stopping) {
+        if (!children.size) { clearTimeout(forceTimer); process.exitCode = exitCode; }
+        reject(new Error('Startup stopped'));
+      } else if (code === 0 && !signal) resolve();
+      else reject(new Error('Build failed'));
+    });
+  });
+}
+
+async function startNotifications() {
+  const { validateProjectDevelopmentTarget } = require('../apps/express-api/src/app/config/load-local.ts');
+  const { loadRuntimeConfig } = require('../apps/notification-service/src/config.ts');
+  const { Client } = require('pg');
+  const { Kafka, logLevel } = require('kafkajs');
+  require('@confluentinc/kafka-javascript');
+  const mode = mockEmail ? 'mock' : 'smtp';
+  const topic = mockEmail ? 'archloom-local-project-access' : 'archloom-local-project-access-live';
+  const group = mockEmail ? 'archloom-local-notifications' : 'archloom-local-notifications-live';
+  const project = { ...process.env, ARCHLOOM_DATABASE_PROFILE:'local', ARCHLOOM_NOTIFICATION_MODE:'local-development', NOTIFICATION_DELIVERY_MODE:mode, PROJECT_OUTBOX_ENABLED:'true', PROJECT_OUTBOX_TOPIC:topic, KAFKA_BROKERS:'127.0.0.1:9092', NX_LOAD_DOT_ENV_FILES:'false' };
+  const notification = { ...process.env, ARCHLOOM_NOTIFICATION_MODE:'local-development', NOTIFICATION_DELIVERY_MODE:mode, NX_LOAD_DOT_ENV_FILES:'false' };
+  delete notification.DATABASE_URL;
+  delete notification.DIRECT_URL;
+  if (process.env.RUN_DATABASE_TESTS !== undefined || (process.env.NOTIFICATION_DELIVERY_MODE && process.env.NOTIFICATION_DELIVERY_MODE !== mode) || Object.keys(process.env).some(key => key.startsWith('NOTIFICATION_TEST_'))) throw new Error('Unsafe runtime configuration');
+  for (const key of Object.keys(project)) if (isProviderKey(key)) delete project[key];
+  validateProjectDevelopmentTarget(project);
+  const notificationUrl = loadRuntimeConfig(notification);
+  if (notification.NOTIFICATION_DELIVERY_MODE !== mode || Object.keys(notification).some(key => key.startsWith('NOTIFICATION_TEST_'))) throw new Error('Unsafe notification configuration');
+  if (['NOTIFICATION_ACCESS_URL','NOTIFICATION_SIGNING_KEY_ID','NOTIFICATION_SIGNING_KEY','NOTIFICATION_SNAPSHOT_KEY'].some(key => !notification[key])) throw new Error('Notification access settings are missing');
+  const access = new URL(notification.NOTIFICATION_ACCESS_URL);
+  if (access.protocol !== 'http:' || access.hostname !== '[::1]' || access.port !== (project.PORT || '3001') || access.username || access.password || !notification.NOTIFICATION_SIGNING_KEY || !notification.NOTIFICATION_SIGNING_KEY_ID || Buffer.from(notification.NOTIFICATION_SNAPSHOT_KEY || '', 'base64').length !== 32) throw new Error('Invalid mock delivery configuration');
+  const publicKeys = JSON.parse(project.NOTIFICATION_SERVICE_PUBLIC_KEYS || '{}');
+  if (!publicKeys || typeof publicKeys !== 'object' || typeof publicKeys[notification.NOTIFICATION_SIGNING_KEY_ID] !== 'string') throw new Error('Missing project access verification configuration');
+  Object.assign(notification, { KAFKA_BROKERS:'127.0.0.1:9092', KAFKA_TOPIC:topic, KAFKA_GROUP_ID:group, NOTIFICATION_DLT_TOPIC:'archloom-local-notification-dlt', NOTIFICATION_FAILURE_PUBLISHER:'1' });
+  let bindingReady = false;
+  for (const [url, database, role, tables] of [
+    [project.DATABASE_URL, 'archloom', 'archloom_project_dev', ['ProjectOutbox']],
+    [notificationUrl, 'archloom_notifications', 'archloom_notification_dev', ['NotificationJob','FailureOutbox','EventQuarantine','MockAcceptance','ConsumerGroupRegistry']],
+  ]) {
+    const db = new Client({ connectionString:url, connectionTimeoutMillis:2000 });
+    try {
+      await db.connect();
+      const identity = await db.query('SELECT current_database() AS database, current_user AS role');
+      if (identity.rows.length !== 1 || identity.rows[0].database !== database || identity.rows[0].role !== role) throw new Error('Invalid database identity');
+      const schema = await db.query("SELECT bool_and(to_regclass('public.' || quote_ident(name)) IS NOT NULL) AS ready FROM unnest($1::text[]) name", [tables]);
+      if (!schema.rows[0].ready) throw new Error('Required database schema is missing');
+      const grants = database === 'archloom' ? [['ProjectOutbox','SELECT,INSERT,UPDATE']] : [['NotificationJob','SELECT,INSERT,UPDATE'],['FailureOutbox','SELECT,INSERT,UPDATE'],['EventQuarantine','SELECT,INSERT'],['MockAcceptance','SELECT,INSERT'],['ConsumerGroupRegistry','SELECT,INSERT']];
+      for (const [table, privileges] of grants) {
+        for (const privilege of privileges.split(',')) {
+          const result = await db.query("SELECT has_table_privilege(current_user, 'public.' || quote_ident($1), $2) AS allowed", [table, privilege]);
+          if (!result.rows[0].allowed) throw new Error('Required database privilege is missing');
+        }
+      }
+      const boundTable = database === 'archloom' ? 'ProjectOutbox' : 'FailureOutbox';
+      const binding = await db.query("SELECT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid=to_regclass('public.' || quote_ident($1)) AND a.attname='environment' AND NOT a.attisdropped) AS column_ok, EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid=to_regclass('public.' || quote_ident($1)) AND t.tgname=$2 AND t.tgenabled <> 'D') AS trigger_ok", [boundTable, `${boundTable}_environment_immutable`]);
+      if (!binding.rows[0].column_ok || !binding.rows[0].trigger_ok) throw new Error('Environment binding migration is missing');
+      if (database === 'archloom') {
+        const delivery = await db.query("SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('public.\"ProjectOutbox\"') AND attname='deliveryMode' AND NOT attisdropped) AS column_ok, (SELECT count(*) = 2 FROM pg_trigger WHERE tgrelid=to_regclass('public.\"ProjectOutbox\"') AND tgname IN ('ProjectOutbox_delivery_mode_immutable','ProjectOutbox_v2_binding_required') AND tgenabled <> 'D') AS trigger_ok, EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.\"ProjectOutbox\"') AND conname='ProjectOutbox_delivery_mode_check' AND convalidated) AS constraint_ok, EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.\"ProjectOutbox\"') AND conname='ProjectOutbox_delivery_mode_check' AND convalidated AND pg_get_constraintdef(oid) LIKE '%smtp%') AS smtp_ok");
+        if (new Set([delivery.rows[0].column_ok,delivery.rows[0].trigger_ok,delivery.rows[0].constraint_ok]).size !== 1) throw new Error('Incomplete local delivery migration');
+        bindingReady = delivery.rows[0].column_ok && delivery.rows[0].trigger_ok && delivery.rows[0].constraint_ok;
+        if (!mockEmail && (!bindingReady || !delivery.rows[0].smtp_ok)) throw new Error('Local live delivery migration is missing');
+      }
+      const requiredColumns = database === 'archloom' ? [['ProjectOutbox',['status','environment','nextAttemptAt','claimToken','leaseExpiresAt','payload']]] : [['NotificationJob',['mode','environment','status','nextAttemptAt','claimToken','leaseExpiresAt','snapshot','possibleSend','payloadFingerprint']],['FailureOutbox',['environment','status','nextAttemptAt','claimToken','leaseExpiresAt','eventId','quarantineId']]];
+      for (const [table, columns] of requiredColumns) {
+        const result = await db.query("SELECT count(*)::int AS count FROM pg_attribute WHERE attrelid=to_regclass('public.' || quote_ident($1)) AND attname=ANY($2::text[]) AND NOT attisdropped", [table, columns]);
+        if (result.rows[0].count !== columns.length) throw new Error('Required migration columns are missing');
+      }
+      if (database !== 'archloom') {
+        const job = await db.query("SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.\"NotificationJob\"') AND conname='NotificationJob_mode_check' AND pg_get_constraintdef(oid) LIKE '%local-development%') AS mode_ok, EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('public.\"NotificationJob\"') AND tgname='NotificationJob_binding_immutable' AND tgenabled <> 'D') AS trigger_ok");
+        if (!job.rows[0].mode_ok || !job.rows[0].trigger_ok) throw new Error('Notification binding migration is missing');
+        if (!mockEmail) {
+          const live = await db.query("SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.\"NotificationJob\"') AND conname='NotificationJob_mode_check' AND convalidated AND pg_get_constraintdef(oid) LIKE '%smtp%') AS ready");
+          if (!live.rows[0].ready) throw new Error('Local live notification migration is missing');
+        }
+      }
+    } finally { await db.end().catch(() => undefined); }
+  }
+  const admin = new Kafka({ brokers:['127.0.0.1:9092'], logLevel:logLevel.NOTHING, connectionTimeout:3000, retry:{retries:0} }).admin();
+  try {
+    await admin.connect();
+    const cluster = await admin.describeCluster();
+    const topics = await admin.listTopics();
+    if (!cluster.brokers.length || cluster.brokers.some(b => !['127.0.0.1','localhost'].includes(b.host)) || ![topic,'archloom-local-notification-dlt'].every(t => topics.includes(t))) throw new Error('Invalid Kafka configuration');
+  } finally { await admin.disconnect().catch(() => undefined); }
+  if (stopping) return;
+  const notificationNonDelivery = { ...notification };
+  // Blank rather than deleted: each process reloads .env.local, which fills in missing keys only.
+  for (const key of Object.keys(notificationNonDelivery)) if (isProviderKey(key)) notificationNonDelivery[key] = '';
+  if (mockEmail) for (const key of Object.keys(notification)) if (isProviderKey(key)) notification[key] = '';
+  await runOnce('nx', ['run','notification-service:build'], notificationNonDelivery);
+  let httpsOrigin;
+  if (!mockEmail) {
+    const {readSmtpConfiguration} = require('../apps/notification-service/src/smtp-adapter.ts');
+    const provider = readSmtpConfiguration(notification);
+    if (externalFrontend && !isLoopback(provider.origin)) throw new Error('INVALID_APP_ORIGIN');
+    if (isLoopback(provider.origin)) {
+      if (!externalFrontend && (!existsSync(certificate) || !existsSync(certificateKey))) throw new Error('Local HTTPS certificate is missing');
+      httpsOrigin = new URL(provider.origin).origin;
+      project.CORS_ORIGIN = httpsOrigin;
+    }
+  }
+  if (stopping) return;
+  await runOnce('nx', ['run','express-api:outbox-build'], project);
+  if (stopping) return;
+  if (bindingReady) project.ARCHLOOM_LOCAL_DELIVERY_BINDING='1';
+  startApps(project, httpsOrigin);
+  if (httpsOrigin) console.log(`Archloom application: ${httpsOrigin}/editor`);
+  start('nx', ['serve','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
+  const consumer = start('nx', ['consumer','notification-service','--excludeTaskDependencies'], notificationNonDelivery, true);
+  let output = '';
+  const deadline = setTimeout(() => { console.error('Notification consumer readiness timed out.'); stop(1); }, 90000);
+  consumer.once('close', () => clearTimeout(deadline));
+  consumer.stdout.on('data', chunk => {
+    process.stdout.write(chunk);
+    output = (output + chunk.toString()).slice(-4096);
+    if (!stopping && output.includes('CONSUMER_READY')) {
+      clearTimeout(deadline);
+      output = '';
+      consumer.stdout.removeAllListeners('data');
+      consumer.stdout.on('data', data => process.stdout.write(data));
+      start('nx', ['run','express-api:outbox','--excludeTaskDependencies'], project);
+      start('nx', ['delivery','notification-service','--excludeTaskDependencies'], httpsOrigin ? withSystemCa(notification) : notification);
+      start('nx', ['failure-publisher','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
+    }
+  });
 }
 const appEnv = { ...process.env };
-const args = process.argv.slice(2);
-if (args.some(arg => !['--local', '--cloud'].includes(arg)) || (args.includes('--local') && args.includes('--cloud'))) {
+if (args.some(arg => !['--local', '--cloud', '--notifications', '--mock-email','--external-frontend'].includes(arg)) || (externalFrontend && (!args.includes('--local') || !args.includes('--notifications') || mockEmail)) || (mockEmail && (!args.includes('--local') || !args.includes('--notifications'))) || (args.includes('--local') && args.includes('--cloud')) || (notifications && !args.includes('--local'))) {
   console.error('Choose either --local or --cloud.');
   process.exit(1);
 }
@@ -61,14 +213,21 @@ if (cloud || (process.env.ARCHLOOM_SKIP_LOCAL_DATABASE === '1' && !args.includes
   require('@swc-node/register');
   require('../apps/express-api/src/app/config/load-local.ts').loadExpressLocal();
   const composeEnv = { ...appEnv, POSTGRES_USER: process.env.POSTGRES_USER, POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD };
+  for (const key of Object.keys(composeEnv)) if (isProviderKey(key)) delete composeEnv[key];
   console.log('Starting local PostgreSQL and waiting for readiness.');
-  const database = start('docker', ['compose', 'up', '-d', '--wait', 'postgres'], composeEnv);
+  const database = start('docker', notifications ? ['compose', '--profile', 'notifications', 'up', '-d', '--wait', 'postgres', 'kafka'] : ['compose', 'up', '-d', '--wait', 'postgres'], composeEnv);
   // A successful Compose exit is expected before the long-running app processes start.
   database.removeAllListeners('close');
   database.once('close', (code, signal) => {
     children.delete(database);
     if (stopping) { if (!children.size) { clearTimeout(forceTimer); process.exitCode = exitCode; } return; }
-    if (code === 0 && !signal) startApps(appEnv);
+    if (code === 0 && !signal) {
+      if (notifications) startNotifications().catch(error => {
+        const safe = new Set(['INVALID_SMTP_CONFIGURATION','Notification access settings are missing','Local live delivery migration is missing','Local live notification migration is missing','Invalid Kafka configuration','INVALID_APP_ORIGIN','Local HTTPS certificate is missing']);
+        console.error(safe.has(error?.message) ? `Notification preflight failed: ${error.message}` : 'Notification preflight failed. Verify local identities, schema, topics and runtime configuration.'); stop(1);
+      });
+      else startApps(appEnv);
+    }
     else { console.error('PostgreSQL did not become ready.'); stop(code || 1); }
   });
 }

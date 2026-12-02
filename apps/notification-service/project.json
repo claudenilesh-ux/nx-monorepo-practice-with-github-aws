@@ -1,0 +1,61 @@
+{
+  "name": "notification-service",
+  "projectType": "application",
+  "sourceRoot": "apps/notification-service/src",
+  "targets": {
+    "prisma-generate": {
+      "command": "prisma generate --config apps/notification-service/prisma.config.ts"
+    },
+    "build": {
+      "command": "tsc -p apps/notification-service/tsconfig.app.json",
+      "dependsOn": [
+        "prisma-generate"
+      ]
+    },
+    "serve": {
+      "command": "node dist/apps/notification-service/src/main.js",
+      "dependsOn": [
+        "build"
+      ],
+      "continuous": true
+    },
+    "typecheck": {
+      "command": "tsc --noEmit -p apps/notification-service/tsconfig.app.json",
+      "dependsOn": [
+        "prisma-generate"
+      ]
+    },
+    "test": {
+      "command": "jest --config apps/notification-service/jest.config.cts --runInBand"
+    },
+    "lint": {
+      "command": "eslint apps/notification-service/src --ignore-pattern 'src/generated/**'"
+    },
+    "consumer": {
+      "command": "node dist/apps/notification-service/src/consumer.js",
+      "dependsOn": [
+        "build"
+      ],
+      "continuous": true
+    },
+    "delivery": {
+      "command": "node dist/apps/notification-service/src/delivery-runtime.js",
+      "dependsOn": [
+        "build"
+      ],
+      "continuous": true
+    },
+    "failure-publisher": {
+      "command": "node dist/apps/notification-service/src/failure-runtime.js",
+      "dependsOn": [
+        "build"
+      ],
+      "continuous": true
+    },
+    "failure-publisher-build": {
+      "command": "webpack --config apps/notification-service/webpack.failure.config.js --mode production",
+      "dependsOn": ["prisma-generate"],
+      "outputs": ["{workspaceRoot}/dist/apps/notification-failure-publisher"]
+    }
+  }
+}

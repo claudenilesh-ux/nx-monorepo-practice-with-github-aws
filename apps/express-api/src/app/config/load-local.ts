@@ -27,7 +27,7 @@ export function validateDatabaseTarget(profile: string, databaseUrl?: string, di
   const local = (url: URL) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (!postgres(runtime)) return invalid();
   if (profile === 'test') {
-    if (!local(runtime) || runtime.pathname !== '/archloom_test' || direct) invalid();
+    if (!local(runtime) || runtime.pathname !== '/archloom_test' || direct || Object.keys(process.env).some((key) => key.startsWith('PG')) || [...runtime.searchParams.keys()].some((key) => ['host', 'hostaddr', 'port', 'dbname', 'service', 'options'].includes(key.toLowerCase()))) invalid();
   } else if (profile === 'local') {
     if (!local(runtime) || (direct && (!postgres(direct) || direct.hostname !== runtime.hostname || (direct.port || '5432') !== (runtime.port || '5432') || direct.pathname !== runtime.pathname))) invalid();
   } else if (profile === 'cloud') {
@@ -35,4 +35,10 @@ export function validateDatabaseTarget(profile: string, databaseUrl?: string, di
       runtime.username !== direct.username || runtime.password !== direct.password || runtime.pathname !== direct.pathname ||
       runtime.searchParams.get('sslmode') !== 'require' || direct.searchParams.get('sslmode') !== 'require') invalid();
   } else invalid();
+}
+
+export function validateProjectDevelopmentTarget(env: NodeJS.ProcessEnv): void {
+  let url: URL;
+  try { url = new URL(env.DATABASE_URL || ''); } catch { throw new Error('Invalid local project target'); }
+  if (env.ARCHLOOM_DATABASE_PROFILE !== 'local' || env.ARCHLOOM_NOTIFICATION_MODE !== 'local-development' || env.RUN_DATABASE_TESTS !== undefined || env.DIRECT_URL !== undefined || Object.keys(env).some(key => key.startsWith('PG')) || !['postgres:', 'postgresql:'].includes(url.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || (url.port && url.port !== '5432') || url.pathname !== '/archloom' || url.username !== 'archloom_project_dev' || [...url.searchParams.keys()].some(key => ['host','hostaddr','port','dbname','service','options'].includes(key.toLowerCase()))) throw new Error('Invalid local project target');
 }

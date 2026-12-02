@@ -2,9 +2,10 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import Editor from '../src/app/editor/editor';
 let mockUserId = 'first';
 let mockSessionId = 'session';
+let mockIsLoaded = true;
 const mockGetToken = jest.fn(async () => 'token');
 const mockSignOut = jest.fn(async (_options: { sessionId: string; redirectUrl: string }) => undefined);
-jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: mockUserId, sessionId: mockSessionId, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), UserButton: () => null }));
+jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: mockIsLoaded, isSignedIn: true, userId: mockUserId, sessionId: mockSessionId, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), UserButton: () => null }));
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }) }));
@@ -16,7 +17,13 @@ jest.mock('@nx-learning/shared-sections', () => {
 });
 const project = { id: '11111111-1111-4111-8111-111111111111', name: 'First', slug: 'first', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
 const json = (value: unknown, status = 200) => ({ ok: true, status, json: async () => value }) as Response;
-beforeEach(() => { mockUserId = 'first'; mockSessionId = 'session'; localStorage.clear(); process.env.NEXT_PUBLIC_API_URL = 'http://localhost:3001'; global.fetch = jest.fn(); });
+beforeEach(() => { mockUserId = 'first'; mockSessionId = 'session'; mockIsLoaded = true; localStorage.clear(); process.env.NEXT_PUBLIC_API_URL = 'http://localhost:3001'; global.fetch = jest.fn(); });
+it('shows a loading state while the session is restoring', async () => {
+  mockIsLoaded = false;
+  const { getByRole } = render(<Editor projectId={project.id} />);
+  expect(getByRole('status').textContent).toMatch(/loading/i);
+  await act(async () => {});
+});
 it('toggles the coming-soon copilot without remounting the project canvas', async () => {
   jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
   const { findByText, findByLabelText, queryByLabelText } = render(<Editor projectId={project.id} />);
