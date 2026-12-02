@@ -9,7 +9,7 @@
 - Tested implementation SHA (or exact tested tree/diff before commit): all runtime and test evidence was collected on the uncommitted working tree on top of `619b81c` (new `apps/diagram-service/` plus the documentation edits listed below); that tree is the content of the implementation commit recorded in the PR. The only change after testing was this report and README wording, not code.
 - Report-only commit, if applicable: none
 - Implementation status: COMPLETE
-- Acceptance: PENDING (developer approval required)
+- Acceptance: ACCEPTED — developer approved scoped local acceptance in ChatGPT, 2026-12-02; reviewed implementation `c01a9ae05d50fdef80473228b08c4560c8497a09`
 
 ## Objective and actual result
 
@@ -75,7 +75,7 @@ Other commands run: `npx nx run diagram-service:prisma-generate`, `npx prisma va
 | G2 | PASS | Shutdown moved to `src/shutdown.ts` (`createShutdown`). Exit 0 only after server close and successful `$disconnect()`; a disconnect failure logs a fixed message (no error text) and exits 1; the 3 s force-close and 8 s forced exit (code 1) are kept. `shutdown.spec.ts` (4 tests, fake timers, fake server) covers success, disconnect failure with a secret-bearing error, forced path at 3 s/8 s, repeated signals. No shared infrastructure was touched. |
 | G3 | PASS | Stale "Feature 13 not started" removed from the 12B summary row of `progress-tracker.md`; nothing else changed there. |
 
-Verification after corrections: `tsc` typecheck, eslint and `nx build diagram-service` exit 0; `prisma validate` valid; `git diff --check` clean. Jest default run: 5 suites passed, 1 skipped; 67 passed, 4 skipped (71). With `RUN_DATABASE_TESTS=1` against the isolated test database: 6 suites, 71 of 71 passed. Limitation: the forced-shutdown path is verified with a fake server and timers, not a live process (the earlier live SIGTERM/SIGINT evidence in D11 is unchanged). Any URL query parameter (for example `sslmode`) is now rejected; adding one needs explicit approval.
+Verification after corrections: `tsc` typecheck, eslint and `nx build diagram-service` exit 0; `prisma validate` valid; `git diff --check` clean. Jest default run: 5 suites passed, 1 skipped; 67 passed, 4 skipped (71). With `RUN_DATABASE_TESTS=1` against the isolated test database: 6 suites, 71 of 71 passed. Limitation: the forced-shutdown path is verified with a fake server and timers, not a live process (the earlier live SIGTERM/SIGINT evidence in D8 is unchanged). Any URL query parameter (for example `sslmode`) is now rejected; adding one needs explicit approval.
 
 ## Architecture, security and deviations
 
@@ -99,4 +99,4 @@ Verification after corrections: `tsc` typecheck, eslint and `nx build diagram-se
 - Tracker rows updated: header line and Feature 13 row in `docs/context/progress-tracker.md`
 - Next proposed unit: 13.02 Authentication and Authorization, after 13.01 acceptance and an approved specification
 - Ready for technical review: YES
-- Developer acceptance / merge authorization: PENDING. Published to the feature branch and a PR for technical review only; no acceptance and no merge.
+- Developer acceptance / merge authorization: ACCEPTED and explicitly authorized 2026-12-02 in ChatGPT. PR #16 merged into dev at `1bc39dc7ba542638d023c161da894c6ca47f8248` with reviewed head `c01a9ae05d50fdef80473228b08c4560c8497a09`. Independent source review verified G1–G3; 71/71 tests are agent-reported, not independently rerun; no PR CI workflow runs returned. Forced shutdown timing is verified with fake timers; earlier live SIGINT/SIGTERM evidence remains agent-reported. Acceptance is local only; production and prior open gates are unchanged. Feature 13.02 implementation is not authorized.
