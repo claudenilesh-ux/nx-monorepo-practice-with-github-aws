@@ -1,7 +1,7 @@
 # Feature 12B.03 — Atomic Sliding Window Rate Limiter
 
 **Status:** Draft for approval — algorithm only.
-**Depends on:** `overview.md`, `02-redis-client.md` (scoped local acceptance).
+**Depends on:** `overview.md`, `02-redis-client.spec.md` (scoped local acceptance).
 
 ## 1. Objective
 

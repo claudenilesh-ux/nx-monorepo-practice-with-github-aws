@@ -1,0 +1,47 @@
+# Feature specification index
+
+All prior feature IDs, requirements, decisions and verification records remain in their documents. Use the current progress tracker and exact developer-approved revision for implementation. Historical/superseded specs are retained for traceability, not authorization.
+
+## Execution sequence
+
+Use `NN-descriptive-name.spec.md` (and matching `NN-descriptive-name.report.md` for new reports). Preserve existing feature and unit numbers; use lowercase suffixes for inserted units (e.g. `02a`). Read the family overview first, then its numbered units; dependencies and developer approval govern execution, not filenames alone. Unit 07 Resend is historical, not an extra execution step; SMTP is the active replacement. Every feature family directory must use its feature-number prefix and descriptive lowercase name (e.g. `12a-email-notifications`, `12b-distributed-rate-limiting`, `13-diagram-persistence`). Use the original feature and unit IDs; do not renumber approved units.
+
+| Previous path (relative to feature-specs) | Current document |
+|---|---|
+| `01-design-system.md` | [01-design-system.spec.md](01-design-system.spec.md) |
+| `02-editor-layout.md` | [02-editor-layout.spec.md](02-editor-layout.spec.md) |
+| `03-feature-02-clerk-authentication.md` | [03-clerk-authentication.spec.md](03-clerk-authentication.spec.md) |
+| `04-local-project-management.md` | [04-local-project-management.spec.md](04-local-project-management.spec.md) |
+| `05-postgresql-prisma-setup.md` | [05-postgresql-prisma-setup.spec.md](05-postgresql-prisma-setup.spec.md) |
+| `06-secure-express-project-apis.md` | [06-secure-project-apis.spec.md](06-secure-project-apis.spec.md) |
+| `07-frontend-api-integration.md` | [07-frontend-api-integration.spec.md](07-frontend-api-integration.spec.md) |
+| `07A-prisma-postgres-cloud.md` | [07a-cloud-postgresql-integration.spec.md](07a-cloud-postgresql-integration.spec.md) |
+| `08-project-workspace-canvas.md` | [08-project-workspace-canvas.spec.md](08-project-workspace-canvas.spec.md) |
+| `09-architecture-component-library.md` | [09-architecture-component-library.spec.md](09-architecture-component-library.spec.md) |
+| `10-drag-and-drop-nodes.md` | [10-drag-and-drop-nodes.spec.md](10-drag-and-drop-nodes.spec.md) |
+| `11-node-connections.md` | [11-node-connections.spec.md](11-node-connections.spec.md) |
+| `12-project-access-sharing.md` | [12-project-access-sharing.spec.md](12-project-access-sharing.spec.md) |
+| `12a/01-kafka-infrastructure.md` | [12a-email-notifications/01-kafka-infrastructure.spec.md](12a-email-notifications/01-kafka-infrastructure.spec.md) |
+| `12a/02-notification-service.md` | [12a-email-notifications/02-notification-service-foundation.spec.md](12a-email-notifications/02-notification-service-foundation.spec.md) |
+| `12a/03-transactional-outbox.md` | [12a-email-notifications/03-transactional-outbox.spec.md](12a-email-notifications/03-transactional-outbox.spec.md) |
+| `12a/04-notification-consumer.md` | [12a-email-notifications/04-notification-consumer.spec.md](12a-email-notifications/04-notification-consumer.spec.md) |
+| `12a/05-service-authentication.md` | [12a-email-notifications/05-service-authentication.spec.md](12a-email-notifications/05-service-authentication.spec.md) |
+| `12a/06-email-delivery.md` | [12a-email-notifications/06-email-delivery-reliability.spec.md](12a-email-notifications/06-email-delivery-reliability.spec.md) |
+| `12a/07-resend-integration.md` | [12a-email-notifications/07-resend-integration.spec.md](12a-email-notifications/07-resend-integration.spec.md) |
+| `12a/07-smtp-delivery.md` | [12a-email-notifications/07-smtp-email-delivery.spec.md](12a-email-notifications/07-smtp-email-delivery.spec.md) |
+| `12a/08-acceptance.md` | [12a-email-notifications/08-notification-service-acceptance.spec.md](12a-email-notifications/08-notification-service-acceptance.spec.md) |
+| `12a/overview.md` | [12a-email-notifications/overview.md](12a-email-notifications/overview.md) |
+| `12b/01-redis-infrastructure.md` | [12b-distributed-rate-limiting/01-redis-infrastructure.spec.md](12b-distributed-rate-limiting/01-redis-infrastructure.spec.md) |
+| `12b/02-redis-client.md` | [12b-distributed-rate-limiting/02-redis-client.spec.md](12b-distributed-rate-limiting/02-redis-client.spec.md) |
+| `12b/02a-automated-browser-auth.md` | [12b-distributed-rate-limiting/02a-automated-browser-authentication.spec.md](12b-distributed-rate-limiting/02a-automated-browser-authentication.spec.md) |
+| `12b/03-sliding-window-limiter.md` | [12b-distributed-rate-limiting/03-redis-sliding-window-limiter.spec.md](12b-distributed-rate-limiting/03-redis-sliding-window-limiter.spec.md) |
+| `12b/04-project-service-integration.md` | [12b-distributed-rate-limiting/04-project-service-rate-limiter-integration.spec.md](12b-distributed-rate-limiting/04-project-service-rate-limiter-integration.spec.md) |
+| `12b/05-distributed-verification.md` | [12b-distributed-rate-limiting/05-distributed-rate-limiter-verification.spec.md](12b-distributed-rate-limiting/05-distributed-rate-limiter-verification.spec.md) |
+| `12b/06-acceptance.md` | [12b-distributed-rate-limiting/06-distributed-rate-limiter-acceptance.spec.md](12b-distributed-rate-limiting/06-distributed-rate-limiter-acceptance.spec.md) |
+| `12b/overview.md` | [12b-distributed-rate-limiting/overview.md](12b-distributed-rate-limiting/overview.md) |
+
+The Resend integration specification is historical and superseded by the SMTP delivery specification. Keep both. The two overview documents retain their original contents and feature IDs.
+
+## Historical reference note
+
+The original 12A candidate formerly reported at `docs/context/12a-project-sharing-email-notifications.md` is not present in the current tree. This path is historical only; the approved 12A overview and unit specifications in `12a-email-notifications/` govern implementation. Do not recreate the missing candidate or infer its contents. The architecture guide has moved to [docs/learning/architecture-guide/Archloom_Architecture_Guide.md](../../learning/architecture-guide/Archloom_Architecture_Guide.md).

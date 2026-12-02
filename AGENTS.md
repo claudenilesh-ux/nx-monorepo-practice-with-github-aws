@@ -27,3 +27,7 @@ For UI development, follow the mandatory visual workflow in `docs/context/ai-wor
 Whenever Chrome DevTools MCP verification needs a signed-in user, follow the canonical procedure in `docs/context/ai-workflow-rules.md` ("Automated Browser Authentication") automatically, without asking the developer: isolated browser, Clerk development test accounts (Owner, Editor, Viewer, Outsider) with the `424242` test code, mock email mode, synthetic fixtures, and cleanup of only your own fixtures. Never bypass Clerk middleware, forge or expose tokens, cookies or session state, or disable authorization. Report the actual identity, project role and runtime outcome; never mark an authenticated test PASS without them. Ask the developer only for a real external blocker.
 
 Public Mailinator inboxes must not be used for OTPs, authentication links or sensitive messages. Use an approved private test inbox for actual email-delivery verification.
+
+## GitHub collaboration
+
+Follow the GitHub specification and reporting workflow in `docs/context/ai-workflow-rules.md`. Use `dev` as the integration baseline, approved descriptive feature branches and exact approved specification revisions. Do not commit or push without explicit authorization; never merge without separate developer approval. Preserve local changes and disclose remote/local divergence.
