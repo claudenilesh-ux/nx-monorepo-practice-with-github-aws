@@ -1,7 +1,7 @@
 # Feature 12B.04 — Project Service Rate Limiter Integration
 
 **Status:** Implemented and locally accepted, D1-D10 PASS (tracker 3G). 12B.05 not started.
-**Depends on:** `overview.md`, `03-sliding-window-limiter.md`. (This spec did not exist; drafted from the approved overview and 12B.03 notes.)
+**Depends on:** `overview.md`, `redis-sliding-window-limiter.spec.md`. (This spec did not exist; drafted from the approved overview and 12B.03 notes.)
 
 ## 1. Objective
 Replace the process-local `reserveLookup` Map in `projects.service.ts` with the Redis sliding-window limiter. Same limit (10 / owner / rolling 60 s, across projects), same 429 contract, new fail-closed 503.

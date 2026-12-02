@@ -4,7 +4,7 @@
 **Revision:** 2 — supersedes the earlier custom-canvas Feature 10 proposal
 **Status:** React Flow direction approved; detailed acceptance contract ready for review before coding
 **Branch:** `dev`
-**Repository destination:** `docs/context/feature-specs/10-drag-and-drop-nodes.md`
+**Repository destination:** `docs/context/feature-specs/drag-and-drop-nodes.spec.md`
 **Depends on:** Features 08 and 09
 **Next feature:** 11 — Node Connections (not in scope)
 
