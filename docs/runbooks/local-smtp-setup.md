@@ -1,6 +1,6 @@
 # Local SMTP email setup
 
-Real invitation email uses Nodemailer with any SMTP provider; the provider is chosen only by configuration in the ignored `apps/notification-service/.env.local`. Never put these values in Git, frontend variables, terminal commands or logs. Authoritative rules: [12A.7 SMTP delivery](../context/feature-specs/email-notifications/07-smtp-email-delivery.spec.md).
+Real invitation email uses Nodemailer with any SMTP provider; the provider is chosen only by configuration in the ignored `apps/notification-service/.env.local`. Never put these values in Git, frontend variables, terminal commands or logs. Authoritative rules: [12A.7 SMTP delivery](../context/feature-specs/12a-email-notifications/07-smtp-email-delivery.spec.md).
 
 ## Gmail (local development)
 
