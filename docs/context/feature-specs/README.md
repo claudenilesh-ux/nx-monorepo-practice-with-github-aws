@@ -42,6 +42,14 @@ Use `NN-descriptive-name.spec.md` (and matching `NN-descriptive-name.report.md` 
 
 The Resend integration specification is historical and superseded by the SMTP delivery specification. Keep both. The two overview documents retain their original contents and feature IDs.
 
+## Feature 13 — Diagram persistence
+
+| Unit | Specification | Report | State (see tracker) |
+|---|---|---|---|
+| Overview | [overview.md](13-diagram-persistence/overview.md) | — | Approved |
+| 13.01 | [01-diagram-service-foundation.spec.md](13-diagram-persistence/01-diagram-service-foundation.spec.md) | [report](13-diagram-persistence/01-diagram-service-foundation.report.md) | Accepted (local) |
+| 13.02 | [02-authentication-authorization.spec.md](13-diagram-persistence/02-authentication-authorization.spec.md) | [report](13-diagram-persistence/02-authentication-authorization.report.md) | Implemented, locally verified, acceptance pending |
+
 ## Historical reference note
 
 The original 12A candidate formerly reported at `docs/context/12a-project-sharing-email-notifications.md` is not present in the current tree. This path is historical only; the approved 12A overview and unit specifications in `12a-email-notifications/` govern implementation. Do not recreate the missing candidate or infer its contents. The architecture guide has moved to [docs/learning/architecture-guide/Archloom_Architecture_Guide.md](../../learning/architecture-guide/Archloom_Architecture_Guide.md).

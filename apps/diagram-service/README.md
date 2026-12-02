@@ -1,6 +1,6 @@
-# Diagram Service foundation (Feature 13.01)
+# Diagram Service (Features 13.01-13.02)
 
-Independent Express and TypeScript service for future diagram persistence. This unit provides only `GET /health`, a guarded PostgreSQL connection and a Prisma client with no models. It starts without the Project or Notification services and uses no Kafka or Redis.
+Independent Express and TypeScript service for future diagram persistence. The running service exposes only `GET /health`, with a guarded PostgreSQL connection and a Prisma client with no models. It starts without the Project or Notification services and uses no Kafka or Redis.
 
 ## Run
 
@@ -16,6 +16,24 @@ Stop with Ctrl+C (SIGINT) or SIGTERM: the listener closes, idle connections drop
 Copy `.env.example` to the ignored `.env.local` and set the password privately. Only `DIAGRAM_*` variables are read (`DIAGRAM_DATABASE_URL`, `DIAGRAM_HOST`, `DIAGRAM_PORT`, `DIAGRAM_DB_TIMEOUT_MS`); process variables take precedence over the file. Generic `DATABASE_URL` and `PORT` (for example from the Project service) are never consulted.
 
 The target guard accepts only a loopback URL for database `archloom_diagrams` and role `archloom_diagrams_dev` (test mode: `archloom_diagrams_test` and role `archloom_diagrams_test`), and rejects the Project, Notification and cloud databases, administrator and other service roles, `PG*`, `DIRECT_URL`, host/port/dbname URL overrides and migration URLs at runtime. `/health` runs one `SELECT current_database(), current_user` under the deadline, so a connection that lands on a different database or role also reports 503. Errors never include URLs, passwords or database messages.
+
+## Authorization (Feature 13.02)
+
+No diagram route exists yet. Feature 13.03 mounts routes behind these server-only pieces:
+
+```ts
+const { clerk, project } = loadAccessConfig();                 // throws unless all six variables are valid
+const allow = (action) => projectAccess(action, (request) => resolveDiagramAccess(request, project));
+router.use(userGuard(clerk));                                   // verified Clerk Bearer session only
+router.get('/:projectId', allow('READ'), load);                 // the route, never the caller, picks the action
+router.put('/:projectId', allow('WRITE'), save);
+```
+
+Every call asks the Project Service (`POST /internal/v1/diagram-access/resolve`) with a 60 s RS256 token bound to user, project and action; one 2 s deadline from the start of the call (signing to parsing), no cache, no retry. The token is not single-use: `jti` is not recorded, so a captured token can repeat the same lookup until it expires. Public outcomes: 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`, 403 `FORBIDDEN` (viewer writing), 404 `PROJECT_NOT_FOUND`, 503 `ACCESS_UNAVAILABLE`. Contract: `libs/diagram-access`.
+
+Before real writes (13.03): a request authorized just before a revocation may still be in flight, so an in-flight write policy is required.
+
+**Local keys.** Generate a Diagram-only pair; put the private key and its ID in `apps/diagram-service/.env.local` (`DIAGRAM_SIGNING_KEY`, `DIAGRAM_SIGNING_KEY_ID`) and `{"<id>":"<public PEM>"}` in `apps/express-api/.env.local` as `DIAGRAM_SERVICE_PUBLIC_KEYS`, then restart the Project Service. An empty value rejects every Diagram call; a key shared with the Notification Service stops startup.
 
 ## Tests
 

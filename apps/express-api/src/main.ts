@@ -6,12 +6,14 @@
 import express from "express";
 import * as path from "path";
 import { disconnectPrisma } from "./app/database/prisma";
+import { internalDiagramRouter } from "./app/projects/diagram-access";
 import { projectsRouter } from "./app/projects/projects.routes";
 import { internalNotificationRouter } from "./app/projects/notification-access-runtime";
 import { closeRedis, startRedis } from "./app/redis/redis-runtime";
 
 const app = express();
 app.use("/internal/v1/notification-access", internalNotificationRouter());
+app.use("/internal/v1/diagram-access", internalDiagramRouter());
 app.use("/api/projects", projectsRouter());
 
 app.use("/assets", express.static(path.join(__dirname, "assets")));

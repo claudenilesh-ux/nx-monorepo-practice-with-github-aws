@@ -1,0 +1,5 @@
+{
+  "name": "diagram-access",
+  "sourceRoot": "libs/diagram-access/src",
+  "projectType": "library"
+}
