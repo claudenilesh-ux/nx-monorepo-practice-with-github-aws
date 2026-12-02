@@ -20,3 +20,7 @@ Follow approved scope; flag missing or conflicting requirements. Inspect actual 
 - Continue independent work when one verification requirement is blocked.
 
 For UI development, follow the mandatory visual workflow in `docs/context/ai-workflow-rules.md` and `docs/context/ui-design/visual-workflow-rules.md`. Each task requires an approved mock ID and contract; report Functional DoD and Visual DoD separately.
+
+## GitHub collaboration
+
+Follow the GitHub specification and reporting workflow in `docs/context/ai-workflow-rules.md`. Use `dev` as the integration baseline, approved descriptive feature branches and exact approved specification revisions. Do not commit or push without explicit authorization; never merge without separate developer approval. Preserve local changes and disclose remote/local divergence.
