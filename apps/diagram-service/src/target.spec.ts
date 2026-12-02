@@ -21,6 +21,20 @@ describe('runtime target guard', () => {
     ['notification role', 'postgresql://archloom_notification_dev:x@127.0.0.1/archloom_diagrams'],
     ['host override in query', `${dev}?host=db.example`],
     ['dbname override in query', `${dev}?dbname=archloom`],
+    ['user override', `${dev}?user=archloom_local`],
+    ['database override', `${dev}?database=archloom`],
+    ['host override pointing to loopback', `${dev}?host=127.0.0.1`],
+    ['port override', `${dev}?port=5433`],
+    ['mixed-case parameter', `${dev}?HoSt=db.example`],
+    ['mixed-case user', `${dev}?USER=archloom_local`],
+    ['encoded parameter name', `${dev}?%75ser=archloom_local`],
+    ['encoded database name', `${dev}?%64atabase=archloom`],
+    ['duplicate parameters', `${dev}?sslmode=disable&sslmode=disable`],
+    ['duplicate override', `${dev}?user=archloom_diagrams_dev&user=archloom_local`],
+    ['unknown parameter', `${dev}?application_name=x`],
+    ['benign-looking parameter', `${dev}?sslmode=disable`],
+    ['empty query string', `${dev}?`],
+    ['fragment', `${dev}#x`],
     ['garbage', 'not a url'],
   ])('rejects %s', (_name, url) => expect(() => validateRuntimeTarget(url, false, {})).toThrow());
   it('keeps test mode on the test database and role only', () => {
@@ -43,6 +57,9 @@ describe('migration target guard', () => {
     expect(() => validateMigrationTarget(dev, 'archloom_diagrams', {})).toThrow();
     expect(() => validateMigrationTarget(admin('archloom_diagrams'), 'archloom_diagrams', { RUN_DATABASE_TESTS: '1' })).toThrow();
     expect(() => validateMigrationTarget(admin('archloom_diagrams'), 'archloom_diagrams', { PGHOST: 'x' })).toThrow();
+  });
+  it.each(['?user=archloom_notification_dev', '?database=archloom', '?host=db.example', '?port=5433', '?HOST=x', '?%75ser=x', '?a=1&a=2', '?unknown=1', '?'])('rejects migration URL query %s', (query) => {
+    expect(() => validateMigrationTarget(`${admin('archloom_diagrams')}${query}`, 'archloom_diagrams', {})).toThrow();
   });
 });
 

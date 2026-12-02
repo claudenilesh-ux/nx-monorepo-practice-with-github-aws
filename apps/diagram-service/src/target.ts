@@ -5,7 +5,6 @@ export const TEST_ROLE = 'archloom_diagrams_test';
 export const ADMIN_ROLE = 'archloom_local';
 
 const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]'];
-const URL_OVERRIDES = ['host', 'hostaddr', 'port', 'dbname', 'service', 'options'];
 
 /** libpq-style variables could silently redirect a connection; none may be present. */
 export function assertNoOverrides(env: NodeJS.ProcessEnv): void {
@@ -16,11 +15,13 @@ function parse(url: string): URL {
   try { return new URL(url); } catch { throw new Error('Invalid database target'); }
 }
 
-/** Accepts only a loopback PostgreSQL URL for exactly `database`, optionally for exactly `role`. */
+/** Accepts only a loopback PostgreSQL URL for exactly `database`, optionally for exactly `role`.
+ * Fail closed: no query string or fragment at all, because pg-connection-string lets query parameters
+ * (user, database, host, port, options, ...) override the URL's own parts, in any case or encoding. */
 export function validateTarget(url: string, database: string, role: string | undefined, env: NodeJS.ProcessEnv): void {
   assertNoOverrides(env);
   const target = parse(url);
-  if (!['postgres:', 'postgresql:'].includes(target.protocol) || !LOOPBACK.includes(target.hostname) || target.pathname !== `/${database}` || [...target.searchParams.keys()].some((key) => URL_OVERRIDES.includes(key.toLowerCase()))) throw new Error('Invalid database target');
+  if (!['postgres:', 'postgresql:'].includes(target.protocol) || !LOOPBACK.includes(target.hostname) || target.pathname !== `/${database}` || target.search !== '' || target.hash !== '' || url.includes('?') || url.includes('#')) throw new Error('Invalid database target');
   if (role !== undefined && decodeURIComponent(target.username) !== role) throw new Error('Invalid database target');
 }
 

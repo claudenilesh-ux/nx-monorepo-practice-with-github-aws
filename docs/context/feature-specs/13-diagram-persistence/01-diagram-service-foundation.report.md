@@ -27,7 +27,7 @@ All new files are under `apps/diagram-service/` unless stated. Nothing was delet
 - `src/probe.ts` — identity probe: compares live `current_database()`/`current_user` with the configured target.
 - `src/service.ts` — `GET /health` with a hard deadline and fixed 200/503 bodies.
 - `src/main.ts` — startup, Prisma client with connect/query/statement timeouts, SIGINT/SIGTERM shutdown.
-- `src/target.spec.ts`, `config.spec.ts`, `probe.spec.ts`, `service.spec.ts`, `database-isolation.integration.spec.ts` — 44 tests (4 are database-gated).
+- `src/target.spec.ts`, `config.spec.ts`, `probe.spec.ts`, `service.spec.ts`, `database-isolation.integration.spec.ts` — see correction section for current counts (71 tests, 4 database-gated); `shutdown.ts` / `shutdown.spec.ts` added in G2.
 - `.env.example` — placeholders only. `README.md` — startup, configuration, tests and provisioning SQL.
 - `docs/context/architecture.md` — added a Feature 13.01 section.
 - `docs/context/progress-tracker.md` — header and Feature 13 row updated.
@@ -66,6 +66,16 @@ Browser verification: not applicable (backend-only unit, no UI change).
 | Git diff check | `git diff --check` on a temporary index containing the new files (untracked files are invisible to a plain `git diff --check`) | PASS, clean. The staged commit diff (re-checked with `git diff --cached --check`, clean) has 22 files, 602 insertions and 2 deletions, and contains no `.env.local`, `.env.test.local`, generated files or `artifacts/`. A scan confirmed the two generated database passwords appear in no file other than their own ignored env files |
 
 Other commands run: `npx nx run diagram-service:prisma-generate`, `npx prisma validate --config apps/diagram-service/prisma.config.ts`, `npx nx run diagram-service:serve`, `curl -i http://127.0.0.1:3003/health`. Evidence is agent-run and independently observable; nothing here is developer-confirmed yet.
+
+## Technical review corrections (G1-G3, reviewed SHA 95a067b)
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| G1 | PASS | `validateTarget` (used by runtime and migration validation) now rejects any URL with a query string or fragment, replacing the parameter denylist. `target.spec.ts` adds regression cases for user, database, host (also to loopback), port, mixed-case, percent-encoded and duplicate parameters, unknown/benign (`sslmode`) parameters, empty `?` and fragment, for runtime and migration URLs; valid dev and isolated test URLs still pass. All rejections are pure string/URL checks before any client or connection is created; no connection to existing databases was attempted. |
+| G2 | PASS | Shutdown moved to `src/shutdown.ts` (`createShutdown`). Exit 0 only after server close and successful `$disconnect()`; a disconnect failure logs a fixed message (no error text) and exits 1; the 3 s force-close and 8 s forced exit (code 1) are kept. `shutdown.spec.ts` (4 tests, fake timers, fake server) covers success, disconnect failure with a secret-bearing error, forced path at 3 s/8 s, repeated signals. No shared infrastructure was touched. |
+| G3 | PASS | Stale "Feature 13 not started" removed from the 12B summary row of `progress-tracker.md`; nothing else changed there. |
+
+Verification after corrections: `tsc` typecheck, eslint and `nx build diagram-service` exit 0; `prisma validate` valid; `git diff --check` clean. Jest default run: 5 suites passed, 1 skipped; 67 passed, 4 skipped (71). With `RUN_DATABASE_TESTS=1` against the isolated test database: 6 suites, 71 of 71 passed. Limitation: the forced-shutdown path is verified with a fake server and timers, not a live process (the earlier live SIGTERM/SIGINT evidence in D11 is unchanged). Any URL query parameter (for example `sslmode`) is now rejected; adding one needs explicit approval.
 
 ## Architecture, security and deviations
 
