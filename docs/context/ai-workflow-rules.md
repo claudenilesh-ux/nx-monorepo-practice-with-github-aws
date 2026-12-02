@@ -206,3 +206,37 @@ Rules:
 - Explicit user authorization permits narrowly scoped access to protected local configuration.
 - Never expose or commit real credentials.
 - Do not request repeated approval for actions already explicitly authorized within the same task.
+
+## GitHub specification and reporting workflow
+
+This is the shared collaboration procedure for Archloom and the reusable baseline for future FDE projects. Adapt project-specific paths, integration branches and engineering rules explicitly. GitHub is the authoritative shared record of approved specifications, implementation, reports and review; chat and Drive copies are drafts or references. Local work remains local until authorized publication.
+
+### Roles and handoff
+
+- ChatGPT Browser: inspect the repository and relevant context, propose architecture and requirements, prepare implementation-ready specs, publish approved specs and review actual diffs and evidence.
+- Claude Code: inspect the local working tree, read the exact approved spec, implement only its scope, verify locally, prepare reports and update the tracker. Publish only with explicit authorization.
+- Developer: approves requirements, specification revision, commit/push scope, acceptance and merge. AI review is advisory and cannot substitute for developer approval.
+- Neither agent automatically starts the other; the developer initiates each handoff using the branch, spec path or PR URL.
+
+### Names and artifacts
+
+Keep existing approved files and links intact. For new work use descriptive lowercase kebab-case names, not number-only filenames. Use the existing feature-specs directory; new feature families may use descriptive folders. Example: `docs/context/feature-specs/diagram-persistence/diagram-autosave.spec.md` and sibling `diagram-autosave.report.md`. Use `overview.md` for a family overview where useful. Keep feature IDs in the document and tracker. Do not create empty future files. Use `docs/context/template.md` and `docs/context/implementation-report-template.md`.
+
+### One implementation unit, one branch and PR
+
+1. Inspect the integration branch (Archloom: `dev`), exact HEAD, relevant specs, prerequisites and local/remote divergence. Preserve local changes. If the remote baseline is stale, reconcile it with developer approval before dependent work; never reset, force-push or silently overwrite. Remote-only reviewers must disclose that local unpushed work is invisible.
+2. ChatGPT drafts the spec with confirmed requirements, proposed decisions, exclusions, affected paths, test targets and measurable DoD. Resolve conflicting requirements before implementation. UI approval and all existing visual requirements still apply.
+3. Developer approves the exact spec and authorizes publication. Create a descriptive branch such as `feature/diagram-autosave` from the verified integration baseline; publish the approved spec there and record its commit SHA and approval reference in the handoff/PR. Use `docs/...` for documentation-only work. No direct integration-branch writes or merges as part of publication.
+4. Claude fetches the named branch, verifies the approved spec revision and checks local changes before checkout. Implement and verify only the approved scope. If the spec changes materially, stop affected work until the new revision is approved; record its SHA. Keep unrelated local changes out of the PR.
+5. Prepare the report and update existing tracker rows with actual evidence, remaining gates and next unit. Use the report template. After explicit commit/push authorization, publish scoped changes and report, and open or update one PR targeting the integration branch. Record the tested implementation commit SHA (or precise tested tree/diff if not yet committed); if a report-only commit follows testing, identify it separately. Do not claim tests ran against a revision they did not cover.
+6. ChatGPT reviews the approved spec, PR base/head, changed files, security and architectural boundaries, DoD mapping and available test/CI/browser evidence. Distinguish independently inspected evidence, agent-reported tests and user-confirmed results. Publish review findings only when authorized; classify required fixes and optional suggestions separately. Never approve on the developer's behalf.
+7. Claude addresses confirmed in-scope findings, reruns affected checks and updates the same report/PR after authorized publication. Re-review changed HEAD and invalidate affected stale evidence. Preserve previous valid evidence.
+8. Developer approves acceptance and separately authorizes merge. Do not mark a unit accepted if required evidence is missing. Merge only the reviewed revision after required checks and conflict resolution; update tracker status with acceptance evidence, then start the next approved unit.
+
+### Publication safety
+
+Check the exact staged diff or proposed remote file changes for unrelated work, credentials, private configuration and sensitive evidence. Use sanitized synthetic examples and redact identities, tokens and private payloads; public repositories require particular care. Keep raw sensitive logs/screenshots outside Git and reference only approved accessible sanitized evidence. Never publish private data or change repository visibility, permissions, CI/deployment configuration or secrets without separate approval. GitHub access is not authorization to act. Do not repeat approval requests for operations already explicitly authorized within the task.
+
+### Status and review
+
+Implementation status (COMPLETE/PARTIAL/BLOCKED/FAILED) is distinct from acceptance and merge status. Use PASS/FAIL/BLOCKED/NOT RUN for individual requirements; keep functional and visual DoD separate when applicable. PR comments are review findings, not changes to approved requirements. The tracker is concise; the report/PR holds detailed evidence. No duplicate Drive synchronization, extra tracking framework or automated agent execution is required.
