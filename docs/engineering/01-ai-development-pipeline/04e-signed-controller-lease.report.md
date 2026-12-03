@@ -1,3 +1,6 @@
 # 04E — Signed synthetic coordinator report
 
 PARTIAL: signed synthetic authorization and same-transaction controller/lease/nonce/audit persistence authored, nine regression tests expected 96 combined. Dependency PR #32 accepted; baseline 4c07cdd10e1145e8c9b1670779ce0baaaf848a90. No tests claimed yet. Actual developer identity and enrollment not established; test key possession only. Separate synthetic schema v3, no migration or production state. No real process launch from coordinator, no live agent, paid API, credential access, publication or merge. Existing product and CI unchanged.
+
+## Verification and integration hardening
+Initial 6714826: hosted policy run 47102638078 96/96 PASS, zero skipped; secret scan PASS; full CI 47102637821 in progress at inspection. Corrected unsigned accessor input boundary, issuance before review, unbound spec blob checksum, missing cross-record consistency checks and lack of durable signed process lifecycle. Added eight tests (104 combined expected). New schema v4, no active-state migration. Actual developer enrollment and production ControllerStore integration remain deferred. No live agents, paid API, publication or merge. Latest hosted checks pending.
