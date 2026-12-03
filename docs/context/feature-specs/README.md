@@ -49,7 +49,7 @@ The Resend integration specification is historical and superseded by the SMTP de
 | Overview | [overview.md](13-diagram-persistence/overview.md) | — | Approved |
 | 13.01 | [01-diagram-service-foundation.spec.md](13-diagram-persistence/01-diagram-service-foundation.spec.md) | [report](13-diagram-persistence/01-diagram-service-foundation.report.md) | Accepted (local) |
 | 13.02 | [02-authentication-authorization.spec.md](13-diagram-persistence/02-authentication-authorization.spec.md) | [report](13-diagram-persistence/02-authentication-authorization.report.md) | Accepted (local) |
-| 13.03 | [03-diagram-persistence-api.spec.md](13-diagram-persistence/03-diagram-persistence-api.spec.md) | [report](13-diagram-persistence/03-diagram-persistence-api.report.md) | Implemented, locally verified, acceptance pending |
+| 13.03 | [03-diagram-persistence-api.spec.md](13-diagram-persistence/03-diagram-persistence-api.spec.md) | [report](13-diagram-persistence/03-diagram-persistence-api.report.md) | Accepted (local) |
 
 ## Historical reference note
 
