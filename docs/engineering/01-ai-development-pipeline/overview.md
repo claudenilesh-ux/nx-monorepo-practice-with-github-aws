@@ -1,6 +1,6 @@
 # AI Development Pipeline
 
-Status: Units 01–03 dormant infrastructure released; manual subscription pilot accepted PR #28; 04A accepted PR #29; 04B accepted PR #30; 04C accepted PR #31; 04D accepted PR #32; 04E accepted PR #33; 05A isolated synthetic runtime policy under verification. Product Feature 13 remains separate.
+Status: Units 01–03 dormant infrastructure released; manual subscription pilot accepted PR #28; 04A accepted PR #29; 04B accepted PR #30; 04C accepted PR #31; 04D accepted PR #32; 04E accepted PR #33; 05A isolated synthetic runtime policy under verification; 06A synthetic orchestration published for review; hosted CI, independent review and acceptance pending. Product Feature 13 remains separate.
 
 ## Objective
 Automate repetitive engineering coordination while retaining developer-approved requirements and acceptance, independent verification, least privilege, and bounded failure handling.
