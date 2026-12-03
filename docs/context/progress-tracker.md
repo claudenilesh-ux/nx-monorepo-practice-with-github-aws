@@ -346,7 +346,7 @@ Spec `ef8416213564dd1a838c8fcef401b8c80ce362f3` on `feature/diagram-persistence-
 | D11–D12 | PASS | Outages 503 with a safe retry, restart persistence, 24 h and 1,000 receipt bounds; persistence off by default, unsafe activation refuses startup |
 | D13–D14 | PASS | typecheck/lint/test/build for three services (275 / 120 / 105); Project DB integration 27/27; report and index |
 
-Receipt retention clarification C1 (appended to the spec, distinct from the approved revision): 24 h is a strict logical window, expired receipts are never honoured, physical deletion happens on a later successful save, at most 1,000 per diagram, scheduled cleanup deferred to 13.06 for consideration. Open: developer acceptance including explicit approval of C1; independent source review; normal-development activation blocked until 13.06; 262 synthetic diagrams remain in the test database (no administrator cleanup authorized).
+Receipt retention clarification C1 (appended to the spec, distinct from the approved revision): 24 h is a strict logical window, expired receipts are never honoured, physical deletion happens on a later successful save, at most 1,000 per diagram, scheduled cleanup deferred to 13.06 for consideration. C1 explicitly approved by the developer in ChatGPT on 2026-12-03. Open: final developer acceptance and independent review of required isolation corrections G1–G3; normal-development activation blocked until 13.06; 262 synthetic diagrams remain in the test database (no administrator cleanup authorized).
 
 ## 4. Open acceptance gates
 
