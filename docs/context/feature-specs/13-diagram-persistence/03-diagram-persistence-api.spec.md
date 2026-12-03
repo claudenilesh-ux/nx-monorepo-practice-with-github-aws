@@ -273,7 +273,7 @@ The isolated activation gate must not become a normal-development opt-in bypass:
 
 ## Post-approval clarification C1 — receipt retention (2 December 2026)
 
-**Everything above this line is the original approved revision `ef8416213564dd1a838c8fcef401b8c80ce362f3`, unchanged.** This section was added later, on the developer's publication instruction of 2 December 2026, which makes it subject to developer approval. Explicit approval is to be confirmed with Feature 13.03 acceptance. It clarifies R7 and D11 and changes no API contract.
+**Everything above this line is the original approved revision `ef8416213564dd1a838c8fcef401b8c80ce362f3`, unchanged.** This section was appended on 2 December 2026 and explicitly approved by the developer in ChatGPT on 3 December 2026. C1 approval is separate from final Feature 13.03 acceptance. It clarifies R7 and D11 and changes no API contract.
 
 - The 24-hour limit is a strict logical retry-recognition window.
 - Expired receipts must never be honoured for idempotent replay.
