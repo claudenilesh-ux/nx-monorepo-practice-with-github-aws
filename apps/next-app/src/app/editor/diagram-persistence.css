@@ -1,5 +1,6 @@
 /* Feature 13.04, only used when diagram persistence is enabled (UI-04 V02, UI-07 V02). */
-.persistent-navbar .workspace-title { max-width: calc(100% - 12 * var(--control-height)); }
+/* Leaves room for the widest feedback, "Saved automatically", so it never covers a long title and nothing moves when it appears. */
+.persistent-navbar .workspace-title { max-width: calc(100% - 14 * var(--control-height)); }
 .persistent-navbar .workspace-title strong, .persistent-navbar .workspace-title small { overflow: hidden; text-overflow: ellipsis; }
 .persistent-navbar .copilot-toggle { justify-content: center; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .save-feedback { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-sm); white-space: nowrap; pointer-events: none; }

@@ -82,8 +82,8 @@ type DialogState = {
   project: ApiProject | null;
 };
 
-/** A confirmation belongs to one diagram scope; it disappears with that scope. */
-type Discard = { scope: string; proceed: (() => void) | null };
+/** A confirmation belongs to one diagram lifecycle; it disappears with it and never returns. */
+type Discard = { lifecycle: number; proceed: (() => void) | null };
 const warningIcon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.01"/></svg>;
 /** The control that started the action may be gone; keep keyboard users in the workspace. */
 const keepFocus = () => requestAnimationFrame(() => {
@@ -194,6 +194,7 @@ export default function Editor({
   const selected = access.project;
   const persistence = diagramOrigin();
   const activeIdentity = ready && rejectedIdentity !== identity ? identity : "";
+  const [discard, setDiscard] = useState<Discard | null>(null);
   const diagram = useDiagram({
     base: persistence && activeIdentity && projectId ? `${activeIdentity}:${projectId}` : "",
     projectId,
@@ -206,20 +207,25 @@ export default function Editor({
     }),
     onUnauthorized: () => rejectSession(identity),
     revalidateAccess: access.revalidate,
+    paused: !!discard || (dialog?.mode === "delete" && dialog.project?.id === projectId),
   });
-  const [discard, setDiscard] = useState<Discard | null>(null);
-  const discarding = discard && discard.scope === diagram.scope ? discard : null;
+  const discarding = discard && discard.lifecycle === diagram.lifecycle ? discard : null;
+  useEffect(() => { setDiscard(previous => previous && previous.lifecycle !== diagram.lifecycle ? null : previous); }, [diagram.lifecycle]);
   const latestDiagram = useRef(diagram); latestDiagram.current = diagram;
   /** Runs an application navigation now, or after confirmation when it would lose edits or an unresolved save. */
   const leave = (proceed: () => void) => {
-    const { unsafe, scope } = latestDiagram.current;
-    if (unsafe) setDiscard({ scope, proceed });
+    const { unsafe, lifecycle } = latestDiagram.current;
+    if (unsafe) setDiscard({ lifecycle, proceed });
     else proceed();
   };
+  /** Like leave, for a navigation away from this workspace. */
+  const depart = (navigate: () => void) => leave(() => { latestDiagram.current.abandon(); navigate(); });
   const confirmDiscard = () => {
     setDiscard(null);
-    if (discarding?.proceed) discarding.proceed();
-    else void diagram.load().then(keepFocus);
+    // A confirmation of an earlier workspace never acts on the present one.
+    if (!discarding || discarding.lifecycle !== latestDiagram.current.lifecycle) return;
+    if (discarding.proceed) discarding.proceed();
+    else void latestDiagram.current.load().then(keepFocus);
   };
   const currentShareKey = selected ? `${identity}:${selected.id}:${selected.accessRole}` : '';
   useEffect(() => {
@@ -405,7 +411,10 @@ export default function Editor({
               }
             : previous,
         );
-        if (selectedId === dialog.project.id) router.replace("/editor");
+        if (selectedId === dialog.project.id) {
+          latestDiagram.current.abandon();
+          router.replace("/editor");
+        }
       } else if (result) {
         setStore((previous) =>
           previous?.identity === id
@@ -425,7 +434,7 @@ export default function Editor({
             : previous,
         );
         if (dialog.mode === "create") {
-          leave(() => {
+          depart(() => {
             router.push(`/editor/${result.id}`);
             setActiveTab("mine");
           });
@@ -523,7 +532,7 @@ export default function Editor({
               ? "A newer version exists. Your local draft is kept until you reload."
               : "Reload to see what the server has. Your local draft is kept until you reload.",
           action: "Reload latest",
-          run: () => setDiscard({ scope: diagram.scope, proceed: null }),
+          run: () => setDiscard({ lifecycle: diagram.lifecycle, proceed: null }),
         }
       : diagram.status === "rejected" || diagram.invalid
         ? { title: "Diagram cannot be saved", text: "It is too large or contains invalid items. Your draft is kept. Remove some items, then save again.", action: null, run: undefined }
@@ -552,7 +561,7 @@ export default function Editor({
         )}
         <div slot="right" className="workspace-actions">
           {showSave && <>
-            <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />Saved</> : null}</span>
+            <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>
             <Button className="save-button" title="Save" variant="secondary" disabled={!diagram.canSave} onClick={diagram.save}><Icon name="save" aria-hidden="true" /> {navLabel("Save")}</Button>
           </>}
           {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>}
@@ -590,7 +599,7 @@ export default function Editor({
           onproject-select={(event: CustomEvent<{ id: string }>) => {
             const open = () => router.push(`/editor/${event.detail.id}`);
             if (event.detail.id === selectedId) open();
-            else leave(open);
+            else depart(open);
           }}
           onproject-edit={(event: CustomEvent<{ id: string }>) => {
             const item = projects.find(

@@ -208,3 +208,63 @@ it('explains a graph the service would refuse and keeps it', async () => {
   expect(isDisabled(button(view, 'Save'))).toBe(true);
   expect(calls('PUT')).toHaveLength(0);
 });
+
+describe('autosave (13.05)', () => {
+  afterEach(() => jest.useRealTimers());
+  const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+  async function dirty() {
+    const view = await open();
+    jest.useFakeTimers();
+    edit();
+    return view;
+  }
+  const press = (view: RenderResult, label: string) => act(() => { fireEvent.click(view.getByText(label)); });
+  const deleteCurrent = (view: RenderResult) => act(() => { view.container.querySelector('sic-sidebar')?.dispatchEvent(new CustomEvent('project-delete', { detail: { id: project.id } })); });
+  const dialog = (view: RenderResult) => view.container.querySelector('sic-project-dialog') as HTMLElement & { open: boolean };
+
+  it('saves after the quiet interval and says so for three seconds', async () => {
+    const view = await dirty();
+    await pass(1499); expect(calls('PUT')).toHaveLength(0);
+    await pass(1);
+    expect(calls('PUT')).toHaveLength(1);
+    expect(view.getByText('Saved automatically').closest('[role=status]')).toBeTruthy();
+    await pass(3000);
+    expect(view.queryByText('Saved automatically')).toBeNull();
+  });
+  it('waits while leaving is being confirmed and resumes after Stay here', async () => {
+    const view = await dirty();
+    select(view, other.id);
+    expect(modal(view).open).toBe(true);
+    await pass(60_000); expect(calls('PUT')).toHaveLength(0);
+    await press(view, 'Stay here');
+    await pass(1499); expect(calls('PUT')).toHaveLength(0);
+    await pass(1); expect(calls('PUT')).toHaveLength(1);
+  });
+  it('never saves a draft the user confirmed leaving, however long the navigation takes', async () => {
+    const view = await dirty();
+    select(view, other.id);
+    await press(view, 'Leave and discard');
+    expect(mockPush).toHaveBeenCalledWith(`/editor/${other.id}`);
+    await pass(60_000);
+    expect(calls('PUT')).toHaveLength(0);
+  });
+  it('never saves into another project when the workspace changes during the debounce', async () => {
+    const view = await dirty();
+    await pass(1000);
+    view.rerender(<Editor projectId={other.id} />);
+    await pass(60_000);
+    view.rerender(<Editor projectId={project.id} />);
+    await pass(60_000);
+    expect(jest.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0);
+  });
+  it('does not save while deletion of the open project is being confirmed, and resumes when it is cancelled', async () => {
+    const view = await dirty();
+    await deleteCurrent(view);
+    await press(view, 'Leave and discard');
+    expect(dialog(view).open).toBe(true);
+    await pass(60_000); expect(calls('PUT')).toHaveLength(0);
+    await act(async () => { dialog(view).dispatchEvent(new CustomEvent('project-cancel')); });
+    expect(dialog(view).open).toBe(false);
+    await pass(1500); expect(calls('PUT')).toHaveLength(1);
+  });
+});
