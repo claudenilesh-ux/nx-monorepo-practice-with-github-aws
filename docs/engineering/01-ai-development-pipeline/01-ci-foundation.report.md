@@ -14,3 +14,6 @@ Infrastructure integration/E2E, authenticated browser, visual and production acc
 
 ## Remaining
 Review CI-only scanner selection, run draft PR checks, resolve genuine environment/test blockers without bypasses, prove negative gate, then obtain separate merge approval. Future automated publication/correction policy, rulesets, Codex/Claude credentials and budgets remain unapproved for activation.
+
+## First hosted run and corrections
+Run 47059889803: secret scan PASS (including both controls and scans); toolchain, dependency install, all three Prisma generations/typechecks, seven lint targets, four application builds PASS; gate correctly failed on quality failures (D10 observed). Angular stale scaffold test, Express validation-before-database ordering, shared library cwd, launcher fixture isolation/exit race, and missing synthetic Clerk build value corrected on the feature branch. All assertions retained or replaced with actual current UI contract; no real credentials. New run pending; no claim of final acceptance.
