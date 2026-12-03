@@ -373,14 +373,16 @@ Spec `7d47ca79c595890400b67a012521f3b3319a671a` on `feature/diagram-autosave-rec
 
 | Gate | State | Evidence |
 |---|---|---|
-| D1–D9, D11, D13, D15 | PASS | Isolated browser with genuine Clerk Owner/Editor/Viewer/Outsider; frontend 239/239 (243/243 after correction round 1); repository quality script PASS |
+| D1–D9, D11, D13, D15 | PASS | Isolated browser with genuine Clerk Owner/Editor/Viewer/Outsider; frontend 239/239 (248/248 after correction round 2); repository quality script PASS |
 | D10 | PASS with limitation | Same-tab account switch and stale feedback timers covered by tests only |
 | D12 | PASS with limitation | Browser Back/Forward draft loss remains |
 | D14 | PASS locally | Hosted CI recorded in the PR |
 | V1–V5 | PASS (agent-reported), with deviations | 1440×900, 768×1024, 390×844; earlier title truncation |
 | V6 | NOT RUN | Developer visual acceptance pending |
 
-Correction round 1 of 3 (2026-12-03): native Codex review of `9dffe2e68afb67d6922165b99cbab09464ef85f1` raised one P2 finding (edits after a confirmed departure re-armed autosave), confirmed against R9 and corrected in `3215bffe62f4fe2e564956cf0e46ef1a29bdf452`. Frontend 243/243, repository quality script PASS, held-navigation browser check PASS. Open observation: edits during an unconfirmed slow navigation are lost (report, Remaining issues).
+Correction round 1 of 3 (2026-12-03): native Codex review of `9dffe2e68afb67d6922165b99cbab09464ef85f1` raised one P2 finding (edits after a confirmed departure re-armed autosave), confirmed against R9 and corrected in `3215bffe62f4fe2e564956cf0e46ef1a29bdf452`. Frontend 243/243, repository quality script PASS, held-navigation browser check PASS. That round also disclosed that edits during a slow navigation with nothing unsaved were lost.
+
+Correction round 2 of 3 (2026-12-04): developer put that issue in scope; fixed in `154489ac6cca9831c550261fe73f365c4a73c9be`. Every application navigation away now makes the workspace read-only until it is replaced or reopened; access-hook and role-change defects found during the work are fixed with it. Frontend 248/248, repository quality script PASS, held-navigation, access-change and ordinary-build browser checks PASS (agent-reported). Round-1 reload timing: likely token latency, not provable (report). One correction round remains.
 
 Ordinary persistence remains disabled. 13.06 not started.
 

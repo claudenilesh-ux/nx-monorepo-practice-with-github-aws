@@ -8,11 +8,48 @@
 - Feature branch / PR: `feature/diagram-autosave-recovery`; PR targeting `dev`
 - Tested implementation SHA: `6e5cd1015f84143863a4649ad6e7876df6af3b1f` (script run on the identical source tree before commit)
 - Correction round 1 of 3: `3215bffe62f4fe2e564956cf0e46ef1a29bdf452`, on reviewed head `9dffe2e68afb67d6922165b99cbab09464ef85f1`
+- Correction round 2 of 3: `154489ac6cca9831c550261fe73f365c4a73c9be`, on head `970c387bc3647243e6c62287152320b47a68bdb9`
 - Report-only commits: the commits that record these SHAs
 - Implementation status: **COMPLETE** (local, isolated environment)
 - Acceptance: **PENDING**. Independent review is pending and V6 (developer visual acceptance) is not done.
 
 Local results below are agent-reported. Hosted CI results for the published head are recorded in the PR.
+
+## Correction round 2 (navigation away from a workspace, R9 and D12)
+
+Round 1 disclosed that edits made while a navigation with nothing unsaved was still loading were lost, with Save enabled but sending nothing. The developer put it in scope.
+
+**Cause.** While Next.js loads the next page it renders the editor for the next project without committing it. Hooks that write refs during render then answer for the next project while the screen still shows the current one. Replayed on the `970c387` build with page requests held: the canvas took the edit, Save looked enabled, no PUT was sent.
+
+| Item | Change |
+|---|---|
+| Departure | Every application navigation away, clean or confirmed, gives the workspace up as it starts: read-only canvas, canvas callbacks ignored, no autosave; Save, Retry save, Retry load and Reload latest disabled |
+| Superseding navigation | A given-up workspace has nothing left to lose, so choosing another destination asks nothing again, and the unload warning is off |
+| Return | Selecting the departing project again loads the stored diagram in a new lifecycle, for both kinds of departure. Discarded changes are never revived |
+| Access change while pending | The departure survives a role or access change, and the new role's diagram still loads. Before this, an upgrade re-enabled the canvas, and the page could stay on "Loading diagram…" (found while verifying this round) |
+| Access check while pending | `useProjectAccess` now writes its refs on commit, so a focus or visibility check verifies the project on screen, not the destination |
+| Tests | Editor tests with a suspended navigation: clean, confirmed, superseded, focus check, role change; plus Retry save and Retry load after departure. The round-1 test that kept a clean departure editable, and the earlier return test, were replaced. The hook test now asserts that edits are refused. New regressions failed before their fixes |
+
+**Reload timing disclosed in round 1.** The statement that in one run the reload was sent only after the held requests were released was not established. The recorded script sampled once, 1.5 s after the return click ("Loading diagram…", no GET yet), and next only after releasing the requests and waiting 2.5 s. It never timed the GET. The GET waits for a fresh Clerk token; on the same stack in this round it was sent about 0.65–1.9 s after the click. A token fetch longer than 1.5 s is the likely explanation, but it cannot be proven for that run. The investigation did reproduce a separate defect on the `970c387` build: a focus during a pending navigation checked the destination, and the workspace stayed on "Checking project access…", also after returning and after release, until another focus. That is the access-check row above.
+
+Runtime checks at 1440×900, isolated stack, genuine Clerk Owner and Editor, synthetic projects, page requests held. "Final" rows ran on the round-2 commit above; "first" rows ran on its first version, before the Retry load, role-change and pending-load changes.
+
+| Check | Build | Result |
+|---|---|---|
+| Clean navigation held: keyboard move, Save click, 5 s | first | PASS: node did not move, not draggable, editing tools hidden, Save disabled, 0 PUT |
+| Return from it, then edit | first | PASS: stored graph, editable, one autosave |
+| Dirty, choose another project, Stay here | final | PASS: draft kept, autosaved after a new interval |
+| Confirm discard, held: move, wait; return; edit | final and first | PASS: nothing sent while departing, stored position restored (not the discarded one), then one autosave |
+| Confirm discard, then choose a third project while still pending | first | PASS: no second question; third project opens; 0 PUT |
+| Focus during a held navigation, then return | first | PASS: access of the project on screen checked; diagram reloaded |
+| Unknown save outcome (injected 503), confirm leaving, click Retry save | first | PASS: Retry save disabled, no second PUT |
+| Completed navigations, clean and confirmed | first | PASS: target opens, no PUT |
+| Editor downgraded to Viewer while held | final | PASS: Viewer canvas loads, no Save, 0 PUT |
+| Upgraded again while still held; return; edit | final | PASS: stays read-only until return, then one autosave |
+| Access revoked while held; release | final | PASS: denial screen at once, 0 PUT; destination then opens |
+| Ordinary build: hold, focus, return, complete a navigation | final | PASS: temporary editor stays usable, no diagram requests, access of the project on screen checked, nothing stuck |
+
+Keyboard moves, focus events and sidebar clicks were dispatched by script. Role changes were applied to the isolated collaborator table. Not repeated: tablet and mobile captures, outsider and conflict runs. Not exercised: a page request that fails outright during navigation.
 
 ## Correction round 1 (native Codex review of `9dffe2e68afb67d6922165b99cbab09464ef85f1`)
 
@@ -34,11 +71,11 @@ Runtime check at 1440×900, isolated stack, genuine Clerk Owner, two synthetic p
 | Check | Result |
 |---|---|
 | Edit, confirm departure, edit again, wait 5 s, click Save | PASS: 0 PUT, stored revision unchanged |
-| Select the departing project again | PASS: stored graph shown, GET about 0.5 s after the click in two of three runs. In the first run it was sent only after the held requests were released; the cause was not established |
+| Select the departing project again | PASS: stored graph shown, GET about 0.5 s after the click in two of three runs. The first run's timing was not captured; see correction round 2 |
 | Edit after returning | PASS: one autosave, revision 1 to 2 |
 | Departure that completes | PASS: target project opens, no PUT for either project |
 
-Not repeated: tablet and mobile captures, Viewer, outsider, conflict and revocation runs. No style or markup changed; those results are from the reviewed build.
+Not repeated in round 1: tablet and mobile captures, Viewer, outsider, conflict and revocation runs. No style or markup changed in round 1.
 
 ## Objective and actual result
 
@@ -51,14 +88,15 @@ In the verified isolated persistence environment, the editor now saves automatic
 - Edits during a save stay dirty. After confirmation the latest draft is saved after a new interval, from the confirmed revision.
 - Retry stays manual and sends the identical operation. It keeps its automatic or manual origin for the feedback.
 - Content the service refused (validation, size, or a first-attempt `FORBIDDEN`) is never resent automatically. A further edit re-enables autosave; the Save button still works.
-- Autosave pauses while a discard confirmation or a deletion confirmation for the open project is shown. Confirming departure gives the workspace up: nothing more is sent from it (autosave, Save or Retry) until its scope is replaced. Discard confirmations are bound to the diagram lifecycle.
+- Autosave pauses while a discard confirmation or a deletion confirmation for the open project is shown. Starting a navigation away gives the workspace up: it is read-only and nothing more is sent from it until the next page replaces it or the project is opened again. Discard confirmations are bound to the diagram lifecycle.
 
 ## Files created, modified or deleted
 
 | Path | Change |
 |---|---|
-| `apps/next-app/src/app/editor/use-diagram.ts` | Debounce scheduler, shared admission, save origin, refused and abandoned drafts, lifecycle-bound handlers and feedback timer |
-| `apps/next-app/src/app/editor/editor.tsx` | Pause during confirmations, abandon on confirmed departure and open-project deletion, lifecycle-bound discard dialog, "Saved automatically" |
+| `apps/next-app/src/app/editor/use-diagram.ts` | Debounce scheduler, shared admission, save origin, refused drafts, departure handling, lifecycle-bound handlers and feedback timer |
+| `apps/next-app/src/app/editor/use-project-access.ts` | Round 2: refs written on commit |
+| `apps/next-app/src/app/editor/editor.tsx` | Pause during confirmations, give the workspace up on navigation and open-project deletion, lifecycle-bound discard dialog, "Saved automatically" |
 | `apps/next-app/src/app/editor/diagram-persistence.css` | Workspace title truncates earlier so the wider feedback never covers it |
 | `apps/next-app/specs/use-diagram.spec.tsx`, `apps/next-app/specs/editor-persistence.spec.tsx` | Deterministic fake-timer scheduler, race and lifecycle tests |
 | `docs/context/feature-specs/13-diagram-persistence/05-evidence/*.png` | Sanitized screenshot sheets (synthetic data only) |
@@ -83,10 +121,10 @@ Production build of the frontend with the isolated persistence flags, Project an
 | D7 | PASS | Answer delayed past the 15 s deadline: "Save outcome unknown", Retry sent the same operation ID and expected revision, no second increment. Injected 503, then Retry: same operation, 200. Dropped answer after commit: the browser itself re-sent the identical request (one `fetch` in the page, two at the proxy), one increment |
 | D8 | PASS | No new request while unknown or conflicted. Server rejection of content, `FORBIDDEN` and 24-hour expiry: tests |
 | D9 | PASS | Owner autosave after an Editor save: 409, draft kept. Reload with injected 503 kept the draft; Cancel sent nothing; Discard and reload loaded the latest and autosave resumed from its revision |
-| D10 | PASS with limitation | Runtime: project switch with a pending edit, A→B→A with no stale PUT, sign-out during the debounce with no PUT and unchanged revision. Switching to another account in the same tab and stale feedback timers: tests only |
-| D11 | PASS | Viewer: no Save, node did not move, no PUT. Outsider: project 404, denial screen, no diagram request. Downgrade: PUT 403, nothing written. Revocation: PUT 404, denial screen. Focus revalidation during a pending debounce restarted the interval |
-| D12 | PASS with limitation | `beforeunload` blocked only with unsaved work. Switch and delete confirmations sent nothing while open; Stay or Cancel resumed after a new interval; Leave sent nothing, also for edits made while the navigation was held (correction round 1). Browser Back/Forward draft loss and edits during an unconfirmed slow navigation remain |
-| D13 | PASS | Frontend suite includes the 13.04 and canvas tests; manual Save, load, conflict reload, Share dialog and project switching exercised in the browser. Project create, rename and delete: tests only |
+| D10 | PASS with limitation | Runtime: project switch with a pending edit, A→B→A with no stale PUT, sign-out during the debounce with no PUT and unchanged revision. Switching to another account in the same tab and stale feedback timers: tests only. Access changes during a held navigation: correction round 2 |
+| D11 | PASS | Viewer: no Save, node did not move, no PUT. Outsider: project 404, denial screen, no diagram request. Downgrade: PUT 403, nothing written. Revocation: PUT 404, denial screen. Focus revalidation during a pending debounce restarted the interval. Round 2 repeated downgrade and revocation during a held navigation |
+| D12 | PASS with limitation | `beforeunload` blocked only with unsaved work. Switch and delete confirmations sent nothing while open; Stay or Cancel resumed after a new interval; Leave sent nothing. A departing workspace takes no edits, clean or confirmed (correction round 2). Browser Back/Forward draft loss remains |
+| D13 | PASS | Frontend suite includes the 13.04 and canvas tests; manual Save, load, conflict reload, Share dialog and project switching exercised in the browser; ordinary build rechecked in round 2. Project create, rename and delete: tests only |
 | D14 | PASS locally | See Verification. Hosted CI: recorded in the PR |
 | D15 | PASS | This report, tracker, index and evidence sheets |
 
@@ -116,8 +154,8 @@ Deviations and observations:
 
 | Check | Command | Result |
 |---|---|---|
-| Repository quality script | `bash tools/ci/verify.sh` on the implementation tree before commit, repeated on the corrected tree | PASS: Prisma generate (no migration), typecheck, lint, unit tests and builds as listed by the script |
-| Frontend tests | part of the script (`next-app`) | PASS: 12 suites, 239/239 at the reviewed head, 243/243 after correction round 1; baseline before the change 187/187 |
+| Repository quality script | `bash tools/ci/verify.sh` on the implementation tree before commit, repeated on each corrected tree | PASS: Prisma generate (no migration), typecheck, lint, unit tests and builds as listed by the script |
+| Frontend tests | part of the script (`next-app`) | PASS: 12 suites, 239/239 at the reviewed head, 243/243 after correction round 1, 248/248 after correction round 2; baseline before the change 187/187 |
 | Other unit tests | part of the script | PASS: Express 150, Notification 105, Diagram 280, Angular 4, shared-ui 9, shared-sections 15, launcher 13 |
 | Integration and E2E tests | — | NOT RUN: no backend file changed |
 | Diff check | `git diff --check` | PASS |
@@ -130,14 +168,14 @@ Generated `next-env.d.ts` changes were reverted.
 
 Authorization stays with the Project Service; the client checks only reduce what is attempted. No new endpoint, privilege, storage or dependency. No automatic retry, offline queue or persistent draft. No paid API, deployment, normal-development database write or ordinary activation. The pre-implementation check of AI subscription allowance and billing settings named in the specification was not performed by the agent; it is on the developer's accounts.
 
-Test data: all five synthetic projects, their collaborator rows and 47 save receipts were deleted. Three synthetic `Diagram` rows remain in `archloom_diagrams_test` because the test role has no delete privilege on that table.
+Test data: all synthetic projects (five through round 1, five in round 2), their collaborator rows and 56 save receipts were deleted. Five synthetic `Diagram` rows remain in `archloom_diagrams_test` because the test role has no delete privilege on that table.
 
 ## Remaining issues
 
 - Independent review and V6 developer visual acceptance are pending.
 - Ordinary activation stays blocked: 13.06 deletion lifecycle, and Browser Back/Forward draft loss must be resolved or explicitly accepted.
 - A save already submitted may still commit after the user leaves.
-- Edits made while an unconfirmed navigation (nothing unsaved when it started) is still loading are lost without a question, and Save looks enabled but sends nothing. Observed in the browser with page requests held; found during correction round 1, outside its finding, not changed. Nothing is written to the wrong project.
+- While a navigation loads, the departing workspace is read-only: Save is disabled and the editing tools are hidden, briefly even on a fast navigation. If the navigation never arrives, selecting the project again restores it. No message explains the state. For V6.
 - Not exercised in the browser: physical touch and mouse drag, screen reader, same-tab account switch, 24-hour receipt expiry.
 
 ## Documentation and handoff
