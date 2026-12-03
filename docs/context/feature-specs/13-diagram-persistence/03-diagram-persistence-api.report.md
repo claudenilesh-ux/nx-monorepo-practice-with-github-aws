@@ -3,7 +3,7 @@
 - Feature ID / execution unit: 13.03
 - Filename: `03-diagram-persistence-api.report.md`
 - Spec path: `docs/context/feature-specs/13-diagram-persistence/03-diagram-persistence-api.spec.md`
-- Approved spec commit SHA / approval reference: `ef8416213564dd1a838c8fcef401b8c80ce362f3`; developer approval in ChatGPT, 2026-12-02. Clarification C1 (receipt retention) was appended to the spec afterwards, separately marked; its explicit developer approval is to be confirmed at acceptance
+- Approved spec commit SHA / approval reference: `ef8416213564dd1a838c8fcef401b8c80ce362f3`; developer approval in ChatGPT, 2026-12-02. Clarification C1 (receipt retention) was appended to the spec afterwards, separately marked; explicitly approved by the developer in ChatGPT on 2026-12-03 (C1 only; final feature acceptance pending)
 - Integration branch and base SHA: `dev` at `b272273fa101286359c7cf3ac8eb6d5829c8c9bb`
 - Feature branch / PR: `feature/diagram-persistence-api`; PR to `dev` recorded in the PR itself
 - Tested implementation SHA: working tree on top of `ef84162`; that tree is the content of the implementation commit recorded in the PR. The live Clerk run used the same sources; afterwards only tests, documentation and one trailing blank line in `diagram-store.ts` changed
@@ -210,7 +210,7 @@ The gate protects against configuration, not against a person who deliberately c
 ## Architecture, security and deviations
 
 - The Project Service stays the only role authority; there is no cross-service database access or cached decision.
-- Lazy physical deletion of expired receipts follows clarification C1 (explicit developer approval to be confirmed at acceptance).
+- Lazy physical deletion of expired receipts follows clarification C1 (explicitly approved by the developer in ChatGPT on 2026-12-03).
 - `updatedAt` is recorded just before COMMIT, not at the commit instant.
 - A revision can no longer advance at 2,147,483,647 (32-bit column).
 
