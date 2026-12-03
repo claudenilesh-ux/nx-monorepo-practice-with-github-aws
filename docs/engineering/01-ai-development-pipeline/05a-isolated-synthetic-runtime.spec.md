@@ -1,6 +1,6 @@
 # Unit 05A — Isolated synthetic runtime verification
 
-Dependency: PR #33 exact hardened head 58964b78fc4b4c02619c41ef202ddc2aa1f5a1e2; baseline 58964b78fc4b4c02619c41ef202ddc2aa1f5a1e2. Scope: prepare fixed Docker synthetic workload plan and strict inspection validator, no automatic container launch or image pull, no AI/provider/API/credential/deployment/publication/merge. No new dependency or existing CI modification.
+Dependency: PR #33 accepted; integration baseline 1ca8f92f32f7bb0dfd04d9e28b87b08013d6decf. Scope: prepare fixed Docker synthetic workload plan and strict inspection validator, no automatic container launch or image pull, no AI/provider/API/credential/deployment/publication/merge. No new dependency or existing CI modification.
 
 D1 Reviewed immutable local image ID, unique synthetic container name, fixed probe or timeout workload only. Docker plan: network none, read-only root, nonroot 65534, all capabilities dropped, no-new-privileges, bounded memory/CPU/PIDs, isolated tmpfs, no host volumes/devices/ports, no shell, no image pull. Image provenance and Docker daemon trust are separate prerequisites.
 D2 Probe checks actual UID/GID, allowed environment names, capability masks, NoNewPrivs, loopback-only network interfaces, read-only root mount, absence of standard Docker sockets, and temporary write/read/delete. No secret values or network calls. Timeout uses fixed harmless Node interval. Inspection validator checks identity, configuration, exact workload, resource settings and stopped exit. Fixture evidence is not live proof.
