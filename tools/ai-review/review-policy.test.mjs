@@ -1,0 +1,18 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validateRequest,validatePR,validateCI,validateBounds,repositoryId,workflowId} from './review-policy.mjs';
+const head='a'.repeat(40),base='b'.repeat(40),spec='c'.repeat(40),merge='d'.repeat(40),repo={id:repositoryId};
+const req={actor:'claudenilesh-ux',triggeringActor:'claudenilesh-ux',ref:'refs/heads/main',event:'workflow_dispatch',pr:'25',head,spec,path:'docs/context/feature-specs/13-diagram-persistence/04-frontend-manual-save.spec.md'};
+const pr={number:25,state:'open',draft:false,mergeable:true,head:{sha:head,repo},base:{sha:base,ref:'dev',repo},merge_commit_sha:merge};
+const rev={pr:25,head,base,merge,spec,path:req.path};
+const run={id:10,workflow_id:workflowId,path:'.github/workflows/ci.yml',event:'pull_request',repository:repo,head_repository:repo,head_sha:head,status:'completed',conclusion:'success',run_attempt:1,pull_requests:[pr]};
+const jobs=['Secret scan','Quality checks','Archloom CI gate'].map(name=>({name,head_sha:head,run_id:10,run_attempt:1,status:'completed',conclusion:'success'}));
+test('accepts authorized exact request and current PR',()=>{validateRequest(req);assert.deepEqual(validatePR(pr,req,base),rev);});
+test('rejects unauthorized actor, rerun actor, ref and event',()=>{for(const v of [{actor:'outsider'},{triggeringActor:'outsider'},{ref:'refs/heads/dev'},{event:'pull_request'}])assert.throws(()=>validateRequest({...req,...v}));});
+test('rejects malformed SHAs, PR numbers and path traversal',()=>{for(const v of [{head:'main'},{spec:'main'},{pr:'25/../1'},{path:'docs/context/feature-specs/../01-a.spec.md'}])assert.throws(()=>validateRequest({...req,...v}));});
+test('rejects fork, draft, stale base/head and conflict',()=>{for(const v of [{head:{sha:head,repo:{id:0}}},{draft:true},{head:{sha:base,repo}},{base:{sha:head,ref:'dev',repo}},{mergeable:false}])assert.throws(()=>validatePR({...pr,...v},req,base));});
+test('accepts exact successful CI run and jobs',()=>assert.deepEqual(validateCI([run],jobs,rev),{run:10,attempt:1}));
+test('rejects stale, missing, wrong workflow or unsuccessful CI',()=>{for(const v of [{head_sha:base},{workflow_id:0},{conclusion:'failure'},{status:'in_progress'},{pull_requests:[{...pr,base:{...pr.base,sha:head}}]}])assert.throws(()=>validateCI([{...run,...v}],jobs,rev));assert.throws(()=>validateCI([],jobs,rev));});
+test('does not fall back to old success',()=>assert.throws(()=>validateCI([run,{...run,id:11,conclusion:'failure'}],jobs,rev)));
+test('rejects missing, duplicate, stale attempt or failed job',()=>{for(const j of [jobs.slice(0,2),[jobs[0],jobs[0],jobs[2]],[{...jobs[0],run_attempt:2},...jobs.slice(1)],[{...jobs[0],conclusion:'skipped'},...jobs.slice(1)]])assert.throws(()=>validateCI([run],j,rev));});
+test('rejects empty and oversized evidence',()=>{validateBounds(100000,250000);for(const v of [[0,1],[1,0],[100001,1],[1,250001]])assert.throws(()=>validateBounds(...v));});

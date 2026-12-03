@@ -197,8 +197,10 @@ export async function revokeProjectAccess(userId: string, id: string, collaborat
   if (!result.count) throw new ProjectError(404, 'COLLABORATOR_NOT_FOUND', 'Collaborator not found');
 }
 export async function createProject(ownerId: string, body: unknown) {
+  // Reject malformed or forged input before initializing the database client.
+  const value = projectName(body);
   return getPrisma().project.create({
-    data: { ownerId, ...projectName(body) },
+    data: { ownerId, ...value },
     select,
   });
 }

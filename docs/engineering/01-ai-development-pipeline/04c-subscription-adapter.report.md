@@ -1,0 +1,6 @@
+# 04C — Subscription adapter report
+
+PARTIAL — dependency accepted PR #30, dev d40fe705a6896d583d34a9d81ad0885f9c2c59b8. Prepared pure handoff descriptors and unconditional disabled execution stub. Ten test cases (expanded assertions for missing CI, invalid round, impossible revision, overlapping correction and overlong deadline); combined expected suite 65. No local run claimed. Hosted checks pending; no agent, paid API, credential, product, existing CI or dependency changes. Descriptor is informational only. Actual lease, authenticated approvals, subscription billing verification, worktree containment and runtime isolation remain deferred. No merge authorization.
+
+## Final acceptance — 2026-12-03
+ACCEPTED for dormant scope. PR #31 merged at 3f6f2ed3f88f235e41669676756d31c4bf5f7448. Exact head a8eb8532d2ea2494cb0e0702df5cb7c6e33aef23, base d40fe705a6896d583d34a9d81ad0885f9c2c59b8, tested merge 2d68da41611507fe5518a29e3987618ff1499739. Controller run 47100048532: 65/65 PASS; full CI 47100046256: all jobs PASS; 763 application/launcher tests passed. Independent source review confirmed inert descriptor and unconditional execution rejection. Acceptance: https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/pull/31#issuecomment-7377392061. No activation authorized; earlier pending status historical.

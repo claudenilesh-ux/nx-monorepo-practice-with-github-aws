@@ -1,0 +1,21 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {collectCI,nativeReceipt,verifyCheckoutLog} from './github-evidence.mjs';
+import {createState,transition} from './controller.mjs';
+import {fixture,input,revision,h,log} from './evidence-fixtures.mjs';
+const event=f=>collectCI({reader:f.reader,revision,id:'ci1',now:1});
+test('empty GitHub PR associations normalized only with exact checkout proof',()=>{const f=fixture(),e=event(f);assert.equal(e.runs[0].pull_requests[0].number,28);assert.equal(transition(createState(input()),e).status,'REVIEW_PENDING');});
+test('wrong owner, stale base or changed PR blocks',()=>{for(const edit of [f=>f.m.get('user').id=1,f=>f.m.get(f.prefix+'git/ref/heads/dev').object.sha=h('f'),f=>f.m.get(f.prefix+'pulls/28').draft=true]){const f=fixture();edit(f);assert.throws(()=>event(f));}});
+test('wrong synthetic merge parent order blocks',()=>{const f=fixture();f.m.get(f.prefix+'git/commits/'+revision.merge).parents.reverse();assert.throws(()=>event(f));});
+test('missing ancestry, changed spec, truncated tree and changed CI block',()=>{for(const edit of [f=>f.m.get(f.prefix+'compare/'+revision.spec+'...'+revision.head).status='diverged',f=>f.m.get(f.prefix+'git/trees/'+h('2')+'?recursive=1').tree[2].sha=h('f'),f=>f.m.get(f.prefix+'git/trees/'+h('4')+'?recursive=1').truncated=true,f=>f.m.get(f.prefix+'git/trees/'+h('1')+'?recursive=1').tree[0].sha=h('f')]){const f=fixture();edit(f);assert.throws(()=>event(f));}});
+test('newer unsuccessful CI cannot be replaced with older successful CI',()=>{const f=fixture(),r=f.m.get(f.runKey);r.workflow_runs.push({...r.workflow_runs[0],id:11,conclusion:'failure'});r.total_count++;assert.throws(()=>event(f));});
+test('incomplete runs/jobs, stale attempt or conflicting PR metadata block',()=>{for(const edit of [f=>f.m.get(f.runKey).total_count++,f=>f.m.get(f.jobKey).total_count++,f=>f.m.get(f.jobKey).jobs[0].run_attempt=2,f=>f.m.get(f.runKey).workflow_runs[0].pull_requests=[{number:99}]]){const f=fixture();edit(f);assert.throws(()=>event(f));}});
+test('wrong first checkout cannot be repaired by later log text',()=>{assert.throws(()=>verifyCheckoutLog(log(h('f'))+'\n'+log(),revision.merge));assert.throws(()=>verifyCheckoutLog('##[group]Run untrusted\n'+log(),revision.merge));verifyCheckoutLog(log(),revision.merge);});
+test('both jobs must demonstrate exact checkout',()=>{const f=fixture();f.reader.log=id=>id===100?log(h('f')):log();assert.throws(()=>event(f));});
+test('PR movement during read is rejected',()=>{const f=fixture(),get=f.reader.get;let n=0;f.reader.get=k=>{const v=get(k);if(k===f.prefix+'pulls/28'&&++n===2)v.head.sha=h('f');return v;};assert.throws(()=>event(f));});
+test('CI rerun during read is rejected',()=>{const f=fixture(),get=f.reader.get;let n=0;f.reader.get=k=>{const v=get(k);if(k===f.runKey&&++n===2)v.workflow_runs[0].run_attempt=2;return v;};assert.throws(()=>event(f));});
+test('native summary is advisory, not structured approval',()=>{const f=fixture();assert.deepEqual(nativeReceipt({reader:f.reader,revision}),{source:'native-advisory',commentId:8,head:revision.head,hasFindings:false,hasUnresolved:false,structured:false});});
+test('reject fake, stale, ambiguous and incomplete native comments',()=>{for(const edit of [c=>c[0].user.id=1,c=>c[0].body=c[0].body.replace(revision.head,h('f')),c=>c.push({...c[0],id:9}),c=>c[0].body=c[0].body.replace('"completed"','"running"')]){const f=fixture();edit(f.m.get(f.commentKey));assert.throws(()=>nativeReceipt({reader:f.reader,revision}));}});
+
+test('wrong job provenance is rejected before reading logs',()=>{const f=fixture();f.m.get(f.jobKey).jobs[0].run_id=99;let called=false;f.reader.log=()=>{called=true;return log();};assert.throws(()=>event(f),/Wrong job provenance/);assert.equal(called,false);});
+test('API job ordering changes do not invalidate identical evidence',()=>{const f=fixture(),get=f.reader.get;let n=0;f.reader.get=k=>{const v=get(k);if(k===f.jobKey&&++n===2)v.jobs.reverse();return v;};assert.equal(event(f).jobs.length,3);});
