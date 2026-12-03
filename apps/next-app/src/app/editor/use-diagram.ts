@@ -37,7 +37,7 @@ interface State {
   savedAutomatically: boolean;
   /** Key of content the service refused. Autosave never sends exactly that again; the Save button still can. */
   refused: string;
-  /** The user confirmed leaving this draft behind. Autosave stays off until they edit again. */
+  /** The user confirmed leaving this workspace. Nothing more is sent from it until its scope is replaced. */
   abandoned: boolean;
   suspended: boolean;
   reload: 'idle' | 'loading' | 'failed';
@@ -92,7 +92,7 @@ export function useDiagram(options: Options) {
     const { base, role, access } = current.current;
     return !!base && !!role && access === 'loaded' && !model.current.suspended && model.current.scope === `${base}:${role}`;
   };
-  const mayWrite = () => authorized() && current.current.role !== 'VIEWER' && model.current.reload !== 'loading';
+  const mayWrite = () => authorized() && current.current.role !== 'VIEWER' && model.current.reload !== 'loading' && !model.current.abandoned;
 
   /** Answers about the caller rather than the diagram. Returns true when the state was replaced. */
   const accessFailure = (code: string) => {
@@ -112,7 +112,7 @@ export function useDiagram(options: Options) {
     try {
       const { revision, snapshot } = await api().load(projectId, controller.signal);
       if (controller.signal.aborted || !isLive(started, scope) || current.current.access === 'error') return false;
-      update({ phase: 'ready', revision, baseline: snapshot, draft: snapshot, dragging: false, epoch: model.current.epoch + 1, status: 'idle', operation: null, saved: false, refused: '', abandoned: false, reload: 'idle' });
+      update({ phase: 'ready', revision, baseline: snapshot, draft: snapshot, dragging: false, epoch: model.current.epoch + 1, status: 'idle', operation: null, saved: false, refused: '', reload: 'idle' });
       return true;
     } catch (error) {
       if (controller.signal.aborted || !isLive(started, scope) || current.current.access === 'error') return false;
@@ -122,6 +122,7 @@ export function useDiagram(options: Options) {
   };
 
   const loadRef = useRef(load); loadRef.current = load;
+  const [rejoined, setRejoined] = useState(0);
 
   const send = async (operation: Operation) => {
     const { projectId, api } = current.current;
@@ -165,7 +166,7 @@ export function useDiagram(options: Options) {
     if (model.current.scope !== scope) clear({ scope });
     else if (model.current.suspended) update({ suspended: false });
     if (model.current.phase === 'loading') void loadRef.current();
-  }, [base, role, access, clear, update]);
+  }, [base, role, access, rejoined, clear, update]);
   useLayoutEffect(() => () => {
     generation.current++;
     loadRequest.current?.abort(); loadRequest.current = null;
@@ -180,7 +181,7 @@ export function useDiagram(options: Options) {
   const invalid = dirty && !isSavable({ operationId: '00000000-0000-4000-8000-000000000000', expectedRevision: visible.revision, schemaVersion: SCHEMA_VERSION, snapshot: visible.draft });
   const editable = ready && !visible.suspended && visible.reload !== 'loading' && access === 'loaded' && (role === 'OWNER' || role === 'EDITOR');
   const unsettled = ['saving', 'unknown', 'conflict', 'unconfirmed'].includes(visible.status);
-  const canSave = editable && dirty && !invalid && !visible.dragging && !unsettled;
+  const canSave = editable && dirty && !invalid && !visible.dragging && !unsettled && !visible.abandoned;
   /** Leaving now would lose edits or an unresolved save. */
   const unsafe = ready && (dirty || visible.dragging || unsettled);
   /** The scope lifecycle of this render. Handlers and timers created by it never act on a later one. */
@@ -189,9 +190,9 @@ export function useDiagram(options: Options) {
   /** The only way a new operation starts, for the button and the timer alike. Decides on the model and the latest access. */
   const admit = (auto: boolean) => {
     if (generation.current !== lifecycle || !mayWrite() || saveRequest.current) return;
-    const { status, draft, baseline, revision, dragging, phase, refused, abandoned } = model.current;
+    const { status, draft, baseline, revision, dragging, phase, refused } = model.current;
     if (phase !== 'ready' || dragging || (status !== 'idle' && status !== 'rejected') || snapshotKey(draft) === snapshotKey(baseline)) return;
-    if (auto && (current.current.paused || abandoned || snapshotKey(draft) === refused)) return;
+    if (auto && (current.current.paused || snapshotKey(draft) === refused)) return;
     const request: SaveRequest = { operationId: crypto.randomUUID(), expectedRevision: revision, schemaVersion: SCHEMA_VERSION, snapshot: draft };
     if (isSavable(request)) void send({ request, startedAt: Date.now(), uncertain: false, auto });
   };
@@ -199,7 +200,7 @@ export function useDiagram(options: Options) {
 
   // Trailing debounce. Any change of draft or eligibility drops the pending timer; becoming eligible starts a full new one.
   const scheduled = useRef(0);
-  const armed = canSave && !options.paused && !visible.abandoned && snapshotKey(visible.draft) !== visible.refused;
+  const armed = canSave && !options.paused && snapshotKey(visible.draft) !== visible.refused;
   useLayoutEffect(() => {
     if (!armed) return;
     const ticket = ++scheduled.current, draft = model.current.draft;
@@ -231,7 +232,7 @@ export function useDiagram(options: Options) {
     const key = snapshotKey(next);
     if (key === snapshotKey(draft)) { if (dragging) update({ dragging: false }); return; }
     const clean = key === snapshotKey(baseline);
-    update({ draft: next, dragging: false, saved: false, abandoned: false, ...(clean && status === 'rejected' ? { status: 'idle' } : {}) });
+    update({ draft: next, dragging: false, saved: false, ...(clean && status === 'rejected' ? { status: 'idle' } : {}) });
   }, [update]);
 
   // The model, not the render, decides: a second click in the same frame finds the request already started.
@@ -245,11 +246,18 @@ export function useDiagram(options: Options) {
 
   /** Called when the user confirms leaving: a navigation that takes a while must not save the draft they gave up. */
   const abandon = () => { if (generation.current === lifecycle) update({ abandoned: true }); };
+  /** The user came back before that navigation completed: a new lifecycle with the stored diagram, never the abandoned draft. */
+  const rejoin = () => {
+    if (generation.current !== lifecycle || !model.current.abandoned) return;
+    clear({ scope: model.current.scope });
+    // Loaded by the effect above: while a navigation is pending, the refs may describe a workspace that is rendered but not shown.
+    setRejoined(count => count + 1);
+  };
 
   return {
     phase: visible.phase, epoch: visible.epoch, draft: visible.draft, status: visible.status, saved: visible.saved && !dirty, savedAutomatically: visible.savedAutomatically,
     reload: visible.reload, scope: visible.scope, editable, invalid, canSave, unsafe,
-    edit, save, retrySave, abandon, lifecycle,
+    edit, save, retrySave, abandon, rejoin, lifecycle,
     /** Also used for "Reload latest": a loaded graph is only replaced once the new one has arrived. */
     load,
   } as const;

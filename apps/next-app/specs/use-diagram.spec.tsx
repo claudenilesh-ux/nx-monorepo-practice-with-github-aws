@@ -584,11 +584,26 @@ describe('autosave (13.05)', () => {
     hook.rerender(owner); wait(1499); expect(saves).toHaveLength(0);
     wait(1); expect(saves).toHaveLength(1);
   });
-  it('stays off for an abandoned draft until the user edits again', async () => {
+  it('admits no save for an abandoned workspace, also after further edits or a verified access, until the scope is replaced', async () => {
     const hook = await ready();
     edit(hook, graph(1, 2)); act(() => hook.result.current.abandon()); wait(60_000);
+    edit(hook, graph(1, 3)); wait(60_000);
+    expect(hook.result.current.canSave).toBe(false);
+    act(() => hook.result.current.save());
+    hook.rerender({ ...owner, access: 'loading' }); hook.rerender(owner); wait(60_000);
     expect(saves).toHaveLength(0);
-    edit(hook, graph(1, 3)); wait(); expect(saves).toHaveLength(1);
+    hook.rerender({ ...owner, base: 'u1:s1:B', projectId: 'B' }); hook.rerender(owner);
+    await settle(() => loads[loads.length - 1].resolve(loaded(graph(1))));
+    edit(hook, graph(1, 4)); wait();
+    expect(saves).toHaveLength(1);
+    expect(saves[0].request.snapshot).toEqual(graph(1, 4));
+  });
+  it('does not retry an unresolved save of an abandoned workspace', async () => {
+    const hook = await autosaving();
+    await fail(0, 'UNAVAILABLE');
+    act(() => hook.result.current.abandon());
+    act(() => hook.result.current.retrySave());
+    expect(saves).toHaveLength(1);
   });
   const departures: [string, Props[]][] = [
     ['a downgrade', [{ ...owner, role: 'VIEWER' }]], ['a revocation', [{ ...owner, role: null, access: 'unavailable' }]],

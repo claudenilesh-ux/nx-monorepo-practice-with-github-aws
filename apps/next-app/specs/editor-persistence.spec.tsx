@@ -1,4 +1,5 @@
 import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react';
+import { startTransition, use, useState } from 'react';
 import type { Edge } from '@xyflow/react';
 import Editor from '../src/app/editor/editor';
 import { toFlow, type FlowNode, type Snapshot } from '../src/app/editor/diagram-mapper';
@@ -210,7 +211,7 @@ it('explains a graph the service would refuse and keeps it', async () => {
 });
 
 describe('autosave (13.05)', () => {
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => { jest.useRealTimers(); mockPush.mockReset(); });
   const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
   async function dirty() {
     const view = await open();
@@ -247,6 +248,57 @@ describe('autosave (13.05)', () => {
     expect(mockPush).toHaveBeenCalledWith(`/editor/${other.id}`);
     await pass(60_000);
     expect(calls('PUT')).toHaveLength(0);
+  });
+  const later: Snapshot = { nodes: [{ ...graph.nodes[0], position: { x: 50, y: 60 } }], edges: [] };
+  async function departed() {
+    const view = await dirty();
+    select(view, other.id);
+    await press(view, 'Leave and discard');
+    return view;
+  }
+  it('sends nothing for edits or Save made while a confirmed departure is still navigating', async () => {
+    const view = await departed();
+    edit(later);
+    await pass(60_000);
+    expect(isDisabled(button(view, 'Save'))).toBe(true);
+    await press(view, 'Save');
+    await pass(60_000);
+    expect(calls('PUT')).toHaveLength(0);
+  });
+  /** The router as it behaves while a page is slow: the next workspace is rendered, but not committed, until it arrives. */
+  const never = new Promise<void>(() => undefined);
+  function Page({ id }: { id: string }) { if (id !== project.id) use(never); return null; }
+  function SlowRouter() {
+    const [id, setId] = useState(project.id);
+    mockPush.mockImplementation((path: string) => startTransition(() => setId(path.split('/')[2])));
+    return <><Editor projectId={id} /><Page id={id} /></>;
+  }
+  it('reloads the stored diagram when the user returns before the departure completes', async () => {
+    const view = render(<SlowRouter />);
+    await waitFor(() => expect(calls('GET')).toHaveLength(1));
+    await waitFor(() => expect(view.queryByText('Loading diagram…')).toBeNull());
+    jest.useFakeTimers();
+    edit(); select(view, other.id);
+    // Awaited, because the transition suspends.
+    await act(async () => { fireEvent.click(view.getByText('Leave and discard')); });
+    await act(async () => { const flow = toFlow(later); mockGraph.onGraph?.(flow.nodes, flow.edges); });
+    await pass(60_000); expect(calls('PUT')).toHaveLength(0);
+    await act(async () => { view.container.querySelector('sic-sidebar')?.dispatchEvent(new CustomEvent('project-select', { detail: { id: project.id } })); });
+    await pass(0);
+    expect(calls('GET')).toHaveLength(2);
+    expect(view.queryByText('Loading diagram…')).toBeNull();
+    expect(mockGraph.snapshot).toEqual({ nodes: [], edges: [] });
+    await pass(60_000); expect(calls('PUT')).toHaveLength(0);
+    edit(later); await pass(1500);
+    expect(calls('PUT')).toHaveLength(1);
+  });
+  it('gives the workspace up only for a confirmed departure', async () => {
+    const view = await open();
+    jest.useFakeTimers();
+    select(view, other.id);
+    expect(mockPush).toHaveBeenCalledWith(`/editor/${other.id}`);
+    edit(); await pass(1500);
+    expect(calls('PUT')).toHaveLength(1);
   });
   it('never saves into another project when the workspace changes during the debounce', async () => {
     const view = await dirty();

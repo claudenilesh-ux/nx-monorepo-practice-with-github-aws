@@ -218,8 +218,11 @@ export default function Editor({
     if (unsafe) setDiscard({ lifecycle, proceed });
     else proceed();
   };
-  /** Like leave, for a navigation away from this workspace. */
-  const depart = (navigate: () => void) => leave(() => { latestDiagram.current.abandon(); navigate(); });
+  /** Like leave, for a navigation away from this workspace. Only a confirmed departure gives the workspace up. */
+  const depart = (navigate: () => void) => {
+    const confirming = latestDiagram.current.unsafe;
+    leave(confirming ? () => { latestDiagram.current.abandon(); navigate(); } : navigate);
+  };
   const confirmDiscard = () => {
     setDiscard(null);
     // A confirmation of an earlier workspace never acts on the present one.
@@ -598,7 +601,7 @@ export default function Editor({
           onproject-create={() => openDialog("create")}
           onproject-select={(event: CustomEvent<{ id: string }>) => {
             const open = () => router.push(`/editor/${event.detail.id}`);
-            if (event.detail.id === selectedId) open();
+            if (event.detail.id === selectedId) { latestDiagram.current.rejoin(); open(); }
             else depart(open);
           }}
           onproject-edit={(event: CustomEvent<{ id: string }>) => {
