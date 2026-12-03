@@ -1,0 +1,3 @@
+# 04C — Subscription adapter report
+
+PARTIAL — dependency accepted PR #30, dev d40fe705a6896d583d34a9d81ad0885f9c2c59b8. Prepared pure handoff descriptors and unconditional disabled execution stub. Ten test cases (expanded assertions for missing CI, invalid round, impossible revision, overlapping correction and overlong deadline); combined expected suite 65. No local run claimed. Hosted checks pending; no agent, paid API, credential, product, existing CI or dependency changes. Descriptor is informational only. Actual lease, authenticated approvals, subscription billing verification, worktree containment and runtime isolation remain deferred. No merge authorization.
