@@ -218,11 +218,8 @@ export default function Editor({
     if (unsafe) setDiscard({ lifecycle, proceed });
     else proceed();
   };
-  /** Like leave, for a navigation away from this workspace. Only a confirmed departure gives the workspace up. */
-  const depart = (navigate: () => void) => {
-    const confirming = latestDiagram.current.unsafe;
-    leave(confirming ? () => { latestDiagram.current.abandon(); navigate(); } : navigate);
-  };
+  /** Like leave, for a navigation away from this workspace, which it gives up until the workspace is opened again. */
+  const depart = (navigate: () => void) => leave(() => { latestDiagram.current.abandon(); navigate(); });
   const confirmDiscard = () => {
     setDiscard(null);
     // A confirmation of an earlier workspace never acts on the present one.
@@ -663,12 +660,12 @@ export default function Editor({
                     <span className="access-icon" aria-hidden="true">{warningIcon}</span>
                     <h1>Unable to load diagram.</h1>
                     <p>Check your connection and try again.</p>
-                    <Button disabled={access.status !== "loaded"} onClick={() => void diagram.load().then(keepFocus)}>Retry load</Button>
+                    <Button disabled={access.status !== "loaded" || diagram.departing} onClick={() => void diagram.load().then(keepFocus)}>Retry load</Button>
                   </section></div>}
                   {notice && <section className="diagram-card" role="alert">
                     <strong>{notice.title}</strong>
                     <p>{notice.text}</p>
-                    {notice.action && <Button variant="secondary" disabled={access.status !== "loaded" || diagram.reload === "loading"} onClick={notice.run}>{notice.action}</Button>}
+                    {notice.action && <Button variant="secondary" disabled={!diagram.editable} onClick={notice.run}>{notice.action}</Button>}
                   </section>}
                 </ProjectCanvas>
               ) : <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} editable={access.status === 'loaded' && selected.accessRole !== 'VIEWER'} />

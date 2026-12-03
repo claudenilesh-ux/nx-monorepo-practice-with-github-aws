@@ -584,11 +584,12 @@ describe('autosave (13.05)', () => {
     hook.rerender(owner); wait(1499); expect(saves).toHaveLength(0);
     wait(1); expect(saves).toHaveLength(1);
   });
-  it('admits no save for an abandoned workspace, also after further edits or a verified access, until the scope is replaced', async () => {
+  it('admits no edit and no save for an abandoned workspace, also after a verified access, until the scope is replaced', async () => {
     const hook = await ready();
     edit(hook, graph(1, 2)); act(() => hook.result.current.abandon()); wait(60_000);
     edit(hook, graph(1, 3)); wait(60_000);
-    expect(hook.result.current.canSave).toBe(false);
+    // Given up: the edit is refused, and leaving needs no further question.
+    expect(hook.result.current).toMatchObject({ draft: graph(1, 2), editable: false, canSave: false, unsafe: false });
     act(() => hook.result.current.save());
     hook.rerender({ ...owner, access: 'loading' }); hook.rerender(owner); wait(60_000);
     expect(saves).toHaveLength(0);

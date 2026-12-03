@@ -19,6 +19,7 @@ jest.mock('../src/app/editor/project-canvas', () => ({ __esModule: true, default
 
 const project = { id: '11111111-1111-4111-8111-111111111111', name: 'First', slug: 'first', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
 const other = { ...project, id: '22222222-2222-4222-8222-222222222222', name: 'Second', slug: 'second' };
+const third = '33333333-3333-4333-8333-333333333333';
 const diagramUrl = `http://localhost:3913/api/projects/${project.id}/diagram`;
 const graph: Snapshot = { nodes: [{ id: '00000000-0000-4000-8000-000000000001', componentId: 'aws-ec2', position: { x: 1, y: 2 } }], edges: [] };
 const json = (value: unknown, status = 200) => ({ ok: status < 300, status, json: async () => value }) as Response;
@@ -260,6 +261,7 @@ describe('autosave (13.05)', () => {
     const view = await departed();
     edit(later);
     await pass(60_000);
+    expect(mockGraph.editable).toBe(false);
     expect(isDisabled(button(view, 'Save'))).toBe(true);
     await press(view, 'Save');
     await pass(60_000);
@@ -273,31 +275,109 @@ describe('autosave (13.05)', () => {
     mockPush.mockImplementation((path: string) => startTransition(() => setId(path.split('/')[2])));
     return <><Editor projectId={id} /><Page id={id} /></>;
   }
-  it('reloads the stored diagram when the user returns before the departure completes', async () => {
+  async function slow() {
     const view = render(<SlowRouter />);
     await waitFor(() => expect(calls('GET')).toHaveLength(1));
     await waitFor(() => expect(view.queryByText('Loading diagram…')).toBeNull());
     jest.useFakeTimers();
-    edit(); select(view, other.id);
-    // Awaited, because the transition suspends.
-    await act(async () => { fireEvent.click(view.getByText('Leave and discard')); });
-    await act(async () => { const flow = toFlow(later); mockGraph.onGraph?.(flow.nodes, flow.edges); });
-    await pass(60_000); expect(calls('PUT')).toHaveLength(0);
-    await act(async () => { view.container.querySelector('sic-sidebar')?.dispatchEvent(new CustomEvent('project-select', { detail: { id: project.id } })); });
-    await pass(0);
+    return view;
+  }
+  const choose = (view: RenderResult, id: string) => act(async () => { view.container.querySelector('sic-sidebar')?.dispatchEvent(new CustomEvent('project-select', { detail: { id } })); });
+  const canvasEdit = (snapshot: Snapshot) => act(async () => { const flow = toFlow(snapshot); mockGraph.onGraph?.(flow.nodes, flow.edges); });
+  /** Returning before the navigation completes: the stored diagram, editable, and autosave from it. */
+  async function returned(view: RenderResult) {
+    await choose(view, project.id); await pass(0);
     expect(calls('GET')).toHaveLength(2);
     expect(view.queryByText('Loading diagram…')).toBeNull();
-    expect(mockGraph.snapshot).toEqual({ nodes: [], edges: [] });
-    await pass(60_000); expect(calls('PUT')).toHaveLength(0);
-    edit(later); await pass(1500);
+    expect(view.queryByText('Checking project access…')).toBeNull();
+    expect(mockGraph).toMatchObject({ editable: true, snapshot: { nodes: [], edges: [] } });
+    expect(calls('PUT')).toHaveLength(0);
+    await canvasEdit(later); await pass(1500);
+    expect(calls('PUT')).toHaveLength(1);
+    expect(JSON.parse(String(calls('PUT')[0][1]?.body)).snapshot).toEqual(later);
+  }
+  it('takes no edits and no Save while a clean navigation is still loading, and restores the workspace on return', async () => {
+    const view = await slow();
+    await choose(view, other.id);
+    expect(mockPush).toHaveBeenCalledWith(`/editor/${other.id}`);
+    expect(modal(view).open).toBe(false);
+    expect(mockGraph.editable).toBe(false);
+    await canvasEdit(graph); // A canvas callback that arrives anyway.
+    expect(isDisabled(button(view, 'Save'))).toBe(true);
+    await act(async () => { fireEvent.click(view.getByText('Save')); });
+    await pass(60_000);
+    expect(calls('PUT')).toHaveLength(0);
+    await returned(view);
+  });
+  it('takes no edits during a confirmed navigation and never revives the discarded draft on return', async () => {
+    const view = await slow();
+    edit(); select(view, other.id);
+    await act(async () => { fireEvent.click(view.getByText('Leave and discard')); });
+    expect(mockGraph.editable).toBe(false);
+    expect(isDisabled(button(view, 'Save'))).toBe(true);
+    await canvasEdit(later); await pass(60_000);
+    expect(calls('PUT')).toHaveLength(0);
+    await returned(view);
+  });
+  it('follows a superseding navigation without asking again and sends nothing', async () => {
+    const view = await slow();
+    edit(); select(view, other.id);
+    await act(async () => { fireEvent.click(view.getByText('Leave and discard')); });
+    await choose(view, third);
+    expect(modal(view).open).toBe(false);
+    expect(mockPush).toHaveBeenLastCalledWith(`/editor/${third}`);
+    await pass(60_000);
+    expect(calls('PUT')).toHaveLength(0);
+    await returned(view);
+  });
+  it('restores the workspace after its access was checked again during the navigation', async () => {
+    const view = await slow();
+    await choose(view, other.id);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await pass(0);
+    await returned(view);
+  });
+  it('stays given up when the role changes during the navigation, until the workspace is opened again', async () => {
+    role = 'VIEWER';
+    const view = render(<SlowRouter />);
+    await waitFor(() => expect(calls('GET')).toHaveLength(1));
+    await waitFor(() => expect(view.queryByText('Loading diagram…')).toBeNull());
+    jest.useFakeTimers();
+    await choose(view, other.id);
+    role = 'EDITOR';
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await pass(0);
+    expect(view.getByText('Save')).toBeTruthy();
+    expect(view.queryByText('Loading diagram…')).toBeNull(); // The new role's diagram arrives while the navigation is pending.
+    expect(mockGraph.editable).toBe(false);
+    await canvasEdit(later); await pass(60_000);
+    expect(isDisabled(button(view, 'Save'))).toBe(true);
+    expect(calls('PUT')).toHaveLength(0);
+    await choose(view, project.id); await pass(0);
+    expect(view.queryByText('Loading diagram…')).toBeNull();
+    expect(mockGraph.editable).toBe(true);
+    await canvasEdit(later); await pass(1500);
     expect(calls('PUT')).toHaveLength(1);
   });
-  it('gives the workspace up only for a confirmed departure', async () => {
-    const view = await open();
-    jest.useFakeTimers();
+  it('offers no Retry load once the workspace is given up', async () => {
+    const normal = global.fetch;
+    global.fetch = jest.fn(async (input, init) => String(input) === diagramUrl ? json({}, 500) : normal(input, init)) as typeof fetch;
+    const view = render(<Editor projectId={project.id} />);
+    await view.findByText('Unable to load diagram.');
+    expect(isDisabled(button(view, 'Retry load'))).toBe(false);
     select(view, other.id);
-    expect(mockPush).toHaveBeenCalledWith(`/editor/${other.id}`);
-    edit(); await pass(1500);
+    expect(isDisabled(button(view, 'Retry load'))).toBe(true);
+  });
+  it('offers no Retry save once the workspace is given up', async () => {
+    const view = await open();
+    edit();
+    put = () => json({ error: { code: 'DIAGRAM_UNAVAILABLE', message: 'x' } }, 503);
+    fireEvent.click(view.getByText('Save'));
+    await view.findByText('Save outcome unknown');
+    select(view, other.id);
+    fireEvent.click(view.getByText('Leave and discard'));
+    expect(isDisabled(button(view, 'Retry save'))).toBe(true);
+    fireEvent.click(view.getByText('Retry save'));
     expect(calls('PUT')).toHaveLength(1);
   });
   it('never saves into another project when the workspace changes during the debounce', async () => {
