@@ -1,6 +1,6 @@
 # Archloom UI Design Specification — V01
 
-Status: REVIEW DRAFT — 26 November 2026, except the UI-04 through UI-10 approvals below. Other newly composed mock PNGs and numeric layout targets await user visual approval. Approval of a mock does not authorize additional functionality.
+Status: REVIEW DRAFT — 26 November 2026, except the UI-04 through UI-10 approvals below, including UI-04 V02 and UI-07 V02. Other newly composed mock PNGs and numeric layout targets await user visual approval. Approval of a mock does not authorize additional functionality.
 
 ## Authority and scope
 The current approved feature specification owns behavior and security. The latest user-approved UI contract and its PNG own appearance. Repository design tokens and shared UIC/SIC contracts govern implementation. If these conflict, report the conflict before changing code. A mock never authorizes extra functionality.
@@ -15,10 +15,12 @@ References are sanitized copies of the screenshots provided by the user. Generat
 | UI-02 | Authentication | Desktop sign-in and sign-up visually approved; tablet/mobile and authentication acceptance pending | [Contract](contracts/UI-02.md) |
 | UI-03 | Editor home | Desktop visually approved; tablet/mobile and functional acceptance pending | [Contract](contracts/UI-03.md) |
 | UI-04 | Editor workspace | V01 demonstrated workspace accepted; AI and functional review pending | [Contract](contracts/UI-04.md) |
+| UI-04 V02 | Navbar save (13.04, 13.05) | Visual reference approved 3 December 2026; implementation not authorized; runtime verification NOT RUN; [desktop](mocks/UI-04-V02-desktop.png), [tablet](mocks/UI-04-V02-tablet.png), [mobile](mocks/UI-04-V02-mobile.png), [design direction](mocks/UI-04-V02-approved-desktop-direction.png) | [Contract](contracts/UI-04-V02.md) |
 | UI-05 | Project sidebar | V01 owned sidebar accepted; incoming roles and functional review pending | [Contract](contracts/UI-05.md) |
 | UI-06 | Component library | V01 desktop and tablet/mobile panel accepted; responsive diagram checks pending | [Contract](contracts/UI-06.md) |
 | UI-07A | Connect nodes panel | Desktop and tablet visual layouts accepted; mobile review and functional gates pending; [desktop mock](mocks/UI-07A-connect-panel.png), [mobile mock](mocks/UI-07A-mobile-connect-panel.png) | [Contract](contracts/UI-07A.md) |
 | UI-07 | Nodes and connections | V01 desktop accepted; tablet/mobile usability checks pending | [Contract](contracts/UI-07.md) |
+| UI-07 V02 | Diagram persistence lifecycle | Visual reference approved 3 December 2026; implementation not authorized; runtime verification NOT RUN; [idle](mocks/UI-07-V02-idle.png), [editing](mocks/UI-07-V02-editing.png), [saving](mocks/UI-07-V02-saving.png), [saved](mocks/UI-07-V02-saved.png), [autosaved](mocks/UI-07-V02-autosaved.png), [unknown](mocks/UI-07-V02-unknown.png), [conflict](mocks/UI-07-V02-conflict.png), [viewer](mocks/UI-07-V02-viewer.png), [loading](mocks/UI-07-V02-loading.png), [load-error](mocks/UI-07-V02-load-error.png), [validation-error](mocks/UI-07-V02-validation-error.png), [discard-navigation-desktop](mocks/UI-07-V02-discard-navigation-desktop.png), [discard-navigation-mobile](mocks/UI-07-V02-discard-navigation-mobile.png), [discard-reload-desktop](mocks/UI-07-V02-discard-reload-desktop.png), [discard-reload-mobile](mocks/UI-07-V02-discard-reload-mobile.png) | [Contract](contracts/UI-07-V02.md) |
 | UI-08 | Share project | V01 visual implementation approved; Copy link approved | [Contract](contracts/UI-08.md) |
 | UI-09 | Access denied and errors | V01 reference approved; final implementation review pending | [Contract](contracts/UI-09.md) |
 | UI-10 | Project access email | Visual design and copy approved on 29 November 2026; email-client rendering pending | [Preview](previews/UI-10-email-preview.html) |
