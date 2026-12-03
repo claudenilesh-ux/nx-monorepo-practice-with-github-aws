@@ -8,7 +8,7 @@
 - Feature branch / PR: `feature/diagram-frontend-manual-save`; PR targeting `dev`
 - Tested implementation SHA: `6103574bd2905644781ba08433564b2a6b156081`
 - Report-only commit: the commit that records this SHA
-- Review corrections G1–G3: made on top of `31059020b67c49e24c674d73623d5913e13b54ca`; correction commit recorded by the following report-only commit; see Independent review corrections
+- Review corrections G1–G3: made on top of `31059020b67c49e24c674d73623d5913e13b54ca`; tested correction commit `c13ef8768009975f4feeaa2761250d18d3dada6c`, recorded by a report-only commit; see Independent review corrections
 - Implementation status: **COMPLETE** (local, isolated environment)
 - Acceptance: V03 navbar visual direction accepted by the developer on 2026-12-03; final technical acceptance **PENDING**. Independent source review of `31059020b67c49e24c674d73623d5913e13b54ca` raised G1–G3; corrections and design decisions approved for publication by the developer on 2026-12-03, subject to independent source review
 
