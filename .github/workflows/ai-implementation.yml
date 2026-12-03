@@ -1,0 +1,75 @@
+name: Archloom Claude implementation (dormant)
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/ai-implementation.yml'
+      - 'tools/ai-implementation/**'
+  workflow_dispatch:
+    inputs:
+      feature_branch:
+        description: Developer-prepared feature branch
+        required: true
+        type: string
+      head_sha:
+        description: Exact prepared feature commit
+        required: true
+        type: string
+      base_sha:
+        description: Exact dev baseline
+        required: true
+        type: string
+      spec_sha:
+        description: Developer-approved specification commit
+        required: true
+        type: string
+      spec_path:
+        description: Exact approved specification path
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: archloom-implementation-${{ github.event.pull_request.number || inputs.feature_branch || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  policy-test:
+    name: Implementation policy tests (no AI)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: node --test tools/ai-implementation/*.test.mjs
+  preflight:
+    name: Developer-dispatched preflight (execution disabled)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'claudenilesh-ux' && github.triggering_actor == 'claudenilesh-ux'
+    needs: policy-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Verify approved request, then stop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FEATURE_BRANCH: ${{ inputs.feature_branch }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          BASE_SHA: ${{ inputs.base_sha }}
+          SPEC_SHA: ${{ inputs.spec_sha }}
+          SPEC_PATH: ${{ inputs.spec_path }}
+        run: node tools/ai-implementation/preflight.mjs
+      # No agent action, secret reference, write token or automatic publication.
+      # Activation is a separate reviewed code change, not a variable toggle.

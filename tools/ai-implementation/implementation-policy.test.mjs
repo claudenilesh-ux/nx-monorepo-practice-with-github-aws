@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validateRequest,validateRefs,validatePreparedBranch,assertActivationDisabled,repository,repositoryId} from './implementation-policy.mjs';
+const head='a'.repeat(40),base='b'.repeat(40),spec='c'.repeat(40),path='docs/context/feature-specs/13-diagram-persistence/05-next-unit.spec.md';
+const r={repository,repositoryId:String(repositoryId),event:'workflow_dispatch',ref:'refs/heads/main',actor:'claudenilesh-ux',triggeringActor:'claudenilesh-ux',branch:'feature/next-unit',head,base,spec,path};
+const ref=(name,sha)=>({ref:'refs/heads/'+name,object:{type:'commit',sha}});
+const prepared={baseAncestor:true,specAncestor:true,specUnchanged:true,specBytes:100,changes:[{status:'A',path,approvedPath:path}]};
+test('accept exact authorized dispatch',()=>assert.equal(validateRequest(r),r));
+test('reject other actor, rerun actor, repository, event or ref',()=>{for(const v of [{actor:'outsider'},{triggeringActor:'outsider'},{repositoryId:'0'},{event:'issue_comment'},{ref:'refs/heads/dev'}])assert.throws(()=>validateRequest({...r,...v}));});
+test('reject invalid branch, commit and spec path',()=>{for(const v of [{branch:'main'},{branch:'infra/x'},{branch:'feature/../main'},{head:'HEAD'},{base:head},{path:'docs/context/feature-specs/../01-a.spec.md'}])assert.throws(()=>validateRequest({...r,...v}));});
+test('accept exact current feature and dev references',()=>validateRefs(r,ref('dev',base),ref(r.branch,head)));
+test('reject stale base and branch reference',()=>{assert.throws(()=>validateRefs(r,ref('dev',head),ref(r.branch,head)));assert.throws(()=>validateRefs(r,ref('dev',base),ref(r.branch,base)));});
+test('accept spec-only prepared branch',()=>validatePreparedBranch(prepared));
+test('reject changed spec, missing ancestry and oversized evidence',()=>{for(const v of [{baseAncestor:false},{specAncestor:false},{specUnchanged:false},{specBytes:0},{specBytes:100001}])assert.throws(()=>validatePreparedBranch({...prepared,...v}));});
+test('reject unrelated or protected changes',()=>{for(const changes of [[],[{status:'M',path,approvedPath:path}],[...prepared.changes,{status:'A',path:'.github/workflows/ci.yml',approvedPath:path}]])assert.throws(()=>validatePreparedBranch({...prepared,changes}));});
+test('live execution always fails closed',()=>assert.throws(assertActivationDisabled,/CLAUDE_EXECUTION_DISABLED/));
