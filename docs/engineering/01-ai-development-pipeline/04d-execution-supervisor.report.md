@@ -1,0 +1,3 @@
+# 04D — Supervisor implementation report
+
+PARTIAL: synthetic lease infrastructure and fixed process test harness authored with 14 test cases; expected combined suite 79. No local or hosted run claimed yet. Dependency PR #31 pending; branch baseline a8eb8532d2ea2494cb0e0702df5cb7c6e33aef23. No real agent, paid API, credentials, publication or merge capability. Synthetic grant registration and process exit attestation are fixture interfaces, not real authorization or OS identity proofs. Local SQLite concurrency and fencing are per database; controller state integration, real lease lifecycle, actual sandbox and subscription entitlement remain pending. Existing CI and product untouched.
