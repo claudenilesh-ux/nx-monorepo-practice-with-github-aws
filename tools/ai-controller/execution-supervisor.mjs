@@ -43,8 +43,8 @@ export class SyntheticLeaseLedger{
       this.#db.exec('PRAGMA busy_timeout=2000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;');
       this.#tx(()=>{
         const v=this.#db.prepare('PRAGMA user_version').get().user_version;
-        assert(v===0||v===1,'Unsupported lease schema');
-        if(v===0)this.#db.exec("CREATE TABLE grants(nonce TEXT PRIMARY KEY, pr INTEGER NOT NULL, digest TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0 CHECK(used IN(0,1))) STRICT; CREATE TABLE leases(pr INTEGER PRIMARY KEY, fence INTEGER NOT NULL CHECK(fence>0), owner TEXT NOT NULL, nonce TEXT NOT NULL REFERENCES grants(nonce), deadline INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN('RESERVED','RUNNING','QUARANTINED','FINISHED')), process_id INTEGER, last_time INTEGER NOT NULL) STRICT; CREATE TABLE audit(seq INTEGER PRIMARY KEY, pr INTEGER NOT NULL, fence INTEGER NOT NULL, event TEXT NOT NULL, at INTEGER NOT NULL) STRICT; PRAGMA user_version=1;");
+        assert(v===0||v===2,'Unsupported lease schema; do not migrate active leases');
+        if(v===0)this.#db.exec("CREATE TABLE grants(nonce TEXT PRIMARY KEY, pr INTEGER NOT NULL, digest TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0 CHECK(used IN(0,1))) STRICT; CREATE TABLE leases(pr INTEGER PRIMARY KEY, fence INTEGER NOT NULL CHECK(fence>0), owner TEXT NOT NULL, nonce TEXT NOT NULL REFERENCES grants(nonce), deadline INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN('RESERVED','STARTING','RUNNING','QUARANTINED','FINISHED')), process_id INTEGER, last_time INTEGER NOT NULL) STRICT; CREATE TABLE audit(seq INTEGER PRIMARY KEY, pr INTEGER NOT NULL, fence INTEGER NOT NULL, event TEXT NOT NULL, at INTEGER NOT NULL) STRICT; PRAGMA user_version=2;");
       });
     }catch(e){this.#db.close();throw e;}
   }
@@ -54,7 +54,7 @@ export class SyntheticLeaseLedger{
   #match(token,now){
     assert(token&&pos(token.pr)&&pos(token.fence)&&id(token.owner)&&id(token.nonce)&&time(now),'Invalid lease token');
     const r=this.#row(token.pr);
-    assert(r&&r.fence===token.fence&&r.owner===token.owner&&r.nonce===token.nonce,'STALE_FENCE');
+    assert(r&&r.fence===token.fence&&r.owner===token.owner&&r.nonce===token.nonce&&r.deadline===token.deadline,'STALE_FENCE');
     assert(now>=r.last_time,'CLOCK_REGRESSION');
     return r;
   }
@@ -79,19 +79,31 @@ export class SyntheticLeaseLedger{
       return Object.freeze({pr:g.pr,fence,owner,nonce:g.nonce,deadline:g.expiresAt});
     });
   }
+  // Durable start intent must precede every synthetic spawn. A crash here
+  // leaves an unreclaimable STARTING lease, even if no child was created.
+  beginStart(token,now){
+    return this.#tx(()=>{const r=this.#match(token,now);assert(r.status==='RESERVED'&&now<r.deadline,'NOT_STARTABLE');this.#db.prepare("UPDATE leases SET status='STARTING',last_time=? WHERE pr=?").run(now,r.pr);this.#audit(r.pr,r.fence,'STARTING',now);});
+  }
   markRunning(token,{now,processId}){
     assert(pos(processId),'Invalid synthetic process identity');
-    return this.#tx(()=>{const r=this.#match(token,now);assert(r.status==='RESERVED'&&now<r.deadline,'NOT_STARTABLE');this.#db.prepare("UPDATE leases SET status='RUNNING',process_id=?,last_time=? WHERE pr=?").run(processId,now,r.pr);this.#audit(r.pr,r.fence,'RUNNING',now);});
+    return this.#tx(()=>{const r=this.#match(token,now);assert(r.status==='STARTING'&&now<r.deadline,'NOT_STARTABLE');this.#db.prepare("UPDATE leases SET status='RUNNING',process_id=?,last_time=? WHERE pr=?").run(processId,now,r.pr);this.#audit(r.pr,r.fence,'RUNNING',now);});
   }
   checkFence(token,now){
-    return this.#tx(()=>{const r=this.#match(token,now);assert(['RESERVED','RUNNING'].includes(r.status)&&now<r.deadline,'LEASE_NOT_ACTIVE');return true;});
+    return this.#tx(()=>{const r=this.#match(token,now);assert(['RESERVED','STARTING','RUNNING'].includes(r.status)&&now<r.deadline,'LEASE_NOT_ACTIVE');this.#db.prepare('UPDATE leases SET last_time=? WHERE pr=?').run(now,r.pr);return true;});
   }
   quarantine(token,now){
-    return this.#tx(()=>{const r=this.#match(token,now);assert(['RESERVED','RUNNING'].includes(r.status),'NOT_QUARANTINABLE');this.#db.prepare("UPDATE leases SET status='QUARANTINED',last_time=? WHERE pr=?").run(now,r.pr);this.#audit(r.pr,r.fence,'QUARANTINED',now);});
+    return this.#tx(()=>{const r=this.#match(token,now);assert(['RESERVED','STARTING','RUNNING'].includes(r.status),'NOT_QUARANTINABLE');this.#db.prepare("UPDATE leases SET status='QUARANTINED',last_time=? WHERE pr=?").run(now,r.pr);this.#audit(r.pr,r.fence,'QUARANTINED',now);});
   }
   // Synthetic observed-exit contract only; never trust this as OS proof in live mode.
   finishSynthetic(token,{now,processId,exitObserved}){
     return this.#tx(()=>{const r=this.#match(token,now);assert(r.status==='RUNNING'&&r.process_id===processId&&exitObserved===true&&now<r.deadline,'EXIT_NOT_VERIFIED');this.#db.prepare("UPDATE leases SET status='FINISHED',last_time=? WHERE pr=?").run(now,r.pr);this.#audit(r.pr,r.fence,'FINISHED',now);});
+  }
+  // Explicit recovery on owner-trusted local supervisor startup. Never
+  // infer death from elapsed time or PID absence, never kill a saved PID.
+  // This may quarantine a still-running worker, but cannot release its lease.
+  recoverUncertain(pr,now){
+    assert(time(now),'Invalid recovery clock');
+    return this.#tx(()=>{const r=this.#row(pr);assert(r,'Unknown execution unit');assert(now>=r.last_time,'CLOCK_REGRESSION');if(['RESERVED','STARTING','RUNNING'].includes(r.status)){this.#db.prepare("UPDATE leases SET status='QUARANTINED',last_time=? WHERE pr=?").run(now,pr);this.#audit(pr,r.fence,'RECOVERY_QUARANTINE',now);}return this.#row(pr).status;});
   }
   read(pr){return this.#tx(()=>{const r=this.#row(pr);return r?{...r}:null;});}
   history(pr){assert(pos(pr));return this.#tx(()=>this.#db.prepare('SELECT fence,event,at FROM audit WHERE pr=? ORDER BY seq').all(pr));}
