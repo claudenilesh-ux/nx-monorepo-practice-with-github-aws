@@ -350,9 +350,9 @@ Receipt retention clarification C1 (appended to the spec, distinct from the appr
 
 Publication process limitation: the pre-commit secret scanner failed on an invalid regular expression and the script treated that failure as clean, allowing the correction commit to be pushed before a successful scan. The agent reported a subsequent clean scan, including comparison against 37 private local values; that comparison was not independently reproduced. Future publication checks must fail closed on scanner execution errors, distinguish clean results from findings and execution failures, and block publication until a successful clean scan is obtained. This is a workflow improvement, not a claim that the scanner has been fixed.
 
-## 3L. Feature 13.04 — Frontend integration and manual save (local verification 2026-12-03, acceptance PENDING)
+## 3L. Feature 13.04 — Frontend integration and manual save (published 2026-12-03, final technical acceptance PENDING)
 
-Spec `f98ff2428d701adaca6cbe2ed468fe4d5c521b42` plus Amendment A1 (navbar revision, UI-04 V03 / UI-07 V03) on `feature/diagram-frontend-manual-save`; implementation commit recorded in the following report-only commit; PR targets `dev`; not merged. Full evidence: `feature-specs/13-diagram-persistence/04-frontend-manual-save.report.md`. All results agent-reported.
+Spec `f98ff2428d701adaca6cbe2ed468fe4d5c521b42` plus Amendment A1 (navbar revision, UI-04 V03 / UI-07 V03) on `feature/diagram-frontend-manual-save`; implementation commit `6103574bd2905644781ba08433564b2a6b156081`; PR targets `dev`; not merged. Full evidence: `feature-specs/13-diagram-persistence/04-frontend-manual-save.report.md`. All results agent-reported.
 
 | Gate | State | Evidence |
 |---|---|---|

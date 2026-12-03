@@ -6,7 +6,7 @@
 - Approved spec commit SHA / approval reference: `f98ff2428d701adaca6cbe2ed468fe4d5c521b42`, plus Amendment A1 (navbar revision, developer direction 2026-12-03), appended after the approved text
 - Integration branch and base SHA: `dev`, `d611b9131c5780ef05126b45790cafebe6ddda0d`
 - Feature branch / PR: `feature/diagram-frontend-manual-save`; PR targeting `dev`
-- Tested implementation SHA: recorded in the following report-only commit
+- Tested implementation SHA: `6103574bd2905644781ba08433564b2a6b156081`
 - Report-only commit: the commit that records this SHA
 - Implementation status: **COMPLETE** (local, isolated environment)
 - Acceptance: V03 navbar visual direction accepted by the developer on 2026-12-03; final technical acceptance **PENDING** independent GitHub source review
