@@ -98,6 +98,8 @@ export function verifyCheckoutLog(raw,expected) {
 }
 function verifyRun(reader,r,current,bundle) {
   const {run,jobs}=bundle;
+  // Bind job provenance before retrieving logs, not after.
+  assert(jobs.every(j=>j.run_id===run.id&&j.run_attempt===run.run_attempt&&j.head_sha===r.head&&j.status==='completed'&&j.conclusion==='success'),'Wrong job provenance');
   for(const name of ['Secret scan','Quality checks']){
     const j=jobs.find(x=>x.name===name);
     assert(j&&j.steps?.[1]?.name==='Run '+checkout&&j.steps[1].conclusion==='success','Missing pinned checkout step');
@@ -114,7 +116,7 @@ function verifyRun(reader,r,current,bundle) {
   assert(current.pr.head.repo.id===repositoryId&&current.pr.base.repo.id===repositoryId,'Unexpected repository');
   const normalized={...run,pull_requests:run.pull_requests.length?run.pull_requests:[assoc]};
   const compactRun={id:normalized.id,workflow_id:normalized.workflow_id,path:normalized.path,event:normalized.event,repository:{id:normalized.repository.id},head_repository:{id:normalized.head_repository.id},head_sha:normalized.head_sha,status:normalized.status,conclusion:normalized.conclusion,run_attempt:normalized.run_attempt,pull_requests:[assoc]};
-  const compactJobs=jobs.map(j=>({name:j.name,head_sha:j.head_sha,run_id:j.run_id,run_attempt:j.run_attempt,status:j.status,conclusion:j.conclusion}));
+  const compactJobs=jobs.map(j=>({name:j.name,head_sha:j.head_sha,run_id:j.run_id,run_attempt:j.run_attempt,status:j.status,conclusion:j.conclusion})).sort((a,b)=>a.name.localeCompare(b.name));
   validateCI([compactRun],compactJobs,r);
   return {runs:[compactRun],jobs:compactJobs};
 }
