@@ -1,6 +1,6 @@
 # Archloom — Progress Tracker
 
-Updated: 2026-12-03 | Target branch: `dev` | Current unit: **Feature 12B — DONE (local acceptance), 12B.06 closed with G1 and G2 corrected (tracker 3I-2); production-only items remain OPEN; Feature 13.01 — DONE (local acceptance), PR #16 merged into dev; 13.02 DONE (local acceptance), PR #18 merged into dev; 13.03 DONE (local acceptance), PR #20 merged into dev; 13.04 implemented, locally verified and published for independent source review; final technical acceptance PENDING (3L)**
+Updated: 2026-12-03 | Target branch: `dev` | Current unit: **Feature 12B — DONE (local acceptance), 12B.06 closed with G1 and G2 corrected (tracker 3I-2); production-only items remain OPEN; Feature 13.01 — DONE (local acceptance), PR #16 merged into dev; 13.02 DONE (local acceptance), PR #18 merged into dev; 13.03 DONE (local acceptance), PR #20 merged into dev; 13.04 published for review (PR #22); review corrections G1–G3 locally verified and published to PR #22; final technical acceptance PENDING (3L)**
 
 ## 1. Current focus
 
@@ -362,6 +362,8 @@ Spec `f98ff2428d701adaca6cbe2ed468fe4d5c521b42` plus Amendment A1 (navbar revisi
 | V6 | PASS for the V03 navbar direction | Developer acceptance 2026-12-03; final technical acceptance pending independent source review |
 
 Ordinary persistence remains disabled until 13.06 and autosave is not implemented. Outstanding ordinary-activation gate: Browser Back/Forward draft loss. Next: independent source review of the PR; no merge without separate developer approval; 13.05 starts only after acceptance.
+
+Independent source review of `31059020b67c49e24c674d73623d5913e13b54ca` (2026-12-03) raised G1 (strict error envelope), G2 (access lifecycle and late results) and G3 (conclusive project denial). Corrected locally: frontend tests 187/187, typecheck, lint and both builds PASS; Reload latest and the validation card verified at 390×844 with the drawer open; live revocation then Save showed the access-denied screen. Publication authorized by the developer 2026-12-03; independent source review of the corrections and final acceptance PENDING.
 
 ## 4. Open acceptance gates
 

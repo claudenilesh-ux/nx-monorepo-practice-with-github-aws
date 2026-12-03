@@ -499,8 +499,9 @@ export default function Editor({
         )}
       </main>
     );
-  if (projectId && (access.status === 'unavailable' || access.status === 'error')) {
-    const denied = access.status === 'unavailable';
+  // The Diagram Service can learn of a removed access before the next project check does.
+  if (projectId && (access.status === 'unavailable' || access.status === 'error' || diagram.phase === 'denied')) {
+    const denied = access.status === 'unavailable' || diagram.phase === 'denied';
     return <main className="access-state"><section className="access-card" aria-labelledby="access-title">
       <span className="access-icon" aria-hidden="true">{denied ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg> : warningIcon}</span>
       <h1 id="access-title">{denied ? "You don't have access to this workspace." : 'Unable to verify project access.'}</h1>
@@ -650,7 +651,7 @@ export default function Editor({
                     <span className="access-icon" aria-hidden="true">{warningIcon}</span>
                     <h1>Unable to load diagram.</h1>
                     <p>Check your connection and try again.</p>
-                    <Button onClick={() => void diagram.load().then(keepFocus)}>Retry load</Button>
+                    <Button disabled={access.status !== "loaded"} onClick={() => void diagram.load().then(keepFocus)}>Retry load</Button>
                   </section></div>}
                   {notice && <section className="diagram-card" role="alert">
                     <strong>{notice.title}</strong>
@@ -703,7 +704,7 @@ export default function Editor({
             ? "Your local draft will be replaced by the latest server version. The draft is kept until that version has loaded. If a save is still pending, reloading does not guarantee it is cancelled."
             : "Your unsaved changes will be discarded. If a save is still pending, leaving does not guarantee it is cancelled."}</p>
           <Button slot="footer" variant="secondary" onClick={() => setDiscard(null)}>{discarding?.proceed === null ? "Cancel" : "Stay here"}</Button>
-          <Button slot="footer" variant="destructive" onClick={confirmDiscard}>{discarding?.proceed === null ? "Discard and reload" : "Leave and discard"}</Button>
+          <Button slot="footer" variant="destructive" disabled={discarding?.proceed === null && access.status !== "loaded"} onClick={confirmDiscard}>{discarding?.proceed === null ? "Discard and reload" : "Leave and discard"}</Button>
         </Modal>}
         {(access.status === 'loaded' || access.status === 'loading') && selected?.accessRole === 'OWNER' && shareKey === currentShareKey && !!shareKey &&
           <ShareDialog key={shareKey} projectId={selected.id} projectName={selected.name} api={client()} suspended={access.status !== 'loaded'} onClose={() => { setShareKey(''); queueMicrotask(() => shareButton.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus()); }} onUnauthorized={() => rejectSession(identity)} onAccessLost={() => { setShareKey(''); access.revalidate(); }} />}

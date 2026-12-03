@@ -150,6 +150,45 @@ it('retries an uncertain save with the identical body', async () => {
   await view.findByText('Saved');
   expect(calls('PUT')[1][1]?.body).toBe(calls('PUT')[0][1]?.body);
 });
+it.each([
+  [400, { code: 'VALIDATION_ERROR' }],
+  [403, { code: 'FORBIDDEN', message: '' }],
+  [409, { code: 'REVISION_CONFLICT', message: 'x' }],
+])('keeps the submitted operation after a malformed %i rejection', async (status, error) => {
+  const view = await open();
+  edit();
+  put = () => json({ error }, status);
+  fireEvent.click(view.getByText('Save'));
+  await view.findByText('Save outcome unknown');
+  put = body => json({ operationId: body.operationId, revision: 1, updatedAt: project.createdAt });
+  fireEvent.click(view.getByText('Retry save'));
+  await view.findByText('Saved');
+  expect(calls('PUT')[1][1]?.body).toBe(calls('PUT')[0][1]?.body);
+});
+const notFound = () => json({ error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found' } }, 404);
+const denial = "You don't have access to this workspace.";
+const detailCalls = () => jest.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(project.id)).length;
+it.each(['GET', 'PUT'])('shows the access-denied screen after a not-found %s, also while the project check still allows it', async method => {
+  const normal = global.fetch;
+  if (method === 'GET') global.fetch = jest.fn(async (input, init) => String(input) === diagramUrl ? notFound() : normal(input, init)) as typeof fetch;
+  put = notFound;
+  const view = render(<Editor projectId={project.id} />);
+  if (method === 'PUT') {
+    await waitFor(() => expect(view.queryByText('Save')).toBeTruthy());
+    await waitFor(() => expect(view.queryByText('Loading diagram…')).toBeNull());
+    edit(); fireEvent.click(view.getByText('Save'));
+  }
+  expect(await view.findByText(denial)).toBeTruthy();
+  await waitFor(() => expect(detailCalls()).toBe(2)); // Project access is checked again.
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(view.getByText(denial)).toBeTruthy();
+  expect(view.queryByText('Unable to load diagram.')).toBeNull();
+  expect(view.queryByText('Retry load')).toBeNull();
+  expect(view.queryByLabelText('Project canvas')).toBeNull();
+  expect(calls('GET')).toHaveLength(1);
+  fireEvent.click(view.getByText('Back to Editor'));
+  expect(mockReplace).toHaveBeenCalledWith('/editor');
+});
 it('shows a load failure with a retry and no editable canvas', async () => {
   const normal = global.fetch;
   global.fetch = jest.fn(async (input, init) => String(input) === diagramUrl ? json({}, 500) : normal(input, init)) as typeof fetch;

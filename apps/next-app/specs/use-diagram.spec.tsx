@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { Suspense, startTransition, useEffect, useState, type ReactNode } from 'react';
 import { DiagramApiError, type DiagramApi, type DiagramErrorCode, type LoadedDiagram, type SaveReceipt } from '../src/app/editor/diagram-api';
 import { toFlow, type SaveRequest, type Snapshot } from '../src/app/editor/diagram-mapper';
 import { SAVED_FEEDBACK_MS, useDiagram } from '../src/app/editor/use-diagram';
@@ -175,7 +176,7 @@ it('suspends on 403 and continues with the draft when the same role is verified'
 it('clears everything on a conclusive not-found answer', async () => {
   const hook = await saving();
   await fail(0, 'PROJECT_NOT_FOUND');
-  expect(hook.result.current).toMatchObject({ phase: 'load-error', editable: false, unsafe: false, draft: graph() });
+  expect(hook.result.current).toMatchObject({ phase: 'denied', editable: false, unsafe: false, draft: graph() });
   expect(revalidateAccess).toHaveBeenCalledTimes(1);
   hook.rerender({ ...owner, role: null, access: 'unavailable' });
   expect(hook.result.current.scope).toBe('');
@@ -218,6 +219,128 @@ it('discards late answers after A to B to A and after an account switch', async 
   expect(hook.result.current).toMatchObject({ draft: graph(), unsafe: false });
   await fail(0, 'UNAUTHORIZED');
   expect(onUnauthorized).not.toHaveBeenCalled();
+});
+const revalidating: Props = { ...owner, access: 'loading' };
+const failed: Props = { ...owner, role: null, access: 'error' };
+const revoked: Props = { ...owner, role: null, access: 'unavailable' };
+const downgraded: Props = { ...owner, role: 'VIEWER' };
+
+it('stays denied after not-found through revalidation, and ignores a load that answers late', async () => {
+  const hook = await saving();
+  act(() => { void hook.result.current.load(); });
+  await fail(0, 'PROJECT_NOT_FOUND');
+  expect(loads[1].signal.aborted).toBe(true);
+  await settle(() => loads[1].resolve(loaded(graph(9))));
+  for (const props of [revalidating, owner, failed, revalidating, owner]) {
+    hook.rerender(props);
+    expect(hook.result.current).toMatchObject({ phase: 'denied', editable: false, draft: graph() });
+  }
+  await act(async () => { await hook.result.current.load(); });
+  expect(loads).toHaveLength(2);
+  // Only a new access lifecycle, after the project check agreed, starts over.
+  hook.rerender(revoked); hook.rerender({ ...revalidating, role: null }); hook.rerender(owner);
+  expect(loads).toHaveLength(3);
+});
+it.each(['first load', 'reload'])('is denied, not retryable, after not-found on the %s', async kind => {
+  const hook = kind === 'reload' ? await ready() : mount();
+  if (kind === 'reload') act(() => { void hook.result.current.load(); });
+  await settle(() => loads[loads.length - 1].reject(new DiagramApiError('PROJECT_NOT_FOUND')));
+  expect(hook.result.current).toMatchObject({ phase: 'denied', draft: graph() });
+});
+it.each<[string, Props]>([['a downgrade', downgraded], ['a revocation', revoked]])('ignores save errors that arrive after %s', async (_name, props) => {
+  const hook = await saving();
+  hook.rerender(props);
+  for (const code of ['UNAUTHORIZED', 'FORBIDDEN', 'PROJECT_NOT_FOUND'] as const) await fail(0, code);
+  expect(onUnauthorized).not.toHaveBeenCalled();
+  expect(revalidateAccess).not.toHaveBeenCalled();
+  expect(hook.result.current.draft).toEqual(graph());
+});
+it('ignores a first load that answers after a revocation', async () => {
+  const hook = mount();
+  hook.rerender(revoked);
+  await settle(() => loads[0].resolve(loaded(graph(1))));
+  expect(hook.result.current).toMatchObject({ scope: '', draft: graph() });
+});
+it('cancels obsolete work within the commit, before any passive effect', async () => {
+  const seen: boolean[] = [];
+  const hook = renderHook((props: Props) => {
+    useEffect(() => { if (props.role === 'VIEWER') seen.push(saves[0].signal.aborted); }, [props.role]);
+    return useDiagram({ ...props, api: () => api, onUnauthorized, revalidateAccess });
+  }, { initialProps: owner });
+  await settle(() => loads[0].resolve(loaded(graph(1))));
+  edit(hook, graph(1, 2)); act(() => hook.result.current.save());
+  hook.rerender(downgraded);
+  expect(seen).toEqual([true]);
+});
+/** Renders new access without committing it, so no effect runs: only the answer's own check can protect the state. */
+function mountUncommitted(next: Props) {
+  let change!: (props: Props) => void;
+  const never = new Promise<never>(() => undefined);
+  const hook = renderHook(() => {
+    const [props, setProps] = useState(owner); change = setProps;
+    const diagram = useDiagram({ ...props, api: () => api, onUnauthorized, revalidateAccess });
+    if (props === next) throw never;
+    return diagram;
+  }, { wrapper: ({ children }: { children: ReactNode }) => <Suspense fallback={null}>{children}</Suspense> });
+  return { hook, render: () => act(() => { startTransition(() => change(next)); }) };
+}
+it.each<[string, Props]>([['a downgrade', downgraded], ['a revocation', revoked], ['an access failure', failed]])('rejects a load that answers while %s is rendered but not committed', async (_name, next) => {
+  const { hook, render } = mountUncommitted(next);
+  render();
+  expect(loads[0].signal.aborted).toBe(false);
+  await settle(() => loads[0].resolve(loaded(graph(1))));
+  expect(hook.result.current).toMatchObject({ phase: 'loading', draft: graph() });
+});
+it.each<[string, Props]>([['a downgrade', downgraded], ['a revocation', revoked]])('rejects save answers while %s is rendered but not committed', async (_name, next) => {
+  const { hook, render } = mountUncommitted(next);
+  await settle(() => loads[0].resolve(loaded(graph(1))));
+  edit(hook as unknown as Hook, graph(1, 2)); act(() => hook.result.current.save());
+  render();
+  await fail(0, 'UNAUTHORIZED');
+  expect(onUnauthorized).not.toHaveBeenCalled();
+  expect(hook.result.current.status).toBe('saving');
+});
+it('refuses stale save and retry handlers, and manual loads, without verified access', async () => {
+  const hook = await saving();
+  await fail(0, 'UNAVAILABLE');
+  const stale = hook.result.current;
+  for (const props of [revalidating, failed, downgraded]) {
+    hook.rerender(props);
+    const before = loads.length;
+    act(() => { stale.retrySave(); stale.save(); });
+    if (props !== downgraded) await act(async () => { expect(await stale.load()).toBe(false); });
+    expect(saves).toHaveLength(1);
+    expect(loads).toHaveLength(before);
+  }
+});
+it('does not retry a first load while a 403 awaits revalidation', async () => {
+  const hook = mount();
+  await settle(() => loads[0].reject(new DiagramApiError('FORBIDDEN')));
+  await act(async () => { expect(await hook.result.current.load()).toBe(false); });
+  hook.rerender(revalidating); hook.rerender(owner);
+  act(() => { void hook.result.current.load(); });
+  expect(loads).toHaveLength(2);
+});
+it.each<[string, Props]>([['revalidation', revalidating], ['an access failure', failed]])('records a save that settles during %s for the same role only', async (_name, during) => {
+  const hook = await saving();
+  hook.rerender(during);
+  await settle(() => saves[0].resolve(receipt(0)));
+  hook.rerender(owner);
+  expect(hook.result.current).toMatchObject({ status: 'idle', unsafe: false, draft: graph(1, 2) });
+  edit(hook, graph(1, 2, 3)); act(() => hook.result.current.save());
+  expect(saves[1].request.expectedRevision).toBe(2);
+  hook.rerender(during);
+  await settle(() => saves[1].resolve(receipt(1)));
+  hook.rerender(downgraded);
+  expect(hook.result.current).toMatchObject({ phase: 'loading', saved: false, draft: graph() });
+});
+it('keeps the identical operation when a save becomes unknown during an access failure', async () => {
+  const hook = await saving();
+  hook.rerender(failed);
+  await fail(0, 'UNAVAILABLE');
+  hook.rerender(owner);
+  act(() => hook.result.current.retrySave());
+  expect(saves[1].body).toBe(saves[0].body);
 });
 it('ignores graph reports of a replaced canvas', async () => {
   const hook = await ready();

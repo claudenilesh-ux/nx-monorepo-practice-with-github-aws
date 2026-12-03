@@ -81,6 +81,33 @@ it('keeps the current revision of a conflict and treats mismatched errors as unk
     await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });
   }
 });
+const rejected = (error: unknown) => ({ error });
+it.each<[string, number, unknown]>([
+  ['no message', 400, rejected({ code: 'VALIDATION_ERROR' })],
+  ['an empty message', 400, rejected({ code: 'VALIDATION_ERROR', message: '' })],
+  ['a numeric message', 400, rejected({ code: 'VALIDATION_ERROR', message: 7 })],
+  ['no code', 400, rejected({ message: 'x' })],
+  ['a numeric code', 400, rejected({ code: 7, message: 'x' })],
+  ['an extra error field', 413, rejected({ code: 'PAYLOAD_TOO_LARGE', message: 'x', detail: 'y' })],
+  ['an extra envelope field', 403, { error: { code: 'FORBIDDEN', message: 'x' }, status: 403 }],
+  ['a text error', 404, rejected('PROJECT_NOT_FOUND')],
+  ['a null error', 404, rejected(null)],
+  ['no envelope', 404, { code: 'PROJECT_NOT_FOUND', message: 'x' }],
+  ['another status than its code', 404, rejected({ code: 'FORBIDDEN', message: 'x' })],
+  ['a revision outside a conflict', 409, rejected({ code: 'IDEMPOTENCY_KEY_REUSED', message: 'x', currentRevision: 1 })],
+  ['a conflict without a revision', 409, rejected({ code: 'REVISION_CONFLICT', message: 'x' })],
+  ['a text revision', 409, rejected({ code: 'REVISION_CONFLICT', message: 'x', currentRevision: '1' })],
+  ['a negative revision', 409, rejected({ code: 'REVISION_CONFLICT', message: 'x', currentRevision: -1 })],
+  ['a fractional revision', 409, rejected({ code: 'REVISION_CONFLICT', message: 'x', currentRevision: 1.5 })],
+  ['an oversized revision', 409, rejected({ code: 'REVISION_CONFLICT', message: 'x', currentRevision: 2_147_483_648 })],
+])('treats an error with %s as unknown', async (_name, status, body) => {
+  answer(status, body);
+  await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+});
+it.each([undefined, {}, { error: { code: 'FORBIDDEN' } }])('ends the session on any 401, also with the body %j', async body => {
+  answer(401, body);
+  await expect(api().load(projectId, live())).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+});
 it('never retries and never fetches without a token', async () => {
   const fetchMock = jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('offline'));
   await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });

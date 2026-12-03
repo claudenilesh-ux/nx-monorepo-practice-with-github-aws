@@ -44,13 +44,18 @@ export interface SaveReceipt { operationId: string; revision: number; updatedAt:
 const isRevision = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 2_147_483_647;
 const isTimestamp = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 
+/** Only the exact error contract is a definitive answer. Anything else proves nothing about what the service did. */
 function contractError(status: number, body: unknown): DiagramApiError {
+  // A rejected session ends here whatever the body says.
   if (status === 401) return new DiagramApiError('UNAUTHORIZED');
-  const error = exactRecord(body, ['error'])?.error as Record<string, unknown> | null | undefined;
-  const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : '';
-  if (!Object.prototype.hasOwnProperty.call(statuses, code) || statuses[code as keyof typeof statuses] !== status) return new DiagramApiError('UNAVAILABLE');
-  if (code !== 'REVISION_CONFLICT') return new DiagramApiError(code as DiagramErrorCode);
-  return isRevision(error?.currentRevision) ? new DiagramApiError(code, error.currentRevision) : new DiagramApiError('UNAVAILABLE');
+  const raw = exactRecord(body, ['error'])?.error;
+  const code = (raw as { code?: unknown } | null | undefined)?.code;
+  if (typeof code !== 'string' || !Object.prototype.hasOwnProperty.call(statuses, code) || statuses[code as keyof typeof statuses] !== status) return new DiagramApiError('UNAVAILABLE');
+  const conflict = code === 'REVISION_CONFLICT';
+  const error = exactRecord(raw, conflict ? ['code', 'message', 'currentRevision'] : ['code', 'message']);
+  if (!error || typeof error.message !== 'string' || !error.message) return new DiagramApiError('UNAVAILABLE');
+  if (!conflict) return new DiagramApiError(code as DiagramErrorCode);
+  return isRevision(error.currentRevision) ? new DiagramApiError('REVISION_CONFLICT', error.currentRevision) : new DiagramApiError('UNAVAILABLE');
 }
 
 /** Never retries. An aborted caller signal rejects with AbortError; every other failure is a DiagramApiError. */

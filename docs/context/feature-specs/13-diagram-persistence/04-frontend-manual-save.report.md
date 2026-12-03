@@ -8,10 +8,61 @@
 - Feature branch / PR: `feature/diagram-frontend-manual-save`; PR targeting `dev`
 - Tested implementation SHA: `6103574bd2905644781ba08433564b2a6b156081`
 - Report-only commit: the commit that records this SHA
+- Review corrections G1–G3: made on top of `31059020b67c49e24c674d73623d5913e13b54ca`; correction commit recorded by the following report-only commit; see Independent review corrections
 - Implementation status: **COMPLETE** (local, isolated environment)
-- Acceptance: V03 navbar visual direction accepted by the developer on 2026-12-03; final technical acceptance **PENDING** independent GitHub source review
+- Acceptance: V03 navbar visual direction accepted by the developer on 2026-12-03; final technical acceptance **PENDING**. Independent source review of `31059020b67c49e24c674d73623d5913e13b54ca` raised G1–G3; corrections and design decisions approved for publication by the developer on 2026-12-03, subject to independent source review
 
 All results below are agent-reported. There is no independent execution or CI evidence.
+
+## Independent review corrections (2026-12-03)
+
+Review base: `31059020b67c49e24c674d73623d5913e13b54ca`. Core architecture, serialization, save lifecycle, immutable operations and the V03 navbar were found satisfactory. The corrections and the design decisions below were approved for publication by the developer on 2026-12-03, subject to independent source review. The matrices and the Verification table further down describe the reviewed implementation unless this section replaces them.
+
+| ID | Finding | Correction | Status |
+|---|---|---|---|
+| G1 | Error responses were accepted without validating the whole envelope | `diagram-api.ts` accepts only `{ error: { code, message } }` with a non-empty text message and a code matching the HTTP status; `REVISION_CONFLICT` additionally requires a valid `currentRevision`, and no other code may carry one. Everything else is `UNAVAILABLE`, so a submitted operation stays unresolved and retryable. Any 401 still rejects the session | PASS (tests) |
+| G2 | Late results were checked against identity and project only, and manual load/retry trusted the last render | Results are accepted only for the identity, project, role and access they were requested under, read from the latest render, so this also holds before effects run. Cancellation moved to layout effects (within the commit). Load, Save and Retry save re-check verified access and scope when invoked. Retry load and Discard and reload are disabled while access is being checked | PASS (tests) |
+| G3 | `PROJECT_NOT_FOUND` showed "Unable to load diagram" with Retry load until the project check answered | New `denied` diagram phase: protected state is cleared and the existing access-denied screen is shown at once. It stays for that scope, also if the project check still allows access, which prevents a load/deny loop. A new access lifecycle (project check denies and later allows, or another project, role or session) starts a fresh load | PASS (tests; live revocation below) |
+
+Decision recorded under the approved in-flight revocation policy (13.03, option A): a save that settles while access is being revalidated, or while access cannot be verified, updates only the save bookkeeping of the same identity, project and role. Nothing is rendered while access is unverified, and a downgrade, denial or scope change still discards it. A load never applies while access cannot be verified. Same-role focus revalidation keeps the draft and the identical retry operation. `use-project-access.ts` is unchanged; no shared access-hook redesign was needed.
+
+Files: `src/app/editor/diagram-api.ts`, `src/app/editor/use-diagram.ts`, `src/app/editor/editor.tsx`, `specs/diagram-api.spec.ts`, `specs/use-diagram.spec.tsx`, `specs/editor-persistence.spec.tsx`, this report and the progress tracker. No backend, contract, dependency, migration, style or visual reference change.
+
+### Pre-publication access checks
+
+Rendered editor with persistence enabled and mocked services; temporary checks, 4/4 PASS, not committed.
+
+| Property | Observed |
+|---|---|
+| Content hidden while access cannot be verified | Project check 503: verification screen, no canvas and no Save, also while the following Retry was pending |
+| No new mutation during revalidation | Pending project check: canvas read-only, Save disabled, clicking it sent no PUT. The same-role graph stays visible read-only, as approved for focus revalidation |
+| Late answers cannot restore access | Save answered after a downgrade or a revocation: no Save, no "Saved"; Viewer stayed read-only, revoked access stayed on the denial screen |
+
+### Runtime checks on the corrected build
+
+Isolated production build, isolated services and databases, genuine Clerk development identities, one synthetic project (deleted afterwards).
+
+| Check at 390×844 unless stated | Result |
+|---|---|
+| Reload latest, mobile project drawer open | PASS: real 409 from a second tab; card `[29,584,332,135]`; a real click on Reload latest opened Discard and reload, and confirming it sent a GET (200, revision 3) and cleared the card with the drawer still open |
+| Validation-error card, drawer open | PASS: 501 nodes; card `[29,624,332,95]`, above the zoom bar; drawer tabs and project row hit-testable; no horizontal overflow; Save disabled |
+| Validation recovery | PASS: closed the drawer with the navbar toggle, deleted one selected node with the canvas control; card cleared and Save enabled at 500 nodes. The card itself has no action by design |
+| Revocation then Save (G3), Editor, 1440 wide | PASS: PUT 404 `PROJECT_NOT_FOUND`; access-denied screen, canvas removed; neither "Unable to load diagram." nor Retry load appeared at any DOM change during the following 3 s |
+
+The pre-existing overlap (Components over the drawer close button, zoom bar over New Project) is unchanged and remains a separate issue. Local, unpublished captures: `tmp/13-04/screens/r1-mobile-conflict-drawer.png`, `r1-mobile-validation-drawer.png`, `r1-revoked-save-denied.png`.
+
+### Verification after the corrections
+
+| Check | Result |
+|---|---|
+| Frontend tests (`npx jest --config jest.config.cts` in `apps/next-app`) | PASS: 12 suites, 187/187 (42 new) |
+| Control: new tests against the reviewed source | The new behaviour tests fail there (27 of 187 failed, a count that includes a few existing tests disturbed by those failures) |
+| TypeScript, ESLint, `git diff --check` | PASS; ESLint 0 errors, 1 pre-existing warning |
+| Builds | PASS: isolated flags and ordinary; no isolated origin in the ordinary build. Generated `next-env.d.ts` and `tsconfig.tsbuildinfo` changes reverted |
+| Backend tests, database integration | NOT RUN: no backend file changed |
+| Runtime downgrade, focus revalidation, unknown-outcome retry, tablet states | NOT RUN after the corrections; covered by tests, earlier runtime evidence is from the reviewed build |
+
+Test isolation: ordinary development servers were not restarted, the development Diagram database still has no relations, and the isolated stack was stopped. Autosave is not implemented, ordinary persistence stays disabled, and Browser Back/Forward draft loss remains an ordinary-activation gate.
 
 ## Objective and actual result
 
@@ -104,7 +155,7 @@ At 390×844 the first check **failed**: the 13.04 cards sat below the full-heigh
 |---|---|---|
 | Retry load | hit test reaches the button `[146,646,98,40]` | Clicked with the drawer open; the diagram loaded. Drawer close, tabs and first project row remain hit-testable |
 | Retry save | hit test reaches the button `[46,666,298,40]`; card ends above the zoom bar (`y=765`) | Clicked with the drawer open; same body hash resent, revision 1 replayed, "Saved" |
-| Reload latest, validation card | same `.diagram-card` rule | Not separately re-run after the fix |
+| Reload latest, validation card | same `.diagram-card` rule | Verified with the review corrections (see Independent review corrections) |
 
 Existing overlap, not introduced by 13.04: a build of the baseline `d611b9131c5780ef05126b45790cafebe6ddda0d` shows Components over the drawer's close button and the zoom bar over New Project (drawer `[12,72,272,760]`, Components `[248,89,113,40]`, zoom bar `[21,765,348,50]`). Unchanged.
 

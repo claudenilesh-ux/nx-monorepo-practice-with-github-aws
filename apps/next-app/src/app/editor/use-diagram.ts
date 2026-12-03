@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Edge } from '@xyflow/react';
 import { DiagramApiError, type DiagramApi } from './diagram-api';
 import { SCHEMA_VERSION, isSavable, snapshotKey, toSnapshot, type FlowNode, type SaveRequest, type Snapshot } from './diagram-mapper';
@@ -19,7 +19,8 @@ interface Operation { request: SaveRequest; startedAt: number; uncertain: boolea
 interface State {
   /** identity:project:role this state belongs to; '' when there is none. */
   scope: string;
-  phase: 'loading' | 'load-error' | 'ready';
+  /** denied: the service answered that this project does not exist for the caller. Final for this scope. */
+  phase: 'loading' | 'load-error' | 'denied' | 'ready';
   revision: number;
   /** Last server-confirmed snapshot. The editable graph lives in the canvas; draft is its latest logical snapshot. */
   baseline: Snapshot;
@@ -68,31 +69,43 @@ export function useDiagram(options: Options) {
     update({ ...initial, epoch: model.current.epoch + 1, ...patch });
   }, [update]);
 
-  /** The answer still belongs to what is on screen: same generation, identity and project. */
-  const isLive = (started: number, startedBase: string) => generation.current === started && current.current.base === startedBase;
+  /**
+   * The answer still belongs to the access it was requested under: same generation, identity, project and role. It reads the
+   * latest render, so it also holds for a render whose effects have not run yet.
+   */
+  const isLive = (started: number, scope: string) => {
+    const { base, role, access } = current.current;
+    return generation.current === started && access !== 'unavailable' && scope.startsWith(`${base}:`) && (!role || scope === `${base}:${role}`);
+  };
+  /** Access is verified right now for the scope the model holds. Reads refs, so a handler of an earlier render cannot act on it. */
+  const authorized = () => {
+    const { base, role, access } = current.current;
+    return !!base && !!role && access === 'loaded' && !model.current.suspended && model.current.scope === `${base}:${role}`;
+  };
+  const mayWrite = () => authorized() && current.current.role !== 'VIEWER' && model.current.reload !== 'loading';
 
   /** Answers about the caller rather than the diagram. Returns true when the state was replaced. */
   const accessFailure = (code: string) => {
     if (code === 'UNAUTHORIZED') { clear(); current.current.onUnauthorized(); return true; }
-    if (code === 'PROJECT_NOT_FOUND') { clear({ scope: model.current.scope, phase: 'load-error' }); current.current.revalidateAccess(); return true; }
+    if (code === 'PROJECT_NOT_FOUND') { clear({ scope: model.current.scope, phase: 'denied' }); current.current.revalidateAccess(); return true; }
     if (code === 'FORBIDDEN' || code === 'ACCESS_UNAVAILABLE') { update({ suspended: true }); current.current.revalidateAccess(); }
     return false;
   };
 
   const load = async (): Promise<boolean> => {
-    const { base: startedBase, projectId, api } = current.current;
-    if (!projectId || loadRequest.current) return false;
-    const started = generation.current;
+    const { projectId, api } = current.current;
+    if (!projectId || loadRequest.current || !authorized() || model.current.phase === 'denied') return false;
+    const started = generation.current, scope = model.current.scope;
     const controller = new AbortController(); loadRequest.current = controller;
     const replacing = model.current.phase === 'ready';
     update(replacing ? { reload: 'loading', saved: false } : { phase: 'loading' });
     try {
       const { revision, snapshot } = await api().load(projectId, controller.signal);
-      if (controller.signal.aborted || !isLive(started, startedBase)) return false;
+      if (controller.signal.aborted || !isLive(started, scope) || current.current.access === 'error') return false;
       update({ phase: 'ready', revision, baseline: snapshot, draft: snapshot, dragging: false, epoch: model.current.epoch + 1, status: 'idle', operation: null, saved: false, reload: 'idle' });
       return true;
     } catch (error) {
-      if (controller.signal.aborted || !isLive(started, startedBase)) return false;
+      if (controller.signal.aborted || !isLive(started, scope) || current.current.access === 'error') return false;
       if (!accessFailure(error instanceof DiagramApiError ? error.code : 'UNAVAILABLE')) update(replacing ? { reload: 'failed' } : { phase: 'load-error' });
       return false;
     } finally { if (loadRequest.current === controller) loadRequest.current = null; }
@@ -101,20 +114,20 @@ export function useDiagram(options: Options) {
   const loadRef = useRef(load); loadRef.current = load;
 
   const send = async (operation: Operation) => {
-    const { base: startedBase, projectId, api } = current.current;
+    const { projectId, api } = current.current;
     if (!projectId || saveRequest.current) return;
-    const started = generation.current;
+    const started = generation.current, scope = model.current.scope;
     const controller = new AbortController(); saveRequest.current = controller;
     update({ status: 'saving', operation, saved: false });
     try {
       const receipt = await api().save(projectId, operation.request, controller.signal);
-      if (!isLive(started, startedBase)) return;
+      if (!isLive(started, scope)) return;
       // Only the submitted snapshot is confirmed; edits made meanwhile stay dirty.
       const baseline = operation.request.snapshot;
       const clean = !model.current.dragging && snapshotKey(baseline) === snapshotKey(model.current.draft);
       update({ status: 'idle', operation: null, revision: receipt.revision, baseline, saved: clean });
     } catch (error) {
-      if (!isLive(started, startedBase)) return;
+      if (!isLive(started, scope)) return;
       const code = error instanceof DiagramApiError ? error.code : 'UNAVAILABLE';
       if (accessFailure(code)) return;
       if (code === 'REVISION_CONFLICT') update({ status: 'conflict', operation: null });
@@ -126,7 +139,8 @@ export function useDiagram(options: Options) {
     } finally { if (saveRequest.current === controller) saveRequest.current = null; }
   };
 
-  useEffect(() => {
+  // Layout effects: obsolete work is cancelled within the commit that changes access, before any late answer can run.
+  useLayoutEffect(() => {
     if (!base || access === 'unavailable') { if (model.current.scope) clear(); return; }
     if (model.current.scope && !model.current.scope.startsWith(`${base}:`)) clear();
     if (access === 'error') {
@@ -141,7 +155,7 @@ export function useDiagram(options: Options) {
     else if (model.current.suspended) update({ suspended: false });
     if (model.current.phase === 'loading') void loadRef.current();
   }, [base, role, access, clear, update]);
-  useEffect(() => () => {
+  useLayoutEffect(() => () => {
     generation.current++;
     loadRequest.current?.abort(); loadRequest.current = null;
     saveRequest.current?.abort(); saveRequest.current = null;
@@ -149,7 +163,7 @@ export function useDiagram(options: Options) {
   }, []);
 
   // A stale state is never shown, not even for the render before the effect above clears it.
-  const visible = base && state.scope.startsWith(`${base}:`) && (!role || state.scope === `${base}:${role}`) ? state : initial;
+  const visible = base && access !== 'unavailable' && state.scope.startsWith(`${base}:`) && (!role || state.scope === `${base}:${role}`) ? state : initial;
   const ready = visible.phase === 'ready';
   const dirty = ready && snapshotKey(visible.draft) !== snapshotKey(visible.baseline);
   const invalid = dirty && !isSavable({ operationId: '00000000-0000-4000-8000-000000000000', expectedRevision: visible.revision, schemaVersion: SCHEMA_VERSION, snapshot: visible.draft });
@@ -185,14 +199,14 @@ export function useDiagram(options: Options) {
 
   const save = () => {
     // The model, not the render, decides: a second click in the same frame finds the request already started.
-    const { status, draft, baseline, revision, dragging, phase, suspended, reload } = model.current;
-    if (!canSave || saveRequest.current || phase !== 'ready' || suspended || dragging || reload === 'loading' || (status !== 'idle' && status !== 'rejected') || snapshotKey(draft) === snapshotKey(baseline)) return;
+    const { status, draft, baseline, revision, dragging, phase } = model.current;
+    if (!canSave || !mayWrite() || saveRequest.current || phase !== 'ready' || dragging || (status !== 'idle' && status !== 'rejected') || snapshotKey(draft) === snapshotKey(baseline)) return;
     const request: SaveRequest = { operationId: crypto.randomUUID(), expectedRevision: revision, schemaVersion: SCHEMA_VERSION, snapshot: draft };
     if (isSavable(request)) void send({ request, startedAt: Date.now(), uncertain: false });
   };
   const retrySave = () => {
     const { status, operation } = model.current;
-    if (!editable || saveRequest.current || status !== 'unknown' || !operation) return;
+    if (!mayWrite() || saveRequest.current || status !== 'unknown' || !operation) return;
     if (Date.now() - operation.startedAt >= RECEIPT_WINDOW_MS) update({ status: 'unconfirmed', operation: null });
     else void send(operation);
   };
