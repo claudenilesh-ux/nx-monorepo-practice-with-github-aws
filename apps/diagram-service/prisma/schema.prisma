@@ -1,4 +1,4 @@
-// Feature 13.01 foundation: no models yet. Diagram tables arrive in a later approved unit (13.03).
+// Feature 13.03. CHECK constraints live only in the migration SQL. Runtime roles receive grants from runtime-grants-test.sql.
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated"
@@ -8,4 +8,30 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+/// One diagram per project. projectId is the Project Service's UUID; there is no cross-service foreign key.
+model Diagram {
+  projectId     String                 @id @db.Uuid
+  snapshot      Json                   @db.JsonB
+  schemaVersion Int
+  revision      Int
+  createdAt     DateTime               @db.Timestamptz(3)
+  updatedAt     DateTime               @db.Timestamptz(3)
+  updatedBy     String
+  operations    DiagramSaveOperation[]
+}
+
+/// Receipt of one committed save. Every revision has exactly one, so pruning by revision caps receipts per diagram.
+model DiagramSaveOperation {
+  projectId   String   @db.Uuid
+  operationId String   @db.Uuid
+  actorId     String
+  requestHash String
+  revision    Int
+  committedAt DateTime @db.Timestamptz(3)
+  diagram     Diagram  @relation(fields: [projectId], references: [projectId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([projectId, operationId])
+  @@unique([projectId, revision])
 }

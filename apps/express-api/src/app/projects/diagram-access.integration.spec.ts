@@ -4,19 +4,19 @@ import { AddressInfo } from 'node:net';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { AccessRequest, signDiagramToken } from '../../../../../libs/diagram-access/src';
 import { disconnectPrisma, getPrisma } from '../database/prisma';
-import { diagramAccessRouter } from './diagram-access';
-import { changeProjectAccess, getAccessibleProject, revokeProjectAccess } from './projects.service';
+import { internalDiagramRouter, isolatedRole } from './diagram-access';
+import { changeProjectAccess, revokeProjectAccess } from './projects.service';
 
 const integration = process.env.RUN_DATABASE_TESTS === '1' ? describe : describe.skip;
 integration('diagram access resolution with isolated database (synthetic users)', () => {
-  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
   const user = () => `user_${randomUUID().replace(/-/g, '')}`;
   const [owner, editor, viewer, outsider] = [user(), user(), user(), user()];
   let server: ReturnType<express.Express['listen']>;
   let base: string;
   beforeAll(async () => {
     const app = express();
-    app.use('/internal/v1/diagram-access', diagramAccessRouter({ keys: { diagram: publicKey }, resolveRole: async (userId, id) => (await getAccessibleProject(userId, id)).accessRole }));
+    app.use('/internal/v1/diagram-access', internalDiagramRouter({ ...process.env, DIAGRAM_SERVICE_PUBLIC_KEYS: JSON.stringify({ 'isolated-test-spec': publicKey }) }));
     server = await new Promise((ready) => { const listener = app.listen(0, '127.0.0.1', () => ready(listener)); });
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/internal/v1/diagram-access/resolve`;
   });
@@ -28,7 +28,7 @@ integration('diagram access resolution with isolated database (synthetic users)'
 
   async function resolve(userId: string, projectId: string, action: AccessRequest['action']) {
     const request = { userId, projectId, action };
-    const response = await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${signDiagramToken(request, privateKey, 'diagram')}` }, body: JSON.stringify(request) });
+    const response = await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${signDiagramToken(request, privateKey, 'isolated-test-spec')}` }, body: JSON.stringify(request) });
     const body = (await response.json()) as { role?: string };
     return response.status === 200 ? `200 ${body.role}` : String(response.status);
   }
@@ -53,5 +53,13 @@ integration('diagram access resolution with isolated database (synthetic users)'
 
     await getPrisma().project.delete({ where: { id: project.id } });
     expect(await both(owner, project.id)).toEqual(['404', '404']);
+  });
+  it('reads no project when the live identity is not the expected one', async () => {
+    const project = await getPrisma().project.create({ data: { ownerId: owner, name: 'Diagram identity', slug: `test-${randomUUID()}` } });
+    const expected = { database: 'archloom_test', role: 'archloom_project_test' };
+    expect(await isolatedRole(getPrisma(), owner, project.id, expected)).toBe('OWNER');
+    for (const wrong of [{ ...expected, database: 'archloom' }, { ...expected, role: 'archloom_project_dev' }]) {
+      await expect(isolatedRole(getPrisma(), owner, project.id, wrong)).rejects.toThrow('Unexpected project database identity');
+    }
   });
 });
