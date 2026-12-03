@@ -1,0 +1,3 @@
+# 04 — Correction controller implementation report
+
+PARTIAL — dormant reducer, tests and credential-free workflow authored. 21 deterministic test cases cover happy path, revision identity, latest CI, native receipt rejection, blockers, path guards, idempotency, correction authorization, deadline, publication, three-round cap and acceptance. Hosted tests and full CI pending. No local execution claimed. No product, existing CI, agent activation or credentials changed. Trust adapter, durable state, concurrency lock, real clock, subscription execution and publication isolation remain unimplemented. Engineering report is tracker for this scope. No merge authorized.
