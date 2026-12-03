@@ -5,7 +5,7 @@ import { AddressInfo } from 'node:net';
 import { AccessRequest, signDiagramToken } from '../../../../../libs/diagram-access/src';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { signServiceToken } from '../../../../../libs/notification-events/src/service-token';
-import { diagramAccessRouter, diagramPublicKeys } from './diagram-access';
+import { diagramAccessRouter, diagramPublicKeys, internalDiagramRouter } from './diagram-access';
 import { ProjectError } from './projects.service';
 
 const pair = () => generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
@@ -99,5 +99,83 @@ describe('diagram verification key configuration', () => {
     expect(() => diagramPublicKeys(env({ d: diagram.privateKey }))).toThrow('Invalid service public key');
     expect(() => diagramPublicKeys(env({ d: generateKeyPairSync('rsa', { modulusLength: 1024, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } }).publicKey }))).toThrow();
     expect(() => diagramPublicKeys(env([diagram.publicKey]))).toThrow('Invalid service key configuration');
+  });
+});
+
+describe('isolated-test keys and the database profile', () => {
+  const url = 'postgresql://archloom_project_test:x@127.0.0.1:5432/archloom_test';
+  const isolated = { RUN_DATABASE_TESTS: '1', ARCHLOOM_DATABASE_PROFILE: 'test', DATABASE_URL: url };
+  const local = { ARCHLOOM_DATABASE_PROFILE: 'local', DATABASE_URL: 'postgresql://archloom_project_dev:x@127.0.0.1:5432/archloom' };
+  const reserved = { 'isolated-test-1': diagram.publicKey };
+  const ordinary = { 'diagram-local': diagram.publicKey };
+  const env = (keys: object | undefined, profile: object) => ({ ...profile, DIAGRAM_SERVICE_PUBLIC_KEYS: keys ? JSON.stringify(keys) : '' }) as NodeJS.ProcessEnv;
+
+  it('accepts reserved keys only in the isolated profile and ordinary keys only outside it', () => {
+    expect(Object.keys(diagramPublicKeys(env(reserved, isolated)))).toEqual(['isolated-test-1']);
+    for (const profile of [local, {}, { ARCHLOOM_DATABASE_PROFILE: 'cloud' }, { ...local, RUN_DATABASE_TESTS: '0' }]) expect(Object.keys(diagramPublicKeys(env(ordinary, profile)))).toEqual(['diagram-local']);
+  });
+  it.each<[string, object, object]>([
+    ['reserved, local', reserved, local],
+    ['reserved, local on another port', reserved, { ...local, PORT: '3911' }],
+    ['reserved, unset', reserved, {}],
+    ['reserved, cloud', reserved, { ARCHLOOM_DATABASE_PROFILE: 'cloud' }],
+    ['reserved, profile without test mode', reserved, { ...isolated, RUN_DATABASE_TESTS: undefined }],
+    ['reserved, test mode 0', reserved, { ...isolated, RUN_DATABASE_TESTS: '0' }],
+    ['reserved, test mode true', reserved, { ...isolated, RUN_DATABASE_TESTS: 'true' }],
+    ['reserved, test mode without profile', reserved, { ...isolated, ARCHLOOM_DATABASE_PROFILE: undefined }],
+    ['reserved, test mode with local profile', reserved, { ...isolated, ARCHLOOM_DATABASE_PROFILE: 'local' }],
+    ['reserved, local notifications', reserved, { ...isolated, ARCHLOOM_NOTIFICATION_MODE: 'local-development' }],
+    ['reserved, development database', reserved, { ...isolated, DATABASE_URL: local.DATABASE_URL }],
+    ['reserved, remote database', reserved, { ...isolated, DATABASE_URL: url.replace('127.0.0.1', 'db.example') }],
+    ['reserved, no database', reserved, { ...isolated, DATABASE_URL: undefined }],
+    ['reserved, direct URL', reserved, { ...isolated, DIRECT_URL: url }],
+    ['ordinary, isolated', ordinary, isolated],
+    ['ordinary, half a test profile', ordinary, { ...isolated, RUN_DATABASE_TESTS: undefined }],
+    ['mixed, isolated', { ...ordinary, ...reserved }, isolated],
+    ['mixed, local', { ...ordinary, ...reserved }, local],
+  ])('stops startup: %s', (_name, keys, profile) => { expect(() => internalDiagramRouter(env(keys, profile))).toThrow(/database profile|selected profile/); });
+
+  /** The real router on a fake database; returns the status and whether projects were read. */
+  async function call(keys: object | undefined, profile: object, kid: string, db: { identity?: object[] | Error; found?: object | null }) {
+    const findFirst = jest.fn(async () => db.found ?? null);
+    const outside = jest.fn(async () => db.found ?? null);
+    const tx = { $queryRaw: jest.fn(async () => { if (db.identity instanceof Error) throw db.identity; return db.identity; }), project: { findFirst } };
+    const $transaction = jest.fn(async (work: (client: unknown) => Promise<unknown>) => work(tx));
+    const app = express();
+    app.use('/internal/v1/diagram-access', internalDiagramRouter(env(keys, profile), () => ({ $transaction, project: { findFirst: outside } }) as never));
+    const listener = await new Promise<ReturnType<express.Express['listen']>>((ready) => { const s = app.listen(0, '127.0.0.1', () => ready(s)); });
+    try {
+      const response = await fetch(`http://127.0.0.1:${(listener.address() as AddressInfo).port}/internal/v1/diagram-access/resolve`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${signDiagramToken(request, diagram.privateKey, kid)}` }, body: JSON.stringify(request),
+      });
+      await response.text();
+      return { status: response.status, inside: findFirst.mock.calls.length, outside: outside.mock.calls.length, transactions: $transaction.mock.calls.length };
+    } finally { listener.closeAllConnections(); listener.close(); }
+  }
+  const live = { database: 'archloom_test', role: 'archloom_project_test', login: 'archloom_project_test' };
+  const found = { id: request.projectId, ownerId: request.userId, collaborators: [] };
+
+  it('looks the role up inside the transaction that proved the identity', async () => {
+    expect(await call(reserved, isolated, 'isolated-test-1', { identity: [live], found })).toEqual({ status: 200, inside: 1, outside: 0, transactions: 1 });
+    expect(await call(reserved, isolated, 'isolated-test-1', { identity: [live], found: null })).toEqual({ status: 404, inside: 1, outside: 0, transactions: 1 });
+  });
+  it.each<[string, object[] | Error]>([
+    ['development database', [{ ...live, database: 'archloom' }]],
+    ['development role', [{ ...live, role: 'archloom_project_dev' }]],
+    ['other login role', [{ ...live, login: 'archloom_local' }]],
+    ['no row', []],
+    ['two rows', [live, live]],
+    ['failed query', new Error('connect ECONNREFUSED')],
+  ])('answers unavailable without reading projects: %s', async (_name, identity) => {
+    for (const project of [found, null]) expect(await call(reserved, isolated, 'isolated-test-1', { identity, found: project })).toEqual({ status: 503, inside: 0, outside: 0, transactions: 1 });
+  });
+  it('rejects isolated credentials in normal development before any database access', async () => {
+    for (const keys of [ordinary, undefined]) expect(await call(keys, local, 'isolated-test-1', { identity: [live], found })).toEqual({ status: 401, inside: 0, outside: 0, transactions: 0 });
+  });
+  it('starts the isolated profile without keys, with authorization unavailable', async () => {
+    expect(await call(undefined, isolated, 'isolated-test-1', { identity: [live], found })).toEqual({ status: 401, inside: 0, outside: 0, transactions: 0 });
+  });
+  it('keeps the normal lookup for ordinary keys', async () => {
+    expect(await call(ordinary, local, 'diagram-local', { found })).toEqual({ status: 200, inside: 0, outside: 1, transactions: 0 });
   });
 });

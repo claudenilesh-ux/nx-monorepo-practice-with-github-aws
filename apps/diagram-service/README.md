@@ -42,8 +42,10 @@ A save authorized just before a revocation may still finish within its transacti
 | Setting | Effect |
 |---|---|
 | `DIAGRAM_PERSISTENCE` unset | Off: diagram routes do not exist |
-| `DIAGRAM_PERSISTENCE=isolated-test` with `RUN_DATABASE_TESTS=1`, all authorization variables, an access URL not on port 3001 and a key ID starting with `isolated-test-` | On, against `archloom_diagrams_test` only |
+| `DIAGRAM_PERSISTENCE=isolated-test` with `RUN_DATABASE_TESTS=1`, all authorization variables, Clerk development keys (`pk_test_`, `sk_test_`), an access URL not on port 3001 and a key ID starting with `isolated-test-` | On, against `archloom_diagrams_test` only |
 | Anything else | Startup fails |
+
+The Project Service it points at must run in the isolated test profile (`RUN_DATABASE_TESTS=1`, `ARCHLOOM_DATABASE_PROFILE=test`) and hold the reserved public key; any other Project Service answers 401 or refuses to start, whatever its port. Start it from the build with explicit variables, because `nx serve` can load `.env.local`.
 
 No setting enables it for normal development before Feature 13.06 is accepted. After a 503 the outcome of a save is unknown: repeat the identical request (same `operationId`) within 24 hours.
 

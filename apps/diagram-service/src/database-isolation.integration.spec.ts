@@ -26,10 +26,12 @@ const enabled = process.env.RUN_DATABASE_TESTS === '1';
     const [row] = await rows<Record<string, boolean>>('SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = current_user');
     expect(Object.values(row)).toEqual([false, false, false, false, false]);
   });
-  it('cannot create objects, databases or roles', async () => {
-    await expect(rows('CREATE TABLE public.diagram_probe (id int)')).rejects.toThrow();
-    await expect(rows('CREATE DATABASE diagram_probe')).rejects.toThrow();
-    await expect(rows('CREATE ROLE diagram_probe')).rejects.toThrow();
+  // Catalog lookups only: if a privilege were wrong, nothing is created. CREATEDB and CREATEROLE are covered above.
+  it('cannot create objects and inherits from no other role', async () => {
+    const [row] = await rows<Record<string, boolean>>(`
+      SELECT has_schema_privilege('public', 'CREATE') AS "table", has_database_privilege(current_database(), 'CREATE') AS "schema",
+        has_database_privilege(current_database(), 'TEMPORARY') AS "temp", EXISTS (SELECT 1 FROM pg_auth_members WHERE member = current_user::regrole) AS "member"`);
+    expect(row).toEqual({ table: false, schema: false, temp: false, member: false });
   });
   it('cannot connect to another service database with the same credentials', async () => {
     for (const database of ['archloom', 'archloom_test', 'archloom_notifications', 'archloom_notifications_test', 'archloom_diagrams', 'postgres', 'template1']) {

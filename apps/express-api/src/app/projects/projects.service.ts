@@ -1,5 +1,6 @@
 import { validateProjectName } from "@nx-learning/project-data";
 import { getPrisma } from "../database/prisma";
+import type { Prisma } from "../../generated/prisma/client";
 import { randomUUID } from "node:crypto";
 import { validateProjectAccessGranted } from "@nx-learning/notification-events";
 import { validateProjectDevelopmentTarget } from "../config/load-local";
@@ -95,8 +96,8 @@ export async function listSharedProjects(userId: string) {
   });
   return memberships.map(({ project, role }) => ({ ...project, accessRole: role }));
 }
-export async function getAccessibleProject(userId: string, id: string) {
-  const found = await getPrisma().project.findFirst({
+export async function getAccessibleProject(userId: string, id: string, db: Pick<Prisma.TransactionClient, 'project'> = getPrisma()) {
+  const found = await db.project.findFirst({
     where: { id, OR: [{ ownerId: userId }, { collaborators: { some: { userId } } }] },
     select: { ...select, ownerId: true, collaborators: { where: { userId }, select: { role: true } } },
   });

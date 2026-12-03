@@ -8,7 +8,7 @@
 - Feature branch / PR: `feature/diagram-persistence-api`; PR to `dev` recorded in the PR itself
 - Tested implementation SHA: working tree on top of `ef84162`; that tree is the content of the implementation commit recorded in the PR. The live Clerk run used the same sources; afterwards only tests, documentation and one trailing blank line in `diagram-store.ts` changed
 - Report-only commit: none
-- Implementation status: COMPLETE
+- Implementation status: COMPLETE. R1–R10 are implemented and review findings G1–G3 are corrected
 - Acceptance: PENDING
 
 ## Objective and actual result
@@ -62,7 +62,7 @@ The developer reviewed the complete SQL and approved both files by checksum on 2
 
 ## Implementation details the specification asked to document
 
-**Activation gate.** `DIAGRAM_PERSISTENCE` unset or empty means off. The only accepted value is `isolated-test`, and only with `RUN_DATABASE_TESTS=1`, where the existing target guard allows nothing but `archloom_diagrams_test` and its role. `DIAGRAM_ACCESS_URL` must not use port 3001 and `DIAGRAM_SIGNING_KEY_ID` must start with `isolated-test-`. The development Project Service does not hold such a key, so even a wrongly pointed URL authorizes nothing. Any other combination stops startup. No configuration value enables normal development; that needs a code change after 13.06. The gate cannot itself prove which database the Project Service uses; the key and the fixtures bind that.
+**Activation gate.** `DIAGRAM_PERSISTENCE` unset or empty means off. The only accepted value is `isolated-test`, and only with `RUN_DATABASE_TESTS=1`, where the existing target guard allows nothing but `archloom_diagrams_test` and its role. `DIAGRAM_ACCESS_URL` must not use port 3001 and `DIAGRAM_SIGNING_KEY_ID` must start with `isolated-test-`. The Clerk keys must be development keys (`pk_test_`, `sk_test_`; G2). The Project Service accepts such a signing key only in its isolated test profile and checks its live database identity on every call (G1). Any other combination stops startup. No configuration value enables normal development; that needs a code change after 13.06. The gate itself only reads configuration; the Project Service enforces the binding (G1).
 
 **Order of a save.** Clerk session, body (at most 1 MiB, uncompressed), validation, fingerprint, fresh WRITE decision, transaction. Nothing but the transaction follows the WRITE decision.
 
@@ -201,9 +201,99 @@ While writing these tests a proxy state mistake (it swallowed the COMMIT after `
 
 The gate protects against configuration, not against a person who deliberately changes the code.
 
+## Review corrections G1–G3 (3 December 2026)
+
+Base: `b849b00566015ae85c4cf923f814a6203faeedd0` (three documentation-only commits on top of `a984bf6`, taken by fast-forward). The corrections are one commit on top of it; its SHA is in the PR description, because a commit cannot contain its own SHA. The tested code is the content of that commit: only documentation and the comments in `apps/express-api/.env.example` changed after the last run.
+
+| Finding | Status | Result |
+|---|---|---|
+| G1 a development Project Service could have authorized isolated persistence | Corrected | Implemented as approved by the developer on 3 December 2026, within the approved file list; see below |
+| G2 production Clerk keys on the isolated path | Corrected | `assertIsolatedAccess` requires `pk_test_` and `sk_test_` before the routes are mounted. `loadAccessConfig` is unchanged and still accepts a matching live pair outside this path |
+| G3 fixture writes trusted the URL | Corrected | Raw fixture writes run in a transaction whose first statement checks the live database and role against fixed constants. The dirty-connection test makes the same check on its single connection, inside the open transaction and before its UPDATE. Store saves in this test file also expect those constants instead of values derived from the URL |
+
+Also for G3: `database-isolation.integration.spec.ts` (13.01) used to execute `CREATE TABLE`, `CREATE DATABASE` and `CREATE ROLE` and expect failure. It now uses catalog lookups and additionally requires that the role is a member of no other role. The test that other databases refuse the connection still connects; if a connection succeeded it would only run `SELECT 1`.
+
+### G1 as implemented
+
+1. **Reserved key IDs.** `isIsolatedKeyId` in `libs/diagram-access` (prefix `isolated-test-`) is the one rule both services use. Token and response formats are unchanged.
+2. **Keys must match the profile, at Project Service startup.** Reserved keys need `RUN_DATABASE_TESTS=1` and `ARCHLOOM_DATABASE_PROFILE=test`, the existing test target validation (loopback, `archloom_test`, no `DIRECT_URL`, no `PG*`) and no `ARCHLOOM_NOTIFICATION_MODE=local-development`. Ordinary keys are refused there. Half a test profile accepts no Diagram key of either kind. The port plays no role. A violation stops startup.
+3. **No key configured.** A test-profile instance starts; every Diagram call gets 401.
+4. **Live identity on every isolated authorization.** One transaction reads `current_database()`, `current_user` and `session_user`, requires `archloom_test` and `archloom_project_test` (for both), and then looks up the role on that same connection. `getAccessibleProject` got an optional client parameter; existing callers are unchanged. Nothing is cached.
+5. **Failures.** A wrong identity, a missing row or a database error is 503 without a project lookup, never `PROJECT_NOT_FOUND`. The Diagram Service reports 503 `ACCESS_UNAVAILABLE`.
+
+Normal Diagram authorization keeps its path (no extra transaction). Notification routes, keys and tokens were not touched. Read from the catalog: `archloom_project_test` can connect to `archloom_test` but not `archloom`, `archloom_project_dev` the reverse, `archloom_diagrams_test` to neither.
+
+### Changed files
+
+| File | Change |
+|---|---|
+| `libs/diagram-access/src/index.ts` | `isIsolatedKeyId` |
+| `apps/express-api/src/app/projects/diagram-access.ts` | Key and profile rule, `isolatedRole` |
+| `apps/express-api/src/app/projects/projects.service.ts` | Optional client parameter |
+| `apps/express-api/src/app/projects/diagram-access.spec.ts`, `diagram-access.integration.spec.ts` | G1 tests; the integration test now uses the real `internalDiagramRouter` |
+| `apps/diagram-service/src/activation.ts`, `main.ts`, `activation.spec.ts` | G2 check and tests; shared key ID rule |
+| `apps/diagram-service/src/diagram-store.integration.spec.ts`, `database-isolation.integration.spec.ts` | G3 guard and tests; catalog-only privilege test |
+| `apps/express-api/.env.example`, `apps/diagram-service/.env.example`, `apps/diagram-service/README.md`, `docs/context/architecture.md`, `progress-tracker.md`, this report | Documentation |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, test, build: `npx nx run-many -t typecheck lint test build -p diagram-service express-api notification-service diagram-access --parallel=1 --skip-nx-cache --output-style=static` | PASS, exit 0. Diagram 287 pass / 25 gated skipped; Project 149 / 37; Notification 105 / 31. Same pre-existing Project Service lint warning |
+| Diagram suite with isolated database | PASS, 312/312, including concurrency, idempotency, rollback and connection recovery |
+| Project database integration (command in "Verification") | PASS, 6 suites, 57/57. The file pattern also matches `diagram-access.spec.ts`, whose unit tests account for most of the increase from 27 |
+| G1 mutation checks (unit tests) | Removed one at a time: profile rule, half-profile rule, target validation, identity check, `session_user` check, lookup on the verified connection, use of the isolated path. Each failed 1 to 18 tests; source restored and compared |
+| G2 and G3 mutation checks | 5 and 6 tests fail; restored |
+| Spec type checks, `git diff --check` | PASS |
+| `prisma validate` (Diagram) | PASS for the G2/G3 revision; the schema did not change afterwards |
+| Approved checksums | `migration.sql` and `runtime-grants-test.sql` unchanged |
+| Notification database, Redis, Kafka and SMTP gated suites | NOT RUN: no file they use changed |
+
+### Runtime evidence, built services
+
+Project Service on `[::1]:3911` (isolated profile, in-memory reserved key), Diagram Service on 3913 pointing at it. A second, **normal-development** Project Service on `[::1]:3917` (real `.env.local`, database `archloom`, Redis off) and an isolated Diagram Service on 3914 pointing at that one.
+
+| Case | Result |
+|---|---|
+| Development, port 3921, reserved key | Refuses to start |
+| Profile `test` with `RUN_DATABASE_TESTS=0`, reserved key | Refuses to start |
+| `RUN_DATABASE_TESTS=1` with profile `local`, reserved key | Refuses to start (existing safeguard) |
+| Isolated profile, ordinary key | Refuses to start |
+| Isolated profile, no Diagram key | Starts; isolated lookup 401 |
+| Isolated profile, database unreachable | Starts; isolated lookup 503 |
+| Development 3917, isolated token | 401 |
+| Development 3917, its ordinary key, unknown project | 404: the database is reachable and normal authorization works |
+| Live identity with the isolated services' credentials | `archloom_test` as `archloom_project_test` (current and session user); `archloom_diagrams_test` as `archloom_diagrams_test` |
+
+Genuine Clerk development sessions (`chrome-devtools-viva`, one isolated context each), synthetic project `d17d27c4-d97e-43c8-bdd7-0386fd74dc3c` created by the Owner through the API:
+
+| Identity | 3913: GET | 3913: PUT | 3914, pointed at development |
+|---|---|---|---|
+| Owner | 200 | 200 | GET and PUT 503 `ACCESS_UNAVAILABLE` |
+| Editor | 200 | 200 | GET 503 |
+| Viewer | 200 | 403 | GET 503 |
+| Outsider | 404 | 404 | GET 503 |
+
+After the Owner's requests through 3914 the test database held 0 diagrams and 0 receipts for the project; after the matrix, 1 and 2. After the Owner deleted the project, GET was 404. All four identities were signed out, the processes stopped, and their logs contain no key, token or database URL. Downgrade, revocation and in-flight behavior were not repeated live; the earlier evidence stands and the integration test covers downgrade and revocation through the new path.
+
+The development instance ran only read lookups; no write went to normal-development project data. The Owner account has no project in `archloom`, so no request used a project that really exists there. Rejection does not depend on that: it happens at token verification, before any database access.
+
+### Remaining limitations
+
+- The Project Service reply is not signed (13.02 limitation). A Project Service built before this change, or altered code, that holds a reserved key is not covered.
+- Database and role names identify a target only together with the loopback rule; another local cluster using the same names would pass.
+- A real wrong database connection was not produced at runtime, because the roles cannot cross databases. That case is covered by unit tests with simulated answers and by an integration test that expects a different identity.
+- A test-profile Project Service no longer starts with an ordinary Diagram key. `nx serve` can load `.env.local` into the process, so start isolated runs from the built service with explicit variables.
+
+### C1
+
+Explicitly approved by the developer on 3 December 2026 and confirmed again with the G1 authorization: strict 24-hour logical window, expired receipts never honoured, lazy physical cleanup on later successful saves, at most 1,000 stored receipts per diagram, scheduled cleanup deferred for consideration in 13.06. The specification, this report and the tracker record it; the specification needed no further edit. No code change was required.
+
 ## Remaining synthetic records
 
-- `archloom_diagrams_test`: 262 diagrams and 17,445 receipts (counted after the last run, at most 1,000 per diagram; repeated and mutation runs account for the number). 261 diagrams come from automated tests (`user_synthetic…`, random project IDs). One, `a5c0e791-ea10-423c-9bee-7531d57f53be`, comes from the live run; its project was deleted, so it is an actual example of the orphan that 13.06 must handle. The runtime role cannot delete diagrams and no administrator cleanup was performed. Every further database test run adds rows.
+- `archloom_diagrams_test`, at publication of `a984bf6` (current counts below): 262 diagrams and 17,445 receipts (counted after the last run, at most 1,000 per diagram; repeated and mutation runs account for the number). 261 diagrams come from automated tests (`user_synthetic…`, random project IDs). One, `a5c0e791-ea10-423c-9bee-7531d57f53be`, comes from the live run; its project was deleted, so it is an actual example of the orphan that 13.06 must handle. The runtime role cannot delete diagrams and no administrator cleanup was performed. Every further database test run adds rows.
+- `archloom_diagrams_test` after G1–G3: 297 diagrams and 19,505 receipts, no open transaction. The increase of 35 diagrams and 2,060 receipts: 34 diagrams and 2,058 receipts from two automated suite runs, and one diagram with two receipts from the live run (`d17d27c4-d97e-43c8-bdd7-0386fd74dc3c`), orphaned because its project was deleted. No cleanup was performed.
+- `archloom_test` after G1–G3: no synthetic project of these runs remains.
 - `archloom_test`: the live project was deleted through the Owner API; no `1303 synthetic` project remains.
 - No real email, cloud write, reset or normal-development migration.
 
@@ -216,7 +306,7 @@ The gate protects against configuration, not against a person who deliberately c
 
 ## Remaining issues
 
-- No blocker for local acceptance.
+- No known blocker for local acceptance. Independent review of the G1–G3 corrections and developer acceptance are pending.
 - Normal-development migration, grants and activation stay closed until 13.06 is accepted.
 - The 13.02 limitations remain (service tokens replayable within their lifetime), as do the open Feature 12 gates.
 - All results are agent-reported; there was no independent run.
@@ -225,5 +315,5 @@ The gate protects against configuration, not against a person who deliberately c
 
 - Tracker rows updated: header, row 13, new section 3K
 - Next proposed unit: 13.04, after 13.03 acceptance; not started
-- Ready for technical review: YES; commit, push and PR authorized by the developer 2 December 2026
+- Ready for technical review: YES; commit, push and PR authorized by the developer 2 December 2026; commit and push of the G1–G3 corrections and the PR description update authorized 3 December 2026
 - Developer acceptance / merge authorization: PENDING

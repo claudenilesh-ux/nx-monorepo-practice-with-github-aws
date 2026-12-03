@@ -1,7 +1,10 @@
 import express, { ErrorRequestHandler } from 'express';
 import { KeyObject } from 'node:crypto';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { AccessRequest, permits, validateAccessRequest, verificationKey, verifyDiagramToken } from '../../../../../libs/diagram-access/src';
+import { AccessRequest, isIsolatedKeyId, permits, validateAccessRequest, verificationKey, verifyDiagramToken } from '../../../../../libs/diagram-access/src';
+import { validateDatabaseTarget } from '../config/load-local';
+import { getPrisma } from '../database/prisma';
+import type { PrismaClient } from '../../generated/prisma/client';
 import { parseServicePublicKeys } from './notification-access-runtime';
 import { getAccessibleProject, ProjectError } from './projects.service';
 
@@ -46,18 +49,52 @@ export function diagramAccessRouter({ keys, resolveRole }: Options) {
   return router;
 }
 
+const testMode = (env: NodeJS.ProcessEnv) => env.RUN_DATABASE_TESTS === '1';
+const testProfile = (env: NodeJS.ProcessEnv) => env.ARCHLOOM_DATABASE_PROFILE === 'test';
+
+/**
+ * Reserved isolated-test keys work only in the complete isolated test profile, every other key only outside it. Half a
+ * test profile accepts no key at all. The port plays no role. Any violation stops startup.
+ */
+function assertKeysMatchProfile(keyIds: string[], env: NodeJS.ProcessEnv): void {
+  if (!keyIds.length) return;
+  const isolated = testMode(env) && testProfile(env);
+  if (testMode(env) !== testProfile(env) || keyIds.some((id) => isIsolatedKeyId(id) !== isolated)) throw new Error('Diagram service keys do not match the database profile');
+  if (!isolated) return;
+  if (env.ARCHLOOM_NOTIFICATION_MODE === 'local-development') throw new Error('Diagram service keys do not match the database profile');
+  validateDatabaseTarget('test', env.DATABASE_URL, env.DIRECT_URL);
+}
+
 /** Diagram keys come from their own variable and may never repeat a Notification Service key. Empty means every call is rejected. */
 export function diagramPublicKeys(env: NodeJS.ProcessEnv): Record<string, string> {
   const keys = parseServicePublicKeys(env.DIAGRAM_SERVICE_PUBLIC_KEYS);
   const fingerprint = (key: string) => verificationKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
   const notification = new Set(Object.values(parseServicePublicKeys(env.NOTIFICATION_SERVICE_PUBLIC_KEYS)).map(fingerprint));
   if (Object.values(keys).some((key) => notification.has(fingerprint(key)))) throw new Error('Diagram and Notification service keys must differ');
+  assertKeysMatchProfile(Object.keys(keys), env);
   return keys;
 }
 
-export function internalDiagramRouter() {
+const ISOLATED_IDENTITY = { database: 'archloom_test', role: 'archloom_project_test' };
+
+/**
+ * The role lookup for isolated credentials. The same transaction, and so the same connection, first proves its live
+ * database, current role and login role. A mismatch is a plain error (503), never ProjectError, so it cannot look like a 404.
+ */
+export function isolatedRole(db: Pick<PrismaClient, '$transaction'>, userId: string, projectId: string, expected = ISOLATED_IDENTITY): Promise<string> {
+  return db.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ database: string; role: string; login: string }[]>`SELECT current_database() AS database, current_user AS role, session_user AS login`;
+    if (rows.length !== 1 || rows[0].database !== expected.database || rows[0].role !== expected.role || rows[0].login !== expected.role) throw new Error('Unexpected project database identity');
+    return (await getAccessibleProject(userId, projectId, tx)).accessRole;
+  });
+}
+
+export function internalDiagramRouter(env: NodeJS.ProcessEnv = process.env, prisma: () => PrismaClient = getPrisma) {
+  const keys = diagramPublicKeys(env);
   return diagramAccessRouter({
-    keys: diagramPublicKeys(process.env),
-    resolveRole: async (userId, projectId) => (await getAccessibleProject(userId, projectId)).accessRole,
+    keys,
+    resolveRole: testMode(env) || testProfile(env)
+      ? async (userId, projectId) => isolatedRole(prisma(), userId, projectId)
+      : async (userId, projectId) => (await getAccessibleProject(userId, projectId, prisma())).accessRole,
   });
 }

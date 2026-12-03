@@ -21,6 +21,9 @@ export const isProjectId = (value: unknown): value is string =>
 export const isUserId = (value: unknown): value is string => typeof value === 'string' && /^user_[A-Za-z0-9]{1,64}$/.test(value);
 export const isKeyId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 
+/** Reserved for isolated tests: the Diagram Service needs such a key for isolated persistence, and the Project Service accepts one only in its isolated test profile. */
+export const isIsolatedKeyId = (value: string): boolean => value.startsWith('isolated-test-');
+
 export function validateAccessRequest(value: unknown): AccessRequest {
   const v = value as AccessRequest;
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3 ||

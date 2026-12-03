@@ -1,3 +1,6 @@
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { isIsolatedKeyId } from '../../../libs/diagram-access/src';
+import { AccessConfig } from './access-config';
 import { RuntimeConfig } from './config';
 
 const VARIABLE = 'DIAGRAM_PERSISTENCE';
@@ -17,12 +20,18 @@ export function persistenceRequested(env: NodeJS.ProcessEnv, runtime: Pick<Runti
   return true;
 }
 
+interface IsolatedAccess { clerk: Pick<AccessConfig['clerk'], 'publishableKey' | 'secretKey'>; project: Pick<AccessConfig['project'], 'url' | 'keyId'> }
+
 /**
- * The Project Service must be an isolated one too. The key ID prefix is the binding: the development Project Service
- * does not know an isolated-test key, so even a wrongly pointed URL can authorize nothing.
+ * Stricter than loadAccessConfig, for the isolated path only. Clerk: both keys must be development keys, so no production
+ * session is ever accepted. Project Service: not the development port (an early configuration error only), and a reserved
+ * key ID, which a Project Service accepts only in its isolated test profile and after checking its live database identity.
  */
-export function assertIsolatedProject({ url, keyId }: { url: string; keyId: string }): void {
-  if (new URL(url).port === DEVELOPMENT_PROJECT_PORT || !keyId.startsWith(`${ISOLATED}-`)) {
+export function assertIsolatedAccess({ clerk, project }: IsolatedAccess): void {
+  if (!clerk.publishableKey.startsWith('pk_test_') || !clerk.secretKey.startsWith('sk_test_')) {
+    throw new Error('Diagram persistence requires Clerk development keys');
+  }
+  if (new URL(project.url).port === DEVELOPMENT_PROJECT_PORT || !isIsolatedKeyId(project.keyId)) {
     throw new Error('Diagram persistence requires an isolated Project Service and an isolated-test signing key');
   }
 }

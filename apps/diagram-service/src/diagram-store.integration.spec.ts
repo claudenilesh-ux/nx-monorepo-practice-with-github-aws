@@ -3,22 +3,56 @@ import { randomUUID } from 'node:crypto';
 import { AddressInfo, Socket, connect, createServer } from 'node:net';
 import { loadRuntimeConfig } from './config';
 import { RECEIPT_LIMIT, createDiagramStore } from './diagram-store';
-import { PrismaClient } from './generated/client';
-import { Identity } from './probe';
+import { Prisma, PrismaClient } from './generated/client';
+import { Identity, identityProbe } from './probe';
 import { COMPONENT_IDS, SaveRequest, fingerprint } from './snapshot';
-import { expectedIdentity } from './target';
+import { TEST_DATABASE, TEST_ROLE } from './target';
 
 // Guarded like database-isolation.integration.spec.ts: isolated test database only, as the restricted runtime role.
 // Fixtures use random project IDs; the runtime role cannot delete diagrams, so those synthetic rows stay behind.
 const enabled = process.env.RUN_DATABASE_TESTS === '1';
 const actor = 'user_synthetic1';
 
+/** What every write in this file must land on: fixed, not derived from the configured URL. */
+const ISOLATED: Identity = { database: TEST_DATABASE, role: TEST_ROLE };
+const assertLive = (db: Pick<Prisma.TransactionClient, '$queryRaw'>, expected = ISOLATED) =>
+  identityProbe(() => db.$queryRaw<{ db: string; role: string }[]>`SELECT current_database() AS db, current_user AS role`, expected)();
+/** Raw fixture writes go only through here: the writing connection itself first proves its live database and role. */
+const fixture = <T>(prisma: Pick<PrismaClient, '$transaction'>, write: (tx: Prisma.TransactionClient) => Promise<T>, expected = ISOLATED): Promise<T> =>
+  prisma.$transaction(async (tx) => { await assertLive(tx, expected); return write(tx); });
+
+// Needs no database: PostgreSQL's answer is simulated, as if a valid-looking URL had led somewhere else.
+describe('fixture write guard', () => {
+  const answering = (rows: { db: string; role: string }[] | Error) => {
+    const tx = { $queryRaw: jest.fn(async () => { if (rows instanceof Error) throw rows; return rows; }) };
+    return { $transaction: (work: (client: unknown) => Promise<unknown>) => work(tx) } as unknown as PrismaClient;
+  };
+  const live = { db: TEST_DATABASE, role: TEST_ROLE };
+  it.each([
+    ['development database', [{ ...live, db: 'archloom_diagrams' }]],
+    ['project database', [{ ...live, db: 'archloom' }]],
+    ['administrator role', [{ ...live, role: 'archloom_local' }]],
+    ['development role', [{ ...live, role: 'archloom_diagrams_dev' }]],
+    ['missing answer', []],
+    ['failed identity query', new Error('unavailable')],
+  ])('stops the write: %s', async (_name, rows) => {
+    const write = jest.fn(async () => 1);
+    await expect(fixture(answering(rows), write)).rejects.toThrow();
+    expect(write).not.toHaveBeenCalled();
+  });
+  it('lets the write run on the isolated database and role', async () => {
+    const write = jest.fn(async () => 1);
+    await expect(fixture(answering([live]), write)).resolves.toBe(1);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+});
+
 (enabled ? describe : describe.skip)('diagram store on the isolated test database', () => {
   let url: string;
   let projectId: string;
   const clients: PrismaClient[] = [];
   /** A service instance of its own: separate client and pool, configured like main.ts. */
-  const instance = (connectionString = url, expected: Identity = expectedIdentity(url), timeoutMs = 2000, max = 10, name = 'diagram-store-spec') => {
+  const instance = (connectionString = url, expected: Identity = ISOLATED, timeoutMs = 2000, max = 10, name = 'diagram-store-spec') => {
     const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString, max, application_name: name, connectionTimeoutMillis: timeoutMs, query_timeout: timeoutMs, statement_timeout: timeoutMs }) });
     clients.push(prisma);
     const store = createDiagramStore(prisma, expected);
@@ -30,10 +64,10 @@ const actor = 'user_synthetic1';
   const request = (expectedRevision: number, extra: Partial<SaveRequest> = {}): SaveRequest =>
     ({ operationId: randomUUID(), expectedRevision, schemaVersion: 1, snapshot: { nodes: [{ id: randomUUID(), componentId: 'backend', position: { x: 1, y: 2 } }], edges: [] }, ...extra });
   const counts = async () => ({ diagrams: await one.prisma.diagram.count({ where: { projectId } }), receipts: await one.prisma.diagramSaveOperation.count({ where: { projectId } }) });
-  const ageReceipt = (interval: string, revision: number, operationId: string = randomUUID(), hash = '0'.repeat(64)) => one.prisma.$executeRaw`
-    INSERT INTO "DiagramSaveOperation" VALUES (${projectId}::uuid, ${operationId}::uuid, ${actor}, ${hash}, ${revision}::int, clock_timestamp() - ${interval}::text::interval)`;
-  const seed = (revision: number) => one.prisma.$executeRaw`
-    INSERT INTO "Diagram" VALUES (${projectId}::uuid, '{"nodes":[],"edges":[]}', 1, ${revision}::int, now(), now(), ${actor})`;
+  const ageReceipt = (interval: string, revision: number, operationId: string = randomUUID(), hash = '0'.repeat(64)) => fixture(one.prisma, (tx) => tx.$executeRaw`
+    INSERT INTO "DiagramSaveOperation" VALUES (${projectId}::uuid, ${operationId}::uuid, ${actor}, ${hash}, ${revision}::int, clock_timestamp() - ${interval}::text::interval)`);
+  const seed = (revision: number) => fixture(one.prisma, (tx) => tx.$executeRaw`
+    INSERT INTO "Diagram" VALUES (${projectId}::uuid, '{"nodes":[],"edges":[]}', 1, ${revision}::int, now(), now(), ${actor})`);
 
   beforeAll(() => { url = loadRuntimeConfig().url; one = instance(); two = instance(); });
   beforeEach(() => { projectId = randomUUID(); });
@@ -56,7 +90,7 @@ const actor = 'user_synthetic1';
     expect(updatable.map((row) => row.name).sort()).toEqual(['Diagram.revision', 'Diagram.schemaVersion', 'Diagram.snapshot', 'Diagram.updatedAt', 'Diagram.updatedBy']);
   });
   it('enforces the database constraints', async () => {
-    const insert = (snapshot: string, version: number, revision: number, by: string) => one.prisma.$executeRaw`INSERT INTO "Diagram" VALUES (${projectId}::uuid, ${snapshot}::jsonb, ${version}::int, ${revision}::int, now(), now(), ${by})`;
+    const insert = (snapshot: string, version: number, revision: number, by: string) => fixture(one.prisma, (tx) => tx.$executeRaw`INSERT INTO "Diagram" VALUES (${projectId}::uuid, ${snapshot}::jsonb, ${version}::int, ${revision}::int, now(), now(), ${by})`);
     const ok = '{"nodes":[],"edges":[]}';
     for (const [snapshot, version, revision, by] of [['[]', 1, 1, actor], ['{}', 1, 1, actor], ['{"nodes":{},"edges":[]}', 1, 1, actor], [ok, 2, 1, actor], [ok, 1, 0, actor], [ok, 1, 1, 'nobody']] as const) {
       await expect(insert(snapshot, version, revision, by)).rejects.toThrow(/check constraint/);
@@ -139,7 +173,7 @@ const actor = 'user_synthetic1';
   });
   it('keeps at most 1,000 receipts per diagram, evicting the oldest revision', async () => {
     await seed(RECEIPT_LIMIT);
-    await one.prisma.$executeRaw`INSERT INTO "DiagramSaveOperation" SELECT ${projectId}::uuid, gen_random_uuid(), ${actor}, repeat('0', 64), g, clock_timestamp() FROM generate_series(2, ${RECEIPT_LIMIT}::int) g`;
+    await fixture(one.prisma, (tx) => tx.$executeRaw`INSERT INTO "DiagramSaveOperation" SELECT ${projectId}::uuid, gen_random_uuid(), ${actor}, repeat('0', 64), g, clock_timestamp() FROM generate_series(2, ${RECEIPT_LIMIT}::int) g`);
     const oldest = request(0);
     await ageReceipt('0', 1, oldest.operationId, fingerprint(actor, projectId, oldest));
     expect((await counts()).receipts).toBe(RECEIPT_LIMIT);
@@ -158,11 +192,18 @@ const actor = 'user_synthetic1';
     expect((await counts()).receipts).toBe(2);
   });
   it('refuses another database or role identity before touching data', async () => {
-    const { database, role } = expectedIdentity(url);
+    const { database, role } = ISOLATED;
     for (const expected of [{ database: 'archloom_diagrams', role }, { database, role: 'archloom_diagrams_dev' }]) {
       const wrong = instance(url, expected);
       await expect(wrong.load(projectId)).rejects.toThrow('Unexpected database connection');
       await expect(wrong.save(request(0))).rejects.toThrow('Unexpected database connection');
+    }
+    expect(await counts()).toEqual({ diagrams: 0, receipts: 0 });
+  });
+  it('writes no raw fixture when the live identity is not the expected one', async () => {
+    const insert = (tx: Prisma.TransactionClient) => tx.$executeRaw`INSERT INTO "Diagram" VALUES (${projectId}::uuid, '{"nodes":[],"edges":[]}', 1, 1, now(), now(), ${actor})`;
+    for (const expected of [{ ...ISOLATED, database: 'archloom_diagrams' }, { ...ISOLATED, role: 'archloom_diagrams_dev' }]) {
+      await expect(fixture(one.prisma, insert, expected)).rejects.toThrow('Unexpected database identity');
     }
     expect(await counts()).toEqual({ diagrams: 0, receipts: 0 });
   });
@@ -218,7 +259,7 @@ const actor = 'user_synthetic1';
     const proxy = await proxied('mute');
     try {
       const uncertain = request(0);
-      await expect(instance(proxy.url, expectedIdentity(url)).save(uncertain)).rejects.toThrow();
+      await expect(instance(proxy.url, ISOLATED).save(uncertain)).rejects.toThrow();
       expect(proxy.reached()).toBe(true);
       expect(await one.load(projectId)).toMatchObject({ revision: 1, snapshot: uncertain.snapshot });
       expect(await one.save(uncertain)).toMatchObject({ outcome: 'SAVED', revision: 1 });
@@ -229,7 +270,7 @@ const actor = 'user_synthetic1';
     const proxy = await proxied('drop');
     try {
       const lost = request(0);
-      await expect(instance(proxy.url, expectedIdentity(url)).save(lost)).rejects.toThrow();
+      await expect(instance(proxy.url, ISOLATED).save(lost)).rejects.toThrow();
       expect(proxy.reached()).toBe(true);
       expect(await counts()).toEqual({ diagrams: 0, receipts: 0 });
       expect(await one.save(lost)).toMatchObject({ outcome: 'SAVED', revision: 1 });
@@ -238,9 +279,10 @@ const actor = 'user_synthetic1';
   it('never commits an abandoned update through a reused dirty connection', async () => {
     await one.save(request(0));
     const before = await one.load(projectId);
-    const single = instance(url, expectedIdentity(url), 2000, 1);
+    const single = instance(url, ISOLATED, 2000, 1);
     // What a timed-out ROLLBACK leaves in the pool: an open transaction holding an uncommitted update.
     await single.prisma.$executeRawUnsafe('BEGIN');
+    await assertLive(single.prisma); // a pool of one: the same connection, inside the transaction that writes
     await single.prisma.$executeRaw`UPDATE "Diagram" SET "revision" = 99 WHERE "projectId" = ${projectId}::uuid`;
     await expect(single.save(request(99))).rejects.toThrow('Unexpected database connection');
     expect(await one.load(projectId)).toEqual(before);
@@ -261,7 +303,7 @@ const actor = 'user_synthetic1';
     const proxy = await proxied('stall');
     const name = `stall-${projectId.slice(0, 8)}`;
     try {
-      const single = instance(proxy.url, expectedIdentity(url), 300, 1, name);
+      const single = instance(proxy.url, ISOLATED, 300, 1, name);
       await expect(single.save(request(1))).rejects.toThrow();
       expect(proxy.reached()).toBe(true);
       // The driver gave up on ROLLBACK without sending it, so the server still holds the uncommitted update...
@@ -282,7 +324,7 @@ const actor = 'user_synthetic1';
     const proxy = await proxied('stall');
     const name = `kill-${projectId.slice(0, 8)}`;
     try {
-      const single = instance(proxy.url, expectedIdentity(url), 300, 1, name);
+      const single = instance(proxy.url, ISOLATED, 300, 1, name);
       await expect(single.save(request(1))).rejects.toThrow();
       expect(await sessions(name)).toEqual([{ state: 'idle in transaction', holds: true }]);
       expect(await until(async () => (await sessions(name)).length === 0, 4000)).toBe(true);
@@ -295,7 +337,7 @@ const actor = 'user_synthetic1';
     await one.save(request(0));
     const name = `many-${projectId.slice(0, 8)}`;
     await ageReceipt('0', 2); // every save fails after its UPDATE
-    const direct = instance(url, expectedIdentity(url), 2000, 2, name);
+    const direct = instance(url, ISOLATED, 2000, 2, name);
     for (let i = 0; i < 25; i++) await expect(direct.save(request(1))).rejects.toThrow();
     expect((await sessions(name)).every((session) => session.state === 'idle' && !session.holds)).toBe(true);
     expect((await sessions(name)).length).toBeLessThanOrEqual(2);
@@ -305,7 +347,7 @@ const actor = 'user_synthetic1';
     await one.save(request(0));
     const proxy = await proxied('stall');
     try {
-      const stalled = instance(proxy.url, expectedIdentity(url), 300, 2, `${name}-s`);
+      const stalled = instance(proxy.url, ISOLATED, 300, 2, `${name}-s`);
       // Far more failures than connections: later ones hit connections that never answer, which are discarded on use.
       for (let i = 0; i < 12; i++) await expect(stalled.save(request(1))).rejects.toThrow();
       proxy.resume();
