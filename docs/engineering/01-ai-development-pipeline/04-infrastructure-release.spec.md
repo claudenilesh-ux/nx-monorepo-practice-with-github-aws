@@ -7,3 +7,5 @@ Main has two backend services, not Diagram Service. Retain the exact strict dev 
 Compatibility corrections: Angular scaffold assertion, launcher test isolation, Express validation-before-Prisma and regression assertion from PR #24. The Express change is a narrow existing defect fix, not a Feature 13 transfer; no other product source changes.
 
 Both agents disabled: Codex live job has hard false condition on main release, Claude has no invocation and hard stop. Separate approved activation, protected environment, budget and live tests required. Release PR must pass full applicable CI, both credential-free policy suites, secret scanner and exact allowed-path diff review; no merge without developer approval.
+
+Hosted compatibility correction authorized: legacy Next editor test empty async callback now explicitly returns undefined; no assertion or behavior change. This is a fifth narrow compatibility file, not a Feature 13 transfer.
