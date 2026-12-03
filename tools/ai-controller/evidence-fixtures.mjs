@@ -1,0 +1,32 @@
+import {repository,repositoryId,workflowId} from '../ai-review/review-policy.mjs';
+export const h=c=>c.repeat(40);
+export const revision={pr:28,head:h('a'),base:h('b'),merge:h('c'),spec:h('d'),path:'docs/engineering/01-ai-development-pipeline/04-correction-controller.spec.md'};
+export const repo={id:repositoryId};
+export const pr={number:28,state:'open',draft:false,mergeable:true,head:{sha:revision.head,repo},base:{sha:revision.base,ref:'dev',repo},merge_commit_sha:revision.merge};
+export const request={actor:'claudenilesh-ux',triggeringActor:'claudenilesh-ux',event:'workflow_dispatch',ref:'refs/heads/main',pr:'28',head:revision.head,spec:revision.spec,path:revision.path};
+export const input=()=>({request,pr,dev:revision.base,allowedPaths:['tools/example.mjs'],now:0});
+const checkout='actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803';
+export const log=(id=revision.merge)=>['##[group]Run '+checkout,'with:','##[endgroup]','[command]/usr/bin/git log -1 --format=%H',id,'##[group]Removing auth'].join('\n');
+export const fixture=()=>{
+  const prefix='repos/'+repository+'/',m=new Map();
+  m.set('user',{id:360121328,login:'claudenilesh-ux'});
+  m.set(prefix+'git/ref/heads/dev',{ref:'refs/heads/dev',object:{type:'commit',sha:revision.base}});
+  m.set(prefix+'pulls/28',structuredClone(pr));
+  const files=[{path:'.github/workflows/ci.yml',sha:'15753046934628cb3f05af7ed9cfa983272c151c',mode:'100644',type:'blob'},{path:'tools/ci/verify.sh',sha:'c640de6ee6c42ba522f39490e812324f09a7fafe',mode:'100644',type:'blob'},{path:revision.path,sha:h('e'),size:50,mode:'100644',type:'blob'}];
+  [revision.base,revision.head,revision.spec,revision.merge].forEach((id,i)=>{
+    const tree=h(String(i+1));m.set(prefix+'git/commits/'+id,{sha:id,tree:{sha:tree},parents:id===revision.merge?[{sha:revision.base},{sha:revision.head}]:[]});
+    m.set(prefix+'git/trees/'+tree+'?recursive=1',{sha:tree,truncated:false,tree:structuredClone(files)});
+  });
+  m.set(prefix+'compare/'+revision.spec+'...'+revision.head,{status:'ahead',merge_base_commit:{sha:revision.spec}});
+  const run={id:10,workflow_id:workflowId,path:'.github/workflows/ci.yml',event:'pull_request',repository:repo,head_repository:repo,head_sha:revision.head,status:'completed',conclusion:'success',run_attempt:1,pull_requests:[]};
+  const runKey=prefix+'actions/workflows/'+workflowId+'/runs?event=pull_request&head_sha='+revision.head+'&per_page=100';
+  m.set(runKey,{total_count:1,workflow_runs:[run]});
+  const jobs=['Secret scan','Quality checks','Archloom CI gate'].map((name,i)=>({id:100+i,name,head_sha:revision.head,run_id:10,run_attempt:1,status:'completed',conclusion:'success',steps:[{name:'Set up job',conclusion:'success'},{name:'Run '+checkout,conclusion:'success'}]}));
+  const jobKey=prefix+'actions/runs/10/attempts/1/jobs?per_page=100';
+  m.set(jobKey,{total_count:3,jobs});
+  const body='<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 '+JSON.stringify({code_review:{commit_sha:revision.head,status:'completed',has_any_findings:false,has_unresolved_findings:false}})+' -->';
+  const commentKey=prefix+'issues/28/comments?per_page=100';
+  m.set(commentKey,[{id:8,user:{id:199175422,login:'chatgpt-codex-connector[bot]',type:'Bot'},body}]);
+  const reader={get:k=>{if(!m.has(k))throw Error('Unexpected fixture endpoint');return structuredClone(m.get(k));},log:()=>log()};
+  return {reader,m,prefix,runKey,jobKey,commentKey};
+};

@@ -1,6 +1,6 @@
 # AI Development Pipeline
 
-Status: Unit 01 accepted; Units 02–03 dormant infrastructure released via PR #27; manual subscription pilot accepted via PR #28. Unit 04A dormant reducer under verification. Product Feature 13 remains separate.
+Status: Units 01–03 dormant infrastructure released; manual subscription pilot accepted PR #28; Unit 04A accepted PR #29; Unit 04B read-only evidence/local state under verification. Product Feature 13 remains separate.
 
 ## Objective
 Automate repetitive engineering coordination while retaining developer-approved requirements and acceptance, independent verification, least privilege, and bounded failure handling.
@@ -13,4 +13,4 @@ Automate repetitive engineering coordination while retaining developer-approved 
 5. Isolated runtime verification — planned; no personal Mac public runner.
 6. Pipeline acceptance — planned.
 
-Only dormant Unit 04A implementation is authorized for this branch. No automated AI invocation, paid API usage, deployment, automatic merge, or permission changes. Future automation must explicitly amend the current manual handoff and commit/push approval rules before activation.
+Only dormant Unit 04B implementation is authorized for this branch. No automated AI invocation, paid API usage, deployment, automatic merge, or permission changes. Future automation must explicitly amend the current manual handoff and commit/push approval rules before activation.
