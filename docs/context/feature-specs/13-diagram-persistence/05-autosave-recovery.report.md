@@ -7,11 +7,38 @@
 - Integration branch and base SHA: `dev`, `25f1fad7277b4a25eac8411d59e92730715d3fb6`
 - Feature branch / PR: `feature/diagram-autosave-recovery`; PR targeting `dev`
 - Tested implementation SHA: `6e5cd1015f84143863a4649ad6e7876df6af3b1f` (script run on the identical source tree before commit)
-- Report-only commit: the commit that records this SHA
+- Correction round 1 of 3: `3215bffe62f4fe2e564956cf0e46ef1a29bdf452`, on reviewed head `9dffe2e68afb67d6922165b99cbab09464ef85f1`
+- Report-only commits: the commits that record these SHAs
 - Implementation status: **COMPLETE** (local, isolated environment)
 - Acceptance: **PENDING**. Independent review is pending and V6 (developer visual acceptance) is not done.
 
 Local results below are agent-reported. Hosted CI results for the published head are recorded in the PR.
+
+## Correction round 1 (native Codex review of `9dffe2e68afb67d6922165b99cbab09464ef85f1`)
+
+One finding, P2: [Keep confirmed departures invalidated until scope replacement](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/pull/36#discussion_r4788013663).
+
+**Confirmed against R9** ("Confirming departure invalidates scheduled saves for the departing scope"). `edit` reset `abandoned`, so an edit made while the confirmed navigation was still loading re-armed autosave for the departing project, including the discarded changes. The hook test `stays off for an abandoned draft until the user edits again` expected exactly that.
+
+| Item | Change |
+|---|---|
+| Departure | Neither an edit nor a reload clears `abandoned`; only a new scope lifecycle does. It blocks autosave, Save and Retry save, and disables the Save button |
+| Returning early | Selecting the departing project again before the navigation completes starts a new lifecycle and loads the stored diagram. Without this the workspace would have stayed unable to save |
+| Unconfirmed navigation | No longer marks the workspace as given up, because nothing was discarded |
+| Tests | Incorrect hook test replaced; hook test for Retry; editor tests for edits and Save during a delayed confirmed navigation, for returning early, and for unconfirmed navigation |
+
+The new regressions failed on the reviewed source (4 of 115 in the two files). A first version of the early return passed the tests but stayed on "Loading diagram…" in the browser: while a navigation is pending, React renders the next workspace without committing it, and the hook's refs then describe that workspace. The load now starts from the committed effect. The test uses a suspended transition and fails with the first version.
+
+Runtime check at 1440×900, isolated stack, genuine Clerk Owner, two synthetic projects, page requests held to simulate a slow navigation:
+
+| Check | Result |
+|---|---|
+| Edit, confirm departure, edit again, wait 5 s, click Save | PASS: 0 PUT, stored revision unchanged |
+| Select the departing project again | PASS: stored graph shown, GET about 0.5 s after the click in two of three runs. In the first run it was sent only after the held requests were released; the cause was not established |
+| Edit after returning | PASS: one autosave, revision 1 to 2 |
+| Departure that completes | PASS: target project opens, no PUT for either project |
+
+Not repeated: tablet and mobile captures, Viewer, outsider, conflict and revocation runs. No style or markup changed; those results are from the reviewed build.
 
 ## Objective and actual result
 
@@ -24,7 +51,7 @@ In the verified isolated persistence environment, the editor now saves automatic
 - Edits during a save stay dirty. After confirmation the latest draft is saved after a new interval, from the confirmed revision.
 - Retry stays manual and sends the identical operation. It keeps its automatic or manual origin for the feedback.
 - Content the service refused (validation, size, or a first-attempt `FORBIDDEN`) is never resent automatically. A further edit re-enables autosave; the Save button still works.
-- Autosave pauses while a discard confirmation or a deletion confirmation for the open project is shown. Confirming departure abandons the draft, so a slow navigation cannot save it. Discard confirmations are bound to the diagram lifecycle.
+- Autosave pauses while a discard confirmation or a deletion confirmation for the open project is shown. Confirming departure gives the workspace up: nothing more is sent from it (autosave, Save or Retry) until its scope is replaced. Discard confirmations are bound to the diagram lifecycle.
 
 ## Files created, modified or deleted
 
@@ -58,7 +85,7 @@ Production build of the frontend with the isolated persistence flags, Project an
 | D9 | PASS | Owner autosave after an Editor save: 409, draft kept. Reload with injected 503 kept the draft; Cancel sent nothing; Discard and reload loaded the latest and autosave resumed from its revision |
 | D10 | PASS with limitation | Runtime: project switch with a pending edit, A→B→A with no stale PUT, sign-out during the debounce with no PUT and unchanged revision. Switching to another account in the same tab and stale feedback timers: tests only |
 | D11 | PASS | Viewer: no Save, node did not move, no PUT. Outsider: project 404, denial screen, no diagram request. Downgrade: PUT 403, nothing written. Revocation: PUT 404, denial screen. Focus revalidation during a pending debounce restarted the interval |
-| D12 | PASS with limitation | `beforeunload` blocked only with unsaved work. Switch and delete confirmations sent nothing while open; Stay or Cancel resumed after a new interval; Leave sent nothing. Browser Back/Forward draft loss remains |
+| D12 | PASS with limitation | `beforeunload` blocked only with unsaved work. Switch and delete confirmations sent nothing while open; Stay or Cancel resumed after a new interval; Leave sent nothing, also for edits made while the navigation was held (correction round 1). Browser Back/Forward draft loss and edits during an unconfirmed slow navigation remain |
 | D13 | PASS | Frontend suite includes the 13.04 and canvas tests; manual Save, load, conflict reload, Share dialog and project switching exercised in the browser. Project create, rename and delete: tests only |
 | D14 | PASS locally | See Verification. Hosted CI: recorded in the PR |
 | D15 | PASS | This report, tracker, index and evidence sheets |
@@ -89,8 +116,8 @@ Deviations and observations:
 
 | Check | Command | Result |
 |---|---|---|
-| Repository quality script | `bash tools/ci/verify.sh` on the implementation tree before commit | PASS: Prisma generate (no migration), typecheck, lint, unit tests and builds as listed by the script |
-| Frontend tests | part of the script (`next-app`) | PASS: 12 suites, 239/239; baseline before the change 187/187 |
+| Repository quality script | `bash tools/ci/verify.sh` on the implementation tree before commit, repeated on the corrected tree | PASS: Prisma generate (no migration), typecheck, lint, unit tests and builds as listed by the script |
+| Frontend tests | part of the script (`next-app`) | PASS: 12 suites, 239/239 at the reviewed head, 243/243 after correction round 1; baseline before the change 187/187 |
 | Other unit tests | part of the script | PASS: Express 150, Notification 105, Diagram 280, Angular 4, shared-ui 9, shared-sections 15, launcher 13 |
 | Integration and E2E tests | — | NOT RUN: no backend file changed |
 | Diff check | `git diff --check` | PASS |
@@ -103,13 +130,14 @@ Generated `next-env.d.ts` changes were reverted.
 
 Authorization stays with the Project Service; the client checks only reduce what is attempted. No new endpoint, privilege, storage or dependency. No automatic retry, offline queue or persistent draft. No paid API, deployment, normal-development database write or ordinary activation. The pre-implementation check of AI subscription allowance and billing settings named in the specification was not performed by the agent; it is on the developer's accounts.
 
-Test data: all three synthetic projects, their collaborator rows and 45 save receipts were deleted. Two synthetic `Diagram` rows remain in `archloom_diagrams_test` because the test role has no delete privilege on that table.
+Test data: all five synthetic projects, their collaborator rows and 47 save receipts were deleted. Three synthetic `Diagram` rows remain in `archloom_diagrams_test` because the test role has no delete privilege on that table.
 
 ## Remaining issues
 
 - Independent review and V6 developer visual acceptance are pending.
 - Ordinary activation stays blocked: 13.06 deletion lifecycle, and Browser Back/Forward draft loss must be resolved or explicitly accepted.
 - A save already submitted may still commit after the user leaves.
+- Edits made while an unconfirmed navigation (nothing unsaved when it started) is still loading are lost without a question, and Save looks enabled but sends nothing. Observed in the browser with page requests held; found during correction round 1, outside its finding, not changed. Nothing is written to the wrong project.
 - Not exercised in the browser: physical touch and mouse drag, screen reader, same-tab account switch, 24-hour receipt expiry.
 
 ## Documentation and handoff
