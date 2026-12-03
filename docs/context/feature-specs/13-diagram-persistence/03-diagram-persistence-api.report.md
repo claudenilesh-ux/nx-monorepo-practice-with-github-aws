@@ -9,7 +9,7 @@
 - Tested implementation SHA: working tree on top of `ef84162`; that tree is the content of the implementation commit recorded in the PR. The live Clerk run used the same sources; afterwards only tests, documentation and one trailing blank line in `diagram-store.ts` changed
 - Report-only commit: none
 - Implementation status: COMPLETE. R1–R10 are implemented and review findings G1–G3 are corrected
-- Acceptance: PENDING
+- Acceptance: ACCEPTED — scoped local acceptance by developer in ChatGPT, 2026-12-03
 
 ## Objective and actual result
 
@@ -306,7 +306,7 @@ Explicitly approved by the developer on 3 December 2026 and confirmed again with
 
 ## Remaining issues
 
-- No known blocker for local acceptance. Independent review of the G1–G3 corrections and developer acceptance are pending.
+- Scoped local acceptance closed; independent source review of G1–G3 completed and developer acceptance recorded.
 - Normal-development migration, grants and activation stay closed until 13.06 is accepted.
 - The 13.02 limitations remain (service tokens replayable within their lifetime), as do the open Feature 12 gates.
 - All results are agent-reported; there was no independent run.
@@ -316,4 +316,8 @@ Explicitly approved by the developer on 3 December 2026 and confirmed again with
 - Tracker rows updated: header, row 13, new section 3K
 - Next proposed unit: 13.04, after 13.03 acceptance; not started
 - Ready for technical review: YES; commit, push and PR authorized by the developer 2 December 2026; commit and push of the G1–G3 corrections and the PR description update authorized 3 December 2026
-- Developer acceptance / merge authorization: PENDING
+- Developer acceptance / merge authorization: ACCEPTED. Developer accepted D1–D14, G1–G3 and C1 for scoped local acceptance on 2026-12-03; independent source review at `5f5fcbb4065a84fa02d5424355b9cc74901962be`; PR #20 merged into dev at `2c1712d2904efb37860bd2a0044572633364e2d5`. Diagram 312/312 with database, Project 149 unit and 57/57 selected integration run (includes unit tests), Notification 105 unit: agent-reported, no independent execution or CI evidence. Ordinary persistence remains disabled until 13.06; 13.04 is next for specification only, not started.
+
+## Acceptance follow-up — publication process limitation
+
+Publication process limitation: the pre-commit secret scanner failed on an invalid regular expression and the script treated that failure as clean, allowing the correction commit to be pushed before a successful scan. The agent reported a subsequent clean scan, including comparison against 37 private local values; that comparison was not independently reproduced. Future publication checks must fail closed on scanner execution errors, distinguish clean results from findings and execution failures, and block publication until a successful clean scan is obtained. This is a workflow improvement, not a claim that the scanner has been fixed.
