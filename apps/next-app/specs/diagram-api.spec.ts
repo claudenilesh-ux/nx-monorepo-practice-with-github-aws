@@ -1,0 +1,109 @@
+/** @jest-environment node */
+import { DiagramApi, REQUEST_DEADLINE_MS, diagramOrigin } from '../src/app/editor/diagram-api';
+
+const projectId = '11111111-1111-4111-8111-111111111111';
+const operationId = '22222222-2222-4222-8222-222222222222';
+const origin = 'http://localhost:3913';
+const updatedAt = '2026-12-03T10:00:00.000Z';
+const empty = { nodes: [], edges: [] };
+const request = { operationId, expectedRevision: 4, schemaVersion: 1, snapshot: empty };
+const reply = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
+const answer = (status: number, body?: unknown) => jest.spyOn(global, 'fetch').mockResolvedValue(reply(status, body));
+const api = (token: () => Promise<string | null> = async () => 'session') => new DiagramApi(origin, token);
+const live = () => new AbortController().signal;
+const env = { ...process.env };
+afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); process.env = { ...env }; });
+
+describe('diagramOrigin', () => {
+  const enable = (patch: Record<string, string | undefined> = {}) => Object.assign(process.env, { NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'isolated-test', NEXT_PUBLIC_DIAGRAM_API_URL: origin, NEXT_PUBLIC_API_URL: 'http://localhost:3911', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_x' }, patch);
+  it('is off by default and on only for the complete isolated configuration', () => {
+    delete process.env.NEXT_PUBLIC_DIAGRAM_PERSISTENCE;
+    expect(diagramOrigin()).toBeNull();
+    enable(); expect(diagramOrigin()).toBe(origin);
+  });
+  it.each([
+    ['another switch value', { NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'true' }],
+    ['a live Clerk key', { NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_live_x' }],
+    ['the development Project Service', { NEXT_PUBLIC_API_URL: 'http://localhost:3001' }],
+    ['the development Diagram Service', { NEXT_PUBLIC_DIAGRAM_API_URL: 'http://localhost:3003' }],
+    ['a remote host', { NEXT_PUBLIC_DIAGRAM_API_URL: 'https://diagrams.example.com' }],
+    ['a path', { NEXT_PUBLIC_DIAGRAM_API_URL: `${origin}/x` }],
+    ['no origin', { NEXT_PUBLIC_DIAGRAM_API_URL: '' }],
+    ['one origin for both services', { NEXT_PUBLIC_API_URL: origin }],
+  ])('stays off with %s', (_name, patch) => { enable(patch); expect(diagramOrigin()).toBeNull(); });
+});
+
+it('rejects invalid origins', () => {
+  for (const bad of ['https://localhost:3913', 'http://example.com', `${origin}/`, 'http://a:b@localhost:3913']) expect(() => new DiagramApi(bad, async () => 'x')).toThrow();
+});
+it('loads with a fresh token and safe request options', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async () => reply(200, { schemaVersion: 1, revision: 0, snapshot: empty, updatedAt: null }));
+  const token = jest.fn(async () => 'session');
+  const client = api(token);
+  expect(await client.load(projectId, live())).toEqual({ revision: 0, snapshot: empty, updatedAt: null });
+  await client.load(projectId, live());
+  expect(token).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[0][0]).toBe(`${origin}/api/projects/${projectId}/diagram`);
+  expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error', headers: { Authorization: 'Bearer session' } });
+  expect(fetchMock.mock.calls[0][1]?.body).toBeUndefined();
+});
+it.each([
+  ['an extra field', { schemaVersion: 1, revision: 0, snapshot: empty, updatedAt: null, extra: 1 }],
+  ['another schema version', { schemaVersion: 2, revision: 0, snapshot: empty, updatedAt: null }],
+  ['a missing timestamp', { schemaVersion: 1, revision: 1, snapshot: empty, updatedAt: null }],
+  ['a timestamp at revision 0', { schemaVersion: 1, revision: 0, snapshot: empty, updatedAt }],
+  ['a fractional revision', { schemaVersion: 1, revision: 1.5, snapshot: empty, updatedAt }],
+  ['an invalid graph', { schemaVersion: 1, revision: 1, snapshot: { nodes: [{ id: 'x' }], edges: [] }, updatedAt }],
+])('rejects a loaded diagram with %s', async (_name, body) => {
+  answer(200, body);
+  await expect(api().load(projectId, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+});
+it('accepts only the exact receipt of the submitted operation', async () => {
+  const fetchMock = answer(200, { operationId, revision: 5, updatedAt });
+  expect(await api().save(projectId, request, live())).toEqual({ operationId, revision: 5, updatedAt });
+  expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: JSON.stringify(request) });
+  for (const body of [{ operationId, revision: 6, updatedAt }, { operationId, revision: 4, updatedAt }, { operationId: projectId, revision: 5, updatedAt }, { operationId, revision: 5, updatedAt: 'now' }, { operationId, revision: 5, updatedAt, more: true }, {}]) {
+    answer(200, body);
+    await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  }
+});
+it.each([
+  [400, 'VALIDATION_ERROR'], [401, 'UNAUTHORIZED'], [403, 'FORBIDDEN'], [404, 'PROJECT_NOT_FOUND'], [409, 'IDEMPOTENCY_KEY_REUSED'], [413, 'PAYLOAD_TOO_LARGE'], [503, 'ACCESS_UNAVAILABLE'], [503, 'DIAGRAM_UNAVAILABLE'],
+])('maps %i %s', async (status, code) => {
+  answer(status, { error: { code, message: 'private detail' } });
+  await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code, message: code });
+});
+it('keeps the current revision of a conflict and treats mismatched errors as unknown', async () => {
+  answer(409, { error: { code: 'REVISION_CONFLICT', message: 'x', currentRevision: 9 } });
+  await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code: 'REVISION_CONFLICT', currentRevision: 9 });
+  for (const [status, body] of [[409, { error: { code: 'REVISION_CONFLICT' } }], [500, { error: { code: 'FORBIDDEN' } }], [404, { error: { code: 'toString' } }], [404, undefined], [502, undefined]] as const) {
+    answer(status, body);
+    await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  }
+});
+it('never retries and never fetches without a token', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('offline'));
+  await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await expect(api(async () => null).load(projectId, live())).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  await expect(api(async () => { throw new Error('clerk offline'); }).load(projectId, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+it.each(['token', 'request', 'body'])('applies one deadline when the %s never settles', async stage => {
+  jest.useFakeTimers();
+  const never = () => new Promise<never>(() => undefined);
+  jest.spyOn(global, 'fetch').mockImplementation(async () => stage === 'request' ? never() : { status: 200, json: never } as unknown as Response);
+  const result = expect(api(stage === 'token' ? never : undefined).load(projectId, live())).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  await jest.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+  await result;
+});
+it('does not send a request whose caller gave up while the token was loading', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch');
+  let finish!: (token: string) => void;
+  const controller = new AbortController();
+  const result = expect(api(() => new Promise(resolve => { finish = resolve; })).save(projectId, request, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  controller.abort(); finish('late');
+  await result;
+  await new Promise(resolve => setTimeout(resolve));
+  expect(fetchMock).not.toHaveBeenCalled();
+});

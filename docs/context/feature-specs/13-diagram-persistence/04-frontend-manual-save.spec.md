@@ -403,3 +403,16 @@ Report Functional DoD and Visual DoD separately.
 Include actual test counts, commands, screenshot references, deviations, security limitations and exact tested revision.
 
 No merge without separate developer acceptance and merge authorization.
+
+## Amendment A1 — Navbar revision (developer direction, 2026-12-03)
+
+This amendment is distinct from the originally approved text above, which is preserved. Where they differ, A1 applies.
+
+- Visual contracts: UI-04 V03 and UI-07 V03 (`docs/context/ui-design/contracts/UI-04-V03.md`, `UI-07-V03.md`) supersede the V02 navbar. V02 references are retained.
+- R11 "primary cyan styling" and "dimmed cyan disabled styling" are replaced: Save is a neutral outlined button in every state, with muted disabled styling. AI remains the primary cyan action.
+- Desktop and tablet show icon and label. Below 768px Save, Share and AI are icon-only with accessible names; the project title truncates with an ellipsis.
+- Save stays disabled for an invalid or oversized graph (R6), including in the validation-error state.
+- The revision applies to the persistence-enabled workspace only; the ordinary-development navbar is unchanged.
+- **Outstanding ordinary-activation gate:** Browser Back/Forward inside the application discards an unsaved draft without confirmation. R10 allows this documented limitation for isolated verification; it must be resolved or explicitly accepted before ordinary persistence activation (13.06 or later).
+- Below 768px, while the project drawer is open, persistent cards and the load-error card are placed at the bottom above the drawer so their recovery actions remain usable (UI-07 V03).
+- Functional requirements and the Definition of Done are otherwise unchanged. No autosave.

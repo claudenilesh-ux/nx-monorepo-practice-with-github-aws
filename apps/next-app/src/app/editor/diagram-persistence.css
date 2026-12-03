@@ -1,0 +1,30 @@
+/* Feature 13.04, only used when diagram persistence is enabled (UI-04 V02, UI-07 V02). */
+.persistent-navbar .workspace-title { max-width: calc(100% - 12 * var(--control-height)); }
+.persistent-navbar .workspace-title strong, .persistent-navbar .workspace-title small { overflow: hidden; text-overflow: ellipsis; }
+.persistent-navbar .copilot-toggle { justify-content: center; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.save-feedback { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-sm); white-space: nowrap; pointer-events: none; }
+.diagram-overlay { position: absolute; z-index: 0; inset: 0; display: grid; place-items: center; padding: var(--space-4); color: var(--text-muted); font-size: var(--font-size-sm); pointer-events: none; }
+.diagram-overlay .access-card { color: var(--text-primary); pointer-events: auto; }
+.diagram-card { position: absolute; z-index: 0; top: var(--space-4); left: var(--space-4); box-sizing: border-box; width: calc(5 * var(--space-8) + var(--control-height)); padding: var(--space-3) var(--space-4); color: var(--text-primary); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-xl); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
+.diagram-card p { margin: var(--space-1) 0 var(--space-2); color: var(--text-muted); font-size: var(--font-size-xs); }
+.diagram-card uic-button { display: block; }
+.discard-dialog p { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: var(--font-size-sm); }
+@media (min-width: 768px) and (max-width: 1199px) {
+  .sidebar-open .diagram-overlay { left: var(--sidebar-width); }
+  .sidebar-open .diagram-card { left: calc(var(--sidebar-width) + var(--space-4)); width: min(calc(5 * var(--space-8) + var(--control-height)), calc(100% - var(--sidebar-width) - 2 * var(--space-8) - var(--space-7))); }
+}
+@media (max-width: 767px) {
+  .persistent-navbar { --space-3: 8px; --space-4: 8px; }
+  .persistent-navbar .workspace-title { left: calc(var(--space-2) + var(--control-height) + var(--space-1)); max-width: calc(100% - 5.75 * var(--control-height)); }
+  .persistent-navbar .workspace-title strong { font-size: var(--font-size-sm); }
+  .persistent-navbar .workspace-actions { gap: var(--space-1); }
+  /* Icon-only actions; the hidden labels remain their accessible names. */
+  .persistent-navbar .workspace-actions uic-button { --space-4: calc(var(--space-2) + var(--border-width)); }
+  .persistent-navbar .copilot-toggle { width: var(--control-height); padding: 0; }
+  .persistent-navbar .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .save-feedback { position: fixed; z-index: 1; left: calc(var(--space-5) + var(--space-1) + var(--border-width)); top: calc(var(--nav-height) + var(--space-5) + var(--space-1) + var(--border-width)); height: var(--control-height); }
+  .diagram-card { top: calc(var(--control-height) + var(--space-5)); left: var(--space-4); width: calc(100% - 2 * var(--space-4)); }
+  /* The project drawer must not hide a recovery action: lift it above the drawer, clear of the drawer header and the zoom bar. */
+  .sidebar-open .diagram-card { z-index: 3; top: auto; bottom: calc(var(--space-8) + var(--space-7)); }
+  .sidebar-open .diagram-overlay:has(.access-card) { z-index: 3; align-items: end; padding-bottom: calc(var(--space-8) + var(--space-7)); }
+}

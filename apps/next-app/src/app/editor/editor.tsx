@@ -13,8 +13,11 @@ import type { LitElement } from "lit";
 import ProjectCanvas from "./project-canvas";
 import { ProjectsApi, ProjectsApiError, type ApiProject, type AccessibleProject } from "./projects-api";
 import { useProjectAccess } from './use-project-access';
+import { DiagramApi, diagramOrigin } from './diagram-api';
+import { useDiagram } from './use-diagram';
 import ShareDialog from './share-dialog';
 import './access-state.css';
+import './diagram-persistence.css';
 
 type ElementProps = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement>;
 const Navbar = "sic-editor-navbar" as React.ElementType<
@@ -64,7 +67,10 @@ const Icon = "uic-icon" as React.ElementType<
   ElementProps & { name?: string; size?: string }
 >;
 const Button = "uic-button" as React.ElementType<
-  ElementProps & { slot?: string; variant?: string }
+  ElementProps & { slot?: string; variant?: string; disabled?: boolean }
+>;
+const Modal = "uic-modal" as React.ElementType<
+  ElementProps & { heading?: string; open?: boolean; "onuic-close"?: () => void; "project-dialog"?: string }
 >;
 type Store = {
   identity: string;
@@ -75,6 +81,14 @@ type DialogState = {
   mode: "create" | "rename" | "delete";
   project: ApiProject | null;
 };
+
+/** A confirmation belongs to one diagram scope; it disappears with that scope. */
+type Discard = { scope: string; proceed: (() => void) | null };
+const warningIcon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.01"/></svg>;
+/** The control that started the action may be gone; keep keyboard users in the workspace. */
+const keepFocus = () => requestAnimationFrame(() => {
+  if (document.activeElement === document.body) document.querySelector<HTMLElement>(".project-canvas")?.focus();
+});
 
 export default function Editor({
   projectId = null,
@@ -178,6 +192,35 @@ export default function Editor({
   const access = useProjectAccess(ready && rejectedIdentity !== identity ? identity : '', projectId,
     (id, signal) => client().detail(id, signal), () => rejectSession(identity));
   const selected = access.project;
+  const persistence = diagramOrigin();
+  const activeIdentity = ready && rejectedIdentity !== identity ? identity : "";
+  const diagram = useDiagram({
+    base: persistence && activeIdentity && projectId ? `${activeIdentity}:${projectId}` : "",
+    projectId,
+    role: selected?.accessRole ?? null,
+    access: access.status,
+    // A token fetched for this request only, and never one of an identity that replaced this one meanwhile.
+    api: () => new DiagramApi(persistence ?? "", async () => {
+      const token = await getToken({ skipCache: true });
+      return currentIdentity.current === identity ? token : null;
+    }),
+    onUnauthorized: () => rejectSession(identity),
+    revalidateAccess: access.revalidate,
+  });
+  const [discard, setDiscard] = useState<Discard | null>(null);
+  const discarding = discard && discard.scope === diagram.scope ? discard : null;
+  const latestDiagram = useRef(diagram); latestDiagram.current = diagram;
+  /** Runs an application navigation now, or after confirmation when it would lose edits or an unresolved save. */
+  const leave = (proceed: () => void) => {
+    const { unsafe, scope } = latestDiagram.current;
+    if (unsafe) setDiscard({ scope, proceed });
+    else proceed();
+  };
+  const confirmDiscard = () => {
+    setDiscard(null);
+    if (discarding?.proceed) discarding.proceed();
+    else void diagram.load().then(keepFocus);
+  };
   const currentShareKey = selected ? `${identity}:${selected.id}:${selected.accessRole}` : '';
   useEffect(() => {
     setShareKey(previous => (access.status !== 'loaded' && access.status !== 'loading') || selected?.accessRole !== 'OWNER' || previous !== currentShareKey ? '' : previous);
@@ -382,8 +425,10 @@ export default function Editor({
             : previous,
         );
         if (dialog.mode === "create") {
-          router.push(`/editor/${result.id}`);
-          setActiveTab("mine");
+          leave(() => {
+            router.push(`/editor/${result.id}`);
+            setActiveTab("mine");
+          });
         }
         if (dialog.mode === 'rename' && dialog.project?.id === selectedId) access.revalidate();
       }
@@ -457,16 +502,36 @@ export default function Editor({
   if (projectId && (access.status === 'unavailable' || access.status === 'error')) {
     const denied = access.status === 'unavailable';
     return <main className="access-state"><section className="access-card" aria-labelledby="access-title">
-      <span className="access-icon" aria-hidden="true">{denied ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.01"/></svg>}</span>
+      <span className="access-icon" aria-hidden="true">{denied ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg> : warningIcon}</span>
       <h1 id="access-title">{denied ? "You don't have access to this workspace." : 'Unable to verify project access.'}</h1>
       <p>{denied ? 'Head back to your editor home to open a project you can access.' : 'Check your connection and try again.'}</p>
       <Button onClick={denied ? () => router.replace('/editor') : access.revalidate}>{denied ? 'Back to Editor' : 'Retry'}</Button>
     </section></main>;
   }
+  // The persistence navbar can collapse labels to icons; the ordinary navbar keeps its plain text.
+  const navLabel = (text: string) => persistence ? <span className="nav-label">{text}</span> : text;
+  const showSave = !!persistence && (access.status === "loaded" || access.status === "loading") && (selected?.accessRole === "OWNER" || selected?.accessRole === "EDITOR");
+  const notice = diagram.status === "unknown"
+    ? { title: "Save outcome unknown", text: "We could not confirm whether your last save reached the server. Your draft is kept.", action: "Retry save", run: () => { diagram.retrySave(); keepFocus(); } }
+    : diagram.status === "conflict" || diagram.status === "unconfirmed"
+      ? {
+          title: diagram.status === "conflict" ? "Diagram changed on server" : "Save could not be confirmed",
+          text: diagram.reload === "failed"
+            ? "The latest version could not be loaded. Your local draft is kept."
+            : diagram.status === "conflict"
+              ? "A newer version exists. Your local draft is kept until you reload."
+              : "Reload to see what the server has. Your local draft is kept until you reload.",
+          action: "Reload latest",
+          run: () => setDiscard({ scope: diagram.scope, proceed: null }),
+        }
+      : diagram.status === "rejected" || diagram.invalid
+        ? { title: "Diagram cannot be saved", text: "It is too large or contains invalid items. Your draft is kept. Remove some items, then save again.", action: null, run: undefined }
+        : null;
   return (
     <div style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
       <Navbar
         ref={navbar}
+        className={persistence && projectId ? "persistent-navbar" : undefined}
         sidebarOpen={sidebarOpen}
         onsidebar-toggle={() => { if (narrowWorkspace && copilotOpen) setCopilotOpen(false); setSidebarOpen((value) => !value); }}
       >
@@ -485,8 +550,12 @@ export default function Editor({
           </span>
         )}
         <div slot="right" className="workspace-actions">
-          {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> Share</Button>}
-          <button ref={copilotToggle} type="button" className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else { if (narrowWorkspace) setSidebarOpen(false); setCopilotOpen(true); } }}><Icon name="sparkles" /> AI</button>
+          {showSave && <>
+            <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />Saved</> : null}</span>
+            <Button className="save-button" title="Save" variant="secondary" disabled={!diagram.canSave} onClick={diagram.save}><Icon name="save" aria-hidden="true" /> {navLabel("Save")}</Button>
+          </>}
+          {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>}
+          <button ref={copilotToggle} type="button" title={persistence ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else { if (narrowWorkspace) setSidebarOpen(false); setCopilotOpen(true); } }}><Icon name="sparkles" /> {navLabel("AI")}</button>
           <UserButton />
         </div>
       </Navbar>
@@ -517,9 +586,11 @@ export default function Editor({
           sharedLoadError={shared?.identity === identity && shared.status === 'error'}
           onshared-retry={() => setSharedRetry(value => value + 1)}
           onproject-create={() => openDialog("create")}
-          onproject-select={(event: CustomEvent<{ id: string }>) =>
-            router.push(`/editor/${event.detail.id}`)
-          }
+          onproject-select={(event: CustomEvent<{ id: string }>) => {
+            const open = () => router.push(`/editor/${event.detail.id}`);
+            if (event.detail.id === selectedId) open();
+            else leave(open);
+          }}
           onproject-edit={(event: CustomEvent<{ id: string }>) => {
             const item = projects.find(
               (project) => project.id === event.detail.id,
@@ -530,7 +601,8 @@ export default function Editor({
             const item = projects.find(
               (project) => project.id === event.detail.id,
             );
-            if (item) openDialog("delete", item);
+            if (item?.id === selectedId) leave(() => openDialog("delete", item));
+            else if (item) openDialog("delete", item);
           }}
           onsidebar-close={closeSidebar}
           ontab-change={(event: CustomEvent<{ value: SidebarTab }>) =>
@@ -571,7 +643,22 @@ export default function Editor({
             style={{ height: "100%", display: "grid", placeItems: "center" }}
           >
             {projectId && selected && (access.status === 'loaded' || access.status === 'loading') ? (
-              <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} editable={access.status === 'loaded' && selected.accessRole !== 'VIEWER'} />
+              persistence ? (
+                <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}:${diagram.epoch}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} editable={diagram.editable} snapshot={diagram.draft} onGraph={(nodes, edges) => diagram.edit(diagram.epoch, nodes, edges)}>
+                  {diagram.phase === "loading" && <div className="diagram-overlay"><p role="status">Loading diagram…</p></div>}
+                  {diagram.phase === "load-error" && <div className="diagram-overlay"><section className="access-card" role="alert">
+                    <span className="access-icon" aria-hidden="true">{warningIcon}</span>
+                    <h1>Unable to load diagram.</h1>
+                    <p>Check your connection and try again.</p>
+                    <Button onClick={() => void diagram.load().then(keepFocus)}>Retry load</Button>
+                  </section></div>}
+                  {notice && <section className="diagram-card" role="alert">
+                    <strong>{notice.title}</strong>
+                    <p>{notice.text}</p>
+                    {notice.action && <Button variant="secondary" disabled={access.status !== "loaded" || diagram.reload === "loading"} onClick={notice.run}>{notice.action}</Button>}
+                  </section>}
+                </ProjectCanvas>
+              ) : <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} editable={access.status === 'loaded' && selected.accessRole !== 'VIEWER'} />
             ) : projectId && access.status === 'loading' ? (
               <p role="status">Checking project access…</p>
             ) : !projectId ? (
@@ -611,6 +698,13 @@ export default function Editor({
           }}
           onproject-submit={submit}
         />
+        {persistence && <Modal className="discard-dialog" project-dialog="" open={!!discarding} heading={discarding?.proceed === null ? "Discard and reload?" : "Leave without saving?"} onuic-close={() => setDiscard(null)}>
+          <p slot="description">{discarding?.proceed === null
+            ? "Your local draft will be replaced by the latest server version. The draft is kept until that version has loaded. If a save is still pending, reloading does not guarantee it is cancelled."
+            : "Your unsaved changes will be discarded. If a save is still pending, leaving does not guarantee it is cancelled."}</p>
+          <Button slot="footer" variant="secondary" onClick={() => setDiscard(null)}>{discarding?.proceed === null ? "Cancel" : "Stay here"}</Button>
+          <Button slot="footer" variant="destructive" onClick={confirmDiscard}>{discarding?.proceed === null ? "Discard and reload" : "Leave and discard"}</Button>
+        </Modal>}
         {(access.status === 'loaded' || access.status === 'loading') && selected?.accessRole === 'OWNER' && shareKey === currentShareKey && !!shareKey &&
           <ShareDialog key={shareKey} projectId={selected.id} projectName={selected.name} api={client()} suspended={access.status !== 'loaded'} onClose={() => { setShareKey(''); queueMicrotask(() => shareButton.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus()); }} onUnauthorized={() => rejectSession(identity)} onAccessLost={() => { setShareKey(''); access.revalidate(); }} />}
       </main>
