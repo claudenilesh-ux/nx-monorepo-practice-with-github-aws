@@ -38,3 +38,11 @@ Multiple signed correction generations; production controller/store migration; a
 
 ## Definition of done
 All applicable A1–A10 checks pass with evidence. Existing regression tests remain intact. Independent source review and exact hosted CI verification succeed. Developer acceptance and merge require separate approval.
+
+## Amendment — review corrections and completion (2026-12-03)
+Independent review of the published revision `0cbe43b8592b6852f72621c31bf9df1a9875d9b1` found two defects. Both are requirements of this unit from now on. The text above is kept as the reviewed record.
+
+- G1 Cross-PR authorization: the caller PR and the signed grant PR must match before Docker preflight or lifecycle execution.
+- G2 Invocation-specific evidence: a matching persisted nonce is not proof that the current invocation acquired the lease. Reservation, observed process start, finish, quarantine and uncertainty are attributed to the invocation that performed them; a rejected invocation claims nothing of another invocation.
+
+A6 is extended by 06C: the Docker source is explicit, and actual local Docker evidence is reported only when the orchestrator itself builds the accepted local transport. "Actual local Docker pipeline acceptance" therefore leaves the deferred list. The remaining deferrals, 06B, 06C, 06D and the full requirement text are in `06-synthetic-pipeline-completion.spec.md`.

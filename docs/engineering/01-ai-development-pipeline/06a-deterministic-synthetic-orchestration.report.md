@@ -76,3 +76,14 @@ Fixture extraction check: the moved block is textually identical to the baseline
 - Evidence can still change between the recheck and the grant reservation.
 - The fixture Docker preflight is not bound to the grant; the authorized execution is the fixed Node process.
 - Existing leases are never auto-recovered; quarantine needs an explicit `recoverUncertain` call.
+
+## Post-publication record (2026-12-03)
+The sections above describe revision `0cbe43b8592b6852f72621c31bf9df1a9875d9b1` as published and are kept unchanged.
+
+Hosted CI for that revision: Archloom CI run 47120337587 (Secret scan, Quality checks, Archloom CI gate) and controller run 47120337558 (`policy-test`, 172/172), all successful. This replaces the two NOT RUN rows of the acceptance matrix for that revision only.
+
+Independent review findings:
+- G1: a grant signed for another PR was executed against that PR while the orchestrator reported on the caller's PR.
+- G2: the outcome after the lifecycle call was attributed by comparing the persisted lease nonce with the grant nonce, so a rejected invocation could report another invocation's reservation and execution. The statement "outcome read from persisted coordinator state" under Composition is superseded.
+
+Corrections, the regression tests that fail on `0cbe43b`, and all later evidence are in `06-synthetic-pipeline-completion.report.md`. The test total there is 194 (these 172 plus 22). Result fields added there (`invocation`, `leaseOwnership`, `durability`, `preflight`, `authorizedExecution`) extend the results described above; `status`, `leaseStatus`, `runtime`, `handoff`, `next`, `audit` and `evidence` keep their meaning.
