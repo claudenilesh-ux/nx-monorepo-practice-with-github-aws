@@ -47,3 +47,22 @@ test('review approval cannot be reused after a new CI attempt',()=>{let s=ready(
 test('reject rollback to any earlier head or merge revision',()=>{let s=correction(init());const original=s.revision;s=transition(s,auth(s));s=transition(s,publish(s,1));s=correction(s);s=transition(s,auth(s));for(const n of [{...s.revision,head:original.head,merge:h('7')},{...s.revision,head:h('2'),merge:original.merge}])assert.equal(transition(s,publish(s,2,{nextRevision:n})).status,'BLOCKED');});
 test('reject duplicate diff paths and impossible revision pairs',()=>{let s=correction(init());s=transition(s,auth(s));assert.equal(transition(s,publish(s,1,{paths:[path,path]})).status,'BLOCKED');assert.equal(transition(s,publish(s,1,{nextRevision:{...s.revision,head:s.revision.base,merge:h('5')}})).status,'BLOCKED');});
 test('event ledger exhaustion fails closed',()=>{let s=init();for(let i=0;i<100;i++)s=transition(s,ev(s,'TICK'));assert.equal(s.seen.length,100);assert.equal(transition(s,ev(s,'TICK')).reason,'EVENT_LIMIT');});
+
+// Unit 06B, reducer level only. The signed coordinator reserves once per unit;
+// multi-round behaviour below is not exercised through it.
+test('B6 corrected revision clears CI and review; only fresh evidence reaches READY_FOR_ACCEPTANCE',()=>{let s=correction(init());const stale={ci:s.ci,review:s.review,revision:s.revision};s=transition(s,auth(s));const window=s.active.deadline-s.lastTime;assert.equal(window,MAX_MS);s=transition(s,publish(s,1));assert.equal(s.status,'CI_PENDING');assert.equal(s.round,1);assert.equal(s.active,null);assert.equal(s.ci,null);assert.equal(s.review,null);
+  // Review before fresh CI, and CI or review bound to the superseded revision, all block.
+  assert.equal(transition(s,review(s,result(),{ci:stale.ci})).status,'BLOCKED');assert.equal(transition(s,{...ci(s),revision:stale.revision}).status,'BLOCKED');
+  s=transition(s,ci(s));assert.equal(s.status,'REVIEW_PENDING');assert.equal(transition(s,review(s,result(),{revision:stale.revision})).status,'BLOCKED');
+  s=transition(s,review(s));assert.equal(s.status,'READY_FOR_ACCEPTANCE');assert.notEqual(s.review,stale.review);
+  assert.equal(transition(s,ev(s,'ACCEPT',{actor:'claudenilesh-ux',approved:true,review:stale.review,ci:s.ci,currentEvidenceVerified:true})).status,'BLOCKED');});
+test('B6 correction window expiry blocks publication of a late correction',()=>{let s=correction(init());s=transition(s,auth(s));const late=publish(s,1,{now:s.active.deadline});const n=transition(s,late);assert.equal(n.status,'BLOCKED');assert.equal(n.reason,'TIMEOUT');assert.equal(n.revision.head,s.revision.head);});
+test('B7 no accepted or published decision without developer approval, an authorized correction, safe paths and current evidence',()=>{const r=ready(),accept=x=>ev(r,'ACCEPT',{actor:'claudenilesh-ux',approved:true,review:r.review,ci:r.ci,currentEvidenceVerified:true,...x});
+  for(const x of [{approved:false},{approved:undefined},{actor:undefined},{ci:{run:r.ci.run,attempt:r.ci.attempt+1}},{ci:undefined},{review:undefined},{currentEvidenceVerified:undefined}])assert.equal(transition(r,accept(x)).status,'BLOCKED');
+  // Publication needs an active authorized correction and the developer.
+  assert.equal(transition(r,ev(r,'CORRECTION_PUBLISHED',{authorization:'none',actor:'claudenilesh-ux',publicationApproved:true,nextRevision:{...r.revision,head:h('1'),merge:h('5')},specUnchanged:true,diffVerified:true,paths:[path]})).status,'BLOCKED');
+  let s=correction(init());assert.equal(transition(s,ev(s,'ACCEPT',{actor:'claudenilesh-ux',approved:true,review:s.review,ci:s.ci,currentEvidenceVerified:true})).status,'BLOCKED');
+  s=transition(s,auth(s));assert.equal(transition(s,ev(s,'ACCEPT',{actor:'claudenilesh-ux',approved:true,review:s.review,ci:s.ci,currentEvidenceVerified:true})).status,'BLOCKED');
+  for(const x of [{actor:'other'},{diffVerified:false},{paths:[]},{paths:[path,'apps/a/auth/x']},{paths:['.github/workflows/ci.yml']},{nextRevision:{...s.revision,head:h('1'),merge:h('5'),spec:h('9')}},{nextRevision:{...s.revision,head:h('1'),merge:h('5'),pr:29}}])assert.equal(transition(s,publish(s,1,x)).status,'BLOCKED');
+  // The authorized, safe publication only returns the unit to CI_PENDING: never ACCEPTED.
+  const n=transition(s,publish(s,1));assert.equal(n.status,'CI_PENDING');assert.deepEqual(nextAction(n),{state:'CI_PENDING',action:'VERIFY_CI',agentExecution:false,publish:false,merge:false,paidApi:false});});
