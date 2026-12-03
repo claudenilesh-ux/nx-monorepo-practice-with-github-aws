@@ -1,0 +1,210 @@
+import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react';
+import type { Edge } from '@xyflow/react';
+import Editor from '../src/app/editor/editor';
+import { toFlow, type FlowNode, type Snapshot } from '../src/app/editor/diagram-mapper';
+
+const mockGetToken = jest.fn(async () => 'token');
+jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: 'user', sessionId: 'session', getToken: mockGetToken }), useClerk: () => ({ signOut: jest.fn(async () => undefined) }), UserButton: () => null }));
+const mockPush = jest.fn(); const mockReplace = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }) }));
+jest.mock('@nx-learning/shared-sections', () => {
+  for (const name of ['sic-editor-navbar', 'sic-sidebar', 'sic-project-dialog', 'uic-empty-state', 'uic-button', 'uic-icon', 'uic-modal']) {
+    if (!customElements.get(name)) customElements.define(name, class extends HTMLElement { projects: unknown[] = []; open = false; });
+  }
+  return {};
+});
+let mockGraph: { snapshot?: Snapshot; onGraph?: (nodes: FlowNode[], edges: Edge[]) => void; editable: boolean };
+jest.mock('../src/app/editor/project-canvas', () => ({ __esModule: true, default: (props: typeof mockGraph & { children?: React.ReactNode }) => { mockGraph = props; return <div aria-label="Project canvas" className="project-canvas" tabIndex={0}>{props.children}</div>; } }));
+
+const project = { id: '11111111-1111-4111-8111-111111111111', name: 'First', slug: 'first', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+const other = { ...project, id: '22222222-2222-4222-8222-222222222222', name: 'Second', slug: 'second' };
+const diagramUrl = `http://localhost:3913/api/projects/${project.id}/diagram`;
+const graph: Snapshot = { nodes: [{ id: '00000000-0000-4000-8000-000000000001', componentId: 'aws-ec2', position: { x: 1, y: 2 } }], edges: [] };
+const json = (value: unknown, status = 200) => ({ ok: status < 300, status, json: async () => value }) as Response;
+let role = 'OWNER';
+let put: (body: { operationId: string; expectedRevision: number }) => Response;
+const calls = (method: string) => jest.mocked(fetch).mock.calls.filter(([url, init]) => String(url) === diagramUrl && init?.method === method);
+const env = { ...process.env };
+beforeEach(() => {
+  jest.clearAllMocks(); role = 'OWNER'; localStorage.clear();
+  Object.assign(process.env, { NEXT_PUBLIC_API_URL: 'http://localhost:3911', NEXT_PUBLIC_DIAGRAM_API_URL: 'http://localhost:3913', NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'isolated-test', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_x' });
+  put = body => json({ operationId: body.operationId, revision: body.expectedRevision + 1, updatedAt: project.createdAt });
+  global.fetch = jest.fn(async (input, init) => {
+    const url = String(input);
+    if (url === diagramUrl) return init?.method === 'PUT' ? put(JSON.parse(String(init.body))) : json({ schemaVersion: 1, revision: 0, snapshot: { nodes: [], edges: [] }, updatedAt: null });
+    if (init?.method === 'POST') return json({ project: other }, 201);
+    return url.endsWith(project.id) ? json({ project: { ...project, accessRole: role } }) : json({ projects: [project] });
+  }) as typeof fetch;
+});
+afterEach(() => { process.env = { ...env }; });
+
+const edit = (snapshot = graph) => act(() => { const flow = toFlow(snapshot); mockGraph.onGraph?.(flow.nodes, flow.edges); });
+const button = (view: RenderResult, label: string) => view.getByText(label).closest('uic-button') as HTMLElement & { disabled?: boolean };
+const isDisabled = (element: HTMLElement) => element.hasAttribute('disabled');
+async function open() {
+  const view = render(<Editor projectId={project.id} />);
+  await waitFor(() => expect(view.queryByText('Save')).toBeTruthy());
+  await waitFor(() => expect(view.queryByText('Loading diagram…')).toBeNull());
+  return view;
+}
+const modal = (view: RenderResult) => view.container.querySelector('uic-modal') as HTMLElement & { open: boolean };
+const select = (view: RenderResult, id: string) => act(() => view.container.querySelector('sic-sidebar')?.dispatchEvent(new CustomEvent('project-select', { detail: { id } })));
+
+it('keeps ordinary development temporary without Save or diagram requests', async () => {
+  delete process.env.NEXT_PUBLIC_DIAGRAM_PERSISTENCE;
+  const view = render(<Editor projectId={project.id} />);
+  expect(await view.findByText('Share')).toBeTruthy();
+  expect(mockGraph).toMatchObject({ editable: true });
+  expect(mockGraph.snapshot).toBeUndefined();
+  expect(view.queryByText('Save')).toBeNull();
+  expect(view.container.querySelector('.nav-label, .persistent-navbar')).toBeNull(); // Ordinary navbar markup is unchanged.
+  expect(modal(view)).toBeNull();
+  expect(jest.mocked(fetch).mock.calls.every(([url]) => !String(url).includes('/diagram'))).toBe(true);
+});
+it('places Save before Share and enables it only for changes, then confirms the save', async () => {
+  const view = await open();
+  expect(view.getByText('Save').compareDocumentPosition(view.getByText('Share')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(isDisabled(button(view, 'Save'))).toBe(true);
+  expect(view.queryByText(/unsaved/i)?.closest('[slot=description]') ?? null).not.toBeNull(); // Only the closed confirmation mentions it.
+  edit();
+  expect(isDisabled(button(view, 'Save'))).toBe(false);
+  expect(button(view, 'Save').getAttribute('variant')).toBe('secondary'); // AI stays the only primary navbar action.
+  fireEvent.click(view.getByText('Save'));
+  expect(view.getByText('Saving…')).toBeTruthy();
+  await view.findByText('Saved');
+  expect(calls('PUT')).toHaveLength(1);
+  expect(JSON.parse(String(calls('PUT')[0][1]?.body))).toMatchObject({ expectedRevision: 0, schemaVersion: 1, snapshot: graph });
+  expect(mockGetToken).toHaveBeenCalledWith({ skipCache: true });
+});
+it('gives viewers the stored graph without Save', async () => {
+  role = 'VIEWER';
+  const view = render(<Editor projectId={project.id} />);
+  await waitFor(() => expect(calls('GET')).toHaveLength(1));
+  await waitFor(() => expect(view.queryByText('Loading diagram…')).toBeNull());
+  expect(view.queryByText('Save')).toBeNull();
+  expect(view.queryByText('Share')).toBeNull();
+  expect(mockGraph.editable).toBe(false);
+});
+it('shows Save to an editor without Share', async () => {
+  role = 'EDITOR';
+  const view = await open();
+  expect(view.queryByText('Share')).toBeNull();
+  expect(mockGraph.editable).toBe(true);
+});
+it('confirms before project selection discards changes', async () => {
+  const view = await open();
+  edit();
+  select(view, other.id);
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(modal(view).open).toBe(true);
+  fireEvent.click(view.getByText('Stay here'));
+  expect(modal(view).open).toBe(false);
+  expect(mockPush).not.toHaveBeenCalled();
+  select(view, other.id);
+  fireEvent.click(view.getByText('Leave and discard'));
+  expect(mockPush).toHaveBeenCalledWith(`/editor/${other.id}`);
+});
+it('navigates without a question when nothing would be lost', async () => {
+  const view = await open();
+  select(view, other.id);
+  expect(mockPush).toHaveBeenCalledWith(`/editor/${other.id}`);
+});
+it('asks before deleting the open project and before following a created one', async () => {
+  const view = await open();
+  const sidebar = view.container.querySelector('sic-sidebar'); const dialog = view.container.querySelector('sic-project-dialog') as HTMLElement & { open: boolean };
+  edit();
+  act(() => sidebar?.dispatchEvent(new CustomEvent('project-delete', { detail: { id: project.id } })));
+  expect(dialog.open).toBe(false); expect(modal(view).open).toBe(true);
+  fireEvent.click(view.getByText('Stay here'));
+  act(() => sidebar?.dispatchEvent(new CustomEvent('project-create')));
+  act(() => dialog.dispatchEvent(new CustomEvent('project-submit', { detail: { name: 'Second', slug: 'second' } })));
+  await waitFor(() => expect(modal(view).open).toBe(true));
+  expect(mockPush).not.toHaveBeenCalled();
+  fireEvent.click(view.getByText('Leave and discard'));
+  expect(mockPush).toHaveBeenCalledWith(`/editor/${other.id}`);
+});
+it('keeps the draft after a conflict until a confirmed reload succeeds', async () => {
+  const view = await open();
+  edit();
+  put = () => json({ error: { code: 'REVISION_CONFLICT', message: 'x', currentRevision: 3 } }, 409);
+  fireEvent.click(view.getByText('Save'));
+  await view.findByText('Diagram changed on server');
+  expect(isDisabled(button(view, 'Save'))).toBe(true);
+  fireEvent.click(view.getByText('Reload latest'));
+  fireEvent.click(view.getByText('Cancel'));
+  expect(calls('GET')).toHaveLength(1);
+  fireEvent.click(view.getByText('Reload latest'));
+  fireEvent.click(view.getByText('Discard and reload'));
+  await waitFor(() => expect(view.queryByText('Diagram changed on server')).toBeNull());
+  expect(calls('GET')).toHaveLength(2);
+  expect(mockGraph.snapshot).toEqual({ nodes: [], edges: [] });
+});
+it('retries an uncertain save with the identical body', async () => {
+  const view = await open();
+  edit();
+  put = () => json({ error: { code: 'DIAGRAM_UNAVAILABLE', message: 'x' } }, 503);
+  fireEvent.click(view.getByText('Save'));
+  await view.findByText('Save outcome unknown');
+  put = body => json({ operationId: body.operationId, revision: 1, updatedAt: project.createdAt });
+  fireEvent.click(view.getByText('Retry save'));
+  await view.findByText('Saved');
+  expect(calls('PUT')[1][1]?.body).toBe(calls('PUT')[0][1]?.body);
+});
+it.each([
+  [400, { code: 'VALIDATION_ERROR' }],
+  [403, { code: 'FORBIDDEN', message: '' }],
+  [409, { code: 'REVISION_CONFLICT', message: 'x' }],
+])('keeps the submitted operation after a malformed %i rejection', async (status, error) => {
+  const view = await open();
+  edit();
+  put = () => json({ error }, status);
+  fireEvent.click(view.getByText('Save'));
+  await view.findByText('Save outcome unknown');
+  put = body => json({ operationId: body.operationId, revision: 1, updatedAt: project.createdAt });
+  fireEvent.click(view.getByText('Retry save'));
+  await view.findByText('Saved');
+  expect(calls('PUT')[1][1]?.body).toBe(calls('PUT')[0][1]?.body);
+});
+const notFound = () => json({ error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found' } }, 404);
+const denial = "You don't have access to this workspace.";
+const detailCalls = () => jest.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(project.id)).length;
+it.each(['GET', 'PUT'])('shows the access-denied screen after a not-found %s, also while the project check still allows it', async method => {
+  const normal = global.fetch;
+  if (method === 'GET') global.fetch = jest.fn(async (input, init) => String(input) === diagramUrl ? notFound() : normal(input, init)) as typeof fetch;
+  put = notFound;
+  const view = render(<Editor projectId={project.id} />);
+  if (method === 'PUT') {
+    await waitFor(() => expect(view.queryByText('Save')).toBeTruthy());
+    await waitFor(() => expect(view.queryByText('Loading diagram…')).toBeNull());
+    edit(); fireEvent.click(view.getByText('Save'));
+  }
+  expect(await view.findByText(denial)).toBeTruthy();
+  await waitFor(() => expect(detailCalls()).toBe(2)); // Project access is checked again.
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(view.getByText(denial)).toBeTruthy();
+  expect(view.queryByText('Unable to load diagram.')).toBeNull();
+  expect(view.queryByText('Retry load')).toBeNull();
+  expect(view.queryByLabelText('Project canvas')).toBeNull();
+  expect(calls('GET')).toHaveLength(1);
+  fireEvent.click(view.getByText('Back to Editor'));
+  expect(mockReplace).toHaveBeenCalledWith('/editor');
+});
+it('shows a load failure with a retry and no editable canvas', async () => {
+  const normal = global.fetch;
+  global.fetch = jest.fn(async (input, init) => String(input) === diagramUrl ? json({}, 500) : normal(input, init)) as typeof fetch;
+  const view = render(<Editor projectId={project.id} />);
+  await view.findByText('Unable to load diagram.');
+  expect(mockGraph.editable).toBe(false);
+  expect(isDisabled(button(view, 'Save'))).toBe(true);
+  global.fetch = normal;
+  fireEvent.click(view.getByText('Retry load'));
+  await waitFor(() => expect(mockGraph.editable).toBe(true));
+  expect(view.queryByText('Unable to load diagram.')).toBeNull();
+});
+it('explains a graph the service would refuse and keeps it', async () => {
+  const view = await open();
+  edit({ nodes: Array.from({ length: 501 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, componentId: 'aws-ec2', position: { x: i, y: 0 } })), edges: [] });
+  expect(view.getByText('Diagram cannot be saved')).toBeTruthy();
+  expect(isDisabled(button(view, 'Save'))).toBe(true);
+  expect(calls('PUT')).toHaveLength(0);
+});

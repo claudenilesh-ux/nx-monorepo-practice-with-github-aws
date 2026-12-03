@@ -1,0 +1,221 @@
+'use client';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Edge } from '@xyflow/react';
+import { DiagramApiError, type DiagramApi } from './diagram-api';
+import { SCHEMA_VERSION, isSavable, snapshotKey, toSnapshot, type FlowNode, type SaveRequest, type Snapshot } from './diagram-mapper';
+import type { AccessRole } from './projects-api';
+
+export const SAVED_FEEDBACK_MS = 3000;
+/** The server honours a receipt for 24 hours; after that a retry proves nothing, so the user has to reconcile. */
+const RECEIPT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * unknown: the submitted operation may or may not be committed; only that exact operation may be sent again.
+ * conflict and unconfirmed: that operation is over; nothing is saved until the user reloads.
+ * rejected: the service refused the content; the draft can be changed and saved again.
+ */
+type SaveStatus = 'idle' | 'saving' | 'unknown' | 'conflict' | 'unconfirmed' | 'rejected';
+interface Operation { request: SaveRequest; startedAt: number; uncertain: boolean }
+interface State {
+  /** identity:project:role this state belongs to; '' when there is none. */
+  scope: string;
+  /** denied: the service answered that this project does not exist for the caller. Final for this scope. */
+  phase: 'loading' | 'load-error' | 'denied' | 'ready';
+  revision: number;
+  /** Last server-confirmed snapshot. The editable graph lives in the canvas; draft is its latest logical snapshot. */
+  baseline: Snapshot;
+  draft: Snapshot;
+  dragging: boolean;
+  /** Changes whenever the canvas must be rebuilt from draft. */
+  epoch: number;
+  status: SaveStatus;
+  operation: Operation | null;
+  saved: boolean;
+  suspended: boolean;
+  reload: 'idle' | 'loading' | 'failed';
+}
+const EMPTY: Snapshot = { nodes: [], edges: [] };
+const initial: State = { scope: '', phase: 'loading', revision: 0, baseline: EMPTY, draft: EMPTY, dragging: false, epoch: 0, status: 'idle', operation: null, saved: false, suspended: false, reload: 'idle' };
+
+interface Options {
+  /** identity:project, or '' when persistence is off or nothing is selected. */
+  base: string;
+  projectId: string | null;
+  role: AccessRole | null;
+  access: 'loading' | 'loaded' | 'unavailable' | 'error';
+  api: () => DiagramApi;
+  onUnauthorized: () => void;
+  revalidateAccess: () => void;
+}
+
+export function useDiagram(options: Options) {
+  const { base, role, access } = options;
+  const current = useRef(options); current.current = options;
+  const [state, setState] = useState(initial);
+  const model = useRef(initial);
+  const update = useCallback((patch: Partial<State>) => {
+    model.current = { ...model.current, ...patch };
+    setState(model.current);
+  }, []);
+  /** Increases on every scope change and never repeats, so A to B to A cannot revive an old answer. */
+  const generation = useRef(0);
+  const loadRequest = useRef<AbortController | null>(null);
+  const saveRequest = useRef<AbortController | null>(null);
+
+  const clear = useCallback((patch: Partial<State> = {}) => {
+    generation.current++;
+    loadRequest.current?.abort(); loadRequest.current = null;
+    saveRequest.current?.abort(); saveRequest.current = null;
+    update({ ...initial, epoch: model.current.epoch + 1, ...patch });
+  }, [update]);
+
+  /**
+   * The answer still belongs to the access it was requested under: same generation, identity, project and role. It reads the
+   * latest render, so it also holds for a render whose effects have not run yet.
+   */
+  const isLive = (started: number, scope: string) => {
+    const { base, role, access } = current.current;
+    return generation.current === started && access !== 'unavailable' && scope.startsWith(`${base}:`) && (!role || scope === `${base}:${role}`);
+  };
+  /** Access is verified right now for the scope the model holds. Reads refs, so a handler of an earlier render cannot act on it. */
+  const authorized = () => {
+    const { base, role, access } = current.current;
+    return !!base && !!role && access === 'loaded' && !model.current.suspended && model.current.scope === `${base}:${role}`;
+  };
+  const mayWrite = () => authorized() && current.current.role !== 'VIEWER' && model.current.reload !== 'loading';
+
+  /** Answers about the caller rather than the diagram. Returns true when the state was replaced. */
+  const accessFailure = (code: string) => {
+    if (code === 'UNAUTHORIZED') { clear(); current.current.onUnauthorized(); return true; }
+    if (code === 'PROJECT_NOT_FOUND') { clear({ scope: model.current.scope, phase: 'denied' }); current.current.revalidateAccess(); return true; }
+    if (code === 'FORBIDDEN' || code === 'ACCESS_UNAVAILABLE') { update({ suspended: true }); current.current.revalidateAccess(); }
+    return false;
+  };
+
+  const load = async (): Promise<boolean> => {
+    const { projectId, api } = current.current;
+    if (!projectId || loadRequest.current || !authorized() || model.current.phase === 'denied') return false;
+    const started = generation.current, scope = model.current.scope;
+    const controller = new AbortController(); loadRequest.current = controller;
+    const replacing = model.current.phase === 'ready';
+    update(replacing ? { reload: 'loading', saved: false } : { phase: 'loading' });
+    try {
+      const { revision, snapshot } = await api().load(projectId, controller.signal);
+      if (controller.signal.aborted || !isLive(started, scope) || current.current.access === 'error') return false;
+      update({ phase: 'ready', revision, baseline: snapshot, draft: snapshot, dragging: false, epoch: model.current.epoch + 1, status: 'idle', operation: null, saved: false, reload: 'idle' });
+      return true;
+    } catch (error) {
+      if (controller.signal.aborted || !isLive(started, scope) || current.current.access === 'error') return false;
+      if (!accessFailure(error instanceof DiagramApiError ? error.code : 'UNAVAILABLE')) update(replacing ? { reload: 'failed' } : { phase: 'load-error' });
+      return false;
+    } finally { if (loadRequest.current === controller) loadRequest.current = null; }
+  };
+
+  const loadRef = useRef(load); loadRef.current = load;
+
+  const send = async (operation: Operation) => {
+    const { projectId, api } = current.current;
+    if (!projectId || saveRequest.current) return;
+    const started = generation.current, scope = model.current.scope;
+    const controller = new AbortController(); saveRequest.current = controller;
+    update({ status: 'saving', operation, saved: false });
+    try {
+      const receipt = await api().save(projectId, operation.request, controller.signal);
+      if (!isLive(started, scope)) return;
+      // Only the submitted snapshot is confirmed; edits made meanwhile stay dirty.
+      const baseline = operation.request.snapshot;
+      const clean = !model.current.dragging && snapshotKey(baseline) === snapshotKey(model.current.draft);
+      update({ status: 'idle', operation: null, revision: receipt.revision, baseline, saved: clean });
+    } catch (error) {
+      if (!isLive(started, scope)) return;
+      const code = error instanceof DiagramApiError ? error.code : 'UNAVAILABLE';
+      if (accessFailure(code)) return;
+      if (code === 'REVISION_CONFLICT') update({ status: 'conflict', operation: null });
+      else if (code === 'IDEMPOTENCY_KEY_REUSED') update({ status: 'unconfirmed', operation: null });
+      // Refused before anything was written. After an uncertain attempt that says nothing about the earlier one.
+      else if (!operation.uncertain && code === 'FORBIDDEN') update({ status: 'idle', operation: null });
+      else if (!operation.uncertain && (code === 'VALIDATION_ERROR' || code === 'PAYLOAD_TOO_LARGE')) update({ status: 'rejected', operation: null });
+      else update({ status: 'unknown', operation: { ...operation, uncertain: true } });
+    } finally { if (saveRequest.current === controller) saveRequest.current = null; }
+  };
+
+  // Layout effects: obsolete work is cancelled within the commit that changes access, before any late answer can run.
+  useLayoutEffect(() => {
+    if (!base || access === 'unavailable') { if (model.current.scope) clear(); return; }
+    if (model.current.scope && !model.current.scope.startsWith(`${base}:`)) clear();
+    if (access === 'error') {
+      // Nothing is rendered now. The draft stays in memory, so the same role continues once access is verified again.
+      loadRequest.current?.abort(); loadRequest.current = null;
+      if (model.current.reload === 'loading') update({ reload: 'failed' });
+      return;
+    }
+    if (access !== 'loaded' || !role) return;
+    const scope = `${base}:${role}`;
+    if (model.current.scope !== scope) clear({ scope });
+    else if (model.current.suspended) update({ suspended: false });
+    if (model.current.phase === 'loading') void loadRef.current();
+  }, [base, role, access, clear, update]);
+  useLayoutEffect(() => () => {
+    generation.current++;
+    loadRequest.current?.abort(); loadRequest.current = null;
+    saveRequest.current?.abort(); saveRequest.current = null;
+    model.current = initial;
+  }, []);
+
+  // A stale state is never shown, not even for the render before the effect above clears it.
+  const visible = base && access !== 'unavailable' && state.scope.startsWith(`${base}:`) && (!role || state.scope === `${base}:${role}`) ? state : initial;
+  const ready = visible.phase === 'ready';
+  const dirty = ready && snapshotKey(visible.draft) !== snapshotKey(visible.baseline);
+  const invalid = dirty && !isSavable({ operationId: '00000000-0000-4000-8000-000000000000', expectedRevision: visible.revision, schemaVersion: SCHEMA_VERSION, snapshot: visible.draft });
+  const editable = ready && !visible.suspended && visible.reload !== 'loading' && access === 'loaded' && (role === 'OWNER' || role === 'EDITOR');
+  const unsettled = ['saving', 'unknown', 'conflict', 'unconfirmed'].includes(visible.status);
+  const canSave = editable && dirty && !invalid && !visible.dragging && !unsettled;
+  /** Leaving now would lose edits or an unresolved save. */
+  const unsafe = ready && (dirty || visible.dragging || unsettled);
+
+  useEffect(() => {
+    if (!visible.saved) return;
+    const timer = setTimeout(() => update({ saved: false }), SAVED_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [visible.saved, visible.revision, visible.scope, update]);
+  useEffect(() => {
+    if (!unsafe) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsafe]);
+
+  /** Called by the canvas for every graph change; an active drag is not a logical change yet. */
+  const edit = useCallback((epoch: number, nodes: readonly FlowNode[], edges: readonly Edge[]) => {
+    const { phase, epoch: active, draft, baseline, dragging, status } = model.current;
+    if (phase !== 'ready' || epoch !== active) return;
+    if (nodes.some(node => node.dragging)) { if (!dragging) update({ dragging: true, saved: false }); return; }
+    const next = toSnapshot(nodes, edges);
+    const key = snapshotKey(next);
+    if (key === snapshotKey(draft)) { if (dragging) update({ dragging: false }); return; }
+    const clean = key === snapshotKey(baseline);
+    update({ draft: next, dragging: false, saved: false, ...(clean && status === 'rejected' ? { status: 'idle' } : {}) });
+  }, [update]);
+
+  const save = () => {
+    // The model, not the render, decides: a second click in the same frame finds the request already started.
+    const { status, draft, baseline, revision, dragging, phase } = model.current;
+    if (!canSave || !mayWrite() || saveRequest.current || phase !== 'ready' || dragging || (status !== 'idle' && status !== 'rejected') || snapshotKey(draft) === snapshotKey(baseline)) return;
+    const request: SaveRequest = { operationId: crypto.randomUUID(), expectedRevision: revision, schemaVersion: SCHEMA_VERSION, snapshot: draft };
+    if (isSavable(request)) void send({ request, startedAt: Date.now(), uncertain: false });
+  };
+  const retrySave = () => {
+    const { status, operation } = model.current;
+    if (!mayWrite() || saveRequest.current || status !== 'unknown' || !operation) return;
+    if (Date.now() - operation.startedAt >= RECEIPT_WINDOW_MS) update({ status: 'unconfirmed', operation: null });
+    else void send(operation);
+  };
+
+  return {
+    phase: visible.phase, epoch: visible.epoch, draft: visible.draft, status: visible.status, saved: visible.saved && !dirty,
+    reload: visible.reload, scope: visible.scope, editable, invalid, canSave, unsafe,
+    edit, save, retrySave,
+    /** Also used for "Reload latest": a loaded graph is only replaced once the new one has arrived. */
+    load,
+  } as const;
+}

@@ -1,16 +1,16 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes } from 'react';
-import { ReactFlow, Background, BackgroundVariant, Handle, Position, MarkerType, useNodesState, useEdgesState, type Connection, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type ReactNode } from 'react';
+import { ReactFlow, Background, BackgroundVariant, Handle, NodeChangeset, Position, useNodesState, useEdgesState, type Connection, type Edge, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './project-canvas.css';
 import { componentCatalog } from './component-catalog';
+import { nodeAriaLabel, toFlow, toFlowEdge, type FlowNode, type Snapshot } from './diagram-mapper';
 import type { ComponentEntry } from '@nx-learning/shared-sections';
 
 const Button = 'uic-button' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { disabled?: boolean; variant?: string }>;
 const Icon = 'uic-icon' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { name: ComponentEntry['icon'] }>;
 const IconButton = 'uic-icon-button' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { icon: string; label: string }>;
 const Library = 'sic-component-library' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { entries: readonly ComponentEntry[] }>;
-type FlowNode = Node<{ componentId: string }, 'architecture'>;
 const origin: [number, number] = [0.5, 0.5];
 const initial = { x: 0, y: 0, zoom: 1 };
 const mime = 'application/x-archloom-component';
@@ -20,9 +20,22 @@ function ArchitectureNode({ data }: NodeProps<FlowNode>) {
 }
 const nodeTypes = { architecture: ArchitectureNode };
 
-export default function ProjectCanvas({ editable = true, sidebarOpen = false, copilotOpen = false, blocked = false }: { editable?: boolean; sidebarOpen?: boolean; copilotOpen?: boolean; blocked?: boolean }) {
-  const [nodes, setNodes, changes] = useNodesState<FlowNode>([]);
-  const [edges, setEdges, edgeChanges] = useEdgesState<Edge>([]);
+interface Props {
+  editable?: boolean; sidebarOpen?: boolean; copilotOpen?: boolean; blocked?: boolean;
+  /** Persisted graph, read once on mount; give the canvas a new key to replace it. Without it the diagram is temporary. */
+  snapshot?: Snapshot;
+  onGraph?: (nodes: FlowNode[], edges: Edge[]) => void;
+  children?: ReactNode;
+}
+const noGraph: Snapshot = { nodes: [], edges: [] };
+
+export default function ProjectCanvas({ editable = true, sidebarOpen = false, copilotOpen = false, blocked = false, snapshot, onGraph, children }: Props) {
+  const [start] = useState(() => toFlow(snapshot ?? noGraph));
+  const [nodes, setNodes, changes] = useNodesState<FlowNode>(start.nodes);
+  const [edges, setEdges, edgeChanges] = useEdgesState<Edge>(start.edges);
+  const report = useRef(onGraph); report.current = onGraph;
+  // Before paint and before the next click, so Save never sees an older graph than the user does.
+  useLayoutEffect(() => { report.current?.(nodes, edges); }, [nodes, edges]);
   const [connectOpen, setConnectOpen] = useState(false);
   const [source, setSource] = useState('');
   const [target, setTarget] = useState('');
@@ -43,7 +56,7 @@ export default function ProjectCanvas({ editable = true, sidebarOpen = false, co
   }, []);
   const commit = useCallback((connection: Connection) => {
     if (!mounted.current || !valid(connection)) return;
-    const edge: Edge = { ...connection, id: crypto.randomUUID(), type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--accent-primary)' }, selected: false };
+    const edge = toFlowEdge(crypto.randomUUID(), connection.source, connection.target);
     edgesRef.current = [...edgesRef.current, edge];
     setEdges(edgesRef.current);
   }, [setEdges, valid]);
@@ -68,8 +81,10 @@ export default function ProjectCanvas({ editable = true, sidebarOpen = false, co
       activeDrag.current = null; pending.current = null; pendingFocus.current = null;
       draggingNode.current = false; setLibraryOpen(false); setConnectOpen(false);
       setSource(''); setTarget('');
+      // The end of an interrupted drag is ignored while editing is suspended, so finish it here.
+      setNodes(previous => previous.some(node => node.dragging) ? previous.map(node => node.dragging ? { ...node, dragging: false } : node) : previous);
     }
-  }, [editable]);
+  }, [editable, setNodes]);
   const selected = nodes.find(node => node.selected);
   const selectedEdge = edges.find(edge => edge.selected);
   const canConnect = valid({ source, target, sourceHandle: 'out', targetHandle: 'in' });
@@ -95,7 +110,7 @@ export default function ProjectCanvas({ editable = true, sidebarOpen = false, co
     const nodeId = crypto.randomUUID();
     pendingFocus.current = nodeId;
     setEdges(previous => previous.map(edge => ({ ...edge, selected: false })));
-    setNodes(previous => [...previous.map(node => ({ ...node, selected: false })), { id: nodeId, type: 'architecture', position, data: { componentId: id }, selected: true, ariaLabel: `${componentCatalog.find(item => item.id === id)?.label} ${nodeId}` }]);
+    setNodes(previous => [...previous.map(node => ({ ...node, selected: false })), { id: nodeId, type: 'architecture', position, data: { componentId: id }, selected: true, ariaLabel: nodeAriaLabel(id, nodeId) }]);
     setMessage('');
   }, []);
   useEffect(() => {
@@ -178,11 +193,12 @@ export default function ProjectCanvas({ editable = true, sidebarOpen = false, co
       }}
       onDragOver={event => { if (canEdit.current && activeDrag.current && event.dataTransfer.types.includes(mime)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={event => { const id = activeDrag.current; activeDrag.current = null; if (!canEdit.current || !id || event.dataTransfer.getData(mime) !== id || !flow.current) return; event.preventDefault(); add(id, event.clientX, event.clientY); }}>
-      <ReactFlow<FlowNode> nodes={nodes} edges={edges} onEdgesChange={change => { if (canEdit.current) edgeChanges(change); }} onConnect={commit} isValidConnection={valid} connectOnClick edgesReconnectable={false} autoPanOnConnect={false} onNodeClick={() => { if (canEdit.current) setEdges(previous => previous.map(edge => ({ ...edge, selected: false }))); }} onEdgeClick={() => { if (canEdit.current) setNodes(previous => previous.map(node => ({ ...node, selected: false }))); }} nodeTypes={nodeTypes} nodeOrigin={origin} onNodesChange={change => { if (canEdit.current) changes(change); }} onInit={instance => { flow.current = instance; }} onMove={(_, viewport) => setView(viewport)} minZoom={0.25} maxZoom={2} defaultViewport={initial} nodesDraggable={editable} nodesConnectable={editable} elementsSelectable={editable} multiSelectionKeyCode={null} selectionKeyCode={null} deleteKeyCode={null} autoPanOnNodeDrag={false} autoPanOnNodeFocus={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} panOnScroll={false} onNodeDragStart={() => { if (canEdit.current) draggingNode.current = true; }} onNodeDragStop={() => { draggingNode.current = false; }}>
+      <ReactFlow<FlowNode> nodes={nodes} edges={edges} onEdgesChange={change => { if (canEdit.current) edgeChanges(change); }} onConnect={commit} isValidConnection={valid} connectOnClick edgesReconnectable={false} autoPanOnConnect={false} onNodeClick={() => { if (canEdit.current) setEdges(previous => previous.map(edge => ({ ...edge, selected: false }))); }} onEdgeClick={() => { if (canEdit.current) setNodes(previous => previous.map(node => ({ ...node, selected: false }))); }} nodeTypes={nodeTypes} nodeOrigin={origin} onNodesChange={change => { changes(canEdit.current ? change : new NodeChangeset<FlowNode>(change.getByType('dimensions'))); }} onInit={instance => { flow.current = instance; }} onMove={(_, viewport) => setView(viewport)} minZoom={0.25} maxZoom={2} defaultViewport={initial} nodesDraggable={editable} nodesConnectable={editable} elementsSelectable={editable} multiSelectionKeyCode={null} selectionKeyCode={null} deleteKeyCode={null} autoPanOnNodeDrag={false} autoPanOnNodeFocus={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} panOnScroll={false} onNodeDragStart={() => { if (canEdit.current) draggingNode.current = true; }} onNodeDragStop={() => { draggingNode.current = false; }}>
         <Background variant={BackgroundVariant.Lines} gap={40} color="color-mix(in srgb, var(--border-default) 50%, transparent)" />
       </ReactFlow>
     </div>
-    <div className="diagram-notice">Temporary diagram — not saved or shared. Leaving or refreshing discards changes.</div>
+    {!snapshot && <div className="diagram-notice">Temporary diagram — not saved or shared. Leaving or refreshing discards changes.</div>}
+    {children}
     {editable && <div className="component-toggle"><Button variant="secondary" ref={toggle} onClick={() => libraryOpen ? closeLibrary() : setLibraryOpen(true)}>Components</Button></div>}
     {editable && libraryOpen && <Library className="component-panel" role="complementary" aria-label="Components" entries={componentCatalog}
       {...{ 'oncomponent-library-close': closeLibrary, 'oncomponent-library-activate': (event: CustomEvent<{ id: string }>) => { if (!canEdit.current) return; pending.current = event.detail.id; closeLibrary(); }, 'oncomponent-library-drag-start': (event: CustomEvent<{ id: string }>) => { if (canEdit.current) activeDrag.current = event.detail.id; }, 'oncomponent-library-drag-end': () => { activeDrag.current = null; } }} />}

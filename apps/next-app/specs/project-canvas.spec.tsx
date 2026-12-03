@@ -210,3 +210,19 @@ it('shows a single component name without an instance suffix', () => {
   expect(source.options[1].textContent).toBe('PostgreSQL');
   expect(source.options[1].value).toBeTruthy();
 });
+
+it('hydrates a persisted graph, reports it and replaces the temporary notice', () => {
+  const ids = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003'];
+  const snapshot = { nodes: [{ id: ids[0], componentId: 'frontend', position: { x: 1, y: 2 } }, { id: ids[1], componentId: 'aws-s3', position: { x: 3, y: 4 } }], edges: [{ id: ids[2], source: ids[0], target: ids[1], sourceHandle: 'out' as const, targetHandle: 'in' as const }] };
+  const onGraph = jest.fn();
+  render(<ProjectCanvas editable={false} snapshot={snapshot} onGraph={onGraph}><p>Overlay</p></ProjectCanvas>);
+  expect(screen.getByTestId('edge').textContent).toBe(`${ids[0]} → ${ids[1]}`);
+  expect(screen.getByText('Overlay')).toBeTruthy();
+  expect(screen.queryByText(/Temporary diagram/)).toBeNull();
+  expect(onGraph).toHaveBeenLastCalledWith([expect.objectContaining({ id: ids[0] }), expect.objectContaining({ id: ids[1] })], [expect.objectContaining({ id: ids[2] })]);
+});
+
+it('keeps the temporary notice without a persisted graph', () => {
+  render(<ProjectCanvas />);
+  expect(screen.getByText(/Temporary diagram/)).toBeTruthy();
+});
