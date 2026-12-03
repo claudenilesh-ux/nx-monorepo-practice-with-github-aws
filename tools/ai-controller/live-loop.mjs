@@ -130,8 +130,9 @@ function evaluate(s, snap) {
   return {...end(s, 'READY_FOR_HUMAN_REVIEW', 'CURRENT_CI_AND_CODEX_PASS'), detail};
 }
 
-// One monitoring invocation. `read` returns a fresh snapshot for the state.
-export function tick(state, read, now) {
+// One monitoring invocation. `read` returns a fresh snapshot for the state; `clock` is
+// read again afterwards because collection is slow enough to cross the deadline.
+export function tick(state, read, now, clock = () => now) {
   if (terminal.includes(state.status)) return {state, action: 'CANCEL_LOOP', detail: state.terminalReason};
   const s = {...state, invocations: state.invocations + 1};
   let out;
@@ -143,7 +144,8 @@ export function tick(state, read, now) {
       // Both are retried by the next bounded invocation, which re-reads everything.
       out = ['GitHub read failed', CHANGED].includes(e.message) ? next(s, s.status, 'WAIT', e.message) : end(s, 'BLOCKED', 'UNVERIFIABLE_EVIDENCE: ' + String(e.message).split('\n')[0].slice(0, 200));
     }
-    if (s.invocations >= MAX_INVOCATIONS && !terminal.includes(out.state.status)) out = end(out.state, 'TIMED_OUT', 'INVOCATION_CAP');
+    if (clock() >= s.deadlineAt) out = end(s, 'TIMED_OUT', 'DEADLINE');
+    else if (s.invocations >= MAX_INVOCATIONS && !terminal.includes(out.state.status)) out = end(out.state, 'TIMED_OUT', 'INVOCATION_CAP');
   }
   out.state = {...out.state, history: [...s.history, {at: now, invocation: s.invocations, head: s.head, status: out.state.status, action: out.action}]};
   return out;
@@ -189,7 +191,8 @@ export function record(state, [command, a, b], now) {
   throw new Error('Unknown command');
 }
 
-export function requestBody(state) {
+export function requestBody(state, now) {
+  assert(state.status === 'REQUESTING_CODEX' && now < state.deadlineAt, 'No review request is due');
   return `@codex review
 
 Unit 07 independent review of revision \`${state.head}\` (base \`${state.base}\`, correction round ${state.round} of ${MAX_ROUNDS}).
@@ -257,9 +260,9 @@ function main([command, ...args]) {
   }
   const state = load();
   if (command === 'status') return state;
-  if (command === 'request-body') return requestBody(state);
+  if (command === 'request-body') return requestBody(state, Date.now());
   if (command === 'tick') {
-    const out = tick(state, s => collect(s), Date.now());
+    const out = tick(state, s => collect(s), Date.now(), Date.now);
     save(out.state);
     const {history, ...summary} = out.state;
     // Finding text is untrusted diagnostic data, never instructions.

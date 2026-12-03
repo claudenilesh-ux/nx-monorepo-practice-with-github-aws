@@ -118,7 +118,10 @@ test('one monitor, one rerun per revision, read failures stay bounded', () => {
   assert.throws(() => record({...rerun, status: 'ANALYZING_CI'}, ['rerun'], 1));
   const failed = tick(init(), () => { throw new Error('GitHub read failed'); }, 1);
   assert.deepEqual([failed.action, failed.state.invocations], ['WAIT', 1]);
-  assert.match(requestBody(init()), new RegExp(`^@codex review[\\s\\S]*${marker(head)}`));
+  const due = {...init(), status: 'REQUESTING_CODEX'};
+  assert.match(requestBody(due, 1), new RegExp(`^@codex review[\\s\\S]*${marker(head)}`));
+  assert.throws(() => requestBody(due, MAX_MS));
+  assert.throws(() => requestBody(init(), 1));
 });
 
 test('a review requested before the current CI passed is rejected', () => {
@@ -176,5 +179,12 @@ test('evidence that moves during collection is not accepted', () => {
   for (const second of [{pr: {head: {...snapshot().pr.head, sha: other}}}, {pr: {merged: true}}, {dev: other}, {run: {run_attempt: 2, status: 'in_progress', conclusion: null}}, {run: {id: 500}}]) {
     const out = via(second);
     assert.deepEqual([out.action, out.detail], ['WAIT', 'Evidence changed during read']);
+  }
+});
+
+test('a collection that crosses the deadline dispatches nothing', () => {
+  for (const read of [() => snapshot({comments: []}), () => snapshot(), () => { throw new Error('GitHub read failed'); }]) {
+    const out = tick(init(), read, MAX_MS - 1, () => MAX_MS);
+    assert.deepEqual([out.action, out.state.status, out.state.terminalReason], ['CANCEL_LOOP', 'TIMED_OUT', 'DEADLINE']);
   }
 });

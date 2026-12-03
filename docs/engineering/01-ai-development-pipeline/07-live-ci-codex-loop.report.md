@@ -38,6 +38,14 @@ Round 1 corrections:
 
 Local verification of round 1: 206 controller tests pass (4 new regression tests), `git diff --check` clean; corrected collector re-read the round 0 evidence from GitHub with the same CI PASS and four findings.
 
+Round 1 head `7ce35e6275acd7f4204edc86986ce99ef1a1abed`: CI runs 47192721872 and 47192721870 attempt 1 succeeded on merge `b93abb35d498d06338fef3ca353d2e08fdef2bf6`. Request comment 7390898748; Codex review 6177720378 returned two findings, both classed `CONFIRMED_IMPLEMENTATION_DEFECT`.
+
+Round 2 corrections:
+| Finding | Root cause | Correction |
+|---|---|---|
+| 4790861450 (P2), reproduced | the clock was read only before collection | the clock is read again after collection; expiry times out. `request-body` also refuses after the deadline |
+| 4790861438 (P2) | the skill used a partial rerun while the gate needs every job in the latest attempt | the skill reruns the whole run. Codex's statement about GitHub's job list for partial reruns is not documented and was not verified; no rerun occurred |
+
 ## Limits
 - The helper cannot enforce what the session does with an action; the push, comment and correction rules are procedure.
 - The loop fires only while the session is open and idle.

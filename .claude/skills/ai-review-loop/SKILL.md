@@ -13,8 +13,8 @@ Run from the task worktree. State: `tmp/ai-loop/state.json` (git-ignored). If it
 | action | do |
 |---|---|
 | `WAIT` | Nothing. |
-| `REQUEST_CODEX` | Confirm `codex` billing is still zero-cost (see Preflight 3). `node tools/ai-controller/live-loop.mjs request-body > tmp/ai-loop/request.md`, then `gh pr comment <pr> --body-file tmp/ai-loop/request.md`. Once only. |
-| `ANALYZE_CI` | `gh run view <run> --log-failed`. Confirmed scoped defect: correct (below). Runner or infrastructure failure: `live-loop.mjs rerun`, then `gh run rerun <run> --failed` (once per revision). Otherwise `live-loop.mjs stop BLOCKED <reason>`. |
+| `REQUEST_CODEX` | Confirm `codex` billing is still zero-cost (see Preflight 3). `node tools/ai-controller/live-loop.mjs request-body > tmp/ai-loop/request.md && gh pr comment <pr> --body-file tmp/ai-loop/request.md`. Once only; `request-body` fails after the deadline. |
+| `ANALYZE_CI` | `gh run view <run> --log-failed`. Confirmed scoped defect: correct (below). Runner or infrastructure failure: `live-loop.mjs rerun`, then, only if its status is `WAITING_FOR_CI`, `gh run rerun <run>` (whole run, so every job belongs to the new attempt; once per revision). Otherwise `live-loop.mjs stop BLOCKED <reason>`. |
 | `VALIDATE_FINDINGS` | Check each finding against the source at the reviewed revision, the specification and the allowed paths. Record each: `live-loop.mjs finding <id> <class>`. State the evidence for every class. |
 | `START_ROUND` | Correct (below). |
 | `FINISH_CORRECTION` | Finish the open round, or `live-loop.mjs stop BLOCKED <reason>`. |
