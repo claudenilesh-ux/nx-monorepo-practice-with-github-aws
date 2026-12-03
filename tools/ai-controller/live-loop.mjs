@@ -19,6 +19,7 @@ export const terminal = Object.freeze(['READY_FOR_HUMAN_REVIEW', 'BLOCKED', 'EXH
 export const classes = Object.freeze(['CONFIRMED_IMPLEMENTATION_DEFECT', 'FALSE_POSITIVE', 'ALREADY_RESOLVED', 'STALE_FINDING', 'OUT_OF_SCOPE', 'ARCHITECTURE_DECISION_REQUIRED', 'ENVIRONMENT_RESTRICTION', 'UNRELATED_FAILURE']);
 const dismissed = ['FALSE_POSITIVE', 'ALREADY_RESOLVED', 'STALE_FINDING'];
 const RECEIPT = '<!-- codex-review-receipt:v1 -->', SUMMARY = '<!-- codex-pull-request-review-summary -->';
+const CHANGED = 'Evidence changed during read';
 export const marker = head => `<!-- unit07-review-request head=${head} -->`;
 const allowedPath = p => /^(tools\/ai-controller|docs\/engineering|\.claude\/skills\/ai-review-loop)\/[A-Za-z0-9_./-]+$|^docs\/context\/progress-tracker\.md$/.test(p) && !p.split('/').includes('..');
 
@@ -57,17 +58,21 @@ export function ciVerdict(state, ci) {
       const c = found.checkouts[name];
       assert(c && sha(c.sha) && c.parents.length === 2 && c.parents[0] === state.base && c.parents[1] === state.head, 'Tested checkout is not the merge of current base and head');
     }
-    evidence.push({workflow: w.path, run: run.id, attempt: run.run_attempt, head: run.head_sha, merge: [...new Set(w.checkoutJobs.map(n => found.checkouts[n].sha))]});
+    const completedAt = Math.max(...found.jobs.map(j => Date.parse(j.completed_at)));
+    assert(Number.isFinite(completedAt), 'Missing CI completion time');
+    evidence.push({workflow: w.path, run: run.id, attempt: run.run_attempt, head: run.head_sha, completedAt, merge: [...new Set(w.checkoutJobs.map(n => found.checkouts[n].sha))]});
   }
   if (failed.length) return {kind: 'FAIL', failed};
   return waiting ? {kind: 'WAIT'} : {kind: 'PASS', evidence};
 }
 
-export function codexVerdict(head, {comments, reviews, inline}) {
+export function codexVerdict(head, {comments, reviews, inline}, ciCompletedAt) {
+  assert(Number.isFinite(ciCompletedAt), 'Missing CI completion time');
   const requests = comments.filter(c => c.user?.id === ownerId && c.body?.includes(marker(head)));
   if (!requests.length) return {kind: 'NOT_REQUESTED'};
   if (requests.length > 1) return {kind: 'DUPLICATE'};
   const request = requests[0], since = Date.parse(request.created_at);
+  if (!(since >= ciCompletedAt)) return {kind: 'PREMATURE', request: request.id};
   const trusted = u => u?.id === bot.id && u.login === bot.login && u.type === 'Bot';
   const own = comments.filter(c => trusted(c.user) && c.performed_via_github_app?.id === bot.appId);
   const fresh = own.filter(c => Date.parse(c.created_at) >= since);
@@ -105,21 +110,22 @@ function evaluate(s, snap) {
   const ci = ciVerdict(s, snap.ci);
   if (ci.kind === 'WAIT') return next(s, 'WAITING_FOR_CI', 'WAIT');
   if (ci.kind === 'FAIL') return next(s, 'ANALYZING_CI', 'ANALYZE_CI', ci.failed);
-  const review = codexVerdict(s.head, snap);
+  const review = codexVerdict(s.head, snap, Math.max(...ci.evidence.map(e => e.completedAt)));
   const detail = {ci: ci.evidence, codex: review};
   if (review.kind === 'DUPLICATE') return end(s, 'BLOCKED', 'DUPLICATE_REVIEW_REQUEST');
+  if (review.kind === 'PREMATURE') return end(s, 'BLOCKED', 'PREMATURE_REVIEW_REQUEST');
   if (review.kind === 'LIMIT') return end(s, 'BLOCKED', 'CODEX_USAGE_LIMIT');
   if (review.kind === 'NOT_REQUESTED') return next(s, 'REQUESTING_CODEX', 'REQUEST_CODEX', detail);
   if (review.kind === 'PENDING') return next(s, 'WAITING_FOR_CODEX', 'WAIT', detail);
   if (review.kind === 'FINDINGS') {
     const decided = review.findings.map(f => s.findings[f.id]);
     if (decided.some(d => !d)) return next(s, 'VALIDATING_FINDINGS', 'VALIDATE_FINDINGS', detail);
+    const blocker = decided.find(d => d !== 'CONFIRMED_IMPLEMENTATION_DEFECT' && !dismissed.includes(d));
+    if (blocker) return {...end(s, 'BLOCKED', blocker), detail};
     if (decided.includes('CONFIRMED_IMPLEMENTATION_DEFECT')) {
       if (s.round >= MAX_ROUNDS) return {...end(s, 'EXHAUSTED', 'DEFECTS_REMAIN_AFTER_ROUND_3'), detail};
       return next(s, 'CORRECTION_REQUIRED', 'START_ROUND', detail);
     }
-    const blocker = decided.find(d => !dismissed.includes(d));
-    if (blocker) return {...end(s, 'BLOCKED', blocker), detail};
   }
   return {...end(s, 'READY_FOR_HUMAN_REVIEW', 'CURRENT_CI_AND_CODEX_PASS'), detail};
 }
@@ -134,7 +140,8 @@ export function tick(state, read, now) {
   else {
     try { out = evaluate(s, read(s)); }
     catch (e) {
-      out = e.message === 'GitHub read failed' ? next(s, s.status, 'WAIT', 'GITHUB_READ_FAILED') : end(s, 'BLOCKED', 'UNVERIFIABLE_EVIDENCE: ' + String(e.message).split('\n')[0].slice(0, 200));
+      // Both are retried by the next bounded invocation, which re-reads everything.
+      out = ['GitHub read failed', CHANGED].includes(e.message) ? next(s, s.status, 'WAIT', e.message) : end(s, 'BLOCKED', 'UNVERIFIABLE_EVIDENCE: ' + String(e.message).split('\n')[0].slice(0, 200));
     }
     if (s.invocations >= MAX_INVOCATIONS && !terminal.includes(out.state.status)) out = end(out.state, 'TIMED_OUT', 'INVOCATION_CAP');
   }
@@ -145,6 +152,15 @@ export function tick(state, read, now) {
 export function record(state, [command, a, b], now) {
   if (command === 'loop-cancelled') return {...state, loopCancelledAt: now};
   assert(!terminal.includes(state.status), 'Task is terminal: ' + state.status);
+  if (['round', 'gate', 'published', 'rerun'].includes(command) && now >= state.deadlineAt) {
+    // A revision pushed too late stays listed as evidence but is never verified.
+    const heads = command === 'published' && sha(a) ? [...state.heads, a] : state.heads;
+    return {...state, heads, status: 'TIMED_OUT', terminalReason: 'DEADLINE'};
+  }
+  if (command === 'gate') {
+    assert(state.status === 'CORRECTING', 'No open round');
+    return state;
+  }
   if (command === 'loop') {
     assert(!state.loopTaskId && /^[A-Za-z0-9-]{1,64}$/.test(a), 'A monitor is already recorded');
     return {...state, loopTaskId: a};
@@ -155,7 +171,6 @@ export function record(state, [command, a, b], now) {
   }
   if (command === 'round') {
     assert(['ANALYZING_CI', 'CORRECTION_REQUIRED', 'CORRECTING'].includes(state.status), 'No correction is due');
-    assert(now < state.deadlineAt, 'Deadline expired');
     if (state.round >= MAX_ROUNDS) return {...state, status: 'EXHAUSTED', terminalReason: 'ROUND_LIMIT'};
     return {...state, round: state.round + 1, status: 'CORRECTING'};
   }
@@ -189,12 +204,18 @@ export function collect(state, reader = readOnlyGitHub()) {
   assert(reader.get('user').id === ownerId, 'Unexpected GitHub account');
   const get = path => reader.get(`repos/${repository}/${path}`);
   const list = path => { const x = get(`${path}?per_page=100`); assert(Array.isArray(x) && x.length < 100, 'Incomplete list'); return x; };
-  const pr = get(`pulls/${state.pr}`);
-  const ci = workflows.map(w => {
+  const latest = runs => [...runs].sort((a, b) => b.id - a.id)[0];
+  const revision = () => ({pr: get(`pulls/${state.pr}`), dev: get('git/ref/heads/dev').object.sha, runs: workflows.map(w => {
     const found = get(`actions/workflows/${w.id}/runs?event=pull_request&head_sha=${state.head}&per_page=100`);
     assert(found.total_count === found.workflow_runs.length, 'Incomplete run list');
-    const run = [...found.workflow_runs].sort((a, b) => b.id - a.id)[0];
-    const out = {id: w.id, runs: found.workflow_runs, jobs: [], checkouts: {}};
+    return found.workflow_runs;
+  })});
+  const identity = ({pr, dev, runs}) => JSON.stringify([dev, pr.state, pr.merged, pr.auto_merge, pr.changed_files, pr.head?.sha, pr.head?.ref, pr.base?.sha, pr.base?.ref,
+    runs.map(r => { const x = latest(r); return x && [x.id, x.run_attempt, x.status, x.conclusion]; })]);
+  const first = revision();
+  const ci = workflows.map((w, i) => {
+    const run = latest(first.runs[i]);
+    const out = {id: w.id, runs: first.runs[i], jobs: [], checkouts: {}};
     if (run?.status !== 'completed') return out;
     const jobs = get(`actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`);
     assert(jobs.total_count === jobs.jobs.length, 'Incomplete job list');
@@ -210,8 +231,10 @@ export function collect(state, reader = readOnlyGitHub()) {
     }
     return out;
   });
-  return {pr, dev: get('git/ref/heads/dev').object.sha, files: list(`pulls/${state.pr}/files`), ci,
+  const snapshot = {pr: first.pr, dev: first.dev, files: list(`pulls/${state.pr}/files`), ci,
     comments: list(`issues/${state.pr}/comments`), reviews: list(`pulls/${state.pr}/reviews`), inline: list(`pulls/${state.pr}/comments`)};
+  assert(identity(revision()) === identity(first), CHANGED);
+  return snapshot;
 }
 
 const stateFile = fileURLToPath(new URL('../../tmp/ai-loop/state.json', import.meta.url));
@@ -244,6 +267,7 @@ function main([command, ...args]) {
   }
   const updated = record(state, [command, ...args], Date.now());
   save(updated);
+  if (command === 'gate' && updated.status === 'TIMED_OUT') process.exitCode = 1;
   return {status: updated.status, round: updated.round, head: updated.head};
 }
 

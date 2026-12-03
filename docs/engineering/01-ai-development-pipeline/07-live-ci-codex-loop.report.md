@@ -25,6 +25,19 @@ Specification: `07-live-ci-codex-loop.spec.md`. Branch `chore/unit-07-ai-workflo
 | `node --test tools/ai-controller/*.test.mjs` | 202 pass, 0 fail (194 existing, 8 new) |
 | Collector against real PR #35 runs 47125850417 and 47125850506 (read-only) | CI PASS; logged checkout `63c68743…` is a merge of the recorded base and head |
 
+## Live history
+Round 0, PR #37, head `631686b5c42350add14792b1af6058f6a5adb5f9`: native `/loop` job `a39e467d` (CronCreate, every 2 minutes) fired in the developer session. CI run 47190331699 (Archloom CI) and 47190331430 (controller) attempt 1 succeeded on merge `58e9017a852a774db89f79ce47637330f8fb767d`. Review request comment 7390592465; native Codex review 6177522640 on the same head returned four findings, retrieved by the loop. Each was reproduced against that head and classed `CONFIRMED_IMPLEMENTATION_DEFECT`.
+
+Round 1 corrections:
+| Finding | Root cause | Correction |
+|---|---|---|
+| 4790705405 (P1) | collector never re-read revision and runs | PR, base and latest runs are read again after collection; any movement discards the snapshot |
+| 4790705418 (P2) | request time not compared with CI | a request older than the current CI completion blocks |
+| 4790705429 (P2) | `published` ignored the deadline | `round`, `gate`, `published` and `rerun` time out at the deadline; `gate` guards the push |
+| 4790705444 (P2) | confirmed defect checked before blockers | blocking classes stop first |
+
+Local verification of round 1: 206 controller tests pass (4 new regression tests), `git diff --check` clean; corrected collector re-read the round 0 evidence from GitHub with the same CI PASS and four findings.
+
 ## Limits
 - The helper cannot enforce what the session does with an action; the push, comment and correction rules are procedure.
 - The loop fires only while the session is open and idle.

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {repositoryId} from '../ai-review/review-policy.mjs';
-import {MAX_MS, bot, createState, marker, ownerId, record, requestBody, tick, workflows} from './live-loop.mjs';
+import {MAX_MS, bot, collect, createState, marker, ownerId, record, requestBody, tick, workflows} from './live-loop.mjs';
 
 const base = 'a'.repeat(40), head = 'b'.repeat(40), merge = 'c'.repeat(40), other = 'd'.repeat(40);
 const path = 'tools/ai-controller/live-loop.mjs';
@@ -20,7 +20,7 @@ function snapshot(change = {}) {
     dev: base, files: [{filename: path}],
     ci: workflows.map((w, i) => ({id: w.id,
       runs: [{id: 100 + i, run_attempt: 1, workflow_id: w.id, path: w.path, event: 'pull_request', head_sha: head, head_repository: {id: repositoryId}, status: 'completed', conclusion: 'success'}],
-      jobs: w.jobs.map(name => ({name, run_id: 100 + i, run_attempt: 1, head_sha: head, conclusion: 'success'})),
+      jobs: w.jobs.map(name => ({name, run_id: 100 + i, run_attempt: 1, head_sha: head, conclusion: 'success', completed_at: at('05')})),
       checkouts: Object.fromEntries(w.checkoutJobs.map(n => [n, {sha: merge, parents: [base, head]}]))})),
     comments: [request(), summary(), receipt()], reviews: [], inline: [], ...change,
   };
@@ -119,4 +119,62 @@ test('one monitor, one rerun per revision, read failures stay bounded', () => {
   const failed = tick(init(), () => { throw new Error('GitHub read failed'); }, 1);
   assert.deepEqual([failed.action, failed.state.invocations], ['WAIT', 1]);
   assert.match(requestBody(init()), new RegExp(`^@codex review[\\s\\S]*${marker(head)}`));
+});
+
+test('a review requested before the current CI passed is rejected', () => {
+  const late = withCI(c => { c.jobs[0].completed_at = at('15'); });
+  assert.equal(run(late).state.terminalReason, 'PREMATURE_REVIEW_REQUEST');
+  assert.equal(run(withCI(c => { delete c.jobs[0].completed_at; })).state.status, 'BLOCKED');
+});
+
+test('a blocking classification stops even beside a confirmed defect', () => {
+  const two = {...finding, inline: [finding.inline[0], {...finding.inline[0], id: 78}]};
+  for (const round of [0, 3]) {
+    const state = {...init(), round, findings: {77: 'CONFIRMED_IMPLEMENTATION_DEFECT', 78: 'ARCHITECTURE_DECISION_REQUIRED'}};
+    assert.equal(run(two, state).state.terminalReason, 'ARCHITECTURE_DECISION_REQUIRED');
+  }
+});
+
+test('no correction side effect is allowed after the deadline', () => {
+  const open = record({...init(), status: 'ANALYZING_CI'}, ['round'], 1);
+  assert.equal(record(open, ['gate'], MAX_MS - 1).status, 'CORRECTING');
+  assert.equal(record(open, ['gate'], MAX_MS).status, 'TIMED_OUT');
+  const late = record(open, ['published', other], MAX_MS);
+  assert.deepEqual([late.status, late.head, late.heads], ['TIMED_OUT', head, [head, other]]);
+  assert.equal(record({...init(), status: 'ANALYZING_CI'}, ['rerun'], MAX_MS).status, 'TIMED_OUT');
+});
+
+function reader(second = {}) {
+  const live = snapshot();
+  const reads = {};
+  const again = key => (reads[key] = (reads[key] ?? 0) + 1) > 1;
+  return {
+    get(path) {
+      if (path === 'user') return {id: ownerId};
+      if (path.endsWith('pulls/40')) return again('pr') && second.pr ? {...live.pr, ...second.pr} : live.pr;
+      if (path.endsWith('git/ref/heads/dev')) return {object: {sha: again('dev') && second.dev ? second.dev : base}};
+      const list = path.match(/actions\/workflows\/(\d+)\/runs/);
+      if (list) {
+        const runs = live.ci.find(c => c.id === Number(list[1])).runs;
+        const found = again(list[1]) && second.run ? [{...runs[0], ...second.run}] : runs;
+        return {total_count: found.length, workflow_runs: found};
+      }
+      const jobs = path.match(/actions\/runs\/(\d+)\/attempts/);
+      if (jobs) { const c = live.ci.find(x => x.runs[0].id === Number(jobs[1])); return {total_count: c.jobs.length, jobs: c.jobs}; }
+      if (path.includes('git/commits/')) return {parents: [{sha: base}, {sha: head}]};
+      if (path.includes('/files')) return live.files;
+      if (path.includes('/issues/')) return live.comments;
+      return [];
+    },
+    log: () => '##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n[command]/usr/bin/git log -1 --format=%H\n' + merge,
+  };
+}
+
+test('evidence that moves during collection is not accepted', () => {
+  const via = second => tick(init(), s => collect(s, reader(second)), 1000);
+  assert.equal(via().state.status, 'READY_FOR_HUMAN_REVIEW');
+  for (const second of [{pr: {head: {...snapshot().pr.head, sha: other}}}, {pr: {merged: true}}, {dev: other}, {run: {run_attempt: 2, status: 'in_progress', conclusion: null}}, {run: {id: 500}}]) {
+    const out = via(second);
+    assert.deepEqual([out.action, out.detail], ['WAIT', 'Evidence changed during read']);
+  }
 });
