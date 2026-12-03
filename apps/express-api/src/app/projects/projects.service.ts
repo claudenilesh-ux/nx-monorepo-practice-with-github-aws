@@ -196,8 +196,9 @@ export async function revokeProjectAccess(userId: string, id: string, collaborat
   if (!result.count) throw new ProjectError(404, 'COLLABORATOR_NOT_FOUND', 'Collaborator not found');
 }
 export async function createProject(ownerId: string, body: unknown) {
+  const value = projectName(body);
   return getPrisma().project.create({
-    data: { ownerId, ...projectName(body) },
+    data: { ownerId, ...value },
     select,
   });
 }

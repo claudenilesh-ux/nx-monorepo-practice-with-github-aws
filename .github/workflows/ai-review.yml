@@ -1,0 +1,104 @@
+name: Archloom Codex review
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/ai-review.yml'
+      - '.github/ai/**'
+      - 'tools/ai-review/**'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Same-repository PR targeting dev
+        required: true
+        type: string
+      head_sha:
+        description: Exact implementation SHA approved for review
+        required: true
+        type: string
+      spec_sha:
+        description: Exact developer-approved specification commit SHA
+        required: true
+        type: string
+      spec_path:
+        description: Approved numbered specification path
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: codex-review-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  policy-test:
+    name: Review policy tests (no AI)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: node --test tools/ai-review/*.test.mjs
+  review:
+    name: Developer-dispatched advisory review
+    # Dormant release: separate reviewed activation required.
+    if: ${{ false }}
+    needs: policy-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    environment: codex-review
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare bounded review evidence (no PR code execution)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          SPEC_SHA: ${{ inputs.spec_sha }}
+          SPEC_PATH: ${{ inputs.spec_path }}
+        run: node tools/ai-review/preflight.mjs
+      - name: Require explicit activation
+        env:
+          ENABLED: ${{ vars.ARCHLOOM_CODEX_REVIEW_ENABLED }}
+          KEY: ${{ secrets.ARCHLOOM_CODEX_API_KEY }}
+        run: |
+          test "$ENABLED" = true
+          test -n "$KEY"
+      - name: Codex static review
+        uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec
+        with:
+          openai-api-key: ${{ secrets.ARCHLOOM_CODEX_API_KEY }}
+          codex-version: '0.173.0'
+          safety-strategy: drop-sudo
+          sandbox: read-only
+          prompt-file: .github/ai/review-instructions.md
+          output-schema-file: .github/ai/review-result.schema.json
+          output-file: ${{ runner.temp }}/codex-review.json
+          effort: low
+      - name: Validate result and bind to reviewed revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          SPEC_SHA: ${{ inputs.spec_sha }}
+          SPEC_PATH: ${{ inputs.spec_path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module -e 'import fs from "node:fs"; import {validateReview} from "./tools/ai-review/validate-review.mjs"; validateReview(JSON.parse(fs.readFileSync(process.argv[1],"utf8")));' "$RUNNER_TEMP/codex-review.json"
+          node tools/ai-review/preflight.mjs --recheck
+          echo 'Advisory review generated and validated. Human inspection required; no acceptance or merge implied.' >> "$GITHUB_STEP_SUMMARY"
+          # Public repository: do not automatically publish raw model output.
+          # Results remain in action execution output; review and sanitize before posting findings.

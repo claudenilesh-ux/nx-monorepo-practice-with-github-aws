@@ -1,0 +1,132 @@
+name: Archloom CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archloom-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: 'true'
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+  NX_SKIP_NX_CACHE: 'true'
+  NX_SKIP_REMOTE_CACHE: 'true'
+  NX_TASKS_RUNNER_DYNAMIC_OUTPUT: 'false'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned scanner and verify controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/archloom-scan/bin" "$RUNNER_TEMP/archloom-scan/control"
+          cd "$RUNNER_TEMP/archloom-scan"
+          export GOBIN="$PWD/bin" GOWORK=off GOTOOLCHAIN=auto
+          export GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
+          export GOPRIVATE='' GONOSUMDB='' GONOPROXY=''
+          go install github.com/zricethezav/gitleaks/v8@v8.30.0
+          config="$(go env GOMODCACHE)/github.com/zricethezav/gitleaks/v8@v8.30.0/config/gitleaks.toml"
+          test -s "$config"
+          touch "$PWD/empty.ignore"
+          printf '%s\n' 'harmless synthetic control' > control/example.txt
+          bin/gitleaks dir --config "$config" --gitleaks-ignore-path "$PWD/empty.ignore" --ignore-gitleaks-allow --redact=100 --exit-code=17 control
+          printf 'synthetic=%s%s\n' 'ghp_' "$(openssl rand -hex 18)" > control/example.txt
+          set +e
+          bin/gitleaks dir --config "$config" --gitleaks-ignore-path "$PWD/empty.ignore" --ignore-gitleaks-allow --redact=100 --exit-code=17 control
+          code=$?
+          set -e
+          rm -f control/example.txt
+          test "$code" -eq 17
+          echo 'Scanner positive and negative controls passed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Scan tracked snapshot and PR commit range
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE"
+          cd "$RUNNER_TEMP/archloom-scan"
+          config="$(go env GOMODCACHE)/github.com/zricethezav/gitleaks/v8@v8.30.0/config/gitleaks.toml"
+          scanner=(bin/gitleaks --config "$config" --gitleaks-ignore-path "$PWD/empty.ignore" --ignore-gitleaks-allow --redact=100 --exit-code=17)
+          mkdir snapshot
+          git -C "$root" archive HEAD | tar -x -C snapshot
+          "${scanner[@]}" dir snapshot
+          if [[ -n "$PR_BASE" || -n "$PR_HEAD" ]]; then
+            [[ "$PR_BASE" =~ ^[0-9a-f]{40}$ && "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+            git -C "$root" cat-file -e "$PR_BASE^{commit}"
+            git -C "$root" cat-file -e "$PR_HEAD^{commit}"
+            "${scanner[@]}" git --log-opts="$PR_BASE..$PR_HEAD" "$root"
+          fi
+          printf 'Secret scan completed for checked-out revision `%s`.\n' "$(git -C "$root" rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+  quality:
+    name: Quality checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install exact package manager and lockfile dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(tr -d '[:space:]' < .nvmrc)"
+          expected="$(node -p 'require("./package.json").packageManager')"
+          [[ "$expected" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "npm@$(npm --version)" != "$expected" ]]; then
+            npm install --global "$expected" --no-audit --no-fund
+          fi
+          test "npm@$(npm --version)" = "$expected"
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- package-lock.json package.json
+      - name: Discover targets and run independent checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="${GITHUB_BASE_REF:-${GITHUB_REF#refs/heads/}}"
+          if [[ "$target" == main && ! -e apps/diagram-service && ! -e libs/diagram-access ]]; then
+            bash tools/ci/verify-main-legacy.sh
+          else
+            bash tools/ci/verify.sh
+          fi
+
+  gate:
+    name: Archloom CI gate
+    if: always()
+    needs: [secret-scan, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail closed on missing or unsuccessful checks
+        shell: bash
+        env:
+          SCAN: ${{ needs.secret-scan.result }}
+          QUALITY: ${{ needs.quality.result }}
+        run: |
+          set -euo pipefail
+          printf 'Secret scan: %s\nQuality: %s\n' "$SCAN" "$QUALITY"
+          test "$SCAN" = success
+          test "$QUALITY" = success

@@ -22,7 +22,7 @@ it('shows a loading state while the session is restoring', async () => {
   mockIsLoaded = false;
   const { getByRole } = render(<Editor projectId={project.id} />);
   expect(getByRole('status').textContent).toMatch(/loading/i);
-  await act(async () => {});
+  await act(async () => undefined);
 });
 it('toggles the coming-soon copilot without remounting the project canvas', async () => {
   jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
