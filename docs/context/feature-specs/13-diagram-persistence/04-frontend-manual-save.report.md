@@ -10,7 +10,7 @@
 - Report-only commit: the commit that records this SHA
 - Review corrections G1–G3: made on top of `31059020b67c49e24c674d73623d5913e13b54ca`; tested correction commit `c13ef8768009975f4feeaa2761250d18d3dada6c`, recorded by a report-only commit; see Independent review corrections
 - Implementation status: **COMPLETE** (local, isolated environment)
-- Acceptance: V03 navbar visual direction accepted by the developer on 2026-12-03; final technical acceptance **PENDING**. Independent source review of `31059020b67c49e24c674d73623d5913e13b54ca` raised G1–G3; corrections and design decisions approved for publication by the developer on 2026-12-03, subject to independent source review
+- Acceptance: **ACCEPTED (scoped local functional and visual)**. Developer accepted scoped local functional and visual D1–D15, V1–V6, G1–G3, Amendment A1 and documented limitations on 2026-12-03. Independent corrected-source review at `7e5ae31a413263dd355fcc17b7eaaac01780c8ee`; PR #22 merged into `dev` at `7b5d6312cc41f5cccdf6971bee01d4fd26012bbb`. Frontend 187/187 agent-reported; no independent execution or CI evidence. Ordinary persistence remains disabled; deletion lifecycle acceptance (13.06) and resolution or explicit acceptance of Browser Back/Forward draft loss are required before ordinary activation. 13.05 is next for specification only; not started.
 
 All results below are agent-reported. There is no independent execution or CI evidence.
 
@@ -124,7 +124,7 @@ Contracts UI-04 V02 and UI-07 V02 at `c99d5d2c11852ae6a0169d819ac45eb0ef18a771`,
 | V3 | State coverage | PASS | With the V03 navbar at all three sizes: idle, editing, saved, loading, load error, unknown, conflict, validation error, Viewer, both confirmations. Saving at desktop only |
 | V4 | Dismissal, layout, accessibility, focus, overflow | PASS (relevant scope) | "Saved" cleared after 3012 ms (desktop), 2975 ms (tablet), 2982 ms (mobile) with no layout shift; accessibility tree at 390 exposes buttons "Save", "Share", "AI"; mobile Tab order Save → Share → AI with a 2px solid focus outline on Save; focus returned to Reload latest after Escape; no horizontal overflow at 768 or 390; recovery actions usable with the mobile drawer open (below) |
 | V5 | Compare with approved PNGs and record deviations | PASS | Visual comparison, not a pixel diff; deviations listed below |
-| V6 | Developer visual acceptance | PASS for the V03 navbar direction | Developer, 2026-12-03. The refreshed state captures are published for review |
+| V6 | Developer visual acceptance | ACCEPTED (scoped local) | Developer explicitly accepted V1–V6 and Amendment A1 on 2026-12-03 |
 
 ### Navbar revision measurements
 
@@ -218,6 +218,13 @@ Cleanup: the synthetic 13.04 projects were deleted (none remain in the isolated 
 - Tracker rows updated: current unit line, feature 13 row, new section 3L
 - Next proposed unit: 13.05 autosave, only after 13.04 acceptance
 - Ready for technical review: YES
-- Developer acceptance / merge authorization: V03 navbar direction accepted and publication authorized 2026-12-03; technical acceptance and merge PENDING
+- Developer acceptance / merge authorization: Developer accepted scoped local functional and visual D1–D15, V1–V6, G1–G3, Amendment A1 and documented limitations on 2026-12-03. Independent corrected-source review at `7e5ae31a413263dd355fcc17b7eaaac01780c8ee`; PR #22 merged into `dev` at `7b5d6312cc41f5cccdf6971bee01d4fd26012bbb`. Frontend 187/187 agent-reported; no independent execution or CI evidence. Ordinary persistence remains disabled; deletion lifecycle acceptance (13.06) and resolution or explicit acceptance of Browser Back/Forward draft loss are required before ordinary activation. 13.05 is next for specification only; not started.
 - Branch reconciliation: the local branch was fast-forwarded to the remote spec commit `f98ff24`, with local changes preserved
-- No merge, no ordinary persistence activation and no 13.05 work without separate approval
+- PR #22 merged into dev; no main merge, ordinary persistence activation or 13.05 work without separate approval
+
+## Acceptance follow-up gates (2026-12-03)
+
+- Bind delayed autosave callbacks to their originating workspace scope and generation in 13.05.
+- Repeat live downgrade, focus revalidation, unknown-outcome retry, tablet states, native library drag and physical touch in integrated acceptance; latest mobile correction captures remain local. Backend database tests were not rerun after frontend corrections.
+- Existing mobile Components/zoom drawer overlap remains separate; orphaned isolated diagram rows remain 13.06 scope.
+- Local fail-closed pattern/private-value scanner passed per agent; no standard scanner installed, no independent scan execution, and PNG pixels were not OCR-scanned. Scanner execution errors and findings must block publication.
