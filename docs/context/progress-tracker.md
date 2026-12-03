@@ -40,6 +40,8 @@ Status: DONE = scoped completion recorded; OPEN = implemented or partially imple
 | 15 | AI Copilot | PLANNED | Actual AI integration; UI placeholder already exists |
 | 16 | Production deployment | PLANNED | AWS, CI/CD, monitoring and security |
 
+**Engineering workflow (not a product feature).** AI pipeline Unit 07, live CI and Codex correction loop: OPEN, implemented on `chore/unit-07-ai-workflow-activation`; live acceptance evidence is recorded on its PR and in `../engineering/01-ai-development-pipeline/07-live-ci-codex-loop.report.md`. Developer review and merge pending. Feature 13 unaffected.
+
 ## 3. Feature 12A — Implementation units
 
 | Unit | Scope | Status |
