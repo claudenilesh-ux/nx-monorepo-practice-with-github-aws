@@ -9,3 +9,6 @@ D1 pinned action and sandbox verified; D2 credential-free policy tests pass; D3 
 
 ## Exclusions
 Automatic comments, automatic corrections, native integration activation, branch rulesets, secrets, paid API execution, changes to existing CI/product code, and merge. Future orchestration must consume validated sanitized findings only. Trusted main may lag dev; review evidence includes actual dev base SHA and diff; reviewer must disclose missing base context. No CI test results inferred from model output.
+
+## Revision-bound CI gate (approved hardening)
+Before model invocation, require the latest PR CI run for the exact head and current dev base, all three expected successful jobs from the same run attempt, immutable accepted CI workflow/script blobs, unchanged approved spec bytes and valid synthetic merge parent pair. Reject missing/stale/failed/ambiguous evidence. Recheck after model output. Actual base policy snapshots are evidence, not executable code. Credential-free unit controls do not substitute for live preflight and model acceptance.
