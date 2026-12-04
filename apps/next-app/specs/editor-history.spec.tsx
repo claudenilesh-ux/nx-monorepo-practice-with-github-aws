@@ -128,3 +128,26 @@ it('returns focus to the control that opened a history confirmation when it clos
   await waitFor(() => expect(view.container.querySelector('.history-dialog')).toBeNull());
   expect(document.activeElement).toBe(opener);
 });
+it('13.07: protects an unresolved restore from browser Back and keeps it retryable after Stay here', async () => {
+  const nav = Object.assign(new EventTarget(), { traverseTo: jest.fn() });
+  Object.defineProperty(window, 'navigation', { configurable: true, value: nav });
+  try {
+    const normal = global.fetch;
+    global.fetch = jest.fn(async (input, init) => String(input).endsWith('/restore') ? json({ error: { code: 'DIAGRAM_UNAVAILABLE', message: 'x' } }, 503) : normal(input, init)) as typeof fetch;
+    const view = await openHistory();
+    fireEvent.click(view.getByText('Baseline'));
+    await view.findByText('Viewing version V1 · Read-only');
+    fireEvent.click(footer(view, 'Restore version'));
+    fireEvent.click([...view.container.querySelectorAll('.history-dialog uic-button')].find(item => item.textContent === 'Restore version') as HTMLElement);
+    await waitFor(() => expect(sent('POST', `/versions/${v1.id}/restore`)).toHaveLength(1));
+    await waitFor(() => expect(view.queryByText(/Retry restore/)).toBeTruthy());
+    const back = Object.assign(new Event('navigate', { cancelable: true }), { navigationType: 'traverse', destination: { key: 'back', url: 'http://localhost/editor' } });
+    act(() => { nav.dispatchEvent(back); });
+    expect(back.defaultPrevented).toBe(true);
+    const discard = view.container.querySelector('.discard-dialog') as HTMLElement & { open: boolean };
+    expect(discard.open).toBe(true);
+    fireEvent.click(view.getByText('Stay here'));
+    expect(nav.traverseTo).not.toHaveBeenCalled();
+    expect(view.queryByText(/Retry restore/)).toBeTruthy();
+  } finally { delete (window as { navigation?: unknown }).navigation; }
+});

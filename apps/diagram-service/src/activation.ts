@@ -1,37 +1,46 @@
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { isIsolatedKeyId } from '../../../libs/diagram-access/src';
+import { isIsolatedKeyId, isLocalDevelopmentKeyId } from '../../../libs/diagram-access/src';
 import { AccessConfig } from './access-config';
 import { RuntimeConfig } from './config';
 
 const VARIABLE = 'DIAGRAM_PERSISTENCE';
-const ISOLATED = 'isolated-test';
+export const ISOLATED = 'isolated-test';
+/** 13.07 R8: the ordinary local-development profile. Off by default; the launcher sets it only after its preflight. */
+export const LOCAL = 'local-development';
+export type PersistenceMode = typeof ISOLATED | typeof LOCAL;
 /** The launcher's Project Service; its projects are real development data. */
 const DEVELOPMENT_PROJECT_PORT = '3001';
 
 /**
- * Off unless DIAGRAM_PERSISTENCE=isolated-test. That value is honoured only in test mode, where the runtime target guard
- * already allows nothing but the isolated database and role. There is deliberately no value that enables persistence for
- * normal development: that needs a code change once the 13.06 deletion lifecycle is accepted. Anything unsafe stops startup.
+ * Off unless DIAGRAM_PERSISTENCE is set. Each value binds one runtime: isolated-test only in test mode, where the target
+ * guard allows nothing but the isolated database and role; local-development only in the development runtime, where it
+ * allows nothing but `archloom_diagrams` / `archloom_diagrams_dev` on loopback. Anything else stops startup.
  */
-export function persistenceRequested(env: NodeJS.ProcessEnv, runtime: Pick<RuntimeConfig, 'test'>): boolean {
+export function persistenceMode(env: NodeJS.ProcessEnv, runtime: Pick<RuntimeConfig, 'test'>): PersistenceMode | null {
   const value = env[VARIABLE];
-  if (value === undefined || value === '') return false;
-  if (value !== ISOLATED || !runtime.test) throw new Error(`Invalid ${VARIABLE}: diagram persistence is limited to isolated tests`);
-  return true;
+  if (value === undefined || value === '') return null;
+  if (value === ISOLATED && runtime.test) return ISOLATED;
+  if (value === LOCAL && !runtime.test) return LOCAL;
+  throw new Error(`Invalid ${VARIABLE}: isolated-test needs test mode, local-development needs the development runtime`);
 }
 
-interface IsolatedAccess { clerk: Pick<AccessConfig['clerk'], 'publishableKey' | 'secretKey'>; project: Pick<AccessConfig['project'], 'url' | 'keyId'> }
+interface ModeAccess { clerk: Pick<AccessConfig['clerk'], 'publishableKey' | 'secretKey'>; project: Pick<AccessConfig['project'], 'url' | 'keyId'> }
 
 /**
- * Stricter than loadAccessConfig, for the isolated path only. Clerk: both keys must be development keys, so no production
- * session is ever accepted. Project Service: not the development port (an early configuration error only), and a reserved
- * key ID, which a Project Service accepts only in its isolated test profile and after checking its live database identity.
+ * Stricter than loadAccessConfig. Clerk: both keys must be development keys in either mode, so no production session is
+ * ever accepted. Isolated: never the development Project Service, and a reserved isolated-test- key that a Project Service
+ * accepts only in its isolated test profile. Local development: exactly the launcher's Project Service and a reserved
+ * local-development- key, so a signing identity of one profile is never valid in the other.
  */
-export function assertIsolatedAccess({ clerk, project }: IsolatedAccess): void {
+export function assertModeAccess(mode: PersistenceMode, { clerk, project }: ModeAccess): void {
   if (!clerk.publishableKey.startsWith('pk_test_') || !clerk.secretKey.startsWith('sk_test_')) {
     throw new Error('Diagram persistence requires Clerk development keys');
   }
-  if (new URL(project.url).port === DEVELOPMENT_PROJECT_PORT || !isIsolatedKeyId(project.keyId)) {
+  const port = new URL(project.url).port;
+  if (mode === ISOLATED && (port === DEVELOPMENT_PROJECT_PORT || !isIsolatedKeyId(project.keyId))) {
     throw new Error('Diagram persistence requires an isolated Project Service and an isolated-test signing key');
+  }
+  if (mode === LOCAL && (port !== DEVELOPMENT_PROJECT_PORT || !isLocalDevelopmentKeyId(project.keyId))) {
+    throw new Error('Local diagram persistence requires the development Project Service and a local-development signing key');
   }
 }

@@ -1,8 +1,9 @@
 import express, { ErrorRequestHandler } from 'express';
 import { KeyObject } from 'node:crypto';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { AccessRequest, ExistenceRequest, isIsolatedKeyId, permits, validateAccessRequest, validateExistenceRequest, verificationKey, verifyDiagramToken, verifyExistenceToken } from '../../../../../libs/diagram-access/src';
-import { validateDatabaseTarget } from '../config/load-local';
+import { AccessRequest, ExistenceRequest, isIsolatedKeyId, isLocalDevelopmentKeyId, permits, validateAccessRequest, validateExistenceRequest, verificationKey, verifyDiagramToken, verifyExistenceToken } from '../../../../../libs/diagram-access/src';
+import { validateDatabaseTarget, validateLocalProjectUrl } from '../config/load-local';
+import { localCaptureInstalled } from '../config/lifecycle-profile';
 import { getPrisma } from '../database/prisma';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { parseServicePublicKeys } from './notification-access-runtime';
@@ -62,16 +63,25 @@ const testMode = (env: NodeJS.ProcessEnv) => env.RUN_DATABASE_TESTS === '1';
 const testProfile = (env: NodeJS.ProcessEnv) => env.ARCHLOOM_DATABASE_PROFILE === 'test';
 
 /**
- * Reserved isolated-test keys work only in the complete isolated test profile, every other key only outside it. Half a
- * test profile accepts no key at all. The port plays no role. Any violation stops startup.
+ * Reserved isolated-test keys work only in the complete isolated test profile; reserved local-development keys (13.07)
+ * only in the local profile on the exact development database and role, never mixed with other keys; every other key only
+ * outside both. Half a test profile accepts no key at all. The port plays no role. Any violation stops startup.
  */
-function assertKeysMatchProfile(keyIds: string[], env: NodeJS.ProcessEnv): void {
-  if (!keyIds.length) return;
+function assertKeysMatchProfile(keyIds: string[], env: NodeJS.ProcessEnv): 'isolated' | 'local' | 'ordinary' {
+  if (!keyIds.length) return 'ordinary';
+  const mismatch = () => { throw new Error('Diagram service keys do not match the database profile'); };
   const isolated = testMode(env) && testProfile(env);
-  if (testMode(env) !== testProfile(env) || keyIds.some((id) => isIsolatedKeyId(id) !== isolated)) throw new Error('Diagram service keys do not match the database profile');
-  if (!isolated) return;
-  if (env.ARCHLOOM_NOTIFICATION_MODE === 'local-development') throw new Error('Diagram service keys do not match the database profile');
-  validateDatabaseTarget('test', env.DATABASE_URL, env.DIRECT_URL);
+  if (testMode(env) !== testProfile(env) || keyIds.some((id) => isIsolatedKeyId(id) !== isolated)) mismatch();
+  if (isolated) {
+    if (env.ARCHLOOM_NOTIFICATION_MODE === 'local-development') mismatch();
+    validateDatabaseTarget('test', env.DATABASE_URL, env.DIRECT_URL);
+    return 'isolated';
+  }
+  const local = keyIds.filter(isLocalDevelopmentKeyId).length;
+  if (!local) return 'ordinary';
+  if (local !== keyIds.length || env.ARCHLOOM_DATABASE_PROFILE !== 'local') mismatch();
+  validateLocalProjectUrl(env);
+  return 'local';
 }
 
 /** Diagram keys come from their own variable and may never repeat a Notification Service key. Empty means every call is rejected. */
@@ -84,18 +94,33 @@ export function diagramPublicKeys(env: NodeJS.ProcessEnv): Record<string, string
   return keys;
 }
 
+/** The binding of the configured keys: decides whether role and existence lookups must prove their live identity first. */
+export const diagramKeyProfile = (env: NodeJS.ProcessEnv) => assertKeysMatchProfile(Object.keys(parseServicePublicKeys(env.DIAGRAM_SERVICE_PUBLIC_KEYS)), env);
+
 const ISOLATED_IDENTITY = { database: 'archloom_test', role: 'archloom_project_test' };
+const LOCAL_IDENTITY = { database: 'archloom', role: 'archloom_project_dev' };
 
 /**
  * The role lookup for isolated credentials. The same transaction, and so the same connection, first proves its live
  * database, current role and login role. A mismatch is a plain error (503), never ProjectError, so it cannot look like a 404.
  */
-export function isolatedRole(db: Pick<PrismaClient, '$transaction'>, userId: string, projectId: string, expected = ISOLATED_IDENTITY): Promise<string> {
+export function isolatedRole(db: Pick<PrismaClient, '$transaction'>, userId: string, projectId: string, expected = ISOLATED_IDENTITY, ready?: typeof localCaptureInstalled): Promise<string> {
   return db.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ database: string; role: string; login: string }[]>`SELECT current_database() AS database, current_user AS role, session_user AS login`;
     if (rows.length !== 1 || rows[0].database !== expected.database || rows[0].role !== expected.role || rows[0].login !== expected.role) throw new Error('Unexpected project database identity');
+    if (ready && !(await ready(tx))) throw new Error('Deletion capture is not installed');
     return (await getAccessibleProject(userId, projectId, tx)).accessRole;
   });
+}
+
+/**
+ * 13.07 R9: whatever started the services, a local-development credential authorizes persistence only while this process
+ * captures deletions and the migration that lets it do so is installed. Refused as unavailable (503), not at startup, so
+ * the ordinary local stack still runs with the public key configured.
+ */
+export async function localRole(db: Pick<PrismaClient, '$transaction'>, userId: string, projectId: string, env: NodeJS.ProcessEnv): Promise<string> {
+  if (env.PROJECT_LIFECYCLE_OUTBOX_ENABLED !== 'true' || env.ARCHLOOM_LIFECYCLE_MODE !== 'local-development') throw new Error('Deletion capture is not enabled');
+  return isolatedRole(db, userId, projectId, LOCAL_IDENTITY, localCaptureInstalled);
 }
 
 /** Existence in the isolated profile, behind the same live identity proof as the role lookup. */
@@ -109,13 +134,17 @@ export function isolatedExists(db: Pick<PrismaClient, '$transaction'>, projectId
 
 export function internalDiagramRouter(env: NodeJS.ProcessEnv = process.env, prisma: () => PrismaClient = getPrisma) {
   const keys = diagramPublicKeys(env);
+  // Isolated and (13.07) local-development credentials prove the live database and role in the lookup's own transaction.
+  const identity = testMode(env) || testProfile(env) ? ISOLATED_IDENTITY : diagramKeyProfile(env) === 'local' ? LOCAL_IDENTITY : null;
   return diagramAccessRouter({
     keys,
-    resolveRole: testMode(env) || testProfile(env)
-      ? async (userId, projectId) => isolatedRole(prisma(), userId, projectId)
+    resolveRole: identity === LOCAL_IDENTITY
+      ? async (userId, projectId) => localRole(prisma(), userId, projectId, env)
+      : identity
+      ? async (userId, projectId) => isolatedRole(prisma(), userId, projectId, identity)
       : async (userId, projectId) => (await getAccessibleProject(userId, projectId, prisma())).accessRole,
-    projectExists: testMode(env) || testProfile(env)
-      ? (projectId) => isolatedExists(prisma(), projectId)
+    projectExists: identity
+      ? (projectId) => isolatedExists(prisma(), projectId, identity)
       : async (projectId) => !!(await prisma().project.findUnique({ where: { id: projectId }, select: { id: true } })),
   });
 }

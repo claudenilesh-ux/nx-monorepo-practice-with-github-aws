@@ -1,6 +1,6 @@
 # Diagram Service (Features 13.01-13.03)
 
-Independent Express and TypeScript service for diagram persistence. In normal development it exposes only `GET /health`; the diagram API exists for isolated tests (below). It starts without the Project or Notification services and uses no Kafka or Redis.
+Independent Express and TypeScript service for diagram persistence. In normal development it exposes only `GET /health`; the diagram API exists for isolated tests and for the opt-in local profile (below). It starts without the Project or Notification services and uses no Kafka or Redis.
 
 ## Run
 
@@ -9,7 +9,7 @@ npx nx serve diagram-service          # 127.0.0.1:3003, builds first
 curl -i http://127.0.0.1:3003/health  # 200 {"status":"ok"}; 503 {"status":"unavailable"} when the database fails
 ```
 
-Stop with Ctrl+C (SIGINT) or SIGTERM: the listener closes, idle connections drop at once (in-flight ones after 3 s), Prisma disconnects, exit code 0 (forced exit 1 after 8 s). Other targets: `typecheck`, `lint`, `test`, `build`, `prisma-generate` (`npx nx run diagram-service:<target>`). Validate Prisma with `npx prisma validate --config apps/diagram-service/prisma.config.ts`. The unified launcher (`dev:archloom`) does not start this service yet.
+Stop with Ctrl+C (SIGINT) or SIGTERM: the listener closes, idle connections drop at once (in-flight ones after 3 s), Prisma disconnects, exit code 0 (forced exit 1 after 8 s). Other targets: `typecheck`, `lint`, `test`, `build`, `prisma-generate` (`npx nx run diagram-service:<target>`). Validate Prisma with `npx prisma validate --config apps/diagram-service/prisma.config.ts`. The unified launcher (`dev:archloom`) starts this service only with `--local --diagram-persistence`.
 
 ## Configuration
 
@@ -47,11 +47,15 @@ A save authorized just before a revocation may still finish within its transacti
 
 The Project Service it points at must run in the isolated test profile (`RUN_DATABASE_TESTS=1`, `ARCHLOOM_DATABASE_PROFILE=test`) and hold the reserved public key; any other Project Service answers 401 or refuses to start, whatever its port. Start it from the build with explicit variables, because `nx serve` can load `.env.local`.
 
-No setting enables it for normal development before Feature 13.06 is accepted. After a 503 the outcome of a save is unknown: repeat the identical request (same `operationId`) within 24 hours.
+After a 503 the outcome of a save is unknown: repeat the identical request (same `operationId`) within 24 hours.
 
 ## Version history and deletion (Feature 13.06, isolated tests only)
 
 Checkpoint routes: `POST|GET /api/projects/:projectId/diagram/versions`, `GET …/versions/:versionId`, `POST …/versions/:versionId/restore`. `nx run diagram-service:deletion-worker` consumes `PROJECT_DELETED` with the restricted cleanup role (`DIAGRAM_DELETION_WORKER=isolated-test`, `DIAGRAM_CLEANUP_DATABASE_URL`, disposable `archloom-test-*` topic and `archloom-diagram-deletion-test-*` group; `DIAGRAM_DELETION_INITIALIZE_GROUP=earliest` only for a new group). `nx run diagram-service:reconciliation-dry-run` classifies stored diagrams against the Project Service existence endpoint and changes nothing; cleanup of existing data needs separate approval.
+
+## Ordinary local persistence (Feature 13.07, off by default)
+
+`npm run dev:archloom -- --local --diagram-persistence` (never with `--live-email` or `--cloud`) enables it for `archloom_diagrams` only. Before any application starts the launcher checks the configuration, the matching `local-development-` signing key pair, the live database and role of the Project, Diagram API and cleanup connections, their privileges, the lifecycle migration and the Kafka topic; any failure stops it. The Diagram API starts only after the deletion worker consumes. Provisioning, migrations, backup, shutdown and recovery: the activation runbook in `docs/context/feature-specs/13-diagram-persistence/07-integrated-acceptance.report.md`. Nothing there has been executed on development data.
 
 ## Tests
 

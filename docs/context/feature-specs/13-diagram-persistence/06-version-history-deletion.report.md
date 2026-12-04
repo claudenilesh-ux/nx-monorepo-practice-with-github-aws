@@ -7,7 +7,7 @@
 - Feature branch / PR: `feature/diagram-version-history-deletion` / draft PR #41 to `dev`
 - Reviewed revisions: `5c1c2292777f2d033774cbcb5af3fd833038d458` (initial, CI run 47313358165 success, Codex: 3 findings); `c0310ce724e5ea6fc4fed248002dd24fc18187a2` (round 1, CI run 47320248909 success, Codex: 2 findings); `530850d57a0cf23910a4b7d59f374d80fdb2eb7c` (round 2, CI run 47322246102 success, Codex: 0 findings); correction round 3 head and its CI/Codex results recorded in PR #41
 - Implementation status: IMPLEMENTED, locally verified, correction round 3 of 3 applied (final) (see Review and correction accounting)
-- Acceptance: PENDING (developer functional and visual acceptance, V8)
+- Acceptance: **ACCEPTED (scoped local functional and visual, including V8)** — developer, 2026-12-04. See closure below.
 
 ## TASK ANALYSIS (task-policy.mjs analyze, before the first edit)
 
@@ -71,7 +71,7 @@ Manual immutable checkpoints (max 50), metadata list, read-only historical previ
 | D21 | Full suites | next-app 288/288 after round 3; earlier: next-app 281/281 (13.05 suites unchanged and passing); Diagram 410/410 with DB; Project 191 passed, 21 skipped (Redis/OOM-gated suites) | PASS |
 | D22 | Pipeline | Local STRICT checks above; hosted CI and exact-revision Codex review recorded in the PR | Recorded in PR |
 
-Visual (approved V1 exception): V1 existing contracts reused, no new mock artwork (DEFERRED by exception); V2 captures at 1440×900, 768×1024, 390×844 (`06-evidence/browser-runtime.md`) PASS; V3 list/preview, empty, loading, load error with retry (real Diagram Service outage) and limit reached (50 of 50, also at 768 and 390) PASS in browser; V4 create/restore confirmations and success, create conflict (409), unknown create with exact retry (no duplicate), unknown restore with failed then successful reconciliation PASS in browser; V5 Viewer and deletion denial PASS; V6 accessible names, icon-only label at 390, reachable zoom, keyboard open, focus containment and focus return after Escape PASS in browser after the fixes in the evidence file; V7 functional layout deviations documented there; **V8 developer acceptance PENDING**.
+Visual (approved V1 exception): V1 existing contracts reused, no new mock artwork (DEFERRED by exception); V2 captures at 1440×900, 768×1024, 390×844 (`06-evidence/browser-runtime.md`) PASS; V3 list/preview, empty, loading, load error with retry (real Diagram Service outage) and limit reached (50 of 50, also at 768 and 390) PASS in browser; V4 create/restore confirmations and success, create conflict (409), unknown create with exact retry (no duplicate), unknown restore with failed then successful reconciliation PASS in browser; V5 Viewer and deletion denial PASS; V6 accessible names, icon-only label at 390, reachable zoom, keyboard open, focus containment and focus return after Escape PASS in browser after the fixes in the evidence file; V7 functional layout deviations documented there; **V8 developer acceptance APPROVED (2026-12-04)**.
 
 ## Verification
 
@@ -122,11 +122,12 @@ Runtime reachability (measured, disclosed): the shipped `DiagramApi.request` rac
 
 ## Remaining issues
 
-- V8 developer visual and functional acceptance.
 - Non-blocking observations (not changed, recorded for acceptance): after "Reload latest" from a create conflict, an open History list keeps its previous count until reopened (server owns numbering and cap); the panel hint "Save your changes before creating a version." also shows during a conflict, next to the explicit conflict card; crossing the 768 px sidebar breakpoint by resizing closes an open History panel through the existing sidebar toggle handler (same behaviour as the AI panel).
 - Cleanup of the 426 retained synthetic diagrams (and earlier receipts) needs separate developer authorization; dry-run only so far.
 - Ordinary activation still gated (13.04 Browser Back/Forward draft loss) and out of scope.
 
 ## Documentation and handoff
 
-Next: developer review of the draft PR evidence and V8 acceptance; 13.07 not started.
+Developer accepted scoped local functional and visual acceptance including V8 and documented limitations on 2026-12-04. Final approved head `c752002e77d2748a7109c4892dfed5bca404b56e`; hosted [Archloom CI run 47328903618](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/actions/runs/47328903618) succeeded (Secret scan, Quality checks, gate); [native Codex review](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/pull/41#issuecomment-7410706262) completed with zero findings and zero unresolved findings at that head. PR #41 merged into `dev` at `1af95692f08a173f06724fa7e080bf46e7925aeb` on 2026-12-04. Three manual STRICT correction rounds used; automated loop remained BLOCKED and cancelled. Local test results are agent-reported, not independently rerun. Ordinary persistence remains disabled; Browser Back/Forward draft loss must be resolved in 13.07 (Option A approved). Existing-data cleanup and normal-development migrations/activation require separate authorization.
+
+Next: 13.07 integrated acceptance and navigation correction; implementation not started.

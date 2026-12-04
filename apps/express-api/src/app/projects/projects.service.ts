@@ -6,6 +6,7 @@ import { validateProjectAccessGranted } from "@nx-learning/notification-events";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { LIFECYCLE_SCHEMA_VERSION, PROJECT_DELETED, validateProjectDeleted } from "../../../../../libs/diagram-access/src";
 import { validateProjectDevelopmentTarget } from "../config/load-local";
+import { assertLifecycleIdentity, lifecycleBinding, localCaptureInstalled } from "../config/lifecycle-profile";
 import { getRedis } from "../redis/redis-runtime";
 import { createSlidingWindowLimiter } from "../redis/sliding-window-limiter";
 
@@ -225,26 +226,33 @@ export async function renameProject(
   });
 }
 /**
- * Feature 13.06 R8. With PROJECT_LIFECYCLE_OUTBOX_ENABLED=true (isolated test profile only) the owner-scoped deletion and
- * its PROJECT_DELETED event commit in one transaction, or neither does: success means deleted and durably recorded, not
- * cleaned up. Kafka is never called here. Otherwise the existing behaviour is unchanged.
+ * Feature 13.06 R8 / 13.07 R9. With PROJECT_LIFECYCLE_OUTBOX_ENABLED=true (isolated test profile, or the local development
+ * profile with ARCHLOOM_LIFECYCLE_MODE=local-development) the owner-scoped deletion and its PROJECT_DELETED event commit
+ * in one transaction on the proven live identity, or neither does: success means deleted and durably recorded, not
+ * cleaned up. Kafka is never called here. Without capture, a local database whose lifecycle migration is installed
+ * refuses deletion (503) instead of orphaning stored diagrams; otherwise the existing behaviour is unchanged.
  */
 export async function deleteProject(ownerId: string, id: string) {
   if (process.env.PROJECT_LIFECYCLE_OUTBOX_ENABLED !== 'true') {
-    await getPrisma().project.delete({ where: { id, ownerId } });
+    if ((process.env.ARCHLOOM_DATABASE_PROFILE || 'local') !== 'local') {
+      await getPrisma().project.delete({ where: { id, ownerId } });
+      return;
+    }
+    await getPrisma().$transaction(async tx => {
+      if (await localCaptureInstalled(tx)) throw new ProjectError(503, 'LIFECYCLE_CAPTURE_REQUIRED', 'Project deletion is temporarily unavailable');
+      await tx.project.delete({ where: { id, ownerId } });
+    });
     return;
   }
-  if (process.env.ARCHLOOM_DATABASE_PROFILE !== 'test' || process.env.RUN_DATABASE_TESTS !== '1')
-    throw new Error('Project lifecycle capture requires the isolated test profile');
+  const binding = lifecycleBinding(process.env);
   await getPrisma().$transaction(async tx => {
-    const identity = await tx.$queryRaw<Array<{ current_database: string; current_user: string }>>`SELECT current_database(), current_user`;
-    if (identity.length !== 1 || identity[0].current_database !== 'archloom_test' || identity[0].current_user !== 'archloom_project_test') throw new Error('Invalid project database identity');
+    await assertLifecycleIdentity(tx, binding);
     // Collaborators cascade as before; P2025 (not found or not the owner) rolls back and stays a 404.
     await tx.project.delete({ where: { id, ownerId } });
     const occurredAt = new Date();
     const event = validateProjectDeleted({ eventId: randomUUID(), eventType: PROJECT_DELETED, schemaVersion: LIFECYCLE_SCHEMA_VERSION, projectId: id.toLowerCase(), occurredAt: occurredAt.toISOString() }, id.toLowerCase());
     try {
-      await tx.projectLifecycleOutbox.create({ data: { eventId: event.eventId, projectId: event.projectId, eventType: event.eventType, environment: 'isolated-test', payload: { ...event }, occurredAt }, select: { eventId: true } });
+      await tx.projectLifecycleOutbox.create({ data: { eventId: event.eventId, projectId: event.projectId, eventType: event.eventType, environment: binding.environment, payload: { ...event }, occurredAt }, select: { eventId: true } });
     } catch {
       // Never reported as a slug conflict or success: the deletion is rolled back with it.
       throw new Error('LIFECYCLE_OUTBOX_INSERT_FAILED');

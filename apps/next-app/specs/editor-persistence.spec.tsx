@@ -418,3 +418,178 @@ describe('autosave (13.05)', () => {
     await pass(1500); expect(calls('PUT')).toHaveLength(1);
   });
 });
+
+/** 13.07: browser Back/Forward, through a stand-in for the browser's Navigation API (jsdom has none). */
+describe('browser Back/Forward (13.07)', () => {
+  class FakeNavigation extends EventTarget {
+    traverseTo = jest.fn((key: string) => { void key; return { committed: this.outcome, finished: this.outcome }; });
+    outcome: Promise<unknown> = new Promise(() => undefined);
+  }
+  let nav: FakeNavigation;
+  beforeEach(() => { nav = new FakeNavigation(); Object.defineProperty(window, 'navigation', { configurable: true, value: nav }); });
+  afterEach(() => { jest.useRealTimers(); delete (window as { navigation?: unknown }).navigation; });
+  /** Dispatches a traversal as the browser would; returns whether it was cancelled. */
+  const traverse = (key: string, path = `/editor/${other.id}`, cancelable = true) => {
+    const event = new Event('navigate', { cancelable });
+    Object.assign(event, { navigationType: 'traverse', destination: { key, url: `http://localhost${path}` } });
+    act(() => { nav.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+  const press = (view: RenderResult, label: string) => act(() => { fireEvent.click(view.getByText(label)); });
+
+  it('lets a clean workspace go back and forward without a question', async () => {
+    const view = await open();
+    expect(traverse('back')).toBe(false);
+    expect(traverse('forward', `/editor/${third}`)).toBe(false);
+    expect(modal(view).open).toBe(false);
+    expect(nav.traverseTo).not.toHaveBeenCalled();
+  });
+  it('asks before Back discards edits, and Stay here keeps the draft, the revision and autosave', async () => {
+    const view = await open();
+    jest.useFakeTimers();
+    edit();
+    expect(traverse('back')).toBe(true);
+    expect(modal(view).open).toBe(true);
+    expect(modal(view).getAttribute('heading')).toBe('Leave without saving?');
+    await pass(60_000); expect(calls('PUT')).toHaveLength(0); // Autosave waits while the question is open.
+    await press(view, 'Stay here');
+    expect(modal(view).open).toBe(false);
+    expect(nav.traverseTo).not.toHaveBeenCalled();
+    expect(mockGraph.editable).toBe(true);
+    expect(isDisabled(button(view, 'Save'))).toBe(false);
+    await pass(1500);
+    expect(calls('PUT')).toHaveLength(1);
+    expect(JSON.parse(String(calls('PUT')[0][1]?.body))).toMatchObject({ expectedRevision: 0, snapshot: graph });
+  });
+  it('Leave and discard follows exactly the chosen entry once and never saves the draft', async () => {
+    const view = await open();
+    jest.useFakeTimers();
+    edit();
+    expect(traverse('back')).toBe(true);
+    await press(view, 'Leave and discard');
+    expect(nav.traverseTo).toHaveBeenCalledTimes(1);
+    expect(nav.traverseTo).toHaveBeenCalledWith('back');
+    expect(traverse('back')).toBe(false); // The confirmed traversal itself passes.
+    expect(mockGraph.editable).toBe(false); // Given up while the navigation completes.
+    expect(traverse('elsewhere', `/editor/${third}`)).toBe(false); // Nothing left to protect.
+    await pass(60_000);
+    expect(calls('PUT')).toHaveLength(0);
+    expect(modal(view).open).toBe(false);
+  });
+  it('never traps: a traversal the browser does not let the page cancel goes through', async () => {
+    const view = await open();
+    edit();
+    expect(traverse('back', `/editor/${other.id}`, false)).toBe(false);
+    expect(modal(view).open).toBe(false);
+  });
+  it('ignores traversals that stay on this workspace and every non-traversal navigation', async () => {
+    const view = await open();
+    edit();
+    expect(traverse('same', window.location.pathname)).toBe(false);
+    const push = new Event('navigate', { cancelable: true });
+    Object.assign(push, { navigationType: 'push', destination: { key: '', url: `http://localhost/editor/${other.id}` } });
+    act(() => { nav.dispatchEvent(push); });
+    expect(push.defaultPrevented).toBe(false);
+    expect(modal(view).open).toBe(false);
+  });
+  it('asks again after each Stay here and follows only the latest destination', async () => {
+    const view = await open();
+    edit();
+    expect(traverse('back')).toBe(true);
+    await press(view, 'Stay here');
+    expect(traverse('back')).toBe(true);
+    expect(traverse('forward', `/editor/${third}`)).toBe(true); // Rapid second press while the question is open.
+    expect(modal(view).open).toBe(true);
+    await press(view, 'Leave and discard');
+    expect(nav.traverseTo).toHaveBeenCalledTimes(1);
+    expect(nav.traverseTo).toHaveBeenCalledWith('forward');
+  });
+  it('protects an in-flight save and an unknown outcome', async () => {
+    const view = await open();
+    edit();
+    put = () => new Promise<Response>(() => undefined) as unknown as Response;
+    fireEvent.click(view.getByText('Save'));
+    expect(view.getByText('Saving…')).toBeTruthy();
+    expect(traverse('back')).toBe(true);
+    await press(view, 'Stay here');
+    view.unmount();
+    nav = new FakeNavigation(); Object.defineProperty(window, 'navigation', { configurable: true, value: nav });
+    const next = await open();
+    edit();
+    put = () => json({ error: { code: 'DIAGRAM_UNAVAILABLE', message: 'x' } }, 503);
+    fireEvent.click(next.getByText('Save'));
+    await next.findByText('Save outcome unknown');
+    expect(traverse('back')).toBe(true);
+    await press(next, 'Stay here');
+    expect(next.getByText('Retry save')).toBeTruthy(); // Same operation, still retryable.
+  });
+  it('protects an unresolved revision conflict', async () => {
+    const view = await open();
+    edit();
+    put = () => json({ error: { code: 'REVISION_CONFLICT', message: 'x', currentRevision: 3 } }, 409);
+    fireEvent.click(view.getByText('Save'));
+    await view.findByText('Diagram changed on server');
+    expect(traverse('back')).toBe(true);
+    expect(modal(view).open).toBe(true);
+  });
+  it('returns to the stored workspace when the confirmed entry no longer exists', async () => {
+    const view = await open();
+    edit();
+    nav.outcome = Promise.reject(new DOMException('gone', 'InvalidStateError')); nav.outcome.catch(() => undefined);
+    expect(traverse('back')).toBe(true);
+    await act(async () => { fireEvent.click(view.getByText('Leave and discard')); });
+    await waitFor(() => expect(mockGraph).toMatchObject({ editable: true, snapshot: { nodes: [], edges: [] } }));
+    expect(calls('PUT')).toHaveLength(0);
+    expect(traverse('back')).toBe(false); // The stored diagram is clean.
+  });
+  it('stays given up when a newer navigation supersedes the confirmed one', async () => {
+    const view = await open();
+    edit();
+    nav.outcome = Promise.reject(new DOMException('superseded', 'AbortError')); nav.outcome.catch(() => undefined);
+    expect(traverse('back')).toBe(true);
+    await act(async () => { fireEvent.click(view.getByText('Leave and discard')); });
+    expect(mockGraph.editable).toBe(false);
+    expect(calls('GET')).toHaveLength(1);
+  });
+  it('ignores a late failure of an earlier traversal once the user has left again', async () => {
+    const view = await open();
+    let fail: (error: unknown) => void = () => undefined;
+    nav.outcome = new Promise((_, reject) => { fail = reject; });
+    edit();
+    expect(traverse('back')).toBe(true);
+    await press(view, 'Leave and discard');
+    await select(view, project.id); // Came back before the traversal answered: a new lifecycle of the stored diagram.
+    await waitFor(() => expect(mockGraph.editable).toBe(true));
+    edit();
+    await select(view, other.id);
+    await press(view, 'Leave and discard'); // The newer departure.
+    const loads = calls('GET').length;
+    await act(async () => { fail(new DOMException('gone', 'InvalidStateError')); });
+    expect(mockGraph.editable).toBe(false);
+    expect(calls('GET')).toHaveLength(loads);
+    expect(calls('PUT')).toHaveLength(0);
+  });
+  it('drops a question of an earlier workspace (A to B to A) and never acts on it', async () => {
+    const view = await open();
+    edit();
+    expect(traverse('back')).toBe(true);
+    view.rerender(<Editor projectId={other.id} />);
+    await waitFor(() => expect(modal(view).open).toBe(false));
+    view.rerender(<Editor projectId={project.id} />);
+    await waitFor(() => expect(view.queryByText('Loading diagram…')).toBeNull());
+    expect(modal(view).open).toBe(false);
+    expect(nav.traverseTo).not.toHaveBeenCalled();
+    expect(calls('PUT')).toHaveLength(0);
+    expect(traverse('back')).toBe(false); // The reopened workspace holds the stored, clean diagram.
+  });
+  it('never protects a Viewer and removes its listener on unmount', async () => {
+    role = 'VIEWER';
+    const view = render(<Editor projectId={project.id} />);
+    await waitFor(() => expect(calls('GET')).toHaveLength(1));
+    expect(traverse('back')).toBe(false);
+    const remove = jest.spyOn(nav, 'removeEventListener');
+    view.unmount();
+    expect(remove).toHaveBeenCalledWith('navigate', expect.any(Function));
+  });
+});
