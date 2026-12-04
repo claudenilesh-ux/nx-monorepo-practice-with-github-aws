@@ -35,4 +35,7 @@ Same isolated stack, rebuilt with the round 1 corrections (Diagram Service and p
 | Diagram Service stopped: History shows "Unable to load versions." with Retry; service restarted, Retry lists V3–V1 | Owner 1440×900 | `desktop-1440-load-error.png` | PASS |
 | 47 API creations → 47×201, 48th 409 `VERSION_LIMIT_REACHED`; panel "50 of 50 versions", "Version limit reached…", Create disabled; DB 50 rows, numbers 1–50 unique | Owner 1440×900, 768×1024, 390×844 | `desktop-1440-limit.png`, `tablet-768-limit.png`, `mobile-390-limit.png`; no horizontal overflow, Zoom in reachable at 768 and 390 | PASS |
 
+| Round 2: restore acknowledged, result GET fails → "Version restored … could not be loaded. Reload to continue editing."; Components and Connect hidden (read-only); Reload latest → V2 graph (EC2, S3), editing back | Owner 1440×900 | `desktop-1440-restored-reload-failed.png` | PASS |
+| Round 2: Owner deletes `QA History States` in the UI with the rebuilt publisher and the deletion worker running against the real broker → outbox PUBLISHED attempt 1, claim and lease cleared; worker `DELETED` 1 diagram, 50 versions, 6 receipts; project and collaborator rows gone; tombstone 1 | Owner | worker/publisher logs; `archloom_test` and `archloom_diagrams_test` queries | PASS (fixture cleaned up) |
+
 Pixel comparison with new mock artwork remains deferred to V2 by the approved exception. Developer visual acceptance (V8) remains pending.

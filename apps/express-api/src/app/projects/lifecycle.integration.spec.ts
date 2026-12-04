@@ -96,6 +96,21 @@ integration('project lifecycle outbox', () => {
     expect(sent).toEqual([serializeProjectDeleted(validateProjectDeleted(published?.payload, project.id))]);
   });
 
+  it('D13: a lease that runs out during publication is not marked published by the stale worker', async () => {
+    process.env.PROJECT_LIFECYCLE_OUTBOX_ENABLED = 'true';
+    const project = await createProject(owner, { name: 'Lifecycle lease during send' });
+    await deleteProject(owner, project.id);
+    let sends = 0;
+    // The lease ends after the claim was taken but before the ack arrives: later than any timestamp captured at claim time.
+    for (let i = 0; i < 50 && !sends; i++) await publishLifecycleOne(db(), async (e) => {
+      if (e.projectId !== project.id) return;
+      sends++;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await db().$executeRaw`UPDATE "ProjectLifecycleOutbox" SET "leaseExpiresAt" = now() - interval '200 milliseconds' WHERE "projectId" = ${project.id}::uuid`;
+    });
+    expect(sends).toBe(1);
+    expect(await event(project.id)).toMatchObject({ status: 'PROCESSING', publishedAt: null });
+  });
   it('D13: an expired lease is recovered, and an ack whose lease expired republishes the same event', async () => {
     process.env.PROJECT_LIFECYCLE_OUTBOX_ENABLED = 'true';
     const project = await createProject(owner, { name: 'Lifecycle lease' });

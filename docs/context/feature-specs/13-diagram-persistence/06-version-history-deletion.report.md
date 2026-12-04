@@ -5,8 +5,8 @@
 - Approved spec commit SHA: `2cffd3beffef9d4f96dbce2553c49172a5e68d13`
 - Integration branch and base SHA: `dev` @ `60c1333025006a554434f8ddfd62182a337b668b`
 - Feature branch / PR: `feature/diagram-version-history-deletion` / draft PR #41 to `dev`
-- Reviewed revisions: `5c1c2292777f2d033774cbcb5af3fd833038d458` (initial, CI run 47313358165 success, Codex: 3 findings); correction round 1 head and its CI/Codex results recorded in PR #41
-- Implementation status: IMPLEMENTED, locally verified, correction round 1 of 3 applied (see Review and correction accounting)
+- Reviewed revisions: `5c1c2292777f2d033774cbcb5af3fd833038d458` (initial, CI run 47313358165 success, Codex: 3 findings); `c0310ce724e5ea6fc4fed248002dd24fc18187a2` (round 1, CI run 47320248909 success, Codex: 2 findings); correction round 2 head and its CI/Codex results recorded in PR #41
+- Implementation status: IMPLEMENTED, locally verified, correction round 2 of 3 applied (see Review and correction accounting)
 - Acceptance: PENDING (developer functional and visual acceptance, V8)
 
 ## TASK ANALYSIS (task-policy.mjs analyze, before the first edit)
@@ -75,9 +75,9 @@ Visual (approved V1 exception): V1 existing contracts reused, no new mock artwor
 
 ## Verification
 
-- Frontend: `npx jest` (next-app) 282/282 after correction round 1; `tsc --noEmit`, ESLint clean.
+- Frontend: `npx jest` (next-app) 282/282 after correction round 2; `tsc --noEmit`, ESLint clean.
 - Diagram Service: 411/411 after correction round 1 with `RUN_DATABASE_TESTS=1` and the cleanup role; lint (generated client excluded) and typecheck clean.
-- Project Service: 191 passed with the isolated DB profile; lint clean except one pre-existing warning (`projects.routes.ts` `_next`).
+- Project Service: 192 passed with the isolated DB profile after correction round 2 (21 skipped: Redis/OOM-gated, unrelated); lint clean except one pre-existing warning (`projects.routes.ts` `_next`).
 - `diagram-access`, `notification-service`, `notification-events`: lint/typecheck/test PASS.
 - Real Kafka and DB: `06-evidence/kafka-e2e.md`. Browser: `06-evidence/browser-runtime.md`.
 
@@ -101,6 +101,15 @@ Round 1 (Codex review of `5c1c229`, 3 findings, all confirmed and in scope):
 | P1 report: D7 PASS without Editor and Outsider runtime evidence | Confirmed evidence gap (D7) | Only Owner and Viewer had genuine Clerk runs | Genuine Clerk Editor and Outsider runs added; D7 row rewritten | `06-evidence/browser-runtime.md` |
 
 Found during the same browser run (in scope, V6): the History confirmation did not return focus to its opener after Escape or Cancel (focus fell to the page body). Fixed by remembering the opener and refocusing it after the dialog unmounts (canvas fallback); regression test fails before the fix; verified in browser.
+
+Round 2 (Codex review of `c0310ce`, 2 findings, both confirmed and in scope):
+
+| Finding | Class | Root cause | Correction | Regression evidence |
+|---|---|---|---|---|
+| P2 `use-diagram.ts`: acknowledged restore whose reload failed (`stale`) left the canvas editable | Confirmed defect (R6) | `editable` did not exclude `stale`; saving was blocked but edits were possible and the card's Reload latest would replace them without a discard confirmation | `editable` excludes `stale` until Reload latest succeeds | Controller test (fails before the fix); browser: card shown with Components/Connect hidden, then reload restores V2 and editing (`desktop-1440-restored-reload-failed.png`) |
+| P2 `lifecycle-publisher.ts`: lease expiry compared with a time captured before the send | Confirmed defect (R8 "matching unexpired claim") | Prisma `where` built once with `new Date()` before `await send()` | Both claim-bound updates are SQL with `"leaseExpiresAt" > now()` evaluated by the database at the update | DB integration test where the lease runs out during publication (fails with the old check); real Kafka UI deletion: outbox PUBLISHED attempt 1, worker DELETED 1 diagram, 50 versions, 6 receipts, tombstone 1 |
+
+The accepted 12B notification publisher (`apps/express-api/src/outbox-publisher.ts`) uses the same pre-send timestamp pattern; it predates 13.06, is outside this task's corrections and was not changed (recorded for a separate decision).
 
 ## Remaining issues
 

@@ -206,7 +206,8 @@ export function useDiagram(options: Options) {
   const ready = visible.phase === 'ready';
   const dirty = ready && snapshotKey(visible.draft) !== snapshotKey(visible.baseline);
   const invalid = dirty && !isSavable({ operationId: '00000000-0000-4000-8000-000000000000', expectedRevision: visible.revision, schemaVersion: SCHEMA_VERSION, snapshot: visible.draft });
-  const editable = ready && !visible.suspended && visible.reload !== 'loading' && !visible.abandoned && !visible.preview && !visible.historyOperation && access === 'loaded' && (role === 'OWNER' || role === 'EDITOR');
+  // 'stale': a confirmed restore whose result could not be loaded stays read-only until Reload latest succeeds (R6).
+  const editable = ready && !visible.suspended && visible.reload !== 'loading' && !visible.abandoned && !visible.preview && !visible.historyOperation && visible.status !== 'stale' && access === 'loaded' && (role === 'OWNER' || role === 'EDITOR');
   const unsettled = ['saving', 'unknown', 'conflict', 'unconfirmed', 'stale'].includes(visible.status);
   const canSave = editable && dirty && !invalid && !visible.dragging && !unsettled;
   /** The live graph is server-confirmed and nothing about it is pending: the only state history may act from. */

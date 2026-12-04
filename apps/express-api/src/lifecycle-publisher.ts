@@ -14,7 +14,7 @@ import { PublisherShutdownError, createReliableSender } from './outbox-publisher
 import { ProjectDeleted, serializeProjectDeleted, validateProjectDeleted } from '../../../libs/diagram-access/src';
 
 type Claim = { eventId: string; projectId: string; payload: unknown; attemptCount: number };
-type LifecycleDb = Pick<PrismaClient, '$queryRaw' | 'projectLifecycleOutbox'>;
+type LifecycleDb = Pick<PrismaClient, '$queryRaw' | '$executeRaw'>;
 export const LEASE_SECONDS = 60;
 export const TOPIC_PATTERN = /^archloom-test-[a-z0-9-]{1,180}$/;
 
@@ -37,17 +37,24 @@ export async function publishLifecycleOne(db: LifecycleDb, send: (event: Project
     FROM candidate WHERE o."eventId" = candidate."eventId"
     RETURNING o."eventId", o."projectId", o."payload", o."attemptCount"`;
   if (!claim) return false;
-  const where = { eventId: claim.eventId, status: 'PROCESSING' as const, claimToken: token, leaseExpiresAt: { gt: new Date() } };
+  // R8: only the matching claim whose lease is still unexpired at the moment of each update, on the database clock.
+  const markPublished = () => db.$executeRaw`
+    UPDATE "ProjectLifecycleOutbox" SET "status" = 'PUBLISHED', "publishedAt" = now(), "claimToken" = NULL, "leaseExpiresAt" = NULL, "lastErrorCode" = NULL, "updatedAt" = now()
+    WHERE "eventId" = ${claim.eventId}::uuid AND "status" = 'PROCESSING' AND "claimToken" = ${token}::uuid AND "leaseExpiresAt" > now()`;
+  const reschedule = (code: string) => db.$executeRaw`
+    UPDATE "ProjectLifecycleOutbox" SET "status" = 'PENDING', "nextAttemptAt" = now() + make_interval(secs => ${retryDelayMs(claim.attemptCount) / 1000}::double precision),
+      "claimToken" = NULL, "leaseExpiresAt" = NULL, "lastErrorCode" = ${code}, "updatedAt" = now()
+    WHERE "eventId" = ${claim.eventId}::uuid AND "status" = 'PROCESSING' AND "claimToken" = ${token}::uuid AND "leaseExpiresAt" > now()`;
   try {
     const event = validateProjectDeleted(claim.payload, claim.projectId);
     if (event.eventId !== claim.eventId) throw new Error('INVALID_EVENT');
     await send(event);
     // A lost lease means another worker owns it now; this ack then only duplicates, which the consumer tolerates.
-    await db.projectLifecycleOutbox.updateMany({ where, data: { status: 'PUBLISHED', publishedAt: new Date(), claimToken: null, leaseExpiresAt: null, lastErrorCode: null, updatedAt: new Date() } });
+    await markPublished();
   } catch (error) {
     const code = error instanceof Error && ['INVALID_EVENT', 'Invalid lifecycle event'].includes(error.message) ? 'INVALID_EVENT' : 'PUBLISH_FAILED';
     try {
-      await db.projectLifecycleOutbox.updateMany({ where, data: { status: 'PENDING', nextAttemptAt: new Date(Date.now() + retryDelayMs(claim.attemptCount)), claimToken: null, leaseExpiresAt: null, lastErrorCode: code, updatedAt: new Date() } });
+      await reschedule(code);
     } catch (updateError) {
       if (!(error instanceof PublisherShutdownError)) throw updateError;
     }

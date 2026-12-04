@@ -4,7 +4,9 @@ import { publishLifecycleOne, retryDelayMs, validatePublisherEnvironment } from 
 const projectId = randomUUID();
 const eventId = randomUUID();
 const payload = { eventId, eventType: 'PROJECT_DELETED', schemaVersion: 1, projectId, occurredAt: '2026-12-04T10:00:00.000Z' };
-const fakeDb = (claim: unknown) => ({ $queryRaw: jest.fn(async () => (claim ? [claim] : [])), projectLifecycleOutbox: { updateMany: jest.fn(async () => ({ count: 1 })) } });
+const fakeDb = (claim: unknown) => ({ $queryRaw: jest.fn(async () => (claim ? [claim] : [])), $executeRaw: jest.fn<Promise<number>, unknown[]>(async () => 1) });
+/** The SQL text and values of the n-th claim-bound update. */
+const update = (db: ReturnType<typeof fakeDb>, n = 0) => { const [strings, ...values] = db.$executeRaw.mock.calls[n] as [TemplateStringsArray, ...unknown[]]; return { sql: strings.join('?'), values }; };
 const testUrl = 'postgresql://archloom_project_test:x@127.0.0.1:5432/archloom_test';
 
 describe('publishLifecycleOne', () => {
@@ -14,23 +16,27 @@ describe('publishLifecycleOne', () => {
     const send = jest.fn(async () => undefined);
     expect(await publishLifecycleOne(db as never, send)).toBe(true);
     expect(send).toHaveBeenCalledWith(payload);
-    const [{ where, data }] = (db.projectLifecycleOutbox.updateMany.mock.calls[0] as unknown) as [{ where: Record<string, unknown>; data: Record<string, unknown> }];
-    expect(where).toMatchObject({ eventId, status: 'PROCESSING', claimToken: expect.any(String), leaseExpiresAt: { gt: expect.any(Date) } });
-    expect(data).toMatchObject({ status: 'PUBLISHED', claimToken: null, leaseExpiresAt: null, lastErrorCode: null });
+    const { sql, values } = update(db);
+    expect(sql).toContain(`"status" = 'PUBLISHED'`);
+    // Lease expiry is evaluated by the database at the update itself, never against a time captured before the send.
+    expect(sql).toMatch(/"status" = 'PROCESSING' AND "claimToken" = \?::uuid AND "leaseExpiresAt" > now\(\)/);
+    expect(values).toEqual([eventId, expect.any(String)]);
   });
   it('keeps a failed event pending with backoff and a reason code, never dropped', async () => {
     const db = fakeDb({ eventId, projectId, payload, attemptCount: 3 });
     await publishLifecycleOne(db as never, async () => { throw new Error('broker'); });
-    const [{ data }] = (db.projectLifecycleOutbox.updateMany.mock.calls[0] as unknown) as [{ data: { status: string; nextAttemptAt: Date; lastErrorCode: string } }];
-    expect(data).toMatchObject({ status: 'PENDING', lastErrorCode: 'PUBLISH_FAILED' });
-    expect(data.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+    const { sql, values } = update(db);
+    expect(sql).toContain(`"status" = 'PENDING'`);
+    expect(sql).toContain(`"leaseExpiresAt" > now()`);
+    expect(values).toEqual([expect.any(Number), 'PUBLISH_FAILED', eventId, expect.any(String)]);
+    expect(values[0]).toBeGreaterThanOrEqual(1);
   });
   it.each([['mismatched event ID', { ...payload, eventId: randomUUID() }], ['malformed payload', { ...payload, extra: 1 }], ['wrong project', { ...payload, projectId: randomUUID() }]])('never sends a %s', async (_name, bad) => {
     const db = fakeDb({ eventId, projectId, payload: bad, attemptCount: 1 });
     const send = jest.fn();
     await publishLifecycleOne(db as never, send);
     expect(send).not.toHaveBeenCalled();
-    expect(db.projectLifecycleOutbox.updateMany.mock.calls[0]).toMatchObject([{ data: { status: 'PENDING', lastErrorCode: 'INVALID_EVENT' } }]);
+    expect(update(db).values).toContain('INVALID_EVENT');
   });
   it('bounds the retry delay between 1 and 60 seconds', () => {
     expect(retryDelayMs(1, () => 0)).toBe(1000);

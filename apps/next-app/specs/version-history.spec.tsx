@@ -163,7 +163,11 @@ describe('restore', () => {
     act(() => { hook.result.current.restoreVersion(meta(1)); });
     await settle(() => at('restore').resolve(receipt(0)));
     await settle(() => at('load', 1).reject(new DiagramApiError('DIAGRAM_UNAVAILABLE')));
-    expect(hook.result.current).toMatchObject({ status: 'stale', canSave: false, canMutateHistory: false });
+    expect(hook.result.current).toMatchObject({ status: 'stale', editable: false, canSave: false, canMutateHistory: false });
+    // Reload latest establishes the server state and only then allows editing again.
+    act(() => { void hook.result.current.load(); });
+    await settle(() => at('load', 2).resolve(loaded(graph(1), 2)));
+    expect(hook.result.current).toMatchObject({ status: 'idle', editable: true, revision: 2 });
   });
   it('retries an unknown restore with the same operation, or gives it up for a reload', async () => {
     const hook = await ready();
