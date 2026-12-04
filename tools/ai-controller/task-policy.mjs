@@ -26,9 +26,8 @@ export const PATH_RULES = Object.freeze([
 ]);
 // Changed code lines (added or removed) that touch sensitive behaviour.
 const SENSITIVE_CODE = /\b(auth\w*|role|roles|accessRole|permission\w*|forbidden|unauthori[sz]ed|\$transaction|transaction|for update|setnx|incr|expire|pexpire|producer|commitOffsets|outbox|secret\w*|password|token)\b/i;
-// Presentation files where a change confined to string literals or JSX text is cosmetic.
+// Source and configuration files whose withheld patch cannot be confirmed as harmless.
 const CODE = /\.(m?[jt]sx?|c[jt]s|mjs|json|ya?ml|sh|prisma|sql|html|s?css)$/;
-const PRESENTATION = /^(apps\/(next-app|angular-app)|libs\/(shared-ui|shared-sections))\/.+\.(tsx|jsx|html)$/;
 
 export function pathFloor(path) {
   const rule = PATH_RULES.find(([, re]) => re.test(path));
@@ -36,34 +35,8 @@ export function pathFloor(path) {
 }
 
 const changedLines = patch => String(patch ?? '').split('\n').filter(l => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
-// [open, close] of the only string literal on a line, when it is unambiguous: exactly two
-// quote characters of one kind, no escapes, and no tag, comment, regex or template
-// syntax outside them (JSX text apostrophes and comments make quoting ambiguous).
-function soleLiteral(line) {
-  const q = [...line.matchAll(/["'`]/g)];
-  if (q.length !== 2 || q[0][0] !== q[1][0] || line.includes('\\')) return null;
-  const [i, j] = [q[0].index, q[1].index];
-  return /[<>/`]/.test(line.slice(0, i) + line.slice(j + 1)) ? null : [i, j];
-}
-// The changed span must lie inside that one literal, or inside plain text between a JSX
-// opening tag and a closing tag. Anything else (operators, numbers, names) is code.
-export function literalChange(a, b) {
-  if (a === b) return true;
-  let p = 0, s = 0;
-  while (p < a.length && p < b.length && a[p] === b[p]) p++;
-  while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
-  const la = soleLiteral(a), lb = soleLiteral(b);
-  if (la && lb) return la[0] === lb[0] && p > la[0] && a.length - s <= la[1] && b.length - s <= lb[1];
-  const pre = a.slice(0, p), post = a.slice(a.length - s), mids = [a.slice(p, a.length - s), b.slice(p, b.length - s)];
-  return /<[A-Za-z][^<>]*>[^<>{}/]*$/.test(pre) && /^[^<>{}/]*<\//.test(post) && mids.every(m => !/[<>{}/]/.test(m));
-}
-// Every removed line pairs with an added line that differs only in literal text.
-export function textOnly(patch) {
-  const lines = changedLines(patch), minus = lines.filter(l => l[0] === '-'), plus = lines.filter(l => l[0] === '+');
-  // A template interpolation is executable code, not literal text.
-  if (lines.some(l => l.includes('${'))) return false;
-  return lines.length > 0 && minus.length === plus.length && minus.every((l, i) => literalChange(l.slice(1), plus[i].slice(1)));
-}
+// No text-only exception for source files: lexical guesses about JSX and string literals
+// failed four Codex reviews on PR #38. Any executable source change is at least STANDARD.
 
 // files: [{path, previous?, patch?}] from the actual diff.
 export function classifyDiff(files) {
@@ -71,8 +44,6 @@ export function classifyDiff(files) {
   const reasons = [];
   for (const f of files) for (const p of [f.path, f.previous].filter(Boolean)) {
     let floor = pathFloor(p);
-    // Without a patch (prediction) this is provisional: the actual diff confirms or escalates it.
-    if (floor.mode === 'STANDARD' && PRESENTATION.test(p) && p === f.path && !f.previous && (f.patch === undefined || textOnly(f.patch))) floor = {mode: 'FAST_TRACK', reason: `${p}: text-only presentation change`};
     // null means the patch was withheld (too large): code cannot be confirmed as harmless.
     if (floor.mode !== 'STRICT' && f.patch === null && CODE.test(p)) floor = {mode: 'STRICT', reason: `${p}: patch unavailable for inspection`};
     if (floor.mode !== 'STRICT' && !/\.md$/.test(p) && changedLines(f.patch).some(l => SENSITIVE_CODE.test(l))) floor = {mode: 'STRICT', reason: `${p}: changed lines touch authorization, data integrity, messaging or secrets`};
@@ -80,7 +51,7 @@ export function classifyDiff(files) {
     mode = stronger(mode, floor.mode);
   }
   if (!files.length) return {mode: 'STANDARD', reasons: ['empty diff: nothing to confirm']};
-  return {mode, reasons: reasons.length ? reasons : ['only ordinary documentation or literal text changed']};
+  return {mode, reasons: reasons.length ? reasons : ['only ordinary documentation changed']};
 }
 
 // Semantic proposal from Claude, then the deterministic floor. UNKNOWN is conservative.

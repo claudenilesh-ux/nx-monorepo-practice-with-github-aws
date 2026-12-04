@@ -1,6 +1,6 @@
 # 08 — Specification: adaptive development pipeline
 
-Approval: developer, 2026-12-04, consolidated Unit 08 instruction given in the Claude Code session. This file records that instruction. Baseline: `dev` `c943a7dbecb18492ba9cdab31e9214ccfbc3e418` (PR #37 merged).
+Approval: developer, 2026-12-04, consolidated Unit 08 instruction given in the Claude Code session, plus the scoped publication approval and the final conservative-correction approval. This file records those instructions. Baseline: `dev` `c943a7dbecb18492ba9cdab31e9214ccfbc3e418` (PR #37 merged).
 
 ## Objective
 Verification proportional to engineering risk. Every task is classified before editing, the actual diff is re-checked before publication, and the existing Unit 07 loop serves any approved task. Reuses Unit 07; no new platform, service, dependency or AI API.
@@ -11,7 +11,7 @@ Verification proportional to engineering risk. Every task is classified before e
   - STRICT by path: `.github/`, `tools/ci|ai-controller|ai-review/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`, `ai-workflow-rules.md`; secrets and `.env`; Prisma schema and migrations; auth, Clerk, middleware, role, permission, session, security and access paths; Redis, rate limiting, Kafka, outbox, idempotency, transactions, locks; root build, dependency and infrastructure configuration.
   - STRICT by content: changed (added or removed) code lines touching roles, permissions, authorization errors, transactions, Redis counters, producers or offsets, secrets, passwords or tokens; code whose patch is withheld.
   - STANDARD: application and tooling code, authoritative `docs/context` files, unclassified paths.
-  - FAST_TRACK: ordinary `docs/**/*.md` and `README.md`; frontend presentation files whose change is confined to string literals or JSX text.
+  - FAST_TRACK: ordinary `docs/**/*.md` and `README.md` only. Deliberate limitation: no text-only exception for source files; any executable JavaScript, TypeScript, JSX or HTML change is at least STANDARD (lexical text detection failed four Codex reviews on PR #38).
 - Decision: risk HIGH or UNKNOWN → STRICT; complexity HIGH with critical dependencies → STRICT; any MEDIUM, HIGH or UNKNOWN → at least STANDARD; LOW/LOW → FAST_TRACK; unresolved requirements → BLOCKED. Final mode is the stronger of judgement and floor.
 
 ## Modes

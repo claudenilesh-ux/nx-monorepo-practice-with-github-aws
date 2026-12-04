@@ -1,7 +1,7 @@
 // Deterministic classification fixtures for the Unit 08 adaptive pipeline. Not live evidence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analysisText, checkDiff, checkScope, classifyDiff, escalationText, requirements, selectMode, textOnly} from './task-policy.mjs';
+import {analysisText, checkDiff, checkScope, classifyDiff, escalationText, requirements, selectMode} from './task-policy.mjs';
 
 const low = {complexity: 'LOW', risk: 'LOW'};
 const patch = (minus, plus) => `@@ -1 +1 @@\n-${minus}\n+${plus}`;
@@ -13,31 +13,30 @@ test('1 progress tracker edit is FAST_TRACK', () => {
   assert.equal(decide(low, [{path: 'docs/context/progress-tracker.md', patch: patch('a', 'b')}]), 'FAST_TRACK');
 });
 
-test('2 isolated button text change is FAST_TRACK only while the diff is literal text', () => {
+test('2 any executable source change, even a button label, is at least STANDARD', () => {
+  // Deliberate limitation (PR #38): no lexical text-only exception for source files.
   const file = 'apps/next-app/src/app/projects/save-button.tsx';
-  assert.equal(decide(low, [{path: file, patch: patch('  <button>Save</button>', '  <button>Save project</button>')}]), 'FAST_TRACK');
-  assert.equal(decide(low, [{path: file, patch: patch("  label={'Save'}", "  label={'Save project'}")}]), 'FAST_TRACK');
-  assert.equal(decide(low, [{path: file, patch: patch('  <button>Save</button>', '  <button onClick={save}>Save</button>')}]), 'STANDARD');
-  assert.equal(textOnly('@@\n-a\n+b\n+c'), false);
-  // Codex finding 4796078480: an interpolated expression is executable, not text.
-  assert.equal(decide(low, [{path: file, patch: patch('  const label = `Save ${count}`;', '  const label = `Save ${removeProject()}`;')}]), 'STANDARD');
-  assert.equal(decide(low, [{path: file, patch: patch('  const label = `Save`;', '  const label = `Save ${count}`;')}]), 'STANDARD');
-  // Codex finding 4796153947: code between comparison operators is not JSX text.
-  for (const [a, b] of [['  const enabled = count > 0 && count < 10;', '  const enabled = count > 100 && count < 10;'], ['  return a>b&&c<d;', '  return a>x&&c<d;'],
-    ['  <b>Save</b>', '  <i>Save</i>'], ["  title={'Save'}", '  title={save}'], ["  const t = 'a' + x + 'b';", "  const t = 'a' + y + 'b';"], ["  f('a', 1)", "  f('a', 2)"], ["  'it\\'s'", "  'it\\'s' + x"]])
-    assert.equal(decide(low, [{path: file, patch: patch(a, b)}]), 'STANDARD', b);
-  // Codex finding 4796250703: apostrophes in JSX text, comments and regexes make quoting ambiguous.
-  for (const [a, b] of [["  <span>Don't {count > 0 ? 'items' : 'none'}</span>", "  <span>Don't {count > 100 ? 'items' : 'none'}</span>"],
-    ["  <p>Don't {c > 0} won't</p>", "  <p>Don't {c > 1} won't</p>"], ["  f<T>(a) + 1 // see </b>", "  f<T>(a) + 2 // see </b>"],
-    ["  ok = /'/.test(s) && n > 0 // '", "  ok = /'/.test(s) && n > 9 // '"]])
-    assert.equal(decide(low, [{path: file, patch: patch(a, b)}]), 'STANDARD', b);
-  assert.equal(decide(low, [{path: file, patch: patch("  <p>Don't save</p>", "  <p>Don't store</p>")}]), 'FAST_TRACK');
-  for (const [a, b] of [['  <p className="x">Save your work</p>', '  <p className="x">Save your diagram</p>'], ['  <span>Delete</span>', '  <span>Remove</span>'],
-    ['  placeholder="Project name"', '  placeholder="Diagram name"'], ["  t('Save changes')", "  t('Save all changes')"]])
-    assert.equal(decide(low, [{path: file, patch: patch(a, b)}]), 'FAST_TRACK', b);
-  // Predicted from the path alone it is provisional; the actual diff decides.
-  assert.equal(decide(low, [{path: file}]), 'FAST_TRACK');
-  assert.equal(checkDiff(task({mode: 'FAST_TRACK'}), [{path: file, patch: patch('  <button>Save</button>', '  <button onClick={save}>Save</button>')}]).status, 'ESCALATE');
+  const cases = [
+    ['  <button>Save</button>', '  <button>Save project</button>'], ["  label={'Save'}", "  label={'Save project'}"],
+    ['  <button>Save</button>', '  <button onClick={save}>Save</button>'], ['  <p className="x">Save your work</p>', '  <p className="x">Save your diagram</p>'],
+    ['  placeholder="Project name"', '  placeholder="Diagram name"'], ["  t('Save changes')", "  t('Save all changes')"], ["  <p>Don't save</p>", "  <p>Don't store</p>"],
+    // Codex 4796078480: template interpolation.
+    ['  const label = `Save ${count}`;', '  const label = `Save ${removeProject()}`;'], ['  const label = `Save`;', '  const label = `Save ${count}`;'],
+    // Codex 4796153947: comparisons.
+    ['  const enabled = count > 0 && count < 10;', '  const enabled = count > 100 && count < 10;'], ['  return a>b&&c<d;', '  return a>x&&c<d;'],
+    ['  <b>Save</b>', '  <i>Save</i>'], ["  title={'Save'}", '  title={save}'], ["  const t = 'a' + x + 'b';", "  const t = 'a' + y + 'b';"], ["  f('a', 1)", "  f('a', 2)"], ["  'it\\'s'", "  'it\\'s' + x"],
+    // Codex 4796250703: apostrophes in JSX text, comments and regexes.
+    ["  <span>Don't {count > 0 ? 'items' : 'none'}</span>", "  <span>Don't {count > 100 ? 'items' : 'none'}</span>"], ["  <p>Don't {c > 0} won't</p>", "  <p>Don't {c > 1} won't</p>"],
+    ["  f<T>(a) + 1 // see </b>", "  f<T>(a) + 2 // see </b>"], ["  ok = /'/.test(s) && n > 0 // '", "  ok = /'/.test(s) && n > 9 // '"],
+    // Codex 4796373569: quoted tags around an identifier.
+    ["  const html = '<p>' + count + '</p>';", "  const html = '<p>' + total + '</p>';"],
+  ];
+  for (const [a, b] of cases) for (const f of [file, 'libs/shared-ui/src/lib/button.jsx', 'apps/angular-app/src/app/app.html'])
+    assert.equal(decide(low, [{path: f, patch: patch(a, b)}]), 'STANDARD', `${f}: ${b}`);
+  assert.equal(decide(low, [{path: file}]), 'STANDARD');
+  assert.equal(checkDiff(task({mode: 'FAST_TRACK'}), [{path: file, patch: patch('  <button>Save</button>', '  <button>Save project</button>')}]).status, 'ESCALATE');
+  // Ordinary documentation still qualifies.
+  assert.equal(decide(low, [{path: 'docs/guide.md', patch: patch('Save your work', 'Save your diagram')}]), 'FAST_TRACK');
 });
 
 test('3 isolated UI functionality is STANDARD', () => {
