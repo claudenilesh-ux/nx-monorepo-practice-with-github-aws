@@ -26,10 +26,12 @@ interface Props {
   snapshot?: Snapshot;
   onGraph?: (nodes: FlowNode[], edges: Edge[]) => void;
   children?: ReactNode;
+  /** Presentation only. V2: 24px dot grid, edit controls in their own group. The default is the unchanged V1 canvas. */
+  appearance?: 'v2';
 }
 const noGraph: Snapshot = { nodes: [], edges: [] };
 
-export default function ProjectCanvas({ editable = true, sidebarOpen = false, copilotOpen = false, blocked = false, snapshot, onGraph, children }: Props) {
+export default function ProjectCanvas({ editable = true, sidebarOpen = false, copilotOpen = false, blocked = false, snapshot, onGraph, children, appearance }: Props) {
   const [start] = useState(() => toFlow(snapshot ?? noGraph));
   const [nodes, setNodes, changes] = useNodesState<FlowNode>(start.nodes);
   const [edges, setEdges, edgeChanges] = useEdgesState<Edge>(start.edges);
@@ -180,6 +182,9 @@ export default function ProjectCanvas({ editable = true, sidebarOpen = false, co
     } else return;
     canvas.current?.focus();
   };
+  const componentsButton = editable && <Button variant="secondary" ref={toggle} onClick={() => libraryOpen ? closeLibrary() : setLibraryOpen(true)}>Components</Button>;
+  const connectButton = editable && <Button variant="secondary" title="Connect" ref={connectToggle} onClick={() => { setSource(selected?.id ?? ''); setConnectOpen(true); }}><Icon name="link" aria-hidden="true" /><span className="visually-hidden">Connect</span></Button>;
+  const deleteButton = editable && (selected || selectedEdge) && <Button variant="secondary" title={`Delete selected ${selected ? 'node' : 'connection'}`} onClick={remove}><Icon name="trash-2" aria-hidden="true" /><span className="visually-hidden">Delete selected {selected ? 'node' : 'connection'}</span></Button>;
   return <div className={`project-canvas-wrap${sidebarOpen ? ' sidebar-open' : ''}`} inert={blocked}>
     <div ref={canvas} className="project-canvas" tabIndex={0} role="region" aria-label="Project canvas"
       onKeyDown={event => {
@@ -194,17 +199,20 @@ export default function ProjectCanvas({ editable = true, sidebarOpen = false, co
       onDragOver={event => { if (canEdit.current && activeDrag.current && event.dataTransfer.types.includes(mime)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={event => { const id = activeDrag.current; activeDrag.current = null; if (!canEdit.current || !id || event.dataTransfer.getData(mime) !== id || !flow.current) return; event.preventDefault(); add(id, event.clientX, event.clientY); }}>
       <ReactFlow<FlowNode> nodes={nodes} edges={edges} onEdgesChange={change => { if (canEdit.current) edgeChanges(change); }} onConnect={commit} isValidConnection={valid} connectOnClick edgesReconnectable={false} autoPanOnConnect={false} onNodeClick={() => { if (canEdit.current) setEdges(previous => previous.map(edge => ({ ...edge, selected: false }))); }} onEdgeClick={() => { if (canEdit.current) setNodes(previous => previous.map(node => ({ ...node, selected: false }))); }} nodeTypes={nodeTypes} nodeOrigin={origin} onNodesChange={change => { changes(canEdit.current ? change : new NodeChangeset<FlowNode>(change.getByType('dimensions'))); }} onInit={instance => { flow.current = instance; }} onMove={(_, viewport) => setView(viewport)} minZoom={0.25} maxZoom={2} defaultViewport={initial} nodesDraggable={editable} nodesConnectable={editable} elementsSelectable={editable} multiSelectionKeyCode={null} selectionKeyCode={null} deleteKeyCode={null} autoPanOnNodeDrag={false} autoPanOnNodeFocus={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} panOnScroll={false} onNodeDragStart={() => { if (canEdit.current) draggingNode.current = true; }} onNodeDragStop={() => { draggingNode.current = false; }}>
-        <Background variant={BackgroundVariant.Lines} gap={40} color="color-mix(in srgb, var(--border-default) 50%, transparent)" />
+        {appearance === 'v2'
+          ? <Background variant={BackgroundVariant.Dots} gap={24} size={2} color="var(--canvas-dot)" />
+          : <Background variant={BackgroundVariant.Lines} gap={40} color="color-mix(in srgb, var(--border-default) 50%, transparent)" />}
       </ReactFlow>
     </div>
     {!snapshot && <div className="diagram-notice">Temporary diagram — not saved or shared. Leaving or refreshing discards changes.</div>}
     {children}
-    {editable && <div className="component-toggle"><Button variant="secondary" ref={toggle} onClick={() => libraryOpen ? closeLibrary() : setLibraryOpen(true)}>Components</Button></div>}
+    {appearance === 'v2'
+      ? editable && <div className="project-canvas-controls canvas-edit-controls" role="group" aria-label="Edit controls">{componentsButton}{connectButton}{deleteButton}</div>
+      : editable && <div className="component-toggle">{componentsButton}</div>}
     {editable && libraryOpen && <Library className="component-panel" role="complementary" aria-label="Components" entries={componentCatalog}
       {...{ 'oncomponent-library-close': closeLibrary, 'oncomponent-library-activate': (event: CustomEvent<{ id: string }>) => { if (!canEdit.current) return; pending.current = event.detail.id; closeLibrary(); }, 'oncomponent-library-drag-start': (event: CustomEvent<{ id: string }>) => { if (canEdit.current) activeDrag.current = event.detail.id; }, 'oncomponent-library-drag-end': () => { activeDrag.current = null; } }} />}
     <div className="project-canvas-controls" aria-label="Canvas controls">
-      {editable && <Button variant="secondary" title="Connect" ref={connectToggle} onClick={() => { setSource(selected?.id ?? ''); setConnectOpen(true); }}><Icon name="link" aria-hidden="true" /><span className="visually-hidden">Connect</span></Button>}
-      {editable && (selected || selectedEdge) && <Button variant="secondary" title={`Delete selected ${selected ? 'node' : 'connection'}`} onClick={remove}><Icon name="trash-2" aria-hidden="true" /><span className="visually-hidden">Delete selected {selected ? 'node' : 'connection'}</span></Button>}
+      {appearance !== 'v2' && <>{connectButton}{deleteButton}</>}
       <Button variant="secondary" title="Zoom out" disabled={view.zoom <= 0.25} onClick={() => zoom(-0.1)}><Icon name="minus" aria-hidden="true" /><span className="visually-hidden">Zoom out</span></Button><span aria-live="polite">{Math.round(view.zoom * 100)}%</span><Button variant="secondary" title="Zoom in" disabled={view.zoom >= 2} onClick={() => zoom(0.1)}><Icon name="plus" aria-hidden="true" /><span className="visually-hidden">Zoom in</span></Button><Button variant="secondary" title="Reset" onClick={() => { if (!draggingNode.current) void flow.current?.setViewport(initial); }}>Reset</Button>
     </div>
     {editable && connectOpen && <div className="connect-panel" role="region" aria-labelledby="connect-panel-title" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeConnect(); } }}>

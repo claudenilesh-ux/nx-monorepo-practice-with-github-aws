@@ -29,3 +29,7 @@ Reuse shared CSS token ownership (verify actual paths), Lit UIC/SIC and React Fl
 
 ## R03 candidate freeze
 See ../V02-R03-visual-reconciliation.md. Exact candidate values are review proposals; real fonts and final visual sign-off remain pending. No implementation improvisation.
+
+## Readiness corrections (2026-12-04, approved)
+Light secondary text and placeholders `#5D6B82` (supersedes `#65748B` for text); light error and destructive actions `#B91C1C` with white, dark `#F87171` with `#172454`; Excalifont Regular only; Plus Jakarta Sans 800 only for the wordmark. Live control placement and omitted mock items: [readiness review](../v20201-review/README.md).
+Form-control borders use `#7C879C` (light) and `#737373` (dark); panel dividers unchanged. The developer approved these corrected visuals on 2026-12-04; application Functional and Visual DoD are recorded in the implementation report.

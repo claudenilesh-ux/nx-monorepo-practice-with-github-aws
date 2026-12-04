@@ -1,0 +1,1931 @@
+{
+ "browser": "HeadlessChrome/151.0.7922.34",
+ "method": "CDP CSS.getPlatformFontsForNode over 60 R03 previews, including shadow roots; geometry from getBoundingClientRect",
+ "platformFontGlyphs": {
+  "Plus Jakarta Sans|custom": 41524,
+  "Excalifont|custom": 8578,
+  "Zapf Dingbats|system": 171,
+  "Menlo|system": 273,
+  "Apple Symbols|system": 58,
+  "Apple SD Gothic Neo|system": 148,
+  "蘋方-簡|system": 348,
+  "Hiragino Sans|system": 201,
+  "Lucida Grande|system": 76
+ },
+ "geometry": {
+  "UI-04-V02-active-light": {
+   "shell": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 900,
+    "radius": "0px",
+    "pad": "10px",
+    "font": "14px/21px 400"
+   },
+   "shellGap": "10px",
+   "rail": {
+    "x": 10,
+    "y": 10,
+    "w": 46,
+    "h": 880,
+    "radius": "0px",
+    "pad": "5px 0px",
+    "font": "14px/21px 400"
+   },
+   "railButton": {
+    "x": 13,
+    "y": 15,
+    "w": 40,
+    "h": 40,
+    "radius": "8px",
+    "pad": "0px",
+    "font": "20px/30px 800"
+   },
+   "nav": {
+    "x": 66,
+    "y": 10,
+    "w": 242,
+    "h": 880,
+    "radius": "0px",
+    "pad": "12px 10px",
+    "font": "14px/21px 400"
+   },
+   "canvas": {
+    "x": 318,
+    "y": 10,
+    "w": 722,
+    "h": 880,
+    "radius": "14px",
+    "pad": "0px",
+    "font": "14px/21px 400"
+   },
+   "tutor": {
+    "x": 1050,
+    "y": 10,
+    "w": 380,
+    "h": 880,
+    "radius": "14px",
+    "pad": "0px",
+    "font": "14px/21px 400"
+   },
+   "tutorHeader": {
+    "x": 1051,
+    "y": 11,
+    "w": 378,
+    "h": 60,
+    "radius": "0px",
+    "pad": "12px 15px",
+    "font": "14px/21px 700"
+   },
+   "composer": {
+    "x": 1051,
+    "y": 616.6,
+    "w": 378,
+    "h": 272.4,
+    "radius": "0px",
+    "pad": "12px",
+    "font": "14px/21px 400"
+   },
+   "inputbox": {
+    "x": 1063,
+    "y": 720,
+    "w": 354,
+    "h": 133,
+    "radius": "12px",
+    "pad": "10px",
+    "font": "14px/21px 400"
+   },
+   "textarea": {
+    "x": 1074,
+    "y": 731,
+    "w": 332,
+    "h": 66,
+    "radius": "0px",
+    "pad": "2px",
+    "font": "13px/19.5px 400"
+   },
+   "body": "14px/21px",
+   "dot": "24px 24px",
+   "tool": {
+    "cls": "r03-draw",
+    "box": {
+     "x": 357.5,
+     "y": 827,
+     "w": 643,
+     "h": 48,
+     "radius": "12px",
+     "pad": "5px",
+     "font": "14px/21px 400"
+    },
+    "bottomInCanvas": 15,
+    "button": [
+     36,
+     36
+    ],
+    "gap": "3px",
+    "icon": [
+     19,
+     19
+    ]
+   },
+   "cls": [
+    "shell",
+    "rail",
+    "logo",
+    "chosen",
+    "grow",
+    "nav",
+    "brand",
+    "new",
+    "selected",
+    "muted",
+    "canvas",
+    "floating",
+    "top",
+    "pill",
+    "actions",
+    "notice",
+    "outline",
+    "lesson",
+    "sketch",
+    "scene",
+    "s1",
+    "s2",
+    "s3",
+    "menu",
+    "hidden",
+    "settings",
+    "swatch",
+    "r03-draw",
+    "primary",
+    "sep",
+    "r03-zoom",
+    "tutor",
+    "thread",
+    "question",
+    "bubble",
+    "step",
+    "composer",
+    "chips",
+    "hint",
+    "inputbox",
+    "footer",
+    "mobilebar",
+    "modalshade",
+    "modal"
+   ]
+  },
+  "UI-06-V02-write-toolbar": {
+   "shell": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 900,
+    "radius": "0px",
+    "pad": "10px",
+    "font": "14px/21px 400"
+   },
+   "shellGap": "10px",
+   "rail": {
+    "x": 10,
+    "y": 10,
+    "w": 46,
+    "h": 880,
+    "radius": "0px",
+    "pad": "5px 0px",
+    "font": "14px/21px 400"
+   },
+   "railButton": {
+    "x": 13,
+    "y": 15,
+    "w": 40,
+    "h": 40,
+    "radius": "8px",
+    "pad": "0px",
+    "font": "20px/30px 800"
+   },
+   "nav": {
+    "x": 66,
+    "y": 10,
+    "w": 242,
+    "h": 880,
+    "radius": "0px",
+    "pad": "12px 10px",
+    "font": "14px/21px 400"
+   },
+   "canvas": {
+    "x": 318,
+    "y": 10,
+    "w": 1112,
+    "h": 880,
+    "radius": "14px",
+    "pad": "0px",
+    "font": "14px/21px 400"
+   },
+   "tutor": null,
+   "tutorHeader": null,
+   "composer": null,
+   "inputbox": null,
+   "textarea": null,
+   "body": "14px/21px",
+   "dot": "24px 24px",
+   "tool": {
+    "cls": "r03-draw",
+    "box": {
+     "x": 552.5,
+     "y": 827,
+     "w": 643,
+     "h": 48,
+     "radius": "12px",
+     "pad": "5px",
+     "font": "14px/21px 400"
+    },
+    "bottomInCanvas": 15,
+    "button": [
+     36,
+     36
+    ],
+    "gap": "3px",
+    "icon": [
+     19,
+     19
+    ]
+   }
+  },
+  "UI-13-V02-tablet-tutor-open": {
+   "shell": {
+    "x": 0,
+    "y": 0,
+    "w": 768,
+    "h": 1024,
+    "radius": "0px",
+    "pad": "10px",
+    "font": "14px/21px 400"
+   },
+   "shellGap": "10px",
+   "rail": {
+    "x": 10,
+    "y": 10,
+    "w": 46,
+    "h": 1004,
+    "radius": "0px",
+    "pad": "5px 0px",
+    "font": "14px/21px 400"
+   },
+   "railButton": {
+    "x": 13,
+    "y": 15,
+    "w": 40,
+    "h": 40,
+    "radius": "8px",
+    "pad": "0px",
+    "font": "20px/30px 800"
+   },
+   "nav": null,
+   "canvas": {
+    "x": 66,
+    "y": 10,
+    "w": 692,
+    "h": 1004,
+    "radius": "14px",
+    "pad": "0px",
+    "font": "14px/21px 400"
+   },
+   "tutor": {
+    "x": 408,
+    "y": 10,
+    "w": 350,
+    "h": 1004,
+    "radius": "14px",
+    "pad": "0px",
+    "font": "14px/21px 400"
+   },
+   "tutorHeader": {
+    "x": 409,
+    "y": 11,
+    "w": 348,
+    "h": 60,
+    "radius": "0px",
+    "pad": "12px 15px",
+    "font": "14px/21px 700"
+   },
+   "composer": {
+    "x": 409,
+    "y": 740.6,
+    "w": 348,
+    "h": 272.4,
+    "radius": "0px",
+    "pad": "12px",
+    "font": "14px/21px 400"
+   },
+   "inputbox": {
+    "x": 421,
+    "y": 844,
+    "w": 324,
+    "h": 133,
+    "radius": "12px",
+    "pad": "10px",
+    "font": "14px/21px 400"
+   },
+   "textarea": {
+    "x": 432,
+    "y": 855,
+    "w": 302,
+    "h": 66,
+    "radius": "0px",
+    "pad": "2px",
+    "font": "13px/19.5px 400"
+   },
+   "body": "14px/21px",
+   "dot": "24px 24px",
+   "tool": {
+    "cls": "r03-draw",
+    "box": {
+     "x": 90.5,
+     "y": 951,
+     "w": 643,
+     "h": 48,
+     "radius": "12px",
+     "pad": "5px",
+     "font": "14px/21px 400"
+    },
+    "bottomInCanvas": 15,
+    "button": [
+     36,
+     36
+    ],
+    "gap": "3px",
+    "icon": [
+     19,
+     19
+    ]
+   }
+  },
+  "UI-13-V02-mobile-tutor-closed": {
+   "shell": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 844,
+    "radius": "0px",
+    "pad": "8px 8px 62px",
+    "font": "14px/21px 400"
+   },
+   "shellGap": "5px",
+   "rail": {
+    "x": 8,
+    "y": 8,
+    "w": 44,
+    "h": 774,
+    "radius": "0px",
+    "pad": "5px 0px",
+    "font": "14px/21px 400"
+   },
+   "railButton": {
+    "x": 8,
+    "y": 13,
+    "w": 44,
+    "h": 44,
+    "radius": "8px",
+    "pad": "0px",
+    "font": "20px/30px 800"
+   },
+   "nav": null,
+   "canvas": {
+    "x": 57,
+    "y": 8,
+    "w": 325,
+    "h": 774,
+    "radius": "14px",
+    "pad": "0px",
+    "font": "14px/21px 400"
+   },
+   "tutor": null,
+   "tutorHeader": null,
+   "composer": null,
+   "inputbox": null,
+   "textarea": null,
+   "body": "14px/21px",
+   "dot": "24px 24px",
+   "tool": {
+    "cls": "r03-draw",
+    "box": {
+     "x": 65,
+     "y": 718,
+     "w": 309,
+     "h": 54,
+     "radius": "12px",
+     "pad": "4px",
+     "font": "14px/21px 400"
+    },
+    "bottomInCanvas": 10,
+    "button": [
+     44,
+     44
+    ],
+    "gap": "2px",
+    "icon": [
+     19,
+     19
+    ]
+   }
+  },
+  "UI-13-V02-mobile-tutor-open": {
+   "shell": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 844,
+    "radius": "0px",
+    "pad": "8px 8px 62px",
+    "font": "14px/21px 400"
+   },
+   "shellGap": "5px",
+   "rail": {
+    "x": 8,
+    "y": 8,
+    "w": 44,
+    "h": 774,
+    "radius": "0px",
+    "pad": "5px 0px",
+    "font": "14px/21px 400"
+   },
+   "railButton": {
+    "x": 8,
+    "y": 13,
+    "w": 44,
+    "h": 44,
+    "radius": "8px",
+    "pad": "0px",
+    "font": "20px/30px 800"
+   },
+   "nav": null,
+   "canvas": {
+    "x": 57,
+    "y": 8,
+    "w": 325,
+    "h": 774,
+    "radius": "14px",
+    "pad": "0px",
+    "font": "14px/21px 400"
+   },
+   "tutor": {
+    "x": 57,
+    "y": 8,
+    "w": 325,
+    "h": 774,
+    "radius": "14px",
+    "pad": "0px",
+    "font": "14px/21px 400"
+   },
+   "tutorHeader": {
+    "x": 58,
+    "y": 9,
+    "w": 323,
+    "h": 54,
+    "radius": "0px",
+    "pad": "8px",
+    "font": "14px/21px 700"
+   },
+   "composer": {
+    "x": 58,
+    "y": 500.6,
+    "w": 323,
+    "h": 280.4,
+    "radius": "0px",
+    "pad": "8px",
+    "font": "14px/21px 400"
+   },
+   "inputbox": {
+    "x": 66,
+    "y": 616,
+    "w": 307,
+    "h": 133,
+    "radius": "12px",
+    "pad": "10px",
+    "font": "14px/21px 400"
+   },
+   "textarea": {
+    "x": 77,
+    "y": 627,
+    "w": 285,
+    "h": 66,
+    "radius": "0px",
+    "pad": "2px",
+    "font": "13px/19.5px 400"
+   },
+   "body": "14px/21px",
+   "dot": "24px 24px",
+   "tool": {
+    "cls": "r03-draw",
+    "box": {
+     "x": 65,
+     "y": 718,
+     "w": 309,
+     "h": 54,
+     "radius": "12px",
+     "pad": "4px",
+     "font": "14px/21px 400"
+    },
+    "bottomInCanvas": 10,
+    "button": [
+     44,
+     44
+    ],
+    "gap": "2px",
+    "icon": [
+     19,
+     19
+    ]
+   }
+  }
+ },
+ "pages": {
+  "UI-01-V02-design-system-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 0,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 0,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-01-V02-design-system-light": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 0,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 0,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-03-V02-home-new-lesson": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-04-V02-active-collapsed-nav-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 0,
+   "tutor": 380,
+   "canvas": 974,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-04-V02-active-collapsed-nav-light": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 0,
+   "tutor": 380,
+   "canvas": 974,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-04-V02-active-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-04-V02-active-light": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-04-V02-collapsed-tutor": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 0,
+   "canvas": 1112,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-04-V02-empty-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-04-V02-empty-light": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-04-V02-full-canvas": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 1364,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-05-V02-board-menu": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-05-V02-collapsed-sidebar": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 0,
+   "tutor": 380,
+   "canvas": 974,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-05-V02-expanded-sidebar": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-05-V02-recents-settings": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-06-V02-component-library": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-06-V02-drawing-limit": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 0,
+   "canvas": 1112,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-06-V02-mobile-tools": {
+   "width": 390,
+   "height": 844,
+   "scrollWidth": 390,
+   "scrollHeight": 844,
+   "rail": 44,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 325,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-06-V02-text-selection-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 0,
+   "canvas": 1112,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-06-V02-text-selection": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 0,
+   "canvas": 1112,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-06-V02-unsaved-drawings-warning": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 0,
+   "canvas": 1112,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-06-V02-write-toolbar-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 0,
+   "canvas": 1112,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-06-V02-write-toolbar": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 0,
+   "canvas": 1112,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-07-V02-camera-focus": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 1364,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-07-V02-diagram-illustration": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-07-V02-mixed-content-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-07-V02-registry-gallery-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 0,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 0,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-07-V02-registry-gallery-light": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 0,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 0,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-09-V02-maintenance": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-09-V02-offline": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-09-V02-recoverable-failure": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-acknowledgement": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-banana-01-introduction": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-banana-02-hold": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-banana-03-peel": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-banana-04-eat": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-banana-05-clean-up": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-banana-06-complete": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-banana-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-12-V02-cancelled": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-completed": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-delayed-image": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-follow-up": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-streaming": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-unsupported-question": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-12-V02-welcome": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-13-V02-mobile-keyboard": {
+   "width": 390,
+   "height": 844,
+   "scrollWidth": 390,
+   "scrollHeight": 844,
+   "rail": 44,
+   "nav": 0,
+   "tutor": 325,
+   "canvas": 325,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div.r03-label \"Lesson outline\" by div.thread y (scrollable)",
+    "div \"✓   1. Introduction\" by div.thread y (scrollable)",
+    "div \"✓   2. Hold\" by div.thread y (scrollable)",
+    "div \"●   3. Peel\" by div.thread y (scrollable)",
+    "div \"○   4. Eat\" by div.thread y (scrollable)",
+    "div \"○   5. Clean up\" by div.thread y (scrollable)",
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-13-V02-mobile-overflow": {
+   "width": 390,
+   "height": 844,
+   "scrollWidth": 390,
+   "scrollHeight": 844,
+   "rail": 44,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 325,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-13-V02-mobile-tutor-closed": {
+   "width": 390,
+   "height": 844,
+   "scrollWidth": 390,
+   "scrollHeight": 844,
+   "rail": 44,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 325,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-13-V02-mobile-tutor-open": {
+   "width": 390,
+   "height": 844,
+   "scrollWidth": 390,
+   "scrollHeight": 844,
+   "rail": 44,
+   "nav": 0,
+   "tutor": 325,
+   "canvas": 325,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div \"●   3. Peel\" by div.thread y (scrollable)",
+    "div \"○   4. Eat\" by div.thread y (scrollable)",
+    "div \"○   5. Clean up\" by div.thread y (scrollable)",
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-13-V02-tablet-tutor-closed": {
+   "width": 768,
+   "height": 1024,
+   "scrollWidth": 768,
+   "scrollHeight": 1024,
+   "rail": 46,
+   "nav": 0,
+   "tutor": 0,
+   "canvas": 692,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-13-V02-tablet-tutor-open": {
+   "width": 768,
+   "height": 1024,
+   "scrollWidth": 768,
+   "scrollHeight": 1024,
+   "rail": 46,
+   "nav": 0,
+   "tutor": 350,
+   "canvas": 692,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-14-V02-delete-board": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-14-V02-new-board": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-14-V02-rename-board": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-15-V02-theme-dark": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [],
+   "overlaps": []
+  },
+  "UI-15-V02-theme-light": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-18-V02-paused": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-18-V02-playback": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div \"○   5. Clean up\" by div.thread y (scrollable)",
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  },
+  "UI-18-V02-reduced-motion": {
+   "width": 1440,
+   "height": 900,
+   "scrollWidth": 1440,
+   "scrollHeight": 900,
+   "rail": 46,
+   "nav": 242,
+   "tutor": 380,
+   "canvas": 722,
+   "weights": [
+    "Excalifont 400",
+    "Plus Jakarta Sans 400",
+    "Plus Jakarta Sans 600",
+    "Plus Jakarta Sans 700",
+    "Plus Jakarta Sans 800"
+   ],
+   "clipped": [
+    "div \"○   6. Complete\" by div.thread y (scrollable)"
+   ],
+   "offscreen": [],
+   "wraps": [],
+   "contrast": [
+    "b \"LOOM\" 2.95 18px"
+   ],
+   "overlaps": []
+  }
+ }
+}

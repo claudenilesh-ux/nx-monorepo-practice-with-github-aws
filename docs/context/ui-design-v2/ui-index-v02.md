@@ -1,8 +1,8 @@
 # ARCHLOOM V02 — R03 consolidated review index
 
-**DRAFT — substitute fonts; not final visual approval or implementation authorization.**
+**Developer approved the corrected Spec 01 visuals on 2026-12-04 ([record](v20201-review/README.md)). Per-state contracts keep their DRAFT headers; no application visual acceptance yet.**
 
-R03 renders use Inter and Comic Neue. Plus Jakarta Sans and Excalifont binaries remain unavailable. Retained R01 states are historical/deferred, not R03 visual acceptance. [Master review PDF](ARCHLOOM-UI-V02.pdf).
+R03 renders use the actual Plus Jakarta Sans and Excalifont builds ([provenance](fonts/FONTS.md), [evidence and open decisions](actual-font-review/README.md)). Retained R01 states are historical/deferred, not R03 visual acceptance. [Master review PDF](ARCHLOOM-UI-V02.pdf).
 
 ## R03 rendered states
 
@@ -83,3 +83,7 @@ R03 renders use Inter and Comic Neue. Plus Jakarta Sans and Excalifont binaries 
 ## Gates
 - See [visual reconciliation](V02-R03-visual-reconciliation.md) and [review status](R03-review-status.md).
 - V1 contracts remain untouched. No runtime acceptance.
+
+## Readiness corrections (2026-12-04, approved)
+Light secondary text and placeholders `#5D6B82` (supersedes `#65748B` for text); light error and destructive actions `#B91C1C` with white, dark `#F87171` with `#172454`; Excalifont Regular only; Plus Jakarta Sans 800 only for the wordmark. Live control placement and omitted mock items: [readiness review](v20201-review/README.md).
+Form-control borders use `#7C879C` (light) and `#737373` (dark); panel dividers unchanged. The developer approved these corrected visuals on 2026-12-04; application Functional and Visual DoD are recorded in the implementation report.

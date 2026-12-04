@@ -4,10 +4,10 @@ import '../uic-icon-button/uic-icon-button';
 export class UicListItem extends LitElement {
   static override properties = { label: { type: String }, secondary: { type: String }, selected: { type: Boolean, reflect: true }, hideActions: { type: Boolean } };
   static override styles = css`
-    :host { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-1) var(--space-3); border-radius:var(--radius-md); color:var(--text-primary); font-size:var(--font-size-sm); --control-height:var(--space-6) }
+    :host { display:flex; align-items:center; gap:var(--space-2); padding:var(--space-1) var(--space-3); border-radius:var(--radius-md); color:var(--text-primary); font-size:var(--font-size-sm); --control-height:var(--touch-target,var(--space-6)) }
     :host([selected]) { background:color-mix(in srgb, var(--accent-primary) 15%, var(--bg-surface)); outline:var(--border-width) solid color-mix(in srgb, var(--accent-primary) 35%, transparent) }
     :host([selected])::before { content:''; width:var(--space-2); height:var(--space-2); flex:none; border-radius:var(--radius-full); background:var(--accent-primary) }
-    .label { flex:1; min-width:0; text-align:left; border:0; background:transparent; color:inherit; cursor:pointer; font:inherit; overflow-wrap:anywhere }
+    .label { flex:1; min-width:0; min-height:var(--touch-target,auto); text-align:left; border:0; background:transparent; color:inherit; cursor:pointer; font:inherit; overflow-wrap:anywhere }
     .label:focus-visible { outline:var(--focus-width) solid var(--focus-ring) }
     .secondary { display:block; color:var(--text-muted); font-size:var(--font-size-sm); overflow-wrap:anywhere }
   `;
