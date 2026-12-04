@@ -61,6 +61,12 @@ interface Options {
 export function useDiagram(options: Options) {
   const { base, role, access } = options;
   const current = useRef(options); current.current = options;
+  /**
+   * Committed callbacks only. While a navigation is pending the latest render is the next page's: a late answer for the
+   * workspace on screen must revalidate that workspace, or it would wait for access without anything asking for it.
+   */
+  const callbacks = useRef(options);
+  useLayoutEffect(() => { callbacks.current = options; });
   const [state, setState] = useState(initial);
   const model = useRef(initial);
   const update = useCallback((patch: Partial<State>) => {
@@ -98,9 +104,9 @@ export function useDiagram(options: Options) {
 
   /** Answers about the caller rather than the diagram. Returns true when the state was replaced. */
   const accessFailure = (code: string) => {
-    if (code === 'UNAUTHORIZED') { clear(); current.current.onUnauthorized(); return true; }
-    if (code === 'PROJECT_NOT_FOUND') { clear({ scope: model.current.scope, phase: 'denied' }); current.current.revalidateAccess(); return true; }
-    if (code === 'FORBIDDEN' || code === 'ACCESS_UNAVAILABLE') { update({ suspended: true }); current.current.revalidateAccess(); }
+    if (code === 'UNAUTHORIZED') { clear(); callbacks.current.onUnauthorized(); return true; }
+    if (code === 'PROJECT_NOT_FOUND') { clear({ scope: model.current.scope, phase: 'denied' }); callbacks.current.revalidateAccess(); return true; }
+    if (code === 'FORBIDDEN' || code === 'ACCESS_UNAVAILABLE') { update({ suspended: true }); callbacks.current.revalidateAccess(); }
     return false;
   };
 

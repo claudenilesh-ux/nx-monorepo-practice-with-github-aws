@@ -273,12 +273,12 @@ it('cancels obsolete work within the commit, before any passive effect', async (
   expect(seen).toEqual([true]);
 });
 /** Renders new access without committing it, so no effect runs: only the answer's own check can protect the state. */
-function mountUncommitted(next: Props) {
+function mountUncommitted(next: Props, nextCallbacks = { onUnauthorized, revalidateAccess }) {
   let change!: (props: Props) => void;
   const never = new Promise<never>(() => undefined);
   const hook = renderHook(() => {
     const [props, setProps] = useState(owner); change = setProps;
-    const diagram = useDiagram({ ...props, api: () => api, onUnauthorized, revalidateAccess });
+    const diagram = useDiagram({ ...props, api: () => api, ...(props === next ? nextCallbacks : { onUnauthorized, revalidateAccess }) });
     if (props === next) throw never;
     return diagram;
   }, { wrapper: ({ children }: { children: ReactNode }) => <Suspense fallback={null}>{children}</Suspense> });
@@ -290,6 +290,16 @@ it.each<[string, Props]>([['a downgrade', downgraded], ['a revocation', revoked]
   expect(loads[0].signal.aborted).toBe(false);
   await settle(() => loads[0].resolve(loaded(graph(1))));
   expect(hook.result.current).toMatchObject({ phase: 'loading', draft: graph() });
+});
+it.each<[DiagramErrorCode, jest.Mock]>([['FORBIDDEN', revalidateAccess], ['ACCESS_UNAVAILABLE', revalidateAccess], ['PROJECT_NOT_FOUND', revalidateAccess], ['UNAUTHORIZED', onUnauthorized]])('reports a first load that answers %s during a pending navigation to the committed workspace', async (code, committed) => {
+  const next = { onUnauthorized: jest.fn(), revalidateAccess: jest.fn() };
+  const { hook, render } = mountUncommitted({ ...owner, base: 'u1:s1:B', projectId: 'B' }, next);
+  act(() => hook.result.current.abandon());
+  render();
+  await settle(() => loads[0].reject(new DiagramApiError(code)));
+  expect(next.onUnauthorized).not.toHaveBeenCalled();
+  expect(next.revalidateAccess).not.toHaveBeenCalled();
+  expect(committed).toHaveBeenCalledTimes(1);
 });
 it.each<[string, Props]>([['a downgrade', downgraded], ['a revocation', revoked]])('rejects save answers while %s is rendered but not committed', async (_name, next) => {
   const { hook, render } = mountUncommitted(next);

@@ -9,11 +9,37 @@
 - Tested implementation SHA: `6e5cd1015f84143863a4649ad6e7876df6af3b1f` (script run on the identical source tree before commit)
 - Correction round 1 of 3: `3215bffe62f4fe2e564956cf0e46ef1a29bdf452`, on reviewed head `9dffe2e68afb67d6922165b99cbab09464ef85f1`
 - Correction round 2 of 3: `154489ac6cca9831c550261fe73f365c4a73c9be`, on head `970c387bc3647243e6c62287152320b47a68bdb9`
+- Correction round 3 of 3 (final): the commit that adds the round-3 section below, on head `94a141f21559dd95321630c2ad646ed5cb5edc40` after merging `dev` `c3337ab6c83c8a4eb3f57a9a50cc631e163357ae` (merge `9b5c31a`, AI pipeline files only, no conflicts)
 - Report-only commits: the commits that record these SHAs
 - Implementation status: **COMPLETE** (local, isolated environment)
 - Acceptance: **PENDING**. Independent review is pending and V6 (developer visual acceptance) is not done.
 
 Local results below are agent-reported. Hosted CI results for the published head are recorded in the PR.
+
+## Correction round 3 (late load failure during a navigation)
+
+One finding, P2: [Bind pending-navigation load failures to committed access callbacks](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/pull/36#discussion_r4790485036). Pipeline: classified STANDARD (complexity and risk MEDIUM), escalated to STRICT by the diff check because the changed lines touch access-failure handling (`FORBIDDEN`, `onUnauthorized`). Accepted, not suppressed.
+
+**Cause.** Round 2 lets a first load of the departing workspace finish while a navigation is pending, matched by generation only. `useDiagram` wrote `current.current = options` during render, so its access callbacks were the next page's, rendered but not committed. A late `FORBIDDEN` or `ACCESS_UNAVAILABLE` for project A called B's `revalidateAccess`; that replaced the access state with B's key, B's answer was then ignored because the committed key was still A, and A stayed on "Checking project access…" until another focus or visibility event, also after returning to A. `PROJECT_NOT_FOUND` and `UNAUTHORIZED` took the same path.
+
+| Item | Change |
+|---|---|
+| Fix | `use-diagram.ts`: `onUnauthorized` and `revalidateAccess` are read from a ref written in a layout effect, so only committed callbacks run, the pattern round 2 applied to `useProjectAccess`. Generation, scope and identity checks and the latest-render access checks are unchanged. No server change |
+| Hook regression | `use-diagram.spec.tsx`: first load pending, `abandon`, navigation to B rendered but not committed, load answers `FORBIDDEN`, `ACCESS_UNAVAILABLE`, `PROJECT_NOT_FOUND` or `UNAUTHORIZED`: B's callbacks are never called and A's are called once |
+| Editor regression | `editor-persistence.spec.tsx`: suspended navigation, first diagram GET answers 403 `FORBIDDEN` or 503 `ACCESS_UNAVAILABLE`: no detail request for B, one more for A, no "Checking project access…", then return reloads the stored diagram and autosaves |
+| Before / after | All 6 new tests failed on `9b5c31a` (B's callback called; B detail requested) and pass with the fix. Frontend 254/254 |
+
+Runtime check at 1440×900: isolated stack (Project Service 3911 on `archloom_test`, Diagram Service 3923 on `archloom_diagrams_test`, fault proxy 3913; database identities checked), production Next build with the isolated flags, genuine Clerk Owner, two new synthetic projects, browser `chrome-devtools-viva` (approved fallback; `archloom-browser` not exposed). The proxy held A's first GET 8 s and then answered with the access error without forwarding it (test harness only; the real services do not return `FORBIDDEN` on a GET for an Owner). The page request for B was held in the page.
+
+| Check | Build | Result |
+|---|---|---|
+| Late 503 `ACCESS_UNAVAILABLE` during held navigation to B, return to A, release | before fix (`9b5c31a` source) | FAIL, reproduced: detail request for **B** at once, A shows "Checking project access…", still after the return and after release |
+| Same | fixed | PASS: detail request for **A** only (200), "Unable to load diagram", never "Checking project access…"; return loads A (GET 200), editable |
+| Late 403 `FORBIDDEN`, same steps | fixed | PASS: as above; return restored the stored node, draggable |
+| After recovery: add one EC2 node | fixed | PASS: one PUT 200, "Saved automatically", database revision 1 with 1 node; B has no diagram row |
+| Console | both | Only the injected 403 or 503 resource error and Clerk's development-key warning |
+
+Not exercised: `PROJECT_NOT_FOUND` and `UNAUTHORIZED` in the browser (tests only). Fixtures: both synthetic projects and the one receipt deleted; one `Diagram` row remains (no delete privilege). Screenshots are local only (`tmp/13-05/r3-*.png`, not committed).
 
 ## Correction round 2 (navigation away from a workspace, R9 and D12)
 
@@ -155,7 +181,7 @@ Deviations and observations:
 | Check | Command | Result |
 |---|---|---|
 | Repository quality script | `bash tools/ci/verify.sh` on the implementation tree before commit, repeated on each corrected tree | PASS: Prisma generate (no migration), typecheck, lint, unit tests and builds as listed by the script |
-| Frontend tests | part of the script (`next-app`) | PASS: 12 suites, 239/239 at the reviewed head, 243/243 after correction round 1, 248/248 after correction round 2; baseline before the change 187/187 |
+| Frontend tests | part of the script (`next-app`) | PASS: 12 suites, 239/239 at the reviewed head, 243/243 after correction round 1, 248/248 after correction round 2, 254/254 after correction round 3; baseline before the change 187/187 |
 | Other unit tests | part of the script | PASS: Express 150, Notification 105, Diagram 280, Angular 4, shared-ui 9, shared-sections 15, launcher 13 |
 | Integration and E2E tests | — | NOT RUN: no backend file changed |
 | Diff check | `git diff --check` | PASS |
@@ -172,7 +198,7 @@ Test data: all synthetic projects (five through round 1, five in round 2), their
 
 ## Remaining issues
 
-- Independent review and V6 developer visual acceptance are pending.
+- Independent review of the round-3 head and V6 developer visual acceptance are pending. Correction round 3 was the last automatic one: any further finding goes to the developer.
 - Ordinary activation stays blocked: 13.06 deletion lifecycle, and Browser Back/Forward draft loss must be resolved or explicitly accepted.
 - A save already submitted may still commit after the user leaves.
 - While a navigation loads, the departing workspace is read-only: Save is disabled and the editing tools are hidden, briefly even on a fast navigation. If the navigation never arrives, selecting the project again restores it. No message explains the state. For V6.

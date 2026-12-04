@@ -337,6 +337,24 @@ describe('autosave (13.05)', () => {
     await pass(0);
     await returned(view);
   });
+  it.each([['FORBIDDEN', 403], ['ACCESS_UNAVAILABLE', 503]])('checks the workspace on screen again when its first load answers %s during a navigation, and recovers on return', async (code, status) => {
+    const normal = global.fetch;
+    let answer!: (response: Response) => void;
+    global.fetch = jest.fn((input, init) => String(input) === diagramUrl && init?.method === 'GET' && !answer
+      ? new Promise<Response>(resolve => { answer = resolve; }) : normal(input, init)) as typeof fetch;
+    const view = render(<SlowRouter />);
+    await waitFor(() => expect(calls('GET')).toHaveLength(1));
+    jest.useFakeTimers();
+    await choose(view, other.id);
+    const details = (id: string) => jest.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(`/projects/${id}`)).length;
+    const before = details(project.id);
+    await act(async () => { answer(json({ error: { code, message: 'x' } }, status)); });
+    await pass(0);
+    expect(details(other.id)).toBe(0); // The next page's access is not checked from here.
+    expect(details(project.id)).toBe(before + 1);
+    expect(view.queryByText('Checking project access…')).toBeNull();
+    await returned(view);
+  });
   it('stays given up when the role changes during the navigation, until the workspace is opened again', async () => {
     role = 'VIEWER';
     const view = render(<SlowRouter />);
