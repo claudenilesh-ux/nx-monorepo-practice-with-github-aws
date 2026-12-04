@@ -1,46 +1,57 @@
-// Unit 07 gate for a developer-initiated Claude `/loop`. Reads GitHub (GET only) and
-// keeps a small local state file. It never pushes, comments, reruns, merges or calls a
-// model: the Claude session performs the one action that `tick` returns.
+// Unit 07 gate for a developer-initiated Claude `/loop`, generalized by Unit 08 to any
+// approved task file (STANDARD or STRICT mode). Reads GitHub (GET only) and keeps a small
+// local state file. It never pushes, comments, reruns, merges or calls a model: the
+// Claude session performs the one action that `tick` returns.
 import assert from 'node:assert/strict';
 import {mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {repository, repositoryId, sha, workflowId} from '../ai-review/review-policy.mjs';
 import {readOnlyGitHub, verifyCheckoutLog} from './github-evidence.mjs';
+import {checkDiff, validateTask} from './task-policy.mjs';
 
 export const MAX_ROUNDS = 3, MAX_INVOCATIONS = 30, MAX_MS = 60 * 60 * 1000;
 export const ownerId = 360121328;
 export const bot = Object.freeze({id: 199175422, login: 'chatgpt-codex-connector[bot]', appId: 1144995});
 export const workflows = Object.freeze([
   {id: workflowId, path: '.github/workflows/ci.yml', jobs: ['Secret scan', 'Quality checks', 'Archloom CI gate'], checkoutJobs: ['Secret scan', 'Quality checks']},
-  {id: 439526784, path: '.github/workflows/ai-controller.yml', jobs: ['policy-test'], checkoutJobs: ['policy-test']},
+  // Path-filtered workflow: required only when the PR touches its paths, or it never runs.
+  {id: 439526784, path: '.github/workflows/ai-controller.yml', jobs: ['policy-test'], checkoutJobs: ['policy-test'], when: /^(tools\/ai-controller\/|tools\/ai-review\/|\.github\/workflows\/ai-controller\.yml$)/},
+  {id: 439339602, path: '.github/workflows/ai-review.yml', jobs: ['Review policy tests (no AI)'], checkoutJobs: ['Review policy tests (no AI)'], when: /^(tools\/ai-review\/|\.github\/ai\/|\.github\/workflows\/ai-review\.yml$)/},
+  {id: 439381147, path: '.github/workflows/ai-implementation.yml', jobs: ['Implementation policy tests (no AI)'], checkoutJobs: ['Implementation policy tests (no AI)'], when: /^(tools\/ai-implementation\/|\.github\/workflows\/ai-implementation\.yml$)/},
 ]);
 export const terminal = Object.freeze(['READY_FOR_HUMAN_REVIEW', 'BLOCKED', 'EXHAUSTED', 'TIMED_OUT', 'CANCELLED']);
 export const classes = Object.freeze(['CONFIRMED_IMPLEMENTATION_DEFECT', 'FALSE_POSITIVE', 'ALREADY_RESOLVED', 'STALE_FINDING', 'OUT_OF_SCOPE', 'ARCHITECTURE_DECISION_REQUIRED', 'ENVIRONMENT_RESTRICTION', 'UNRELATED_FAILURE']);
 const dismissed = ['FALSE_POSITIVE', 'ALREADY_RESOLVED', 'STALE_FINDING'];
 const RECEIPT = '<!-- codex-review-receipt:v1 -->', SUMMARY = '<!-- codex-pull-request-review-summary -->';
 const CHANGED = 'Evidence changed during read';
-export const marker = head => `<!-- unit07-review-request head=${head} -->`;
-const allowedPath = p => /^(tools\/ai-controller|docs\/engineering|\.claude\/skills\/ai-review-loop)\/[A-Za-z0-9_./-]+$|^docs\/context\/progress-tracker\.md$/.test(p) && !p.split('/').includes('..');
+export const marker = head => `<!-- ai-loop-review-request head=${head} -->`;
+// Workflows whose result is required for the files actually in the PR.
+export const required = files => workflows.filter(w => !w.when || files.some(f => [f.filename, f.previous_filename].some(p => p && w.when.test(p))));
 
-export function createState({pr, branch, base, head, paths, now}) {
+// Limits from the task may only be lower than the Unit 07 caps.
+export function createState({pr, base, head, task, now}) {
   assert(Number.isSafeInteger(pr) && pr > 0 && sha(base) && sha(head) && base !== head, 'Invalid revision');
-  assert(/^chore\/[a-z0-9-]+$/.test(branch), 'Invalid task branch');
-  assert(Array.isArray(paths) && paths.length > 0 && paths.every(allowedPath), 'Unauthorized path scope');
+  validateTask(task);
+  assert(task.mode !== 'FAST_TRACK', 'FAST_TRACK does not use the review loop');
+  const maxRounds = task.maxRounds ?? MAX_ROUNDS, minutes = task.deadlineMinutes ?? MAX_MS / 60000, maxInvocations = task.maxInvocations ?? MAX_INVOCATIONS;
+  assert([maxRounds, minutes, maxInvocations].every(Number.isSafeInteger) && maxRounds >= 1 && maxRounds <= MAX_ROUNDS && minutes >= 1 && minutes * 60000 <= MAX_MS && maxInvocations >= 1 && maxInvocations <= MAX_INVOCATIONS, 'Limits exceed the caps');
   assert(Number.isSafeInteger(now) && now >= 0, 'Invalid time');
-  return {pr, branch, base, head, heads: [head], paths: [...paths], round: 0, invocations: 0,
-    startedAt: now, deadlineAt: now + MAX_MS, loopTaskId: null, loopCancelledAt: null,
+  const {objective, branch, baseRef, paths, mode, spec, review} = task;
+  return {pr, branch, baseRef, base, head, heads: [head], mode, maxRounds, maxInvocations,
+    task: {objective, branch, baseRef, paths: [...paths], protected: [...(task.protected ?? [])], mode, spec, review},
+    round: 0, invocations: 0, startedAt: now, deadlineAt: now + minutes * 60000, loopTaskId: null, loopCancelledAt: null,
     status: 'WAITING_FOR_CI', terminalReason: null, findings: {}, reruns: [], history: []};
 }
 
 const end = (s, status, reason) => ({state: {...s, status, terminalReason: reason}, action: 'CANCEL_LOOP', detail: reason});
 const next = (s, status, action, detail) => ({state: {...s, status}, action, detail});
 
-export function ciVerdict(state, ci) {
+export function ciVerdict(state, ci, files) {
   const evidence = [];
   let waiting = false;
   const failed = [];
-  for (const w of workflows) {
+  for (const w of required(files)) {
     const found = ci.find(x => x.id === w.id);
     assert(found, 'Missing workflow evidence');
     const run = [...found.runs].sort((a, b) => b.id - a.id)[0];
@@ -102,12 +113,16 @@ export function codexVerdict(head, {comments, reviews, inline}, ciCompletedAt) {
 
 function evaluate(s, snap) {
   const p = snap.pr;
-  if (!(p.number === s.pr && p.state === 'open' && !p.merged && p.auto_merge === null && p.head?.ref === s.branch && p.head.repo?.id === repositoryId && p.base?.repo?.id === repositoryId && p.base.ref === 'dev')) return end(s, 'BLOCKED', 'PR_CHANGED');
-  if (p.base.sha !== s.base || snap.dev !== s.base) return end(s, 'BLOCKED', 'BASE_CHANGED');
+  if (!(p.number === s.pr && p.state === 'open' && !p.merged && p.auto_merge === null && p.head?.ref === s.branch && p.head.repo?.id === repositoryId && p.base?.repo?.id === repositoryId && p.base.ref === s.baseRef)) return end(s, 'BLOCKED', 'PR_CHANGED');
+  if (p.base.sha !== s.base || snap.baseTip !== s.base) return end(s, 'BLOCKED', 'BASE_CHANGED');
   if (p.head.sha !== s.head) return end(s, 'BLOCKED', 'UNEXPECTED_HEAD');
-  if (!(snap.files.length === p.changed_files && snap.files.every(f => s.paths.includes(f.filename) && (!f.previous_filename || s.paths.includes(f.previous_filename))))) return end(s, 'BLOCKED', 'OUT_OF_SCOPE_DIFF');
+  if (snap.files.length !== p.changed_files) return end(s, 'BLOCKED', 'OUT_OF_SCOPE_DIFF');
+  // Re-check the actual diff of every revision: scope first, then the mode it needs.
+  const diff = checkDiff(s.task, snap.files.map(f => ({path: f.filename, previous: f.previous_filename, patch: f.patch ?? null})));
+  if (diff.status === 'BLOCKED') return {...end(s, 'BLOCKED', 'OUT_OF_SCOPE_DIFF'), detail: diff.reasons};
+  if (diff.status === 'ESCALATE') return {...end(s, 'BLOCKED', 'ESCALATION_REQUIRED: ' + diff.required), detail: diff.reasons};
   if (s.status === 'CORRECTING') return next(s, 'CORRECTING', 'FINISH_CORRECTION', {round: s.round});
-  const ci = ciVerdict(s, snap.ci);
+  const ci = ciVerdict(s, snap.ci, snap.files);
   if (ci.kind === 'WAIT') return next(s, 'WAITING_FOR_CI', 'WAIT');
   if (ci.kind === 'FAIL') return next(s, 'ANALYZING_CI', 'ANALYZE_CI', ci.failed);
   const review = codexVerdict(s.head, snap, Math.max(...ci.evidence.map(e => e.completedAt)));
@@ -123,7 +138,7 @@ function evaluate(s, snap) {
     const blocker = decided.find(d => d !== 'CONFIRMED_IMPLEMENTATION_DEFECT' && !dismissed.includes(d));
     if (blocker) return {...end(s, 'BLOCKED', blocker), detail};
     if (decided.includes('CONFIRMED_IMPLEMENTATION_DEFECT')) {
-      if (s.round >= MAX_ROUNDS) return {...end(s, 'EXHAUSTED', 'DEFECTS_REMAIN_AFTER_ROUND_3'), detail};
+      if (s.round >= s.maxRounds) return {...end(s, 'EXHAUSTED', 'DEFECTS_REMAIN_AFTER_ROUND_' + s.maxRounds), detail};
       return next(s, 'CORRECTION_REQUIRED', 'START_ROUND', detail);
     }
   }
@@ -137,7 +152,7 @@ export function tick(state, read, now, clock = () => now) {
   const s = {...state, invocations: state.invocations + 1};
   let out;
   if (now >= s.deadlineAt) out = end(s, 'TIMED_OUT', 'DEADLINE');
-  else if (s.invocations > MAX_INVOCATIONS) out = end(s, 'TIMED_OUT', 'INVOCATION_CAP');
+  else if (s.invocations > s.maxInvocations) out = end(s, 'TIMED_OUT', 'INVOCATION_CAP');
   else {
     try { out = evaluate(s, read(s)); }
     catch (e) {
@@ -145,7 +160,7 @@ export function tick(state, read, now, clock = () => now) {
       out = ['GitHub read failed', CHANGED].includes(e.message) ? next(s, s.status, 'WAIT', e.message) : end(s, 'BLOCKED', 'UNVERIFIABLE_EVIDENCE: ' + String(e.message).split('\n')[0].slice(0, 200));
     }
     if (clock() >= s.deadlineAt) out = end(s, 'TIMED_OUT', 'DEADLINE');
-    else if (s.invocations >= MAX_INVOCATIONS && !terminal.includes(out.state.status)) out = end(out.state, 'TIMED_OUT', 'INVOCATION_CAP');
+    else if (s.invocations >= s.maxInvocations && !terminal.includes(out.state.status)) out = end(out.state, 'TIMED_OUT', 'INVOCATION_CAP');
   }
   out.state = {...out.state, history: [...s.history, {at: now, invocation: s.invocations, head: s.head, status: out.state.status, action: out.action}]};
   return out;
@@ -173,7 +188,7 @@ export function record(state, [command, a, b], now) {
   }
   if (command === 'round') {
     assert(['ANALYZING_CI', 'CORRECTION_REQUIRED', 'CORRECTING'].includes(state.status), 'No correction is due');
-    if (state.round >= MAX_ROUNDS) return {...state, status: 'EXHAUSTED', terminalReason: 'ROUND_LIMIT'};
+    if (state.round >= state.maxRounds) return {...state, status: 'EXHAUSTED', terminalReason: 'ROUND_LIMIT'};
     return {...state, round: state.round + 1, status: 'CORRECTING'};
   }
   if (command === 'published') {
@@ -195,10 +210,11 @@ export function requestBody(state, now) {
   assert(state.status === 'REQUESTING_CODEX' && now < state.deadlineAt, 'No review request is due');
   return `@codex review
 
-Unit 07 independent review of revision \`${state.head}\` (base \`${state.base}\`, correction round ${state.round} of ${MAX_ROUNDS}).
-Specification: docs/engineering/01-ai-development-pipeline/07-live-ci-codex-loop.spec.md
-Check: exact-revision binding of CI and review evidence, stale or untrusted evidence rejection, deadline, invocation and round limits, terminal states, duplicate review requests, and security or correctness defects.
-Scope is limited to the files in this PR. Feature 13 and application code must not change.
+Independent ${state.mode} review of revision \`${state.head}\` (base \`${state.baseRef}\` \`${state.base}\`, correction round ${state.round} of ${state.maxRounds}).
+Task: ${state.task.objective}
+Specification: ${state.task.spec}
+Check: ${state.task.review}
+Scope is limited to the approved paths of this task.${state.task.protected.length ? ' Protected paths must not change: ' + state.task.protected.join(', ') + '.' : ''}
 
 ${marker(state.head)}`;
 }
@@ -208,12 +224,12 @@ export function collect(state, reader = readOnlyGitHub()) {
   const get = path => reader.get(`repos/${repository}/${path}`);
   const list = path => { const x = get(`${path}?per_page=100`); assert(Array.isArray(x) && x.length < 100, 'Incomplete list'); return x; };
   const latest = runs => [...runs].sort((a, b) => b.id - a.id)[0];
-  const revision = () => ({pr: get(`pulls/${state.pr}`), dev: get('git/ref/heads/dev').object.sha, runs: workflows.map(w => {
+  const revision = () => ({pr: get(`pulls/${state.pr}`), baseTip: get(`git/ref/heads/${state.baseRef}`).object.sha, runs: workflows.map(w => {
     const found = get(`actions/workflows/${w.id}/runs?event=pull_request&head_sha=${state.head}&per_page=100`);
     assert(found.total_count === found.workflow_runs.length, 'Incomplete run list');
     return found.workflow_runs;
   })});
-  const identity = ({pr, dev, runs}) => JSON.stringify([dev, pr.state, pr.merged, pr.auto_merge, pr.changed_files, pr.head?.sha, pr.head?.ref, pr.base?.sha, pr.base?.ref,
+  const identity = ({pr, baseTip, runs}) => JSON.stringify([baseTip, pr.state, pr.merged, pr.auto_merge, pr.changed_files, pr.head?.sha, pr.head?.ref, pr.base?.sha, pr.base?.ref,
     runs.map(r => { const x = latest(r); return x && [x.id, x.run_attempt, x.status, x.conclusion]; })]);
   const first = revision();
   const ci = workflows.map((w, i) => {
@@ -234,7 +250,7 @@ export function collect(state, reader = readOnlyGitHub()) {
     }
     return out;
   });
-  const snapshot = {pr: first.pr, dev: first.dev, files: list(`pulls/${state.pr}/files`), ci,
+  const snapshot = {pr: first.pr, baseTip: first.baseTip, files: list(`pulls/${state.pr}/files`), ci,
     comments: list(`issues/${state.pr}/comments`), reviews: list(`pulls/${state.pr}/reviews`), inline: list(`pulls/${state.pr}/comments`)};
   assert(identity(revision()) === identity(first), CHANGED);
   return snapshot;
@@ -250,11 +266,11 @@ function save(state) {
 
 function main([command, ...args]) {
   if (command === 'init') {
-    const [pr, branch, base, head, ...paths] = args;
+    const [file, pr, base, head] = args;
     let existing;
     try { existing = load(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     assert(!existing, 'State already exists; a task is never reset or restarted');
-    const state = createState({pr: Number(pr), branch, base, head, paths, now: Date.now()});
+    const state = createState({pr: Number(pr), base, head, task: JSON.parse(readFileSync(file, 'utf8')), now: Date.now()});
     save(state);
     return state;
   }
