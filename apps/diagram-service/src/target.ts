@@ -41,8 +41,12 @@ export function expectedIdentity(url: string): { database: string; role: string 
   return { database: target.pathname.slice(1), role: decodeURIComponent(target.username) };
 }
 
-/** Feature 13.06 B6: the restricted role of the destructive lifecycle transaction, isolated test database only. */
+/** Feature 13.06 B6: the restricted role of the destructive lifecycle transaction; 13.07 adds its development twin. */
 export const CLEANUP_TEST_ROLE = 'archloom_diagrams_cleanup_test';
-export function validateCleanupTarget(url: string, env: NodeJS.ProcessEnv): void {
-  validateTarget(url, TEST_DATABASE, CLEANUP_TEST_ROLE, env);
+export const CLEANUP_DEV_ROLE = 'archloom_diagrams_cleanup_dev';
+/** The cleanup identity of one profile: isolated test (default) or ordinary local development. */
+export const cleanupIdentity = (test = true) => test ? { database: TEST_DATABASE, role: CLEANUP_TEST_ROLE } : { database: DEV_DATABASE, role: CLEANUP_DEV_ROLE };
+export function validateCleanupTarget(url: string, env: NodeJS.ProcessEnv, test = true): void {
+  const { database, role } = cleanupIdentity(test);
+  validateTarget(url, database, role, env);
 }

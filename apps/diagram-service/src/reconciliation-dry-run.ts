@@ -1,7 +1,7 @@
 /** 13.06 A5 entry point: dry-run only, isolated persistence configuration only, API role (read). Changes nothing. */
 import { PrismaPg } from '@prisma/adapter-pg';
 import { loadAccessConfig } from './access-config';
-import { assertIsolatedAccess, persistenceRequested } from './activation';
+import { ISOLATED, assertModeAccess, persistenceMode } from './activation';
 import { loadRuntimeConfig } from './config';
 import { PrismaClient } from './generated/client';
 import { projectExistence, reconciliationDryRun } from './reconciliation';
@@ -9,9 +9,10 @@ import { expectedIdentity } from './target';
 
 async function main() {
   const runtime = loadRuntimeConfig();
-  if (!persistenceRequested(process.env, runtime)) throw new Error('Reconciliation dry-run requires the isolated persistence configuration');
+  // Isolated only (13.06 A5, unchanged by 13.07): historical reconciliation stays a dry-run on isolated data.
+  if (persistenceMode(process.env, runtime) !== ISOLATED) throw new Error('Reconciliation dry-run requires the isolated persistence configuration');
   const access = loadAccessConfig();
-  assertIsolatedAccess(access);
+  assertModeAccess(ISOLATED, access);
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: runtime.url, connectionTimeoutMillis: runtime.timeoutMs, query_timeout: runtime.timeoutMs, statement_timeout: runtime.timeoutMs }) });
   try {
     const result = await reconciliationDryRun(prisma, expectedIdentity(runtime.url), (id) => projectExistence(id, access.project));

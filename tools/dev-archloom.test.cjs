@@ -12,14 +12,18 @@ const exited = child => new Promise(resolve => (child.exitCode !== null || child
 
 function pipelineEnv(dir, log) {
   fs.writeFileSync(path.join(dir,'docker'),'#!/bin/sh\necho "docker $* REDIS_PASSWORD=${REDIS_PASSWORD:+present}" >> "$TEST_LOG"\ncase "$*" in *" redis"*) [ "$TEST_REDIS_FAILS" = 1 ] \&\& exit 1;; esac\nexit 0\n',{mode:0o755});
-  fs.writeFileSync(path.join(dir,'nx'),'#!/bin/sh\necho "nx $* HOST=${HOST:-unset} MODE=${NOTIFICATION_DELIVERY_MODE:-unset} KEY=${NOTIFICATION_SMTP_PASSWORD:+present} CORS=${CORS_ORIGIN:-unset} NODE_OPTIONS=$NODE_OPTIONS REDIS=${REDIS_PASSWORD:+present}" >> "$TEST_LOG"\ncase "$*" in "run notification-service:build"|"run express-api:outbox-build") exit 0;; "consumer notification-service"*) if [ "$TEST_FAIL_CONSUMER" = 1 ]; then exit 3; fi; echo CONSUMER_READY;; esac\ntrap \'echo stopped >> "$TEST_LOG"; exit 0\' TERM INT\nwhile :; do sleep 1; done\n',{mode:0o755});
+  fs.writeFileSync(path.join(dir,'nx'),'#!/bin/sh\necho "nx $* HOST=${HOST:-unset} MODE=${NOTIFICATION_DELIVERY_MODE:-unset} KEY=${NOTIFICATION_SMTP_PASSWORD:+present} CORS=${CORS_ORIGIN:-unset} NODE_OPTIONS=$NODE_OPTIONS REDIS=${REDIS_PASSWORD:+present}" >> "$TEST_LOG"\ncase "$*" in "run notification-service:build"|"run express-api:outbox-build"|"run express-api:lifecycle-build"|"run diagram-service:build") exit 0;; "run diagram-service:deletion-worker"*) echo "worker CLEANUP=${DIAGRAM_CLEANUP_DATABASE_URL:-unset} API=${DIAGRAM_DATABASE_URL:-unset} PROJECT=${DATABASE_URL:-unset}" >> "$TEST_LOG"; if [ "$TEST_FAIL_WORKER" = 1 ]; then exit 4; fi; echo DIAGRAM_DELETION_WORKER_READY;; "consumer notification-service"*) if [ "$TEST_FAIL_CONSUMER" = 1 ]; then exit 3; fi; echo CONSUMER_READY;; esac\ntrap \'echo stopped >> "$TEST_LOG"; exit 0\' TERM INT\nwhile :; do sleep 1; done\n',{mode:0o755});
   const preload = `const Module=require('module');const original=Module._load;Module._load=function(name,...args){
     if(name==='@swc-node/register' || name==='@confluentinc/kafka-javascript') return {};
     if(name.endsWith('/config/load-local.ts')) return {loadExpressLocal(){},validateProjectDevelopmentTarget(){}};
     if(name.endsWith('/notification-service/src/config.ts')) return {loadRuntimeConfig(env){Object.assign(env,{NOTIFICATION_ACCESS_URL:env.TEST_IPV4_ENDPOINT?'http://127.0.0.1:3001/':'http://[::1]:3001/',NOTIFICATION_SIGNING_KEY:'fixture',NOTIFICATION_SIGNING_KEY_ID:'fixture',NOTIFICATION_SNAPSHOT_KEY:Buffer.alloc(32).toString('base64')});if(env.TEST_LIVE)Object.assign(env,{NOTIFICATION_SMTP_PASSWORD:'synthetic'});return 'notification';}};
     if(name.endsWith('/notification-service/src/smtp-adapter.ts')) return {readSmtpConfiguration(){if(!process.env.TEST_LIVE)throw new Error('INVALID_SMTP_CONFIGURATION');return {origin:'https://localhost:3443'}}};
-    if(name==='pg') return {Client:class {constructor(o){this.url=o.connectionString;} async connect(){} async end(){} async query(sql,values){if(sql.includes('current_database')) return {rows:[{database:this.url==='notification'?'archloom_notifications':'archloom',role:process.env.TEST_BAD_IDENTITY?'unexpected':this.url==='notification'?'archloom_notification_dev':'archloom_project_dev'}]};return {rows:[{ready:true,allowed:true,column_ok:true,trigger_ok:true,constraint_ok:true,smtp_ok:true,mode_ok:true,count:values?.[1]?.length}]};}}};
-    if(name==='kafkajs') return {logLevel:{NOTHING:0},Kafka:class {admin(){return {async connect(){},async disconnect(){},async describeCluster(){return {brokers:[{host:'127.0.0.1'}]};},async listTopics(){return ['archloom-local-project-access','archloom-local-project-access-live','archloom-local-notification-dlt'];}};}}};
+    if(name==='pg') return {Client:class {constructor(o){this.url=o.connectionString;} async connect(){} async end(){} async query(sql,values){if(sql.includes('pg_auth_members'))return {rows:[{administrative:process.env.TEST_ADMIN===this.url,member:process.env.TEST_MEMBER===this.url,ddl:process.env.TEST_DDL===this.url}]};if(sql.includes('CROSS JOIN unnest'))return {rows:process.env.TEST_EXCESS===this.url?[{table:'Diagram',privilege:'TRUNCATE'}]:[]};if(sql.includes('current_database')) return {rows:[{database:({notification:'archloom_notifications',diagram:'archloom_diagrams',cleanup:'archloom_diagrams'})[this.url]||'archloom',role:process.env.TEST_BAD_IDENTITY?'unexpected':({notification:'archloom_notification_dev',diagram:'archloom_diagrams_dev',cleanup:'archloom_diagrams_cleanup_dev'})[this.url]||'archloom_project_dev'}]};if(sql.includes('has_column_privilege'))return {rows:[{columns_ok:!process.env.TEST_NO_COLUMN,columns_excess:!!process.env.TEST_COLUMN_EXCESS}]};if(sql.includes('has_table_privilege')){const [,privilege]=values;return {rows:[{allowed:!(process.env.TEST_NO_CLEANUP_SELECT&&this.url==='cleanup'&&privilege==='SELECT')}]};}if(sql.includes('capture_ok'))return {rows:[{capture_ok:!process.env.TEST_NO_CAPTURE}]};return {rows:[{ready:true,allowed:true,column_ok:true,trigger_ok:true,constraint_ok:true,smtp_ok:true,mode_ok:true,count:values?.[1]?.length}]};}}};
+    if(name.endsWith('/diagram-service/src/config.ts')) return {loadRuntimeConfig(env){Object.assign(env,{DIAGRAM_DATABASE_URL:'diagram',DIAGRAM_SIGNING_KEY:'private'});return {url:'diagram',port:3003};}};
+    if(name.endsWith('/diagram-service/src/access-config.ts')) return {loadAccessConfig(){const key=require('crypto').createPrivateKey(require('fs').readFileSync(process.env.TEST_DIAGRAM_KEY));return {clerk:{publishableKey:'pk_test_fixture',origin:'http://localhost:3000'},project:{url:'http://[::1]:3001/internal',keyId:'local-development-fixture',key}};}};
+    if(name.endsWith('/diagram-service/src/activation.ts')) return {assertModeAccess(){}};
+    if(name.endsWith('/diagram-service/src/target.ts')) return {validateCleanupTarget(url){if(url!=='cleanup')throw new Error();}};
+    if(name==='kafkajs') return {logLevel:{NOTHING:0},Kafka:class {admin(){return {async connect(){},async disconnect(){},async describeCluster(){return {brokers:[{host:'127.0.0.1'}]};},async listTopics(){return ['archloom-local-project-access','archloom-local-project-access-live','archloom-local-notification-dlt',...(process.env.TEST_NO_LIFECYCLE_TOPIC?[]:['archloom-local-project-lifecycle'])];}};}}};
     return original.call(this,name,...args);};`;
   fs.writeFileSync(path.join(dir,'preload.cjs'),preload);
   const env={...process.env,PATH:`${dir}:${process.env.PATH}`,NODE_OPTIONS:`--require ${path.join(dir,'preload.cjs')}`,TEST_LOG:log,POSTGRES_USER:'test',POSTGRES_PASSWORD:'test',DATABASE_URL:'project',NOTIFICATION_SERVICE_PUBLIC_KEYS:'{"fixture":"fixture"}'};
@@ -251,6 +255,65 @@ test('archloom:stop stops the launcher gracefully, then only the three Compose s
     assert.doesNotMatch(events, /compose (down|rm|volume)|--volumes/);
     assert.equal(fs.existsSync(path.join(process.env.ARCHLOOM_STATE_DIR, 'launcher.json')), false);
   } finally { await stack.finish(); }
+});
+
+test('diagram persistence is off by default, checked completely before any app, and ordered behind the deletion worker', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archloom-persist-'));
+  const env = pipelineEnv(dir, path.join(dir, 'unused'));
+  const { generateKeyPairSync } = require('node:crypto');
+  const pair = generateKeyPairSync('rsa', { modulusLength:2048, publicKeyEncoding:{type:'spki',format:'pem'}, privateKeyEncoding:{type:'pkcs8',format:'pem'} });
+  const keyFile = path.join(dir, 'key.pem');
+  fs.writeFileSync(keyFile, pair.privateKey);
+  Object.assign(env, { TEST_DIAGRAM_KEY:keyFile, CLERK_PUBLISHABLE_KEY:'pk_test_fixture', DIAGRAM_CLEANUP_DATABASE_URL:'cleanup', DIAGRAM_SERVICE_PUBLIC_KEYS:JSON.stringify({ 'local-development-fixture':pair.publicKey }) });
+  const launch = (name, extra, flags = ['--local', '--diagram-persistence']) => {
+    const log = path.join(dir, name);
+    fs.writeFileSync(log, '');
+    return { log, child: spawn(process.execPath, ['tools/dev-archloom.cjs', ...flags], { env: { ...env, ...extra, TEST_LOG:log }, stdio:'ignore' }) };
+  };
+  const read = log => fs.readFileSync(log, 'utf8');
+
+  const on = launch('on', {});
+  try {
+    await waitFor(() => /nx serve diagram-service/.test(read(on.log)) && /nx run express-api:lifecycle-publisher/.test(read(on.log)));
+    const events = read(on.log);
+    assert.ok(events.indexOf('worker CLEANUP=cleanup') < events.indexOf('nx serve diagram-service'));
+    assert.match(events, /worker CLEANUP=cleanup API=unset PROJECT=unset/);
+  } finally { on.child.kill('SIGINT'); await exited(on.child); }
+
+  const off = launch('off', {}, ['--local']);
+  try {
+    await waitFor(() => nxCount(off.log) >= 9);
+    assert.doesNotMatch(read(off.log), /diagram|lifecycle/);
+  } finally { off.child.kill('SIGINT'); await exited(off.child); }
+
+  const other = generateKeyPairSync('rsa', { modulusLength:2048, publicKeyEncoding:{type:'spki',format:'pem'}, privateKeyEncoding:{type:'pkcs8',format:'pem'} });
+  for (const [name, extra] of [
+    ['identity', { TEST_BAD_IDENTITY:'1' }],
+    ...['project','diagram','cleanup'].flatMap(url => ['TEST_EXCESS','TEST_ADMIN','TEST_MEMBER','TEST_DDL'].map(flag => [`${flag}-${url}`, { [flag]:url }])),
+    ['column-excess', { TEST_COLUMN_EXCESS:'1' }],
+    ['capture', { TEST_NO_CAPTURE:'1' }],
+    ['columns', { TEST_NO_COLUMN:'1' }],
+    ['cleanup-select', { TEST_NO_CLEANUP_SELECT:'1' }],
+    ['topic', { TEST_NO_LIFECYCLE_TOPIC:'1' }],
+    ['cleanup', { DIAGRAM_CLEANUP_DATABASE_URL:'elsewhere' }],
+    ['key', { DIAGRAM_SERVICE_PUBLIC_KEYS:JSON.stringify({ 'local-development-fixture':other.publicKey }) }],
+    ['mixed-keys', { DIAGRAM_SERVICE_PUBLIC_KEYS:JSON.stringify({ 'local-development-fixture':pair.publicKey, 'isolated-test-x':other.publicKey }) }],
+  ]) {
+    const rejected = launch(name, extra);
+    assert.equal(await exited(rejected.child), 1, name);
+    assert.doesNotMatch(read(rejected.log), /^nx /m, name);
+  }
+
+  const failed = launch('worker', { TEST_FAIL_WORKER:'1' });
+  assert.equal(await exited(failed.child), 4);
+  assert.doesNotMatch(read(failed.log), /nx serve diagram-service|nx run express-api:lifecycle-publisher/);
+
+  for (const flags of [['--diagram-persistence'], ['--cloud', '--diagram-persistence'], ['--local', '--live-email', '--diagram-persistence']]) {
+    const refused = launch('flags', {}, flags);
+    assert.equal(await exited(refused.child), 1);
+    assert.equal(read(refused.log), '');
+  }
+  fs.rmSync(dir, { recursive:true, force:true });
 });
 
 test('does not start applications when database readiness fails', async () => {

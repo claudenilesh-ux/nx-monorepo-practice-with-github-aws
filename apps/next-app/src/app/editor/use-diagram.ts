@@ -92,6 +92,8 @@ export function useDiagram(options: Options) {
   const abortHistory = () => { historyRequests.current.forEach(c => c.abort()); historyRequests.current.clear(); historyMutation.current?.abort(); historyMutation.current = null; };
   /** The scope a pending navigation is leaving, or ''. A role or access change meanwhile starts a new scope that is leaving too. */
   const leaving = useRef('');
+  /** Increases with every departure, so the undo of an earlier one never touches a later one. */
+  const departures = useRef(0);
 
   const clear = useCallback((patch: Partial<State> = {}) => {
     generation.current++;
@@ -276,15 +278,25 @@ export function useDiagram(options: Options) {
     else void send(operation);
   };
 
-  /** Called when a navigation away starts: while it loads, the workspace takes no edits and sends nothing, so nothing is silently lost or saved. */
-  const abandon = () => { if (generation.current === lifecycle && model.current.scope) { leaving.current = model.current.scope; update({ abandoned: true }); } };
-  /** The user came back before that navigation completed: a new lifecycle with the stored diagram, never a draft they gave up. */
-  const rejoin = () => {
-    if (generation.current !== lifecycle || !model.current.abandoned) return;
+  const restart = () => {
+    if (!model.current.abandoned) return;
     leaving.current = '';
     clear({ scope: model.current.scope });
     // Loaded by the effect above: while a navigation is pending, the refs may describe a workspace that is rendered but not shown.
     setRejoined(count => count + 1);
+  };
+  /** The user came back before that navigation completed: a new lifecycle with the stored diagram, never a draft they gave up. */
+  const rejoin = () => { if (generation.current === lifecycle) restart(); };
+  /**
+   * Called when a navigation away starts: while it loads, the workspace takes no edits and sends nothing, so nothing is silently lost or saved.
+   * Returns the undo for a navigation that failed. It acts on this departure only, also after a role change meanwhile.
+   */
+  const abandon = () => {
+    if (generation.current !== lifecycle || !model.current.scope) return () => undefined;
+    const departure = ++departures.current;
+    leaving.current = model.current.scope;
+    update({ abandoned: true });
+    return () => { if (departures.current === departure) restart(); };
   };
 
   // ---- 13.06 version history ----

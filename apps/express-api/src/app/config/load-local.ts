@@ -38,7 +38,13 @@ export function validateDatabaseTarget(profile: string, databaseUrl?: string, di
 }
 
 export function validateProjectDevelopmentTarget(env: NodeJS.ProcessEnv): void {
+  if (env.ARCHLOOM_NOTIFICATION_MODE !== 'local-development') throw new Error('Invalid local project target');
+  validateLocalProjectUrl(env);
+}
+
+/** The ordinary local Project database and role on loopback port 5432, without any override; shared by 12A and 13.07. */
+export function validateLocalProjectUrl(env: NodeJS.ProcessEnv): void {
   let url: URL;
   try { url = new URL(env.DATABASE_URL || ''); } catch { throw new Error('Invalid local project target'); }
-  if (env.ARCHLOOM_DATABASE_PROFILE !== 'local' || env.ARCHLOOM_NOTIFICATION_MODE !== 'local-development' || env.RUN_DATABASE_TESTS !== undefined || env.DIRECT_URL !== undefined || Object.keys(env).some(key => key.startsWith('PG')) || !['postgres:', 'postgresql:'].includes(url.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || (url.port && url.port !== '5432') || url.pathname !== '/archloom' || url.username !== 'archloom_project_dev' || [...url.searchParams.keys()].some(key => ['host','hostaddr','port','dbname','service','options'].includes(key.toLowerCase()))) throw new Error('Invalid local project target');
+  if (env.ARCHLOOM_DATABASE_PROFILE !== 'local' || env.RUN_DATABASE_TESTS !== undefined || env.DIRECT_URL !== undefined || Object.keys(env).some(key => key.startsWith('PG')) || !['postgres:', 'postgresql:'].includes(url.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || (url.port && url.port !== '5432') || url.pathname !== '/archloom' || url.username !== 'archloom_project_dev' || [...url.searchParams.keys()].some(key => ['host','hostaddr','port','dbname','service','options'].includes(key.toLowerCase()))) throw new Error('Invalid local project target');
 }

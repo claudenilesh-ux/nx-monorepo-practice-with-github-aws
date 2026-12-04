@@ -1,5 +1,6 @@
 /**
- * Feature 13.06 R9: Diagram-owned PROJECT_DELETED consumer. Explicit opt-in, isolated test target only. Per partition in
+ * Feature 13.06 R9: Diagram-owned PROJECT_DELETED consumer. Explicit opt-in: isolated test target, or (13.07 R9) the
+ * ordinary local-development target with its fixed topic and group. Per partition in
  * order; the next offset is committed only after the record's database outcome is durable. Any failure commits nothing
  * for that record or later ones of its partition, so they are delivered again.
  */
@@ -8,28 +9,35 @@ import { Kafka, logLevel } from 'kafkajs';
 import { classifyDeletion, nextOffset } from './deletion-record';
 import { createDeletionStore } from './deletion-store';
 import { PrismaClient } from './generated/client';
-import { CLEANUP_TEST_ROLE, TEST_DATABASE, validateCleanupTarget } from './target';
+import { cleanupIdentity, validateCleanupTarget } from './target';
 
 const LOOPBACK_BROKER = /^(localhost|127\.0\.0\.1):[1-9][0-9]{0,4}$/;
 /** Safety failures: never retried automatically; an operator decides (see the runbook in the README). */
 export const FATAL = new Set(['MISSING_GROUP_OFFSETS', 'RETENTION_GAP', 'GROUP_OFFSET_OUT_OF_RANGE', 'INVALID_DELIVERED_OFFSET', 'GROUP_ALREADY_EXISTS', 'TOPIC_MISSING', 'INVALID_BROKER_METADATA', 'INVALID_DATABASE_IDENTITY', 'SOURCE_COORDINATE_CONFLICT']);
 
-export interface WorkerConfig { url: string; brokers: string[]; topic: string; groupId: string; initialize: boolean }
+export interface WorkerConfig { url: string; brokers: string[]; topic: string; groupId: string; initialize: boolean; test: boolean }
+/** 13.07: the only names the ordinary local profile uses; never the isolated or notification ones. */
+export const LOCAL_TOPIC = 'archloom-local-project-lifecycle';
+export const LOCAL_GROUP = 'archloom-local-diagram-deletion';
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
-  if (env.DIAGRAM_DELETION_WORKER !== 'isolated-test' || env.RUN_DATABASE_TESTS !== '1') throw new Error('Deletion worker is limited to isolated tests');
+  const mode = env.DIAGRAM_DELETION_WORKER;
+  const test = mode === 'isolated-test' && env.RUN_DATABASE_TESTS === '1';
+  const local = mode === 'local-development' && env.RUN_DATABASE_TESTS === undefined;
+  if (!test && !local) throw new Error('Deletion worker needs the isolated test or the local development profile');
   const url = env.DIAGRAM_CLEANUP_DATABASE_URL || '';
   if (env.DIAGRAM_DATABASE_URL !== undefined || env.DIAGRAM_MIGRATION_URL !== undefined) throw new Error('Only the cleanup database URL is allowed');
-  validateCleanupTarget(url, env);
+  validateCleanupTarget(url, env, test);
   const topic = env.DIAGRAM_DELETION_TOPIC || '';
   const groupId = env.DIAGRAM_DELETION_GROUP || '';
   const brokers = (env.KAFKA_BROKERS || '').split(',');
-  // Isolated disposable names only: never the business topic or group, never the notification ones.
-  if (!/^archloom-test-[a-z0-9-]{1,180}$/.test(topic) || !/^archloom-diagram-deletion-test-[a-z0-9-]{1,180}$/.test(groupId) ||
-      !brokers.every(b => LOOPBACK_BROKER.test(b) && Number(b.split(':')[1]) <= 65535)) throw new Error('Invalid isolated Kafka target');
+  // Isolated disposable names, or exactly the local profile's names; never the notification ones.
+  const names = test ? /^archloom-test-[a-z0-9-]{1,180}$/.test(topic) && /^archloom-diagram-deletion-test-[a-z0-9-]{1,180}$/.test(groupId)
+    : topic === LOCAL_TOPIC && groupId === LOCAL_GROUP && env.KAFKA_BROKERS === '127.0.0.1:9092';
+  if (!names || !brokers.every(b => LOOPBACK_BROKER.test(b) && Number(b.split(':')[1]) <= 65535)) throw new Error('Invalid deletion Kafka target');
   const init = env.DIAGRAM_DELETION_INITIALIZE_GROUP;
   if (init !== undefined && init !== 'earliest') throw new Error('Invalid DIAGRAM_DELETION_INITIALIZE_GROUP');
-  return { url, brokers, topic, groupId, initialize: init === 'earliest' };
+  return { url, brokers, topic, groupId, initialize: init === 'earliest', test };
 }
 
 type Bound = { partition: number; low: string; high: string };
@@ -65,9 +73,10 @@ async function session(config: WorkerConfig, signal: AbortSignal, initialize: bo
   consumer.on(consumer.events.CRASH, event => wake(event.payload.error ?? new Error('CONSUMER_CRASH')));
   const { topic, groupId } = config;
   try {
+    const expected = cleanupIdentity(config.test);
     const [identity] = await prisma.$queryRaw<{ db: string; role: string }[]>`SELECT current_database() AS db, current_user AS role`;
-    if (identity?.db !== TEST_DATABASE || identity.role !== CLEANUP_TEST_ROLE) throw new Error('INVALID_DATABASE_IDENTITY');
-    const store = createDeletionStore(prisma, { database: TEST_DATABASE, role: CLEANUP_TEST_ROLE });
+    if (identity?.db !== expected.database || identity.role !== expected.role) throw new Error('INVALID_DATABASE_IDENTITY');
+    const store = createDeletionStore(prisma, expected);
     await admin.connect();
     const cluster = await admin.describeCluster();
     if (!cluster.brokers.length || cluster.brokers.some(b => !['localhost', '127.0.0.1'].includes(b.host))) throw new Error('INVALID_BROKER_METADATA');

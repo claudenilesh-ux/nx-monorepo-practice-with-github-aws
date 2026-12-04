@@ -58,6 +58,20 @@ describe('worker safety', () => {
     ['API URL present', { DIAGRAM_DATABASE_URL: cleanupUrl }], ['other initialization', { DIAGRAM_DELETION_INITIALIZE_GROUP: 'latest' }],
     ['libpq override', { PGHOST: 'elsewhere' }],
   ])('refuses %s', (_name, patch) => expect(() => loadWorkerConfig({ ...env, ...patch } as NodeJS.ProcessEnv)).toThrow());
+  // 13.07 R9: the ordinary local profile, with its fixed names and development cleanup role only.
+  const localUrl = cleanupUrl.replace('archloom_diagrams_cleanup_test', 'archloom_diagrams_cleanup_dev').replace('/archloom_diagrams_test', '/archloom_diagrams');
+  const local = { DIAGRAM_DELETION_WORKER: 'local-development', DIAGRAM_CLEANUP_DATABASE_URL: localUrl, DIAGRAM_DELETION_TOPIC: 'archloom-local-project-lifecycle', DIAGRAM_DELETION_GROUP: 'archloom-local-diagram-deletion', KAFKA_BROKERS: '127.0.0.1:9092' };
+  it('accepts exactly the local development configuration', () => {
+    expect(loadWorkerConfig(local)).toMatchObject({ topic: 'archloom-local-project-lifecycle', groupId: 'archloom-local-diagram-deletion', test: false });
+    expect(loadWorkerConfig(env).test).toBe(true);
+  });
+  it.each([
+    ['test mode', { RUN_DATABASE_TESTS: '1' }], ['isolated value outside test mode', { DIAGRAM_DELETION_WORKER: 'isolated-test' }],
+    ['isolated topic', { DIAGRAM_DELETION_TOPIC: 'archloom-test-x' }], ['other group', { DIAGRAM_DELETION_GROUP: 'archloom-diagram-deletion-test-x' }],
+    ['notification topic', { DIAGRAM_DELETION_TOPIC: 'archloom-local-project-access' }], ['other broker', { KAFKA_BROKERS: 'localhost:9092' }],
+    ['test cleanup role', { DIAGRAM_CLEANUP_DATABASE_URL: cleanupUrl }], ['API role', { DIAGRAM_CLEANUP_DATABASE_URL: localUrl.replace('archloom_diagrams_cleanup_dev', 'archloom_diagrams_dev') }],
+    ['remote host', { DIAGRAM_CLEANUP_DATABASE_URL: localUrl.replace('127.0.0.1', 'db.example.com') }], ['API URL present', { DIAGRAM_DATABASE_URL: localUrl }],
+  ])('local profile refuses %s', (_name, patch) => expect(() => loadWorkerConfig({ ...local, ...patch } as NodeJS.ProcessEnv)).toThrow());
   const bounds = [{ partition: 0, low: '2', high: '5' }, { partition: 1, low: '0', high: '0' }];
   it('accepts committed offsets inside the retained range', () => expect(() => checkOffsets([{ partition: 0, offset: '2' }, { partition: 1, offset: '0' }], bounds)).not.toThrow());
   it.each<[string, { partition: number; offset: string }[], string]>([

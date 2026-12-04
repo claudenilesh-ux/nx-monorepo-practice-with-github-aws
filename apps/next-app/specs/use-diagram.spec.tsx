@@ -609,6 +609,18 @@ describe('autosave (13.05)', () => {
     expect(saves).toHaveLength(1);
     expect(saves[0].request.snapshot).toEqual(graph(1, 4));
   });
+  it('undoes its own departure after a role change, and nothing after a later departure', async () => {
+    const hook = await ready();
+    let undo: () => void = () => undefined;
+    act(() => { undo = hook.result.current.abandon(); });
+    hook.rerender({ ...owner, role: 'EDITOR' });
+    act(() => undo());
+    await settle(() => loads[loads.length - 1].resolve(loaded(graph(1))));
+    expect(hook.result.current.editable).toBe(true);
+    act(() => { hook.result.current.abandon(); });
+    act(() => undo());
+    expect(hook.result.current.departing).toBe(true);
+  });
   it('does not retry an unresolved save of an abandoned workspace', async () => {
     const hook = await autosaving();
     await fail(0, 'UNAVAILABLE');
