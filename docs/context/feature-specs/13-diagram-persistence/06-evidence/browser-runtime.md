@@ -39,3 +39,16 @@ Same isolated stack, rebuilt with the round 1 corrections (Diagram Service and p
 | Round 2: Owner deletes `QA History States` in the UI with the rebuilt publisher and the deletion worker running against the real broker → outbox PUBLISHED attempt 1, claim and lease cleared; worker `DELETED` 1 diagram, 50 versions, 6 receipts; project and collaborator rows gone; tombstone 1 | Owner | worker/publisher logs; `archloom_test` and `archloom_diagrams_test` queries | PASS (fixture cleaned up) |
 
 Pixel comparison with new mock artwork remains deferred to V2 by the approved exception. Developer visual acceptance (V8) remains pending.
+
+## Addendum — correction round 3 run (2026-12-04, final review of `530850d`)
+
+Same isolated configuration (`chrome-devtools-viva` `--isolated`, Project Service 3911 on `archloom_test`, Diagram Service 3913 on `archloom_diagrams_test` with a new ephemeral `isolated-test-` key, production Next build with the isolated flags; Clerk `pk_test_`/`sk_test_` prefixes checked, DB hosts 127.0.0.1). Identity: Owner `archloom-owner+clerk_test@example.com`. Fixtures: synthetic projects `QA R3 A …` (EC2, V1) and `QA R3 B …` (EC2, S3, V1) created through the Project and Diagram APIs, deleted by the Owner at the end (DELETE 204, then 404); the lifecycle publisher and deletion worker were not running, so the two deletion events remain in the isolated outbox until they next run. A page-only fetch wrapper held A's version-list answer 4 s regardless of abort and counted list requests.
+
+| Check | Identity / viewport | Observed | Result |
+|---|---|---|---|
+| A→B with History open, A's list sent and held: B gets exactly one list request and shows "B checkpoint"; A's late answer lands at ~4 s and changes nothing | Owner 1440×900 | requests `A,B`; samples B ready from 2 s to 7 s | PASS |
+| A→B→A, A1 held, A2 also held: one request per visit (`A,B,A`); A2 stays "Loading versions" until its own answer, then "A checkpoint" | Owner 1440×900 | samples `L` to 3.5 s, then `A` | PASS |
+| Same A→B→A on a pre-fix build (`530850d` hook): identical result | Owner 1440×900 | requests `A,B,A` | Defect not reachable through the shipped client (see report, round 3) |
+| Preview V1 "Viewing version V1 · Read-only" → Back to current → live graph; A left in preview → B opens live, 2 nodes, no preview | Owner 1440×900 | DOM | PASS |
+| Tablet: History, Close history, Create version, V1 row, Restore and the zoom bar visible and unobstructed, no horizontal overflow | Owner 768 wide | `tablet-768-round3-history.png`; elementFromPoint | PASS |
+| Mobile: History (icon-only, accessible name "History") reopens the bottom drawer; Close, Create version, V1 row, Restore and Zoom in reachable, no horizontal overflow | Owner 390×844 (device emulation) | `mobile-390-round3-history.png`; elementFromPoint | PASS |

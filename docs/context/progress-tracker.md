@@ -401,6 +401,8 @@ Approved spec `2cffd3beffef9d4f96dbce2553c49172a5e68d13` on base `60c1333`; pipe
 
 Agent-reported local evidence: next-app 281/281; Diagram Service 410/410 with database; Project Service 191 passed (21 Redis/OOM-gated skipped); real Kafka outage, rebalance, retention gap, replay and quarantine scenarios; UI-driven deletion end to end; browser captures at 1440×900, 768×1024, 390×844 with Owner and Viewer. Dry-run over 426 retained synthetic diagrams: 426 missing (service up), 426 uncertain (service down), nothing deleted. Report: `feature-specs/13-diagram-persistence/06-version-history-deletion.report.md`; evidence in `06-evidence/`. Hosted CI, exact-revision Codex review and correction accounting are recorded in the PR.
 
+Correction rounds: 3 of 3 used (final). Round 3 (independent review of `530850d`): G1 `loadHistory` and G2 `openPreview` lacked the originating-lifecycle check; confirmed at the controller boundary (D20), corrected with the same guard as the adjacent handlers; 6 A→B/A→B→A regressions, next-app 288/288. Not reachable through the shipped client (abort settles at scope change), disclosed in the report.
+
 Open: V8 developer functional and visual acceptance; separate authorization for any cleanup of existing retained data; ordinary activation gates unchanged.
 
 ## 4. Open acceptance gates

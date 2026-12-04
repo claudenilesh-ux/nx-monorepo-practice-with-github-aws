@@ -195,3 +195,46 @@ describe('restore', () => {
     expect(hook.result.current).toMatchObject({ historyOperation: null, historyOutcome: null });
   });
 });
+
+describe('stale history callbacks (D20)', () => {
+  const projectB: Props = { ...owner, base: 'u1:s1:B', projectId: 'B' };
+  /** Moves the hook to another scope and loads it; the earlier scope's callbacks stay in `stale`. */
+  const move = async (hook: Hook, props: Props) => {
+    hook.rerender(props);
+    await settle(() => at('load', count('load') - 1).resolve(loaded(graph(2))));
+  };
+  const paths: [string, Props[]][] = [['A to B', [projectB]], ['A to B to A', [projectB, owner]]];
+
+  it.each(paths)('%s: a late list answer of the earlier scope leaves the active request alone', async (_, steps) => {
+    const hook = await ready();
+    act(() => { void hook.result.current.loadHistory(); });
+    for (const props of steps) await move(hook, props);
+    act(() => { void hook.result.current.loadHistory(); });
+    expect(count('list')).toBe(2);
+    await settle(() => at('list', 0).resolve([meta(9)]));
+    expect(hook.result.current.history.phase).toBe('loading');
+    act(() => { void hook.result.current.loadHistory(); });
+    expect(count('list')).toBe(2);
+    await settle(() => at('list', 1).resolve([meta(1)]));
+    expect(hook.result.current.history).toEqual({ phase: 'ready', versions: [meta(1)] });
+  });
+  it.each(paths)('%s: a stale list callback neither starts nor cancels the active scope\'s request', async (_, steps) => {
+    const hook = await ready();
+    const stale = hook.result.current;
+    for (const props of steps) await move(hook, props);
+    await settle(() => { void stale.loadHistory(); void hook.result.current.loadHistory(); });
+    expect(count('list')).toBe(1);
+    expect(hook.result.current.history.phase).toBe('loading');
+    await settle(() => at('list').resolve([meta(1)]));
+    expect(hook.result.current.history).toEqual({ phase: 'ready', versions: [meta(1)] });
+  });
+  it.each(paths)('%s: a stale preview callback does not turn the live workspace into a preview', async (_, steps) => {
+    const hook = await ready();
+    const stale = hook.result.current;
+    for (const props of steps) await move(hook, props);
+    const { epoch, draft } = hook.result.current;
+    await settle(() => { void stale.openPreview(meta(1).id); });
+    expect(count('get')).toBe(0);
+    expect(hook.result.current).toMatchObject({ preview: null, editable: true, canPreview: true, epoch, draft });
+  });
+});

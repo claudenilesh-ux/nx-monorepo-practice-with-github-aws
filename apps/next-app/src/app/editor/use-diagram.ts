@@ -309,16 +309,17 @@ export function useDiagram(options: Options) {
       return accessFailure(code) ? null : { ok: false, code };
     } finally { historyRequests.current.delete(controller); }
   };
+  // Admission and the dropped-answer reset both belong to this lifecycle: a callback of an earlier scope never touches a later one's request.
   const loadHistory = async () => {
-    if (model.current.history.phase === 'loading') return;
+    if (generation.current !== lifecycle || model.current.history.phase === 'loading') return;
     update({ history: { ...model.current.history, phase: 'loading' } });
     const result = await read((api, id, signal) => api.listVersions(id, signal));
     if (result) update({ history: result.ok ? { phase: 'ready', versions: result.value } : { ...model.current.history, phase: 'error' } });
-    else { const { history } = model.current; if (history.phase === 'loading') update({ history: { ...history, phase: history.versions.length ? 'ready' : 'idle' } }); }
+    else if (generation.current === lifecycle) { const { history } = model.current; if (history.phase === 'loading') update({ history: { ...history, phase: history.versions.length ? 'ready' : 'idle' } }); }
   };
-  /** Opens a separately loaded read-only version. Only from a settled live graph; nothing of it reaches the draft. */
+  /** Opens a separately loaded read-only version. Only from a settled live graph of this lifecycle; nothing of it reaches the draft. */
   const openPreview = async (versionId: string) => {
-    if (!settledNow() || model.current.historyOperation) return;
+    if (generation.current !== lifecycle || !settledNow() || model.current.historyOperation) return;
     update({ preview: { versionId, phase: 'loading', version: null }, epoch: model.current.epoch + 1 });
     const result = await read((api, id, signal) => api.getVersion(id, versionId, signal));
     if (!result || model.current.preview?.versionId !== versionId) return;

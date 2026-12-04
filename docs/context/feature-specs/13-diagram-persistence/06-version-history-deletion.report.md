@@ -5,8 +5,8 @@
 - Approved spec commit SHA: `2cffd3beffef9d4f96dbce2553c49172a5e68d13`
 - Integration branch and base SHA: `dev` @ `60c1333025006a554434f8ddfd62182a337b668b`
 - Feature branch / PR: `feature/diagram-version-history-deletion` / draft PR #41 to `dev`
-- Reviewed revisions: `5c1c2292777f2d033774cbcb5af3fd833038d458` (initial, CI run 47313358165 success, Codex: 3 findings); `c0310ce724e5ea6fc4fed248002dd24fc18187a2` (round 1, CI run 47320248909 success, Codex: 2 findings); correction round 2 head and its CI/Codex results recorded in PR #41
-- Implementation status: IMPLEMENTED, locally verified, correction round 2 of 3 applied (see Review and correction accounting)
+- Reviewed revisions: `5c1c2292777f2d033774cbcb5af3fd833038d458` (initial, CI run 47313358165 success, Codex: 3 findings); `c0310ce724e5ea6fc4fed248002dd24fc18187a2` (round 1, CI run 47320248909 success, Codex: 2 findings); `530850d57a0cf23910a4b7d59f374d80fdb2eb7c` (round 2, CI run 47322246102 success, Codex: 0 findings); correction round 3 head and its CI/Codex results recorded in PR #41
+- Implementation status: IMPLEMENTED, locally verified, correction round 3 of 3 applied (final) (see Review and correction accounting)
 - Acceptance: PENDING (developer functional and visual acceptance, V8)
 
 ## TASK ANALYSIS (task-policy.mjs analyze, before the first edit)
@@ -67,15 +67,15 @@ Manual immutable checkpoints (max 50), metadata list, read-only historical previ
 | D17 | DB test | Project without diagram still gets a marker | PASS |
 | D18 | DB tests + real Kafka | Malformed, wrong key, unknown field, identity conflict and rewritten coordinate quarantined or stopped | PASS |
 | D19 | Route, client, DB tests + runtime | `/exists` own token scope; client fails closed; dry-run of 426 existing isolated diagrams: 426 missing with the service up, 426 uncertain with it down, nothing changed; reconciliation cleanup only on new synthetic fixtures (RECONCILIATION marker, no resurrection) | PASS (existing-data cleanup NOT RUN: needs separate authorization) |
-| D20 | Controller tests | Scope change aborts list/preview/restore and drops late answers; access failure clears history | PASS (automated only) |
-| D21 | Full suites | next-app 281/281 (13.05 suites unchanged and passing); Diagram 410/410 with DB; Project 191 passed, 21 skipped (Redis/OOM-gated suites) | PASS |
+| D20 | Controller tests + browser | Scope change aborts list/preview/restore and drops late answers; access failure clears history; round 3: stale `loadHistory`/`openPreview` callbacks and late list completions of an earlier scope cannot admit, complete or cancel anything in a later scope, A→B and A→B→A (6 regressions). Browser A→B and A→B→A with the earlier list answer held 4 s: one list request per visit, the active scope's list kept | PASS |
+| D21 | Full suites | next-app 288/288 after round 3; earlier: next-app 281/281 (13.05 suites unchanged and passing); Diagram 410/410 with DB; Project 191 passed, 21 skipped (Redis/OOM-gated suites) | PASS |
 | D22 | Pipeline | Local STRICT checks above; hosted CI and exact-revision Codex review recorded in the PR | Recorded in PR |
 
 Visual (approved V1 exception): V1 existing contracts reused, no new mock artwork (DEFERRED by exception); V2 captures at 1440×900, 768×1024, 390×844 (`06-evidence/browser-runtime.md`) PASS; V3 list/preview, empty, loading, load error with retry (real Diagram Service outage) and limit reached (50 of 50, also at 768 and 390) PASS in browser; V4 create/restore confirmations and success, create conflict (409), unknown create with exact retry (no duplicate), unknown restore with failed then successful reconciliation PASS in browser; V5 Viewer and deletion denial PASS; V6 accessible names, icon-only label at 390, reachable zoom, keyboard open, focus containment and focus return after Escape PASS in browser after the fixes in the evidence file; V7 functional layout deviations documented there; **V8 developer acceptance PENDING**.
 
 ## Verification
 
-- Frontend: `npx jest` (next-app) 282/282 after correction round 2; `tsc --noEmit`, ESLint clean.
+- Frontend: `npx jest` (next-app) 288/288 after correction round 3 (282 + 6 new D20 regressions; all 13.05 suites included and passing); `tsc --noEmit`, ESLint clean. Backend unchanged in round 3, its earlier results stand.
 - Diagram Service: 411/411 after correction round 1 with `RUN_DATABASE_TESTS=1` and the cleanup role; lint (generated client excluded) and typecheck clean.
 - Project Service: 192 passed with the isolated DB profile after correction round 2 (21 skipped: Redis/OOM-gated, unrelated); lint clean except one pre-existing warning (`projects.routes.ts` `_next`).
 - `diagram-access`, `notification-service`, `notification-events`: lint/typecheck/test PASS.
@@ -110,6 +110,15 @@ Round 2 (Codex review of `c0310ce`, 2 findings, both confirmed and in scope):
 | P2 `lifecycle-publisher.ts`: lease expiry compared with a time captured before the send | Confirmed defect (R8 "matching unexpired claim") | Prisma `where` built once with `new Date()` before `await send()` | Both claim-bound updates are SQL with `"leaseExpiresAt" > now()` evaluated by the database at the update | DB integration test where the lease runs out during publication (fails with the old check); real Kafka UI deletion: outbox PUBLISHED attempt 1, worker DELETED 1 diagram, 50 versions, 6 receipts, tombstone 1 |
 
 The accepted 12B notification publisher (`apps/express-api/src/outbox-publisher.ts`) uses the same pre-send timestamp pattern; it predates 13.06, is outside this task's corrections and was not changed (recorded for a separate decision).
+
+Round 3 (final independent review of `530850d`, 2 source-level findings, both confirmed and in scope):
+
+| Finding | Class | Root cause | Correction | Regression evidence |
+|---|---|---|---|---|
+| G1 `use-diagram.ts` `loadHistory`: history state changed before the originating lifecycle was checked; the dropped-answer reset could clear a later scope's `loading` | Confirmed defect at the controller boundary (D20 stale callbacks; the hook's own rule that handlers of a lifecycle never act on a later one) | Unlike every sibling history handler, no `generation === lifecycle` check at admission or in the null-result branch | Lifecycle check before admission and before the reset | 4 controller tests, A→B and A→B→A: a late list answer of the earlier scope leaves the active request alone; a stale call neither starts nor cancels it (all fail before the fix: active list reset to idle, the active scope's own request suppressed) |
+| G2 `use-diagram.ts` `openPreview`: no lifecycle check before setting preview and epoch | Confirmed defect at the controller boundary (D20, R6 "scope change invalidates callbacks") | `settledNow()` checks the current scope, not the callback's origin | Lifecycle check before admission; completion already dropped by `read` | 2 controller tests, A→B and A→B→A: the live workspace stays editable, no preview, epoch and draft unchanged, no request (both fail before the fix: stuck read-only "loading" preview with no request) |
+
+Runtime reachability (measured, disclosed): the shipped `DiagramApi.request` races every call against its abort signal, so an aborted list settles at the scope change, before a later scope can start its own; and every scope change re-renders before input can reach an earlier handler. A pre-fix production build therefore behaved the same as the fixed one in the browser (A→B→A with the earlier answer held 4 s: one request per visit, no reset). The defects were reachable only by a client that settles after abort or by a retained callback; the correction is the same lifecycle guard every adjacent handler already has. Adjacent callbacks reviewed for the same root cause (`closePreview`, `retryHistory`, `reconcileHistory`, `reconcileRestore`, `dismissOutcome`, `admitHistory`, `read`, `sendHistory` completions): all already validated; no other change. Committed authorization checks and the read-only preview are unchanged.
 
 ## Remaining issues
 
