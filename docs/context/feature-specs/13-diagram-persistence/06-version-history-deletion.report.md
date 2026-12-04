@@ -4,9 +4,9 @@
 - Spec path: `docs/context/feature-specs/13-diagram-persistence/06-version-history-deletion.spec.md`
 - Approved spec commit SHA: `2cffd3beffef9d4f96dbce2553c49172a5e68d13`
 - Integration branch and base SHA: `dev` @ `60c1333025006a554434f8ddfd62182a337b668b`
-- Feature branch / PR: `feature/diagram-version-history-deletion` / (draft PR, recorded on publication)
-- Tested implementation SHA: recorded in the PR
-- Implementation status: IMPLEMENTED, locally verified; hosted CI and Codex review recorded in the PR
+- Feature branch / PR: `feature/diagram-version-history-deletion` / draft PR #41 to `dev`
+- Reviewed revisions: `5c1c2292777f2d033774cbcb5af3fd833038d458` (initial, CI run 47313358165 success, Codex: 3 findings); correction round 1 head and its CI/Codex results recorded in PR #41
+- Implementation status: IMPLEMENTED, locally verified, correction round 1 of 3 applied (see Review and correction accounting)
 - Acceptance: PENDING (developer functional and visual acceptance, V8)
 
 ## TASK ANALYSIS (task-policy.mjs analyze, before the first edit)
@@ -54,7 +54,7 @@ Manual immutable checkpoints (max 50), metadata list, read-only historical previ
 | D4 | DB test | Replay returns original metadata, also after the cap; mismatched reuse refused | PASS |
 | D5 | DB test | Two real instances creating concurrently never exceed 50; numbers unique | PASS |
 | D6 | DB + route + client tests | Project/version scoping; exact metadata contract; newest first | PASS |
-| D7 | Route tests + genuine Clerk | Owner create/restore in browser; Viewer list/preview 200, create/restore 403, unknown version 404; outsider 404 in route and access tests | PASS (Editor and Outsider not exercised in the browser; covered by Project access tests) |
+| D7 | Route tests + genuine Clerk | Owner create/restore in browser; Editor (synthetic EDITOR grant) list, create V2 and restore V1 in the browser (server revision 3, EC2 only), project DELETE refused 404 with no outbox row; Viewer list/preview 200, create/restore 403, unknown version 404; Outsider (same Clerk account before the grant) 404 `PROJECT_NOT_FOUND` on diagram, list, version (random and real V1 ID), create and restore, no content in responses, UI-09 denial page | PASS |
 | D8 | DB test + browser | Restore increments revision once, writes snapshot and receipt; history kept (browser: 2 versions after restore) | PASS |
 | D9 | DB + controller tests | Exact replay; expired receipt not replayed; unknown outcome keeps the same operation; mismatch and real conflict | PASS |
 | D10 | Controller + editor tests + browser | Preview never enters the draft, no autosave, canvas has no graph callback | PASS |
@@ -71,12 +71,12 @@ Manual immutable checkpoints (max 50), metadata list, read-only historical previ
 | D21 | Full suites | next-app 281/281 (13.05 suites unchanged and passing); Diagram 410/410 with DB; Project 191 passed, 21 skipped (Redis/OOM-gated suites) | PASS |
 | D22 | Pipeline | Local STRICT checks above; hosted CI and exact-revision Codex review recorded in the PR | Recorded in PR |
 
-Visual (approved V1 exception): V1 existing contracts reused, no new mock artwork (DEFERRED by exception); V2 captures at 1440×900, 768×1024, 390×844 (`06-evidence/browser-runtime.md`) PASS; V3 list/preview PASS in browser, empty/loading/load-error/limit by automated tests only; V4 create/restore confirmations and success PASS in browser, unknown/retry/reconciliation by automated tests only; V5 Viewer and deletion denial PASS; V6 accessible names, icon-only label at 390, reachable zoom PASS after the fix in the evidence file; V7 functional layout deviations documented there; **V8 developer acceptance PENDING**.
+Visual (approved V1 exception): V1 existing contracts reused, no new mock artwork (DEFERRED by exception); V2 captures at 1440×900, 768×1024, 390×844 (`06-evidence/browser-runtime.md`) PASS; V3 list/preview, empty, loading, load error with retry (real Diagram Service outage) and limit reached (50 of 50, also at 768 and 390) PASS in browser; V4 create/restore confirmations and success, create conflict (409), unknown create with exact retry (no duplicate), unknown restore with failed then successful reconciliation PASS in browser; V5 Viewer and deletion denial PASS; V6 accessible names, icon-only label at 390, reachable zoom, keyboard open, focus containment and focus return after Escape PASS in browser after the fixes in the evidence file; V7 functional layout deviations documented there; **V8 developer acceptance PENDING**.
 
 ## Verification
 
-- Frontend: `npx jest` (next-app) 281/281; `tsc --noEmit`, ESLint clean.
-- Diagram Service: 410/410 with `RUN_DATABASE_TESTS=1` and the cleanup role; lint (generated client excluded) and typecheck clean.
+- Frontend: `npx jest` (next-app) 282/282 after correction round 1; `tsc --noEmit`, ESLint clean.
+- Diagram Service: 411/411 after correction round 1 with `RUN_DATABASE_TESTS=1` and the cleanup role; lint (generated client excluded) and typecheck clean.
 - Project Service: 191 passed with the isolated DB profile; lint clean except one pre-existing warning (`projects.routes.ts` `_next`).
 - `diagram-access`, `notification-service`, `notification-events`: lint/typecheck/test PASS.
 - Real Kafka and DB: `06-evidence/kafka-e2e.md`. Browser: `06-evidence/browser-runtime.md`.
@@ -86,11 +86,26 @@ Visual (approved V1 exception): V1 existing contracts reused, no new mock artwor
 - Every Diagram mutation and the cleanup take the same transaction-scoped advisory lock and check the marker first; no session locks.
 - The existence endpoint answers only for a 60 s token of its own scope bound to that project; resolve tokens cannot reach it and vice versa. It reveals existence to the authenticated Diagram Service only.
 - Deviation: History is non-modal at all sizes (no backdrop) so the canvas and zoom stay usable; at tablet and mobile the canvas shrinks beside/above the panel.
-- Viewer browser fixture inserted directly in the isolated Project test DB (grant API needs Redis, disabled in the test profile).
+- Viewer and Editor browser fixtures inserted directly in the isolated Project test DB (grant API needs Redis, disabled in the test profile).
+
+## Review and correction accounting
+
+Workflow exception (developer-directed, 2026-12-04): the automated review loop stopped BLOCKED `OUT_OF_SCOPE_DIFF` on its first invocation. Root cause: the PR diff against `dev` (`60c1333`) also contains the approved, unchanged specification commit `2cffd3b`, whose file is on the task's protected list; the local scope check had used `2cffd3b` as its base. The monitor was cancelled and confirmed (no scheduled task left; `loop-cancelled` recorded); the BLOCKED state was preserved, not reset. The developer approved continuing PR #41 through the same STRICT review manually (Option 2): exact-revision native Codex, validation against the specification, at most three correction rounds, fresh CI and Codex after each. The developer confirmed Codex additional paid usage and automatic top-up disabled before the request. Implementation diff against the approved spec: 58 files, all in scope (`task-policy.mjs check` exit 0); full PR diff 59 files, the 59th being the preapproved specification itself, byte-for-byte unchanged.
+
+Round 1 (Codex review of `5c1c229`, 3 findings, all confirmed and in scope):
+
+| Finding | Class | Root cause | Correction | Regression evidence |
+|---|---|---|---|---|
+| P2 `use-diagram.ts`: unknown restore, Reload latest cleared the operation before the GET succeeded | Confirmed defect (R6) | `abandonHistoryOperation` dropped the unresolved operation first; a failed load left status idle and editing enabled | `reconcileRestore` keeps the operation, warning and exact retry until an authorized load succeeds | Controller test (fails before the fix); browser: failed reload keeps the card and editing blocked, successful reload clears it (`desktop-1440-restore-unknown-reload-failed.png`) |
+| P2 `diagram-store.ts`: checkpoint copied an unvalidated stored source | Confirmed defect (R2) | Validation existed on preview and restore but not on creation | Locked source read and validated (schema and graph) before the insert; corrupt source fails closed and takes no slot | DB integration test (fails before the fix) |
+| P1 report: D7 PASS without Editor and Outsider runtime evidence | Confirmed evidence gap (D7) | Only Owner and Viewer had genuine Clerk runs | Genuine Clerk Editor and Outsider runs added; D7 row rewritten | `06-evidence/browser-runtime.md` |
+
+Found during the same browser run (in scope, V6): the History confirmation did not return focus to its opener after Escape or Cancel (focus fell to the page body). Fixed by remembering the opener and refocusing it after the dialog unmounts (canvas fallback); regression test fails before the fix; verified in browser.
 
 ## Remaining issues
 
 - V8 developer visual and functional acceptance.
+- Non-blocking observations (not changed, recorded for acceptance): after "Reload latest" from a create conflict, an open History list keeps its previous count until reopened (server owns numbering and cap); the panel hint "Save your changes before creating a version." also shows during a conflict, next to the explicit conflict card; crossing the 768 px sidebar breakpoint by resizing closes an open History panel through the existing sidebar toggle handler (same behaviour as the AI panel).
 - Cleanup of the 426 retained synthetic diagrams (and earlier receipts) needs separate developer authorization; dry-run only so far.
 - Ordinary activation still gated (13.04 Browser Back/Forward draft loss) and out of scope.
 

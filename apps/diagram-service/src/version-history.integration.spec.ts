@@ -116,6 +116,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     await expect(api.$executeRaw`UPDATE "DiagramVersion" SET "name" = 'x' WHERE "projectId" = ${projectId}::uuid`).rejects.toThrow();
   });
 
+  it('R2: a corrupt stored source fails closed and takes no checkpoint slot', async () => {
+    await save(0);
+    await api.$executeRaw`UPDATE "Diagram" SET "snapshot" = '{"nodes":[{"id":"not-a-uuid","componentId":"aws-ec2","position":{"x":0,"y":0}}],"edges":[]}'::jsonb WHERE "projectId" = ${projectId}::uuid`;
+    await expect(create(1, 'Corrupt')).rejects.toThrow();
+    expect(await store.listVersions(projectId)).toEqual([]);
+  });
   it('D4: identical retry returns the original metadata, also after the cap; mismatched reuse is refused', async () => {
     await save(0);
     const operationId = randomUUID();

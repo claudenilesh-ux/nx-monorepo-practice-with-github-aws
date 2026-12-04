@@ -117,3 +117,14 @@ it('creates a named version of the confirmed revision', async () => {
   await waitFor(() => expect(view.queryByText('Version created')).toBeTruthy());
   expect(JSON.parse(String(sent('POST', '/versions')[0][1]?.body))).toEqual({ operationId: expect.any(String), expectedRevision: 1, name: 'Release 1' });
 });
+it('returns focus to the control that opened a history confirmation when it closes', async () => {
+  const view = await openHistory();
+  const opener = footer(view, 'Create version');
+  opener.tabIndex = 0; opener.focus();
+  fireEvent.click(opener);
+  const modal = view.container.querySelector('.history-dialog') as HTMLElement;
+  modal.tabIndex = -1; modal.focus();
+  act(() => { modal.dispatchEvent(new CustomEvent('uic-close')); });
+  await waitFor(() => expect(view.container.querySelector('.history-dialog')).toBeNull());
+  expect(document.activeElement).toBe(opener);
+});

@@ -147,6 +147,12 @@ export function createDiagramStore(prisma: PrismaClient, expected: Identity): Di
       const [{ count, next }] = await tx.$queryRaw<{ count: number; next: number }[]>`
         SELECT count(*)::int AS count, (coalesce(max("versionNumber"), 0) + 1)::int AS next FROM "DiagramVersion" WHERE "projectId" = ${projectId}::uuid`;
       if (count >= VERSION_LIMIT) return { outcome: 'VERSION_LIMIT_REACHED' };
+      // R2: the locked source is validated first; corrupt or unsupported content fails closed and never takes a slot.
+      const [source] = await tx.$queryRaw<{ schemaVersion: number; snapshot: unknown }[]>`
+        SELECT "schemaVersion", "snapshot" FROM "Diagram" WHERE "projectId" = ${projectId}::uuid AND "revision" = ${request.expectedRevision}::int`;
+      if (!source) throw new Error('Diagram changed under lock');
+      if (source.schemaVersion !== SCHEMA_VERSION) throw new Error('Unsupported stored schema');
+      validateSnapshot(source.snapshot);
       // The snapshot is copied inside the database from the locked, server-confirmed row: never from the client.
       const [version] = await tx.$queryRaw<VersionMetadata[]>`
         INSERT INTO "DiagramVersion" ("id", "projectId", "versionNumber", "sourceRevision", "name", "snapshot", "schemaVersion", "createdBy", "createdAt", "operationId", "requestHash")

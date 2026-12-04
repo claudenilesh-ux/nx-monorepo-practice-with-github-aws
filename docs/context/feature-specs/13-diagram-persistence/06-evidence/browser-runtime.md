@@ -18,4 +18,21 @@ Agent-run. Browser `chrome-devtools-viva` (approved `--isolated` fallback; `arch
 
 Defects found and fixed during the run: (1) at 768×1024 the History panel covered the zoom bar and the project sidebar stayed open when History was already open before the resize; the canvas now narrows beside the panel (and sits above the mobile drawer) and the sidebar closes as it does for AI. (2) Truncated version names now carry the full name as a tooltip.
 
-Not exercised in the browser (covered by automated tests only): unknown create/restore outcome cards, limit-reached state, load-error state, empty state, conflict during create. Pixel comparison with new mock artwork is deferred to V2 by the approved exception.
+## Addendum — correction round 1 run (2026-12-04, Codex review of `5c1c229`)
+
+Same isolated stack, rebuilt with the round 1 corrections (Diagram Service and production Next build). New synthetic project `QA History States` created in the UI by the Owner. Additional identity `archloom-editor+clerk_test@example.com`: first used as a genuine Outsider (no grant), then given a synthetic EDITOR row in `archloom_test` (grant API needs Redis). Lost responses were simulated in the page only (the request reached the server and committed; the browser discarded the answer); the load-error case used a real Diagram Service outage.
+
+| Check | Identity / viewport | Observed | Result |
+|---|---|---|---|
+| Never-saved diagram: Loading versions…, then "0 of 50 versions", "No saved versions", Create disabled with "Save your changes before creating a version." | Owner 1440×900 | `desktop-1440-empty.png` | PASS |
+| Keyboard: Enter on Create version opens the dialog with focus on Close; Shift+Tab wraps to Cancel; Escape closes and focus returns to Create version | Owner 1440×900 | DOM `activeElement` | PASS (after fix; before: focus fell to body) |
+| Outsider: diagram, list, version (random and real V1 ID), create, restore all 404 `PROJECT_NOT_FOUND`, no project content in any body; editor route shows UI-09 "You don't have access to this workspace." | Outsider | in-page fetch with own session; DOM | PASS |
+| Editor: History visible, Share absent; adds S3, saves revision 2, creates V2 "Editor added S3"; restores V1 → server revision 3, EC2 only, UI matches | Editor 1440×900 | DOM + server GET | PASS |
+| Editor DELETE project → 404 `PROJECT_NOT_FOUND`; project row intact, 0 lifecycle outbox rows | Editor | fetch + `archloom_test` query | PASS |
+| Create from stale revision 1 (server at 3) → 409; "Diagram changed on server" card, history actions disabled, no version added; Reload latest → revision 3 | Owner 1440×900 | `desktop-1440-create-conflict.png` | PASS |
+| Create with lost response → "Version creation outcome unknown", Retry create version / Check history, graph editing hidden; exact retry → V3 once ("3 of 50", one DB row) | Owner 1440×900 | `desktop-1440-create-unknown.png`; DB | PASS |
+| Restore with lost response → "Restore outcome unknown"; Reload latest with the GET failing keeps the card, Retry restore and blocked editing; Reload latest succeeding → card cleared, server revision 5, UI = server | Owner 1440×900 | `desktop-1440-restore-unknown-reload-failed.png`; server GET | PASS (after fix; the pre-fix build reproduced the Codex finding: card gone and editing re-enabled after the failed reload) |
+| Diagram Service stopped: History shows "Unable to load versions." with Retry; service restarted, Retry lists V3–V1 | Owner 1440×900 | `desktop-1440-load-error.png` | PASS |
+| 47 API creations → 47×201, 48th 409 `VERSION_LIMIT_REACHED`; panel "50 of 50 versions", "Version limit reached…", Create disabled; DB 50 rows, numbers 1–50 unique | Owner 1440×900, 768×1024, 390×844 | `desktop-1440-limit.png`, `tablet-768-limit.png`, `mobile-390-limit.png`; no horizontal overflow, Zoom in reachable at 768 and 390 | PASS |
+
+Pixel comparison with new mock artwork remains deferred to V2 by the approved exception. Developer visual acceptance (V8) remains pending.

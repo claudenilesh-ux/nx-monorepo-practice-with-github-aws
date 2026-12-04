@@ -386,10 +386,14 @@ export function useDiagram(options: Options) {
   };
   /** Explicit reconciliation of an unknown creation: read the authorized history. Absence alone proves nothing, so the operation stays retryable. */
   const reconcileHistory = () => { if (generation.current === lifecycle) void loadHistory(); };
-  /** Explicit reconciliation of an unknown restore: give up the operation and load what the server has. */
-  const abandonHistoryOperation = () => {
-    if (generation.current !== lifecycle || !model.current.historyOperation || historyMutation.current) return;
-    update({ historyOperation: null });
+  /** Explicit reconciliation of an unknown restore: load what the server has. The operation, its warning and its exact retry
+   * stay until that authorized load has established the current snapshot and revision; a failed load stays blocked (R6). */
+  const reconcileRestore = async () => {
+    const operation = model.current.historyOperation;
+    if (generation.current !== lifecycle || !operation || historyMutation.current) return false;
+    const loaded = await load();
+    if (loaded && model.current.historyOperation === operation) update({ historyOperation: null });
+    return loaded;
   };
   const dismissOutcome = () => { if (generation.current === lifecycle) update({ outcome: null }); };
 
@@ -398,7 +402,7 @@ export function useDiagram(options: Options) {
     canPreview: settled && !visible.historyOperation, canMutateHistory: settled && writer && !visible.preview && !visible.historyOperation && visible.revision >= 1 && !visible.abandoned,
     /** Restore is offered from the list and from a read-only preview; never while the live graph is unsettled. */
     canRestore: settled && writer && !visible.historyOperation && visible.revision >= 1 && !visible.abandoned,
-    revision: visible.revision, loadHistory, openPreview, closePreview, createVersion, restoreVersion, retryHistory, reconcileHistory, abandonHistoryOperation, dismissOutcome,
+    revision: visible.revision, loadHistory, openPreview, closePreview, createVersion, restoreVersion, retryHistory, reconcileHistory, reconcileRestore, dismissOutcome,
     phase: visible.phase, epoch: visible.epoch, draft: visible.draft, status: visible.status, saved: visible.saved && !dirty, savedAutomatically: visible.savedAutomatically,
     reload: visible.reload, scope: visible.scope, departing: visible.abandoned, editable, invalid, canSave, unsafe,
     edit, save, retrySave, abandon, rejoin, lifecycle,

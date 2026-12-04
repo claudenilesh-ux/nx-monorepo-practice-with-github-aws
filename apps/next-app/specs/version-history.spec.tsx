@@ -173,8 +173,14 @@ describe('restore', () => {
     act(() => hook.result.current.retryHistory());
     expect(at('restore', 1).args[2]).toEqual(at('restore', 0).args[2]);
     await settle(() => at('restore', 1).reject(new DiagramApiError('UNAVAILABLE')));
-    act(() => hook.result.current.abandonHistoryOperation());
-    expect(hook.result.current.historyOperation).toBeNull();
+    const operation = hook.result.current.historyOperation;
+    act(() => { void hook.result.current.reconcileRestore(); });
+    await settle(() => at('load', 1).reject(new DiagramApiError('DIAGRAM_UNAVAILABLE')));
+    // A failed reconciliation stays blocked with the same exact operation to retry (R6).
+    expect(hook.result.current).toMatchObject({ historyOperation: operation, editable: false, canSave: false, canRestore: false });
+    act(() => { void hook.result.current.reconcileRestore(); });
+    await settle(() => at('load', 2).resolve(loaded(graph(1), 2)));
+    expect(hook.result.current).toMatchObject({ historyOperation: null, revision: 2, editable: true });
   });
   it('abandons a pending restore with its scope', async () => {
     const hook = await ready();

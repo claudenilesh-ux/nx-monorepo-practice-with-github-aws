@@ -123,6 +123,8 @@ export default function Editor({
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyToggle = useRef<HTMLButtonElement>(null);
   const [historyDialog, setHistoryDialog] = useState<HistoryDialog | null>(null);
+  const historyOpener = useRef<HTMLElement | null>(null);
+  const openHistoryDialog = (next: HistoryDialog) => { historyOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setHistoryDialog(next); };
   const [activeTab, setActiveTab] = useState<SidebarTab>("mine");
   const [shared, setShared] = useState<{ identity: string; projects: AccessibleProject[]; status: 'loading' | 'loaded' | 'error' } | null>(null);
   const [sharedRetry, setSharedRetry] = useState(0);
@@ -223,6 +225,14 @@ export default function Editor({
   useEffect(() => { setDiscard(previous => previous && previous.lifecycle !== diagram.lifecycle ? null : previous); }, [diagram.lifecycle]);
   const historyConfirm = historyDialog && historyDialog.lifecycle === diagram.lifecycle ? historyDialog : null;
   useEffect(() => { setHistoryDialog(previous => previous && previous.lifecycle !== diagram.lifecycle ? null : previous); }, [diagram.lifecycle]);
+  // V6: once the confirmation is gone, return focus to the control that opened it, or keep it in the workspace.
+  useEffect(() => {
+    const opener = historyOpener.current;
+    if (historyConfirm || !opener) return;
+    historyOpener.current = null;
+    if (opener.isConnected) (opener.shadowRoot?.querySelector<HTMLElement>("button") ?? opener).focus();
+    else keepFocus();
+  }, [historyConfirm]);
   // Each scope loads its own history when the panel is open; nothing of an earlier scope is shown.
   useEffect(() => { if (historyOpen && diagram.phase === 'ready' && diagram.history.phase === 'idle') void diagram.loadHistory(); }, [historyOpen, diagram.phase, diagram.scope, diagram.history.phase]);
   // Success feedback is as brief as the save feedback; failures stay until dismissed.
@@ -560,7 +570,7 @@ export default function Editor({
   const preview = diagram.preview;
   const notice = pendingHistory?.state === "unknown"
     ? pendingHistory.kind === "restore"
-      ? { title: "Restore outcome unknown", text: `We could not confirm whether version V${pendingHistory.versionNumber} was restored. Your current diagram is unchanged here.`, action: "Retry restore", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Reload latest", reconcile: () => { diagram.abandonHistoryOperation(); void latestDiagram.current.load().then(keepFocus); } }
+      ? { title: "Restore outcome unknown", text: `We could not confirm whether version V${pendingHistory.versionNumber} was restored. Your current diagram is unchanged here.`, action: "Retry restore", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Reload latest", reconcile: () => { void diagram.reconcileRestore().then(keepFocus); } }
       : { title: "Version creation outcome unknown", text: `We could not confirm whether "${pendingHistory.name}" was created. History does not prove it was not.`, action: "Retry create version", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Check history", reconcile: () => { setHistoryOpen(true); diagram.reconcileHistory(); } }
     : diagram.status === "stale"
       ? { title: "Version restored", text: "The restored diagram could not be loaded. Reload to continue editing.", action: "Reload latest", run: () => void latestDiagram.current.load().then(keepFocus), other: null, reconcile: undefined }
@@ -628,8 +638,8 @@ export default function Editor({
       >
         {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel" aria-label="AI Copilot" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></aside></>}
         {historyOpen && showHistory && <VersionHistory diagram={diagram} writer={selected?.accessRole === "OWNER" || selected?.accessRole === "EDITOR"} onClose={closeHistory}
-          onCreate={() => setHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'create', name: '' })}
-          onRestore={version => setHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version })} />}
+          onCreate={() => openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'create', name: '' })}
+          onRestore={version => openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version })} />}
         <Sidebar
           ref={sidebar}
           isOpen={sidebarOpen}
@@ -708,7 +718,7 @@ export default function Editor({
                       : preview.phase === "loading" ? <span role="status">Loading version…</span> : <span role="alert">Unable to load this version.</span>}
                     {preview.phase === "error" && <Button variant="secondary" onClick={() => void diagram.openPreview(preview.versionId)}>Retry</Button>}
                     <Button variant="secondary" onClick={() => { diagram.closePreview(); keepFocus(); }}>Back to current</Button>
-                    {preview.version && (selected.accessRole === "OWNER" || selected.accessRole === "EDITOR") && <Button disabled={!diagram.canRestore} onClick={() => preview.version && setHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version: preview.version })}>Restore version</Button>}
+                    {preview.version && (selected.accessRole === "OWNER" || selected.accessRole === "EDITOR") && <Button disabled={!diagram.canRestore} onClick={() => preview.version && openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version: preview.version })}>Restore version</Button>}
                   </section>}
                   {diagram.phase === "loading" && <div className="diagram-overlay"><p role="status">Loading diagram…</p></div>}
                   {diagram.phase === "load-error" && <div className="diagram-overlay"><section className="access-card" role="alert">
