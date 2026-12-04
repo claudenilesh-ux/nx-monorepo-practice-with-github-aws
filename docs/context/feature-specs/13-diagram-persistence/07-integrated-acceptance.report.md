@@ -149,3 +149,14 @@ A deleted project is inaccessible at once (Project Service authorization), wheth
 3. Create → save → autosave → refresh → checkpoint → preview → restore → restart → delete a new throwaway project; outbox row `PUBLISHED`, one tombstone, zero diagram rows, group lag 0.
 4. Stop Kafka, delete a second throwaway project (succeeds, backlog 1), start Kafka, cleanup completes.
 5. A `isolated-test-` key or the test database in any of the local files stops the launcher.
+
+## Review and correction accounting
+
+Initial revision `0a75f68da8486145a5f34fb7f7ec66c0c4a4feee`: hosted CI run 47350850050 passed (secret scan, quality checks, gate); native Codex review raised 2 findings. This closes the secret-scan part of D19; later revisions are recorded in PR #43.
+
+Correction round 1 of 3:
+
+- P1: a `local-development` role lookup now answers 503 unless this Project Service captures deletions (`PROJECT_LIFECYCLE_OUTBOX_ENABLED`, `ARCHLOOM_LIFECYCLE_MODE`) and the local lifecycle migration is installed, however the services were started. Checked per lookup, not at startup, so the ordinary local stack still starts with the public key configured.
+- P2: the launcher preflight also requires the column `UPDATE` grants on `Diagram` and the cleanup role's `SELECT` on all five tables.
+
+Verification: Project Service 202 passed, 46 skipped; `diagram-access` and lifecycle suites with the isolated database 105/105; launcher 14/14 including both new refusals; typecheck and lint clean.

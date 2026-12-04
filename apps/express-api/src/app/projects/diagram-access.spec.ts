@@ -137,10 +137,10 @@ describe('isolated-test keys and the database profile', () => {
   ])('stops startup: %s', (_name, keys, profile) => { expect(() => internalDiagramRouter(env(keys, profile))).toThrow(/database profile|selected profile/); });
 
   /** The real router on a fake database; returns the status and whether projects were read. */
-  async function call(keys: object | undefined, profile: object, kid: string, db: { identity?: object[] | Error; found?: object | null }) {
+  async function call(keys: object | undefined, profile: object, kid: string, db: { identity?: object[] | Error; found?: object | null; installed?: boolean }) {
     const findFirst = jest.fn(async () => db.found ?? null);
     const outside = jest.fn(async () => db.found ?? null);
-    const tx = { $queryRaw: jest.fn(async () => { if (db.identity instanceof Error) throw db.identity; return db.identity; }), project: { findFirst } };
+    const tx = { $queryRaw: jest.fn(async (query?: TemplateStringsArray) => { if (db.identity instanceof Error) throw db.identity; return query?.join('').includes('pg_constraint') ? [{ installed: db.installed ?? true }] : db.identity; }), project: { findFirst } };
     const $transaction = jest.fn(async (work: (client: unknown) => Promise<unknown>) => work(tx));
     const app = express();
     app.use('/internal/v1/diagram-access', internalDiagramRouter(env(keys, profile), () => ({ $transaction, project: { findFirst: outside } }) as never));
@@ -182,10 +182,16 @@ describe('isolated-test keys and the database profile', () => {
   // 13.07 R8: reserved local-development keys, only in the local profile on the exact development identity.
   const localKeys = { 'local-development-1': diagram.publicKey };
   const devLive = { database: 'archloom', role: 'archloom_project_dev', login: 'archloom_project_dev' };
+  const capturing = { ...local, PROJECT_LIFECYCLE_OUTBOX_ENABLED: 'true', ARCHLOOM_LIFECYCLE_MODE: 'local-development' };
+  it('13.07 refuses local persistence without deletion capture and its migration', async () => {
+    const refused = { status: 503, inside: 0, outside: 0 };
+    for (const profile of [local, { ...capturing, PROJECT_LIFECYCLE_OUTBOX_ENABLED: undefined }, { ...capturing, ARCHLOOM_LIFECYCLE_MODE: undefined }]) expect(await call(localKeys, profile, 'local-development-1', { identity: [devLive], found })).toEqual({ ...refused, transactions: 0 });
+    expect(await call(localKeys, capturing, 'local-development-1', { identity: [devLive], found, installed: false })).toEqual({ ...refused, transactions: 1 });
+  });
   it('accepts local-development keys only in the local profile and proves the development identity first', async () => {
     expect(Object.keys(diagramPublicKeys(env(localKeys, local)))).toEqual(['local-development-1']);
-    expect(await call(localKeys, local, 'local-development-1', { identity: [devLive], found })).toEqual({ status: 200, inside: 1, outside: 0, transactions: 1 });
-    for (const identity of [[live], [{ ...devLive, role: 'archloom_local' }], [{ ...devLive, login: 'archloom_local' }]]) expect(await call(localKeys, local, 'local-development-1', { identity, found })).toEqual({ status: 503, inside: 0, outside: 0, transactions: 1 });
+    expect(await call(localKeys, capturing, 'local-development-1', { identity: [devLive], found })).toEqual({ status: 200, inside: 1, outside: 0, transactions: 1 });
+    for (const identity of [[live], [{ ...devLive, role: 'archloom_local' }], [{ ...devLive, login: 'archloom_local' }]]) expect(await call(localKeys, capturing, 'local-development-1', { identity, found })).toEqual({ status: 503, inside: 0, outside: 0, transactions: 1 });
   });
   it.each<[string, object, object]>([
     ['local keys, cloud', localKeys, { ...local, ARCHLOOM_DATABASE_PROFILE: 'cloud' }],

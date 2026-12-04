@@ -154,7 +154,7 @@ async function prepareDiagramPersistence(project, Client) {
   const databases = [
     [project.DATABASE_URL, 'archloom', 'archloom_project_dev', { ProjectLifecycleOutbox:['SELECT','INSERT','UPDATE'] }, {}],
     [runtime.url, 'archloom_diagrams', 'archloom_diagrams_dev', { Diagram:['SELECT','INSERT'], DiagramSaveOperation:['SELECT','INSERT','DELETE'], DiagramVersion:['SELECT','INSERT'], DiagramDeletionTombstone:['SELECT'] }, { Diagram:['DELETE'], DiagramVersion:['DELETE'], DiagramDeletionTombstone:['INSERT'] }],
-    [cleanupUrl, 'archloom_diagrams', 'archloom_diagrams_cleanup_dev', { Diagram:['DELETE'], DiagramSaveOperation:['DELETE'], DiagramVersion:['DELETE'], DiagramDeletionTombstone:['INSERT'], DiagramDeletionQuarantine:['INSERT'] }, {}],
+    [cleanupUrl, 'archloom_diagrams', 'archloom_diagrams_cleanup_dev', { Diagram:['SELECT','DELETE'], DiagramSaveOperation:['SELECT','DELETE'], DiagramVersion:['SELECT','DELETE'], DiagramDeletionTombstone:['SELECT','INSERT'], DiagramDeletionQuarantine:['SELECT','INSERT'] }, {}],
   ];
   for (const [url, database, role, required, forbidden] of databases) {
     const db = new Client({ connectionString:url, connectionTimeoutMillis:2000 });
@@ -169,6 +169,11 @@ async function prepareDiagramPersistence(project, Client) {
             if (result.rows[0].allowed !== expected) fail(`wrong ${privilege} privilege on ${table} for ${role}`);
           }
         }
+      }
+      if (role === 'archloom_diagrams_dev') {
+        // Saves lock and replace the row through column grants, which table privilege checks do not report.
+        const columns = await db.query(`SELECT bool_and(has_column_privilege(current_user, 'public."Diagram"', name, 'UPDATE')) AS columns_ok FROM unnest($1::text[]) name`, [['snapshot','schemaVersion','revision','updatedAt','updatedBy']]);
+        if (!columns.rows[0].columns_ok) fail(`missing column UPDATE privilege on Diagram for ${role}`);
       }
       if (database === 'archloom') {
         const capture = await db.query("SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.\"ProjectLifecycleOutbox\"') AND conname='ProjectLifecycleOutbox_environment_check' AND pg_get_constraintdef(oid) LIKE '%local-development%') AS capture_ok");
