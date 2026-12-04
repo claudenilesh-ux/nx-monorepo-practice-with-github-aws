@@ -40,6 +40,8 @@ Status: DONE = scoped completion recorded; OPEN = implemented or partially imple
 | 15 | AI Copilot | PLANNED | Actual AI integration; UI placeholder already exists |
 | 16 | Production deployment | PLANNED | AWS, CI/CD, monitoring and security |
 
+**Engineering workflow (not a product feature).** AI pipeline Unit 07, live CI and Codex correction loop: ACCEPTED, restricted practical activation (developer, 2026-12-04). PR #37 is unmerged; merge decision pending. Loop evidence at `eebcede6b5df596b2cc87e4a29f01f731cc2793e`: 2 real correction rounds, 6 Codex findings addressed, 18 monitoring invocations, 33m42s, final CI and native Codex review clean, 207/207 local controller tests, scheduled task cancelled. Limits: helper restricted to approved `chore/*` branches and tooling/documentation paths; product-feature use not approved; no branch protection on `dev` or `main`; partial-rerun behavior not established; no paid fallback observed, no invoice verified. Details: `../engineering/01-ai-development-pipeline/07-live-ci-codex-loop.report.md`. Feature 13 unaffected.
+
 ## 3. Feature 12A — Implementation units
 
 | Unit | Scope | Status |
