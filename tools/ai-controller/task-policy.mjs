@@ -36,13 +36,27 @@ export function pathFloor(path) {
 }
 
 const changedLines = patch => String(patch ?? '').split('\n').filter(l => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
-const strip = l => l.slice(1).replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""').replace(/>[^<>{}]*</g, '><').trim();
+// Prefix of a line that ends inside an unterminated string literal: [, , quote].
+const OPEN_LITERAL = /^(?:[^"'`\\]|\\.|(["'`])(?:\\.|(?!\1).)*\1)*(["'`])(?:\\.|(?!\2).)*$/;
+const closes = (rest, q) => { for (let i = 0; i < rest.length; i++) { if (rest[i] === '\\') i++; else if (rest[i] === q) return true; } return false; };
+// The changed span must lie inside one string literal, or inside the text between a JSX
+// opening tag and a closing tag. Anything else (operators, numbers, names) is code.
+export function literalChange(a, b) {
+  if (a === b) return true;
+  let p = 0, s = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+  const pre = a.slice(0, p), post = a.slice(a.length - s), mids = [a.slice(p, a.length - s), b.slice(p, b.length - s)];
+  const q = pre.match(OPEN_LITERAL)?.[2];
+  if (q) return mids.every(m => !m.includes(q) && !m.includes('\\')) && closes(post, q);
+  return /<[A-Za-z][^<>]*>[^<>{}]*$/.test(pre) && /^[^<>{}]*<\//.test(post) && mids.every(m => !/[<>{}]/.test(m));
+}
 // Every removed line pairs with an added line that differs only in literal text.
 export function textOnly(patch) {
   const lines = changedLines(patch), minus = lines.filter(l => l[0] === '-'), plus = lines.filter(l => l[0] === '+');
   // A template interpolation is executable code, not literal text.
   if (lines.some(l => l.includes('${'))) return false;
-  return lines.length > 0 && minus.length === plus.length && minus.every((l, i) => strip(l) === strip(plus[i]));
+  return lines.length > 0 && minus.length === plus.length && minus.every((l, i) => literalChange(l.slice(1), plus[i].slice(1)));
 }
 
 // files: [{path, previous?, patch?}] from the actual diff.

@@ -22,6 +22,13 @@ test('2 isolated button text change is FAST_TRACK only while the diff is literal
   // Codex finding 4796078480: an interpolated expression is executable, not text.
   assert.equal(decide(low, [{path: file, patch: patch('  const label = `Save ${count}`;', '  const label = `Save ${removeProject()}`;')}]), 'STANDARD');
   assert.equal(decide(low, [{path: file, patch: patch('  const label = `Save`;', '  const label = `Save ${count}`;')}]), 'STANDARD');
+  // Codex finding 4796153947: code between comparison operators is not JSX text.
+  for (const [a, b] of [['  const enabled = count > 0 && count < 10;', '  const enabled = count > 100 && count < 10;'], ['  return a>b&&c<d;', '  return a>x&&c<d;'],
+    ['  <b>Save</b>', '  <i>Save</i>'], ["  title={'Save'}", '  title={save}'], ["  const t = 'a' + x + 'b';", "  const t = 'a' + y + 'b';"], ["  f('a', 1)", "  f('a', 2)"], ["  'it\\'s'", "  'it\\'s' + x"]])
+    assert.equal(decide(low, [{path: file, patch: patch(a, b)}]), 'STANDARD', b);
+  for (const [a, b] of [['  <p className="x">Save your work</p>', '  <p className="x">Save your diagram</p>'], ['  <span>Delete</span>', '  <span>Remove</span>'],
+    ['  placeholder="Project name"', '  placeholder="Diagram name"'], ["  t('Save changes')", "  t('Save all changes')"]])
+    assert.equal(decide(low, [{path: file, patch: patch(a, b)}]), 'FAST_TRACK', b);
   // Predicted from the path alone it is provisional; the actual diff decides.
   assert.equal(decide(low, [{path: file}]), 'FAST_TRACK');
   assert.equal(checkDiff(task({mode: 'FAST_TRACK'}), [{path: file, patch: patch('  <button>Save</button>', '  <button onClick={save}>Save</button>')}]).status, 'ESCALATE');
