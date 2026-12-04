@@ -12,7 +12,9 @@ export const stronger = (a, b) => MODES.indexOf(a) >= MODES.indexOf(b) ? a : b;
 
 // First match wins; strongest rules first. Over-classification is the safe failure.
 export const PATH_RULES = Object.freeze([
-  ['STRICT', /^(\.github\/|tools\/(ci|ai-controller|ai-review)\/|\.claude\/|\.mcp\.json$|AGENTS\.md$|CLAUDE\.md$|docs\/context\/ai-workflow-rules\.md$)/, 'CI, AI pipeline or agent instructions'],
+  ['STRICT', /^(\.github\/|tools\/(ci|ai-controller|ai-review)\/|\.mcp\.json$|docs\/context\/ai-workflow-rules\.md$)/, 'CI or AI pipeline'],
+  // Agent instructions and skills at any depth, not only at the repository root.
+  ['STRICT', /(^|\/)(\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE|SKILL)\.md$/, 'agent instructions or skills'],
   ['STRICT', /(^|\/)\.env|\.(pem|key)$|secret|credential/i, 'secret handling'],
   ['STRICT', /(^|\/)prisma\/|migration|\.prisma$|^prisma\.config\.ts$/i, 'database schema or migration'],
   ['STRICT', /auth|clerk|middleware|permission|role|guard|session|security|access(?!ib)/i, 'authentication, authorization or security'],
@@ -38,6 +40,8 @@ const strip = l => l.slice(1).replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""').replac
 // Every removed line pairs with an added line that differs only in literal text.
 export function textOnly(patch) {
   const lines = changedLines(patch), minus = lines.filter(l => l[0] === '-'), plus = lines.filter(l => l[0] === '+');
+  // A template interpolation is executable code, not literal text.
+  if (lines.some(l => l.includes('${'))) return false;
   return lines.length > 0 && minus.length === plus.length && minus.every((l, i) => strip(l) === strip(plus[i]));
 }
 

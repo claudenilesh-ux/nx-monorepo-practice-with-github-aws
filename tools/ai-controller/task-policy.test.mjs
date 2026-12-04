@@ -19,6 +19,9 @@ test('2 isolated button text change is FAST_TRACK only while the diff is literal
   assert.equal(decide(low, [{path: file, patch: patch("  label={'Save'}", "  label={'Save project'}")}]), 'FAST_TRACK');
   assert.equal(decide(low, [{path: file, patch: patch('  <button>Save</button>', '  <button onClick={save}>Save</button>')}]), 'STANDARD');
   assert.equal(textOnly('@@\n-a\n+b\n+c'), false);
+  // Codex finding 4796078480: an interpolated expression is executable, not text.
+  assert.equal(decide(low, [{path: file, patch: patch('  const label = `Save ${count}`;', '  const label = `Save ${removeProject()}`;')}]), 'STANDARD');
+  assert.equal(decide(low, [{path: file, patch: patch('  const label = `Save`;', '  const label = `Save ${count}`;')}]), 'STANDARD');
   // Predicted from the path alone it is provisional; the actual diff decides.
   assert.equal(decide(low, [{path: file}]), 'FAST_TRACK');
   assert.equal(checkDiff(task({mode: 'FAST_TRACK'}), [{path: file, patch: patch('  <button>Save</button>', '  <button onClick={save}>Save</button>')}]).status, 'ESCALATE');
@@ -42,7 +45,9 @@ test('5 a one-line authorization change cannot use FAST_TRACK', () => {
 
 test('6-8 migrations, distributed limiter and correction-loop policy are STRICT by path', () => {
   for (const path of ['apps/express-api/prisma/migrations/20261204_x/migration.sql', 'apps/express-api/prisma/schema.prisma', 'libs/project-data/src/redis-rate-limiter.ts',
-    'tools/ai-controller/live-loop.mjs', '.claude/skills/ai-review-loop/SKILL.md', 'AGENTS.md', 'docs/context/ai-workflow-rules.md', '.github/workflows/ci.yml', 'tools/ci/verify.sh',
+    'tools/ai-controller/live-loop.mjs', '.claude/skills/ai-review-loop/SKILL.md', 'AGENTS.md',
+    // Codex finding 4796078484: instruction files and skills at any depth.
+    'apps/next-app/AGENTS.md', 'docs/x/CLAUDE.md', 'apps/next-app/.claude/settings.json', '.agents/skills/prisma-cli/SKILL.md', 'apps/next-app/.agents/skills/x/references/y.md', 'docs/skills/x/SKILL.md', 'docs/context/ai-workflow-rules.md', '.github/workflows/ci.yml', 'tools/ci/verify.sh',
     'apps/notification-service/src/kafka/consumer.ts', 'apps/express-api/src/auth/clerk.ts', 'docs/context/feature-specs/12-security-review.md', 'apps/next-app/.env.example'])
     assert.equal(decide(low, [{path, patch: patch('a', 'b')}]), 'STRICT', path);
 });
