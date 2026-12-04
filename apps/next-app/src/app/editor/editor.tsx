@@ -249,7 +249,7 @@ export default function Editor({
     else proceed();
   };
   /** Like leave, for a navigation away from this workspace, which it gives up until the workspace is opened again. */
-  const depart = (navigate: () => void) => leave(() => { latestDiagram.current.abandon(); navigate(); });
+  const depart = (navigate: (undo: () => void) => void) => leave(() => navigate(latestDiagram.current.abandon()));
   const departRef = useRef(depart); departRef.current = depart;
   /** The one traversal the user confirmed; the guard lets exactly that one through. */
   const confirmedTraversal = useRef<string | null>(null);
@@ -268,13 +268,13 @@ export default function Editor({
       if (confirmedTraversal.current === key) { confirmedTraversal.current = null; return; }
       if (!event.cancelable || !latestDiagram.current.unsafe || new URL(event.destination.url).pathname === window.location.pathname) return;
       event.preventDefault();
-      departRef.current(() => {
+      departRef.current((undo) => {
         confirmedTraversal.current = key;
         nav.traverseTo(key).committed?.catch((error: unknown) => {
           if (confirmedTraversal.current === key) confirmedTraversal.current = null;
           // A newer navigation superseded it (AbortError) and owns the workspace now. Otherwise the entry is gone:
           // stay on a usable stored workspace rather than a given-up one, never on the discarded draft.
-          if (!(error instanceof DOMException && error.name === "AbortError")) latestDiagram.current.rejoin();
+          if (!(error instanceof DOMException && error.name === "AbortError")) undo();
         });
       });
     };

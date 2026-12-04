@@ -552,6 +552,24 @@ describe('browser Back/Forward (13.07)', () => {
     expect(mockGraph.editable).toBe(false);
     expect(calls('GET')).toHaveLength(1);
   });
+  it('ignores a late failure of an earlier traversal once the user has left again', async () => {
+    const view = await open();
+    let fail: (error: unknown) => void = () => undefined;
+    nav.outcome = new Promise((_, reject) => { fail = reject; });
+    edit();
+    expect(traverse('back')).toBe(true);
+    await press(view, 'Leave and discard');
+    await select(view, project.id); // Came back before the traversal answered: a new lifecycle of the stored diagram.
+    await waitFor(() => expect(mockGraph.editable).toBe(true));
+    edit();
+    await select(view, other.id);
+    await press(view, 'Leave and discard'); // The newer departure.
+    const loads = calls('GET').length;
+    await act(async () => { fail(new DOMException('gone', 'InvalidStateError')); });
+    expect(mockGraph.editable).toBe(false);
+    expect(calls('GET')).toHaveLength(loads);
+    expect(calls('PUT')).toHaveLength(0);
+  });
   it('drops a question of an earlier workspace (A to B to A) and never acts on it', async () => {
     const view = await open();
     edit();

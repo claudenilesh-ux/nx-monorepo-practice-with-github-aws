@@ -13,9 +13,23 @@ Complexity HIGH, engineering risk HIGH, pipeline **STRICT** (history interceptio
 
 ## Actual result
 
-- Browser Back/Forward: a Navigation API guard cancels an unsafe same-document traversal and reuses the existing departure controller and discard dialog. No history entry is added, no draft is persisted. Browsers without the API behave as before 13.07; document departures stay with `beforeunload`.
+- Browser Back/Forward: a Navigation API guard cancels an unsafe same-document traversal and reuses the existing departure controller and discard dialog. No history entry is added, no draft is persisted. The exact boundary is under Back/Forward protection boundary.
 - Ordinary local profile, off by default: `local-development` persistence mode, signing identities, lifecycle binding and cleanup role; launcher flag `--local --diagram-persistence` with a read-only preflight; once the local lifecycle migration is installed, uncaptured deletion is refused.
 - One additive Project migration (`20261204120000_lifecycle_local_environment`, developer-approved), applied to `archloom_test` only. Nothing was executed on ordinary development databases or Kafka.
+
+## Back/Forward protection boundary
+
+The guard asks only when all of these hold: the browser exposes `window.navigation`, the navigation is a `traverse`, the browser marks it cancelable, the destination path differs from the current one, and the workspace holds something unsafe to lose.
+
+| Case | What happens |
+|---|---|
+| Supported and cancelable traversal (verified in Chrome 158 only; other browsers NOT RUN) | Stay here / Leave and discard |
+| Browser without `window.navigation` | No question. A same-document Back/Forward drops unsaved edits, as before 13.07; `beforeunload` does not fire for it |
+| Traversal the browser marks non-cancelable | No question; the traversal proceeds and unsaved edits are dropped |
+| Cross-document traversal, reload, tab close, address-bar navigation | Native `beforeunload` prompt only, subject to the browser's own rules for showing it |
+| Traversal that keeps the same path | No question; the workspace is not left |
+
+In the unprotected cases no draft is stored in the browser; the server keeps the last confirmed revision, and a save already in flight may or may not commit. No workaround for these cases is implemented: it would need history rewriting or draft storage, both outside the approved scope.
 
 ## Consolidated evidence matrix (R1)
 
@@ -47,9 +61,9 @@ Not independently verified for 13.01–13.04: hosted CI (none existed); those co
 | D14, D15 | `activation.spec`, `diagram-access.spec`, `diagram-api.spec`, `lifecycle-publisher.spec`, launcher tests (fixtures) | PASS; real ordinary activation NOT RUN |
 | D16 | `lifecycle-guard.spec`, `projects.service.spec`, launcher ordering test | PASS |
 | D17 | Runbook below; read-only current-state check | PASS |
-| D18 | Full suites; browser create, switch, delete; sharing invite UI NOT RUN on the isolated stack (limiter off) | PARTIAL |
-| D19 | See Verification | PARTIAL: local gitleaks NOT RUN (not installed) |
-| D20 | PR | NOT RUN at report time |
+| D18 | Full suites; browser create, switch, delete; invite service path with the real local Redis limiter 3/3 (`lookup-limit.integration`, database stubbed); invite UI on the isolated stack NOT RUN | PARTIAL, see Sharing invite evidence |
+| D19 | See Verification; hosted gitleaks secret scan passed at `b98f9c3`; local gitleaks NOT RUN (not installed) | PASS, secret scan hosted only |
+| D20 | Hosted CI and native Codex review at `b98f9c3`; later revisions in PR #43 | PASS at `b98f9c3` |
 | D21 | This report, tracker, index | PASS |
 | V1–V3 | Existing dialog and contracts; 1440×900, 768×1024, 390×844 | PASS |
 | V4 | Escape/focus and overflow at tablet and mobile | PASS |
@@ -63,9 +77,13 @@ Not independently verified for 13.01–13.04: hosted CI (none existed); those co
 - Lint and typecheck: 0 errors (one existing warning). Builds including both Project workers: pass. Diagram Prisma schema valid. `git diff --check` clean.
 - Secrets: pattern scan of changed files clean; gitleaks runs in hosted CI.
 
+## Sharing invite evidence (D18)
+
+The isolated test profile never enables Redis (`loadRedisConfig` returns nothing outside the local profile), so the invite limiter fails closed with 503 `RATE_LIMIT_UNAVAILABLE` there. Running the invite UI would need either that safeguard changed or writes to the ordinary database; neither was done. 13.07 changes no sharing route, sharing UI or limiter code (in `projects.service.ts` only deletion changed). Evidence available: sharing unit and route tests, and the invite service path against the real local Redis with a stubbed database. Editor and Viewer grants in the integrated run were inserted synthetically into `archloom_test`. Accepting D18 on this evidence, or checking one invite by hand after activation, is the developer's decision.
+
 ## Known limitations
 
-- Back/Forward protection needs the Navigation API.
+- Back/Forward protection is limited as described under Back/Forward protection boundary.
 - The ordinary local preflight and launcher path are verified with fixtures only until activation is authorized.
 - Retained synthetic data stays; no historical orphan cleanup.
 
@@ -121,7 +139,7 @@ Deletion capture starts to be enforced at migration 4: from then on an ordinary 
 
 ### Startup order and readiness
 
-Preflight (read-only: configuration, signing pair, three live database identities, privileges including forbidden ones, lifecycle migration, topics) → builds → Project Service with deletion capture, Next.js, notification processes → deletion worker → on `DIAGRAM_DELETION_WORKER_READY` the lifecycle publisher and the Diagram Service. A preflight failure starts no application; any process exiting stops the whole launcher.
+Preflight (read-only: configuration, signing pair, three live database identities, effective privilege boundary of each role (required privileges, nothing beyond the grant script, no administrative attribute, role membership, ownership or CREATE; the Project role's table bound covers only the lifecycle outbox), lifecycle migration, topics) → builds → Project Service with deletion capture, Next.js, notification processes → deletion worker → on `DIAGRAM_DELETION_WORKER_READY` the lifecycle publisher and the Diagram Service. A preflight failure starts no application; any process exiting stops the whole launcher.
 
 ### Stopping, disabling, restarting
 
@@ -160,3 +178,11 @@ Correction round 1 of 3:
 - P2: the launcher preflight also requires the column `UPDATE` grants on `Diagram` and the cleanup role's `SELECT` on all five tables.
 
 Verification: Project Service 202 passed, 46 skipped; `diagram-access` and lifecycle suites with the isolated database 105/105; launcher 14/14 including both new refusals; typecheck and lint clean.
+
+Correction round 2 of 3 (developer's final independent review follow-up, reviewed head `b98f9c3bb0b7fa71624441560b9e5d518edecb47`):
+
+- G1, confirmed defect, fixed: a late rejection of an earlier confirmed traversal ran `rejoin` against the latest render and could revive a workspace the user had since left again, while that newer navigation was pending. `abandon` now returns an undo bound to its own departure (it still applies after a role change). Regression tests in `editor-persistence.spec` (fails on `b98f9c3`) and `use-diagram.spec`. Reproduced with a controlled promise; a late rejection was not provoked in a real browser, and the browser steps were not rerun for this change.
+- G2, documented limitation: Back/Forward protection boundary above. No code change.
+- G3, confirmed gap, fixed: the preflight did not bound the cleanup role and checked no role attribute, membership or ownership. It now rejects any of those for all three roles, any public-schema table privilege beyond the grant script for both Diagram roles (including column grants), and `DELETE`, `TRUNCATE`, `REFERENCES` or `TRIGGER` on the lifecycle outbox for the Project role. The preflight SQL was run against the local Postgres: no finding for the three isolated test roles; a `TRUNCATE` grant, an extra column `UPDATE` grant and a role membership were each detected inside rolled-back transactions on the test database; the two existing ordinary roles show no attribute, membership or ownership finding (read-only). The full ordinary preflight remains NOT RUN.
+
+Verification: next-app 310/310; launcher 14/14; typecheck and lint on changed app files clean; Next build pass; `git diff --check` clean. Under very high machine load from unrelated builds, launcher tests with fixed 10 s waits failed (1, then 5) and passed on rerun. Lint of `tools/dev-archloom.test.cjs` reports 2 existing `no-useless-escape` errors on an unchanged line. Express and Diagram sources are unchanged in this round.

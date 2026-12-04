@@ -128,6 +128,23 @@ function whenReady(child, marker, label, then) {
 const LIFECYCLE_TOPIC = 'archloom-local-project-lifecycle';
 const DELETION_GROUP = 'archloom-local-diagram-deletion';
 
+// The effective boundary of a persistence role, beyond the privileges it must have: no administrative attribute, no role
+// membership (inherited or by SET ROLE), no ownership or CREATE anywhere, and no table privilege its grant script omits.
+const ADMINISTRATIVE_ROLE = `SELECT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AS administrative,
+  EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid) AS member,
+  (has_database_privilege(current_database(), 'CREATE')
+    OR EXISTS (SELECT 1 FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' AND has_schema_privilege(oid, 'CREATE'))
+    OR EXISTS (SELECT 1 FROM pg_class WHERE relowner = r.oid AND relnamespace = 'public'::regnamespace)) AS ddl
+  FROM pg_roles r WHERE rolname = current_user`;
+// $1: allowed privileges by table. $2: the one table to inspect, or NULL for every table of the public schema.
+const EXCESS_PRIVILEGE = `SELECT c.relname AS "table", p AS privilege FROM pg_class c
+  CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p
+  WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p','v','m','f') AND ($2::text IS NULL OR c.relname = $2)
+    AND NOT COALESCE($1::jsonb -> c.relname::text, '[]'::jsonb) ? p
+    AND CASE WHEN p IN ('SELECT','INSERT','UPDATE','REFERENCES') THEN has_any_column_privilege(c.oid, p) ELSE has_table_privilege(c.oid, p) END
+  LIMIT 1`;
+const API_UPDATE_COLUMNS = ['snapshot','schemaVersion','revision','updatedAt','updatedBy'];
+
 // 13.07 R8-R10: every configuration, signing identity, live database identity, privilege and migration check of local
 // diagram persistence, before any application starts. It changes nothing. Reasons are fixed text, never values.
 async function prepareDiagramPersistence(project, Client) {
@@ -152,28 +169,37 @@ async function prepareDiagramPersistence(project, Client) {
     return url;
   });
   const databases = [
-    [project.DATABASE_URL, 'archloom', 'archloom_project_dev', { ProjectLifecycleOutbox:['SELECT','INSERT','UPDATE'] }, {}],
-    [runtime.url, 'archloom_diagrams', 'archloom_diagrams_dev', { Diagram:['SELECT','INSERT'], DiagramSaveOperation:['SELECT','INSERT','DELETE'], DiagramVersion:['SELECT','INSERT'], DiagramDeletionTombstone:['SELECT'] }, { Diagram:['DELETE'], DiagramVersion:['DELETE'], DiagramDeletionTombstone:['INSERT'] }],
-    [cleanupUrl, 'archloom_diagrams', 'archloom_diagrams_cleanup_dev', { Diagram:['SELECT','DELETE'], DiagramSaveOperation:['SELECT','DELETE'], DiagramVersion:['SELECT','DELETE'], DiagramDeletionTombstone:['SELECT','INSERT'], DiagramDeletionQuarantine:['SELECT','INSERT'] }, {}],
+    // The Project Service role legitimately holds other application tables: only the lifecycle outbox is bounded.
+    [project.DATABASE_URL, 'archloom', 'archloom_project_dev', { ProjectLifecycleOutbox:['SELECT','INSERT','UPDATE'] }, 'ProjectLifecycleOutbox'],
+    [runtime.url, 'archloom_diagrams', 'archloom_diagrams_dev', { Diagram:['SELECT','INSERT'], DiagramSaveOperation:['SELECT','INSERT','DELETE'], DiagramVersion:['SELECT','INSERT'], DiagramDeletionTombstone:['SELECT'] }, null],
+    [cleanupUrl, 'archloom_diagrams', 'archloom_diagrams_cleanup_dev', { Diagram:['SELECT','DELETE'], DiagramSaveOperation:['SELECT','DELETE'], DiagramVersion:['SELECT','DELETE'], DiagramDeletionTombstone:['SELECT','INSERT'], DiagramDeletionQuarantine:['SELECT','INSERT'] }, null],
   ];
-  for (const [url, database, role, required, forbidden] of databases) {
+  for (const [url, database, role, required, only] of databases) {
     const db = new Client({ connectionString:url, connectionTimeoutMillis:2000 });
     try {
       await db.connect();
       const identity = await db.query('SELECT current_database() AS database, current_user AS role');
       if (identity.rows.length !== 1 || identity.rows[0].database !== database || identity.rows[0].role !== role) fail(`unexpected live identity for ${role}`);
-      for (const [expected, grants] of [[true, required], [false, forbidden]]) {
-        for (const [table, privileges] of Object.entries(grants)) {
-          for (const privilege of privileges) {
-            const result = await db.query("SELECT has_table_privilege(current_user, 'public.' || quote_ident($1), $2) AS allowed", [table, privilege]);
-            if (result.rows[0].allowed !== expected) fail(`wrong ${privilege} privilege on ${table} for ${role}`);
-          }
+      const attributes = (await db.query(ADMINISTRATIVE_ROLE)).rows[0];
+      if (attributes.administrative !== false) fail(`administrative role attribute on ${role}`);
+      if (attributes.member !== false) fail(`role membership on ${role}`);
+      if (attributes.ddl !== false) fail(`ownership or CREATE privilege on ${role}`);
+      for (const [table, privileges] of Object.entries(required)) {
+        for (const privilege of privileges) {
+          const result = await db.query("SELECT has_table_privilege(current_user, 'public.' || quote_ident($1), $2) AS allowed", [table, privilege]);
+          if (result.rows[0].allowed !== true) fail(`wrong ${privilege} privilege on ${table} for ${role}`);
         }
       }
+      const allowed = role === 'archloom_diagrams_dev' ? { ...required, Diagram:[...required.Diagram, 'UPDATE'] } : required;
+      const excess = (await db.query(EXCESS_PRIVILEGE, [JSON.stringify(allowed), only])).rows[0];
+      if (excess) fail(`excess ${excess.privilege} privilege on ${excess.table} for ${role}`);
       if (role === 'archloom_diagrams_dev') {
         // Saves lock and replace the row through column grants, which table privilege checks do not report.
-        const columns = await db.query(`SELECT bool_and(has_column_privilege(current_user, 'public."Diagram"', name, 'UPDATE')) AS columns_ok FROM unnest($1::text[]) name`, [['snapshot','schemaVersion','revision','updatedAt','updatedBy']]);
-        if (!columns.rows[0].columns_ok) fail(`missing column UPDATE privilege on Diagram for ${role}`);
+        const columns = (await db.query(`SELECT bool_and(has_column_privilege(current_user, attrelid, attnum, 'UPDATE')) FILTER (WHERE attname = ANY($1::text[])) AS columns_ok,
+          bool_or(has_column_privilege(current_user, attrelid, attnum, 'UPDATE')) FILTER (WHERE attname <> ALL($1::text[])) AS columns_excess
+          FROM pg_attribute WHERE attrelid = 'public."Diagram"'::regclass AND attnum > 0 AND NOT attisdropped`, [API_UPDATE_COLUMNS])).rows[0];
+        if (!columns.columns_ok) fail(`missing column UPDATE privilege on Diagram for ${role}`);
+        if (columns.columns_excess !== false) fail(`excess column UPDATE privilege on Diagram for ${role}`);
       }
       if (database === 'archloom') {
         const capture = await db.query("SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.\"ProjectLifecycleOutbox\"') AND conname='ProjectLifecycleOutbox_environment_check' AND pg_get_constraintdef(oid) LIKE '%local-development%') AS capture_ok");
