@@ -54,6 +54,8 @@ The Resend integration specification is historical and superseded by the SMTP de
 | 13.05 | [05-autosave-recovery.spec.md](13-diagram-persistence/05-autosave-recovery.spec.md) | [report](13-diagram-persistence/05-autosave-recovery.report.md) | Accepted (local functional and visual) |
 | 13.07 | [07-integrated-acceptance.spec.md](13-diagram-persistence/07-integrated-acceptance.spec.md) | [report](13-diagram-persistence/07-integrated-acceptance.report.md) | Implemented; acceptance and activation pending |
 
+| 13.06 | [06-version-history-deletion.spec.md](13-diagram-persistence/06-version-history-deletion.spec.md) | [report](13-diagram-persistence/06-version-history-deletion.report.md) | Accepted (local functional and visual); PR #41 merged |
+
 ## Historical reference note
 
 The original 12A candidate formerly reported at `docs/context/12a-project-sharing-email-notifications.md` is not present in the current tree. This path is historical only; the approved 12A overview and unit specifications in `12a-email-notifications/` govern implementation. Do not recreate the missing candidate or infer its contents. The architecture guide has moved to [docs/learning/architecture-guide/Archloom_Architecture_Guide.md](../../learning/architecture-guide/Archloom_Architecture_Guide.md).
