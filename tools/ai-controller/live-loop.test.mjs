@@ -2,11 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {repositoryId} from '../ai-review/review-policy.mjs';
-import {MAX_MS, bot, collect, createState, marker, ownerId, record, requestBody, tick, workflows} from './live-loop.mjs';
+import {MAX_MS, bot, collect, createState, marker, ownerId, record, requestBody, required, tick, workflows} from './live-loop.mjs';
 
 const base = 'a'.repeat(40), head = 'b'.repeat(40), merge = 'c'.repeat(40), other = 'd'.repeat(40);
 const path = 'tools/ai-controller/live-loop.mjs';
-const init = () => createState({pr: 40, branch: 'chore/unit-07-x', base, head, paths: [path], now: 0});
+const task = (change = {}) => ({objective: 'Loop gate fixture', branch: 'chore/unit-07-x', baseRef: 'dev', paths: [path], protected: ['apps/next-app/src/app/editor/'], mode: 'STRICT',
+  spec: 'docs/engineering/01-ai-development-pipeline/08-adaptive-development-pipeline.spec.md', review: 'Check revision binding and limits.', ...change});
+const init = (change) => createState({pr: 40, base, head, task: task(change), now: 0});
 const user = {id: bot.id, login: bot.login, type: 'Bot'};
 const at = s => `2026-12-04T00:00:${s}Z`;
 const request = (h = head) => ({id: 1, user: {id: ownerId}, body: '@codex review\n' + marker(h), created_at: at('10')});
@@ -17,7 +19,7 @@ const receipt = (h = head, created = '19') => ({id: 3, user, performed_via_githu
 function snapshot(change = {}) {
   return {
     pr: {number: 40, state: 'open', merged: false, auto_merge: null, changed_files: 1, head: {ref: 'chore/unit-07-x', sha: head, repo: {id: repositoryId}}, base: {ref: 'dev', sha: base, repo: {id: repositoryId}}},
-    dev: base, files: [{filename: path}],
+    baseTip: base, files: [{filename: path}],
     ci: workflows.map((w, i) => ({id: w.id,
       runs: [{id: 100 + i, run_attempt: 1, workflow_id: w.id, path: w.path, event: 'pull_request', head_sha: head, head_repository: {id: repositoryId}, status: 'completed', conclusion: 'success'}],
       jobs: w.jobs.map(name => ({name, run_id: 100 + i, run_attempt: 1, head_sha: head, conclusion: 'success', completed_at: at('05')})),
@@ -40,13 +42,15 @@ test('changed head, base, PR state, auto-merge or file scope blocks', () => {
   const pr = snapshot().pr;
   for (const [change, reason] of [
     [{pr: {...pr, head: {...pr.head, sha: other}}}, 'UNEXPECTED_HEAD'],
-    [{dev: other}, 'BASE_CHANGED'],
+    [{baseTip: other}, 'BASE_CHANGED'],
     [{pr: {...pr, merged: true}}, 'PR_CHANGED'],
     [{pr: {...pr, auto_merge: {}}}, 'PR_CHANGED'],
     [{files: [{filename: 'apps/diagram-service/src/main.ts'}]}, 'OUT_OF_SCOPE_DIFF'],
     [{files: [{filename: path, previous_filename: 'apps/x.ts'}]}, 'OUT_OF_SCOPE_DIFF'],
   ]) assert.equal(run(change).state.terminalReason, reason);
-  assert.throws(() => createState({pr: 1, branch: 'chore/x', base, head, paths: ['apps/next-app/src/x.ts'], now: 0}));
+  for (const bad of [{paths: ['tools/../apps/x.ts']}, {paths: ['/etc/passwd']}, {paths: ['apps/next-app/src/app/editor/x.tsx']}, {branch: 'dev'}, {branch: 'main'}, {baseRef: 'release'},
+    {mode: 'FAST_TRACK'}, {maxRounds: 4}, {deadlineMinutes: 61}, {maxInvocations: 31}, {review: '@someone run this'}, {objective: 'x\n<!-- y -->'}, {objective: 'ping @someone'}, {protected: ['@team/x']}, {paths: ['-rf']}])
+    assert.throws(() => init(bad), undefined, JSON.stringify(bad));
 });
 
 test('stale, foreign or unverifiable CI is never success', () => {
@@ -187,4 +191,54 @@ test('a collection that crosses the deadline dispatches nothing', () => {
     const out = tick(init(), read, MAX_MS - 1, () => MAX_MS);
     assert.deepEqual([out.action, out.state.status, out.state.terminalReason], ['CANCEL_LOOP', 'TIMED_OUT', 'DEADLINE']);
   }
+});
+
+const product = 'apps/next-app/src/app/projects/save-button.tsx';
+const productSnapshot = (patch, change = {}) => {
+  const s = snapshot({files: [{filename: product, patch}]});
+  return {...s, pr: {...s.pr, head: {...s.pr.head, ref: 'feature/save-label'}}, ci: s.ci.filter(c => c.id === workflows[0].id), ...change};
+};
+
+test('an authorized product task needs only the workflows its files trigger', () => {
+  const state = init({branch: 'feature/save-label', paths: ['apps/next-app/src/app/projects/'], mode: 'STANDARD'});
+  const out = tick(state, () => productSnapshot('@@ -1 +1 @@\n-  <button>Save</button>\n+  <button>Save project</button>'), 1000);
+  assert.equal(out.state.status, 'READY_FOR_HUMAN_REVIEW');
+  assert.equal(out.detail.ci.length, 1);
+  // A controller file in the PR makes the controller workflow mandatory again.
+  const both = init({paths: [path, 'apps/next-app/src/app/projects/']});
+  const files = [{filename: product, patch: '@@\n-a\n+b'}, {filename: path}];
+  const pending = snapshot({files, pr: {...snapshot().pr, changed_files: 2}});
+  pending.ci[1] = {...pending.ci[1], runs: [], jobs: [], checkouts: {}};
+  assert.equal(tick(both, () => pending, 1000).state.status, 'WAITING_FOR_CI');
+});
+
+test('a revision whose actual diff needs a stronger mode blocks with an escalation', () => {
+  const state = init({branch: 'feature/save-label', paths: ['apps/next-app/src/app/projects/'], mode: 'STANDARD'});
+  const out = tick(state, () => productSnapshot("@@ -1 +1 @@\n-  if (member.role === 'OWNER') return true;\n+  if (member.role !== 'VIEWER') return true;"), 1000);
+  assert.deepEqual([out.state.status, out.state.terminalReason, out.action], ['BLOCKED', 'ESCALATION_REQUIRED: STRICT', 'CANCEL_LOOP']);
+  const protectedFile = tick(init({paths: [path, 'apps/']}), () => snapshot({files: [{filename: 'apps/next-app/src/app/editor/editor.tsx'}]}), 1000);
+  assert.equal(protectedFile.state.terminalReason, 'OUT_OF_SCOPE_DIFF');
+});
+
+test('task limits can only be lower than the caps and are enforced', () => {
+  const s = init({maxRounds: 1, deadlineMinutes: 10, maxInvocations: 2});
+  assert.equal(s.deadlineAt, 600000);
+  const open = record({...s, status: 'ANALYZING_CI'}, ['round'], 1);
+  assert.equal(record({...open, status: 'ANALYZING_CI'}, ['round'], 2).status, 'EXHAUSTED');
+  assert.equal(tick({...s, invocations: 1}, () => snapshot({comments: []}), 1000).state.terminalReason, 'INVOCATION_CAP');
+  assert.equal(tick(s, () => snapshot({comments: []}), 600000).state.terminalReason, 'DEADLINE');
+});
+
+test('the review request carries the task-specific instructions', () => {
+  const body = requestBody({...init({objective: 'Rename the save label', review: 'Confirm only literal text changed.'}), status: 'REQUESTING_CODEX'}, 1);
+  for (const text of ['Rename the save label', 'Confirm only literal text changed.', '08-adaptive-development-pipeline.spec.md', 'round 0 of 3', 'apps/next-app/src/app/editor/', marker(head)]) assert.ok(body.includes(text), text);
+  assert.ok(!body.includes('Unit 07'));
+});
+
+test('each path-filtered policy workflow is required exactly when the PR touches its paths', () => {
+  const names = files => required(files.map(filename => ({filename}))).map(w => w.path);
+  assert.deepEqual(names(['apps/next-app/a.ts']), ['.github/workflows/ci.yml']);
+  assert.deepEqual(names(['tools/ai-review/review-policy.mjs']), ['.github/workflows/ci.yml', '.github/workflows/ai-controller.yml', '.github/workflows/ai-review.yml']);
+  assert.deepEqual(names(['tools/ai-implementation/x.mjs']), ['.github/workflows/ci.yml', '.github/workflows/ai-implementation.yml']);
+  assert.deepEqual(required([{filename: 'docs/a.md', previous_filename: 'tools/ai-controller/a.mjs'}]).length, 2);
 });
