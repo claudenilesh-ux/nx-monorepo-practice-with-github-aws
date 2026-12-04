@@ -27,6 +27,8 @@ export const isKeyId = (value: unknown): value is string => typeof value === 'st
 
 /** Reserved for isolated tests: the Diagram Service needs such a key for isolated persistence, and the Project Service accepts one only in its isolated test profile. */
 export const isIsolatedKeyId = (value: string): boolean => value.startsWith('isolated-test-');
+/** 13.07: reserved for the ordinary local-development profile; never valid in the isolated test profile or on a cloud target. */
+export const isLocalDevelopmentKeyId = (value: string): boolean => value.startsWith('local-development-');
 
 export function validateAccessRequest(value: unknown): AccessRequest {
   const v = value as AccessRequest;

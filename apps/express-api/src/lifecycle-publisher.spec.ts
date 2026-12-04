@@ -47,9 +47,19 @@ describe('publishLifecycleOne', () => {
 
 describe('validatePublisherEnvironment', () => {
   const env = { ARCHLOOM_DATABASE_PROFILE: 'test', RUN_DATABASE_TESTS: '1', PROJECT_LIFECYCLE_OUTBOX_ENABLED: 'true', DATABASE_URL: testUrl, PROJECT_LIFECYCLE_TOPIC: 'archloom-test-x', KAFKA_BROKERS: '127.0.0.1:9092' };
-  it('accepts the isolated profile only', () => expect(validatePublisherEnvironment(env)).toBe('archloom-test-x'));
+  it('accepts the isolated profile', () => expect(validatePublisherEnvironment(env)).toMatchObject({ topic: 'archloom-test-x', binding: { environment: 'isolated-test', database: 'archloom_test' } }));
+  // 13.07: the local development profile, with its own environment value, identity and fixed topic only.
+  const local = { ARCHLOOM_DATABASE_PROFILE: 'local', ARCHLOOM_LIFECYCLE_MODE: 'local-development', PROJECT_LIFECYCLE_OUTBOX_ENABLED: 'true', DATABASE_URL: 'postgresql://archloom_project_dev:x@127.0.0.1:5432/archloom', PROJECT_LIFECYCLE_TOPIC: 'archloom-local-project-lifecycle', KAFKA_BROKERS: '127.0.0.1:9092' };
+  it('accepts the local development profile', () => expect(validatePublisherEnvironment(local)).toMatchObject({ topic: 'archloom-local-project-lifecycle', binding: { environment: 'local-development', database: 'archloom', role: 'archloom_project_dev' } }));
   it.each([
-    ['local profile', { ARCHLOOM_DATABASE_PROFILE: 'local' }], ['capture off', { PROJECT_LIFECYCLE_OUTBOX_ENABLED: undefined }],
+    ['test flag', { RUN_DATABASE_TESTS: '1' }], ['cloud profile', { ARCHLOOM_DATABASE_PROFILE: 'cloud' }], ['isolated topic', { PROJECT_LIFECYCLE_TOPIC: 'archloom-test-x' }],
+    ['notification topic', { PROJECT_LIFECYCLE_TOPIC: 'archloom-local-project-access' }], ['other broker', { KAFKA_BROKERS: 'localhost:9092' }],
+    ['test database', { DATABASE_URL: testUrl }], ['other role', { DATABASE_URL: local.DATABASE_URL.replace('archloom_project_dev', 'archloom_local') }],
+    ['other port', { DATABASE_URL: local.DATABASE_URL.replace(':5432', ':55432') }], ['remote host', { DATABASE_URL: local.DATABASE_URL.replace('127.0.0.1', 'db.prisma.io') }],
+    ['direct URL', { DIRECT_URL: local.DATABASE_URL }], ['capture off', { PROJECT_LIFECYCLE_OUTBOX_ENABLED: undefined }], ['other mode', { ARCHLOOM_LIFECYCLE_MODE: 'isolated-test' }],
+  ])('local profile refuses %s', (_name, patch) => expect(() => validatePublisherEnvironment({ ...local, ...patch } as NodeJS.ProcessEnv)).toThrow());
+  it.each([
+    ['local profile', { ARCHLOOM_DATABASE_PROFILE: 'local' }], ['lifecycle mode in test', { ARCHLOOM_LIFECYCLE_MODE: 'local-development' }], ['capture off', { PROJECT_LIFECYCLE_OUTBOX_ENABLED: undefined }],
     ['business topic', { PROJECT_LIFECYCLE_TOPIC: 'archloom.project-deleted.v1' }], ['notification topic', { PROJECT_LIFECYCLE_TOPIC: 'archloom-local-project-access' }],
     ['remote broker', { KAFKA_BROKERS: 'kafka:9092' }], ['development database', { DATABASE_URL: testUrl.replace('/archloom_test', '/archloom') }],
   ])('refuses %s', (_name, patch) => expect(() => validatePublisherEnvironment({ ...env, ...patch } as NodeJS.ProcessEnv)).toThrow());

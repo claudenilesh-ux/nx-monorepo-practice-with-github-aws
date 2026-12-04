@@ -250,6 +250,37 @@ export default function Editor({
   };
   /** Like leave, for a navigation away from this workspace, which it gives up until the workspace is opened again. */
   const depart = (navigate: () => void) => leave(() => { latestDiagram.current.abandon(); navigate(); });
+  const departRef = useRef(depart); departRef.current = depart;
+  /** The one traversal the user confirmed; the guard lets exactly that one through. */
+  const confirmedTraversal = useRef<string | null>(null);
+  // 13.07 R2/R3: browser Back/Forward between app entries is a same-document traversal that Next.js follows on popstate.
+  // The Navigation API (a web standard, no router internals) cancels it before popstate, so no history entry is written
+  // and the stack is untouched. No trap: only an unsafe workspace is guarded, every cancel opens the confirmation and
+  // "Leave and discard" always completes that same traversal (Chrome 158 measured: the page may cancel repeatedly, so
+  // this does not rely on the browser's activation rule). A traversal the browser marks non-cancelable always passes.
+  // Cross-document traversals stay with beforeunload. Without the API (older browsers) Back/Forward is as before 13.07.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.navigation) return;
+    const nav = window.navigation;
+    const guard = (event: NavigateEvent) => {
+      if (event.navigationType !== "traverse") return;
+      const key = event.destination.key;
+      if (confirmedTraversal.current === key) { confirmedTraversal.current = null; return; }
+      if (!event.cancelable || !latestDiagram.current.unsafe || new URL(event.destination.url).pathname === window.location.pathname) return;
+      event.preventDefault();
+      departRef.current(() => {
+        confirmedTraversal.current = key;
+        nav.traverseTo(key).committed?.catch((error: unknown) => {
+          if (confirmedTraversal.current === key) confirmedTraversal.current = null;
+          // A newer navigation superseded it (AbortError) and owns the workspace now. Otherwise the entry is gone:
+          // stay on a usable stored workspace rather than a given-up one, never on the discarded draft.
+          if (!(error instanceof DOMException && error.name === "AbortError")) latestDiagram.current.rejoin();
+        });
+      });
+    };
+    nav.addEventListener("navigate", guard);
+    return () => nav.removeEventListener("navigate", guard);
+  }, []);
   const confirmDiscard = () => {
     setDiscard(null);
     // A confirmation of an earlier workspace never acts on the present one.

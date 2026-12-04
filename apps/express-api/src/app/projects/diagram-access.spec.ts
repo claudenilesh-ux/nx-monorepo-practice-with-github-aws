@@ -179,6 +179,26 @@ describe('isolated-test keys and the database profile', () => {
   it('keeps the normal lookup for ordinary keys', async () => {
     expect(await call(ordinary, local, 'diagram-local', { found })).toEqual({ status: 200, inside: 0, outside: 1, transactions: 0 });
   });
+  // 13.07 R8: reserved local-development keys, only in the local profile on the exact development identity.
+  const localKeys = { 'local-development-1': diagram.publicKey };
+  const devLive = { database: 'archloom', role: 'archloom_project_dev', login: 'archloom_project_dev' };
+  it('accepts local-development keys only in the local profile and proves the development identity first', async () => {
+    expect(Object.keys(diagramPublicKeys(env(localKeys, local)))).toEqual(['local-development-1']);
+    expect(await call(localKeys, local, 'local-development-1', { identity: [devLive], found })).toEqual({ status: 200, inside: 1, outside: 0, transactions: 1 });
+    for (const identity of [[live], [{ ...devLive, role: 'archloom_local' }], [{ ...devLive, login: 'archloom_local' }]]) expect(await call(localKeys, local, 'local-development-1', { identity, found })).toEqual({ status: 503, inside: 0, outside: 0, transactions: 1 });
+  });
+  it.each<[string, object, object]>([
+    ['local keys, cloud', localKeys, { ...local, ARCHLOOM_DATABASE_PROFILE: 'cloud' }],
+    ['local keys, unset profile', localKeys, { DATABASE_URL: local.DATABASE_URL }],
+    ['local keys, isolated', localKeys, isolated],
+    ['local keys, half a test profile', localKeys, { ...local, RUN_DATABASE_TESTS: '1' }],
+    ['local keys, test database', localKeys, { ...local, DATABASE_URL: url }],
+    ['local keys, other port', localKeys, { ...local, DATABASE_URL: local.DATABASE_URL.replace(':5432', ':55432') }],
+    ['local keys, remote database', localKeys, { ...local, DATABASE_URL: local.DATABASE_URL.replace('127.0.0.1', 'db.prisma.io') }],
+    ['local keys, no database', localKeys, { ...local, DATABASE_URL: undefined }],
+    ['local keys mixed with ordinary', { ...localKeys, ...ordinary }, local],
+    ['local keys mixed with reserved', { ...localKeys, ...reserved }, local],
+  ])('13.07 stops startup: %s', (_name, keys, profile) => { expect(() => internalDiagramRouter(env(keys, profile))).toThrow(/database profile|local project target/); });
 });
 
 describe('13.06 existence endpoint', () => {

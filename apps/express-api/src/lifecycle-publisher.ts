@@ -2,13 +2,13 @@
  * Feature 13.06 R8: Project-owned publisher of PROJECT_DELETED events from ProjectLifecycleOutbox. Same mechanics as the
  * accepted notification publisher (claim with SKIP LOCKED, token-bound 60 s lease, acks=all idempotent producer, mark
  * published only with the matching unexpired claim, backoff with jitter) without touching its table, topics or routing.
- * Isolated test profile only. At-least-once: a crash after the broker ack and before the mark republishes the same event.
+ * Isolated test profile, or (13.07) the local development profile with its own environment value and topic. At-least-once: a crash after the broker ack and before the mark republishes the same event.
  */
 import { randomUUID } from 'node:crypto';
 import { KafkaJS } from '@confluentinc/kafka-javascript';
 import { Kafka, logLevel } from 'kafkajs';
 import type { PrismaClient } from './generated/prisma/client';
-import { validateDatabaseTarget } from './app/config/load-local';
+import { LOCAL_LIFECYCLE_TOPIC, type LifecycleBinding, assertLifecycleIdentity, lifecycleBinding } from './app/config/lifecycle-profile';
 import { PublisherShutdownError, createReliableSender } from './outbox-publisher';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { ProjectDeleted, serializeProjectDeleted, validateProjectDeleted } from '../../../libs/diagram-access/src';
@@ -67,10 +67,10 @@ export async function publishLifecycleOne(db: LifecycleDb, send: (event: Project
  * Controlled replay (runbook): resends retained PUBLISHED events created at or after `since`, byte-identical and without
  * changing their state. Used after a consumer retention gap; the consumer treats the same identity as a duplicate.
  */
-export async function replayLifecycleEvents(db: Pick<PrismaClient, '$queryRaw'>, send: (event: ProjectDeleted) => Promise<void>, since: Date): Promise<number> {
+export async function replayLifecycleEvents(db: Pick<PrismaClient, '$queryRaw'>, send: (event: ProjectDeleted) => Promise<void>, since: Date, environment = 'isolated-test'): Promise<number> {
   const rows = await db.$queryRaw<{ eventId: string; projectId: string; payload: unknown }[]>`
     SELECT "eventId"::text AS "eventId", "projectId"::text AS "projectId", "payload" FROM "ProjectLifecycleOutbox"
-    WHERE "status" = 'PUBLISHED' AND "environment" = 'isolated-test' AND "createdAt" >= ${since} ORDER BY "createdAt", "eventId"`;
+    WHERE "status" = 'PUBLISHED' AND "environment" = ${environment} AND "createdAt" >= ${since} ORDER BY "createdAt", "eventId"`;
   for (const row of rows) {
     const event = validateProjectDeleted(row.payload, row.projectId);
     if (event.eventId !== row.eventId) throw new Error('INVALID_EVENT');
@@ -88,17 +88,18 @@ export async function backlog(db: Pick<PrismaClient, '$queryRaw'>) {
   return { code: 'PROJECT_LIFECYCLE_BACKLOG', count: row?.count ?? 0, oldestAgeSeconds: row?.oldest ?? 0, failing: row?.failing ?? 0 };
 }
 
-export function validatePublisherEnvironment(env: NodeJS.ProcessEnv): string {
-  if (env.ARCHLOOM_DATABASE_PROFILE !== 'test' || env.RUN_DATABASE_TESTS !== '1' || env.PROJECT_LIFECYCLE_OUTBOX_ENABLED !== 'true')
-    throw new Error('Lifecycle publisher requires the isolated test profile');
-  validateDatabaseTarget('test', env.DATABASE_URL, env.DIRECT_URL);
+/** The binding and topic of this publisher: an isolated disposable topic, or exactly the local profile's topic. */
+export function validatePublisherEnvironment(env: NodeJS.ProcessEnv): { topic: string; binding: LifecycleBinding } {
+  if (env.PROJECT_LIFECYCLE_OUTBOX_ENABLED !== 'true') throw new Error('Lifecycle publisher requires lifecycle capture');
+  const binding = lifecycleBinding(env);
   const topic = env.PROJECT_LIFECYCLE_TOPIC || '';
-  if (!TOPIC_PATTERN.test(topic) || env.KAFKA_BROKERS !== '127.0.0.1:9092') throw new Error('Invalid isolated Kafka target');
-  return topic;
+  const valid = binding.environment === 'isolated-test' ? TOPIC_PATTERN.test(topic) : topic === LOCAL_LIFECYCLE_TOPIC;
+  if (!valid || env.KAFKA_BROKERS !== '127.0.0.1:9092') throw new Error('Invalid lifecycle Kafka target');
+  return { topic, binding };
 }
 
 async function main(): Promise<void> {
-  const topic = validatePublisherEnvironment(process.env);
+  const { topic, binding } = validatePublisherEnvironment(process.env);
   const { getPrisma, disconnectPrisma } = await import('./app/database/prisma');
   const admin = new Kafka({ brokers: ['127.0.0.1:9092'], connectionTimeout: 3000, logLevel: logLevel.NOTHING, retry: { retries: 0 } }).admin();
   const kafka = new KafkaJS.Kafka({ kafkaJS: { clientId: 'archloom-project-lifecycle', brokers: ['127.0.0.1:9092'], connectionTimeout: 3000, authenticationTimeout: 1000, retry: { retries: 0 }, logLevel: KafkaJS.logLevel.NOTHING } });
@@ -108,8 +109,7 @@ async function main(): Promise<void> {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   try {
-    const identity = await getPrisma().$queryRaw<Array<{ current_database: string; current_user: string }>>`SELECT current_database(), current_user`;
-    if (identity.length !== 1 || identity[0].current_database !== 'archloom_test' || identity[0].current_user !== 'archloom_project_test') throw new Error('Invalid project database identity');
+    await assertLifecycleIdentity(getPrisma(), binding);
     await admin.connect();
     const cluster = await admin.describeCluster();
     // Never auto-created: the topic must already exist on a loopback broker.
@@ -118,7 +118,7 @@ async function main(): Promise<void> {
     if (replaySince !== undefined) {
       const since = new Date(replaySince);
       if (!Number.isFinite(since.getTime()) || since.toISOString() !== replaySince) throw new Error('Invalid PROJECT_LIFECYCLE_REPLAY_SINCE');
-      console.log(JSON.stringify({ code: 'PROJECT_LIFECYCLE_REPLAYED', count: await replayLifecycleEvents(getPrisma(), sender.send, since) }));
+      console.log(JSON.stringify({ code: 'PROJECT_LIFECYCLE_REPLAYED', count: await replayLifecycleEvents(getPrisma(), sender.send, since, binding.environment) }));
       return;
     }
     console.log('PROJECT_LIFECYCLE_PUBLISHER_READY');
@@ -127,7 +127,7 @@ async function main(): Promise<void> {
       let worked = false;
       try {
         if (Date.now() >= nextReport) { console.log(JSON.stringify(await backlog(getPrisma()))); nextReport = Date.now() + 60_000; }
-        worked = await publishLifecycleOne(getPrisma(), sender.send);
+        worked = await publishLifecycleOne(getPrisma(), sender.send, binding.environment);
         if (worked) console.log('PROJECT_LIFECYCLE_ATTEMPT');
       } catch (error) {
         if (error instanceof PublisherShutdownError) throw error;

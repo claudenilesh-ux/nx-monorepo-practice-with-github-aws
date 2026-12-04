@@ -1,0 +1,151 @@
+# Implementation report — Integrated Acceptance and Local Activation Readiness
+
+- Feature ID / execution unit: 13.07
+- Spec path: `docs/context/feature-specs/13-diagram-persistence/07-integrated-acceptance.spec.md`
+- Approved spec commit SHA: `06d07b97b0607ac1ca86de3f512b2b1cbb76807b` (blob `62a52f55beb487a7c28405c0e97d5d7bcfd0031a`)
+- Integration branch: `dev`; feature branch `feature/diagram-integrated-acceptance`
+- Implementation status: IMPLEMENTED, locally verified; hosted CI, Codex review and correction accounting are recorded in the PR
+- Acceptance: PENDING (developer functional and visual acceptance, V6). Ordinary local activation: NOT EXECUTED, needs separate authorization.
+
+## TASK ANALYSIS (task-policy.mjs analyze, before the first edit)
+
+Complexity HIGH, engineering risk HIGH, pipeline **STRICT** (history interception in the persistence controller, fail-closed activation across two services, deletion capture, cross-service acceptance).
+
+## Actual result
+
+- Browser Back/Forward: a Navigation API guard cancels an unsafe same-document traversal and reuses the existing departure controller and discard dialog. No history entry is added, no draft is persisted. Browsers without the API behave as before 13.07; document departures stay with `beforeunload`.
+- Ordinary local profile, off by default: `local-development` persistence mode, signing identities, lifecycle binding and cleanup role; launcher flag `--local --diagram-persistence` with a read-only preflight; once the local lifecycle migration is installed, uncaptured deletion is refused.
+- One additive Project migration (`20261204120000_lifecycle_local_environment`, developer-approved), applied to `archloom_test` only. Nothing was executed on ordinary development databases or Kafka.
+
+## Consolidated evidence matrix (R1)
+
+| Unit | Accepted revision / PR | Evidence and its kind | Applicability to this branch |
+|---|---|---|---|
+| 13.01 foundation | PR #16, `1bc39dc` | agent tests 71/71, independent source review, developer acceptance | unchanged; Diagram suite rerun |
+| 13.02 authorization | PR #18, `5c53010` | agent tests with database, independent source review, developer acceptance | key/profile check changed: rerun with database plus new browser matrix |
+| 13.03 persistence API | PR #20, `2c1712d` | agent tests, genuine Clerk matrix, independent review, developer acceptance | store and routes unchanged; rerun with database |
+| 13.04 manual Save | PR #22, `7b5d631` | agent tests, browser, independent review, developer acceptance (A1: Back/Forward loss) | A1 resolved here; origin binding changed and retested |
+| 13.05 autosave | PR #36, `24d90e4` | agent tests, hosted CI run 47292018356, Codex clean, developer acceptance | controller unchanged; fault-injection evidence reused |
+| 13.06 history, deletion | PR #41, merge `1af9569` | agent tests, real Kafka scenarios, browser, CI and Codex in PR; acceptance recorded in docs PR #42 | worker/publisher changed only in environment binding: suites rerun, lifecycle rerun; outage, rebalance, retention-gap and replay evidence and History viewport captures reused |
+
+Not independently verified for 13.01–13.04: hosted CI (none existed); those counts are agent-reported.
+
+## Definition of Done
+
+| ID | Evidence | Status |
+|---|---|---|
+| D1 | Matrix above | PASS |
+| D2 | `editor-persistence.spec` / `editor-history.spec` 13.07 blocks; browser steps 1–2, 8 | PASS (checkpoint/restore pending and conflict: controller tests only) |
+| D3 | Browser steps 3, 9, 14 | PASS |
+| D4 | Browser steps 6, 15 | PASS |
+| D5 | Browser steps 4, 5, 7, 10–13; tests | PASS in Chrome 158; other browsers NOT RUN |
+| D6, D7, D11, D12 | `07-evidence/integrated-lifecycle.md` | PASS |
+| D8 | Integrated role matrix (API with genuine sessions; Editor/Viewer grants synthetic); 13.06 D7 UI evidence reused | PASS |
+| D9 | Downgrade, revocation, sign-out during a protected draft; account-switch tests reused | PASS |
+| D10 | Stale 409, exact retry; unknown outcome in browser step 1; 13.05 evidence | PASS |
+| D13 | Reused 13.06 `kafka-e2e.md`; DB tests rerun | PASS (reused) |
+| D14, D15 | `activation.spec`, `diagram-access.spec`, `diagram-api.spec`, `lifecycle-publisher.spec`, launcher tests (fixtures) | PASS; real ordinary activation NOT RUN |
+| D16 | `lifecycle-guard.spec`, `projects.service.spec`, launcher ordering test | PASS |
+| D17 | Runbook below; read-only current-state check | PASS |
+| D18 | Full suites; browser create, switch, delete; sharing invite UI NOT RUN on the isolated stack (limiter off) | PARTIAL |
+| D19 | See Verification | PARTIAL: local gitleaks NOT RUN (not installed) |
+| D20 | PR | NOT RUN at report time |
+| D21 | This report, tracker, index | PASS |
+| V1–V3 | Existing dialog and contracts; 1440×900, 768×1024, 390×844 | PASS |
+| V4 | Escape/focus and overflow at tablet and mobile | PASS |
+| V5 | Save, autosave, History in the integrated run; 13.05/13.06 captures reused | PASS |
+| V6 | Developer acceptance | NOT RUN |
+
+## Verification
+
+- Unit: next-app 308/308; Project Service 201 passed, 46 skipped; launcher 14/14. One next-app and one Redis-client test failed once while four projects ran in parallel; both suites passed on sequential rerun.
+- With isolated database: Diagram Service 423/423; Project Service 226 passed, 21 separately gated suites skipped.
+- Lint and typecheck: 0 errors (one existing warning). Builds including both Project workers: pass. Diagram Prisma schema valid. `git diff --check` clean.
+- Secrets: pattern scan of changed files clean; gitleaks runs in hosted CI.
+
+## Known limitations
+
+- Back/Forward protection needs the Navigation API.
+- The ordinary local preflight and launcher path are verified with fixtures only until activation is authorized.
+- Retained synthetic data stays; no historical orphan cleanup.
+
+## Activation runbook (R9, R10) — prepared, not executed
+
+Every step below changes ordinary local-development state and needs explicit developer authorization first. Local loopback only; never a cloud or production target. No reset, volume removal, password change of an existing role, broad grant or automatic rollback.
+
+### Current state (read-only check, 2026-12-04)
+
+| Target | State |
+|---|---|
+| `archloom` | 5 Project migrations applied; checksums equal the files below; both lifecycle migrations pending |
+| `archloom_diagrams` | no `_prisma_migrations`, no tables; both Diagram migrations pending |
+| Roles | `archloom_project_dev` and `archloom_diagrams_dev` exist; `archloom_diagrams_cleanup_dev` does not |
+| Kafka | `archloom-local-project-lifecycle` and group `archloom-local-diagram-deletion` do not exist |
+
+### Migration sequence and checksums (SHA-256 of `migration.sql`)
+
+| Order | Database | Migration | Checksum |
+|---|---|---|---|
+| 1 | `archloom_diagrams` | `20261202180000_diagram_persistence` | `89bd3d92fc57e5dce5f746e5dffb2451e14e99655b860a3d080cef0fb9d13f0a` |
+| 2 | `archloom_diagrams` | `20261204100000_version_history_deletion` | `371f9f6b058f1f3c69072d69dbfe9194834eea025349e936c41d27840dca4bad` |
+| 3 | `archloom` | `20261204100000_project_lifecycle_outbox` | `fe034544b52503b4253c4372c02cd177159c6a1ebc24739ff0c87279624448b4` |
+| 4 | `archloom` | `20261204120000_lifecycle_local_environment` | `7af9cade4d590abcb856d7204a992b226e3f4ba53a959bfc7ea001bd5e9f3c5e` |
+
+Recompute with `shasum -a 256` before executing and compare with `_prisma_migrations.checksum` afterwards. Migration 4 only widens the outbox `environment` check to `isolated-test` and `local-development`.
+
+Deletion capture starts to be enforced at migration 4: from then on an ordinary local `DELETE` of a project without `--diagram-persistence` answers 503 `LIFECYCLE_CAPTURE_REQUIRED`. Apply migration 4 last, when steps 1–6 below can be finished in the same session.
+
+### Procedure
+
+1. **Stop** the launcher (`npm run archloom:stop`), then start only `postgres` and `kafka` (`npm run archloom:start -- postgres`, `-- kafka`).
+2. **Back up** to a private directory outside the repository (`umask 077`):
+   `docker exec nx-learning-postgres-1 sh -c 'pg_dump -U "$POSTGRES_USER" -Fc -d archloom' > <dir>/archloom.dump`, and the same for `archloom_diagrams`. Verify: non-zero size, `pg_restore --list` succeeds, and a restore of `archloom.dump` into a new scratch database gives the same `Project` row count. Keep the dumps until acceptance.
+3. **Provision** (administrator psql, SQL through stdin, password from `openssl rand -hex 24`, never in shell history):
+   ```sql
+   CREATE ROLE archloom_diagrams_cleanup_dev LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '<generated>';
+   GRANT CONNECT ON DATABASE archloom_diagrams TO archloom_diagrams_cleanup_dev;
+   \connect archloom_diagrams
+   GRANT USAGE ON SCHEMA public TO archloom_diagrams_cleanup_dev;
+   ```
+4. **Migrate**, with the administrator URL supplied privately in the process environment:
+   - Diagram: `DIAGRAM_MIGRATION_TARGET=archloom_diagrams DIAGRAM_MIGRATION_URL=<admin url> npx prisma migrate deploy --config apps/diagram-service/prisma.config.ts`, then `apps/diagram-service/prisma/runtime-grants-dev.sql` in an administrator psql session on `archloom_diagrams`.
+   - Project: `ARCHLOOM_DATABASE_PROFILE=local PROJECT_MIGRATION_URL=<admin url> npx prisma migrate deploy --config prisma.config.ts`, then `apps/express-api/prisma/lifecycle-grants-dev.sql` on `archloom`.
+   Both grant files refuse any other database.
+5. **Kafka**: create `archloom-local-project-lifecycle` (1 partition, replication 1, `retention.ms=-1`, delete cleanup). Never auto-created.
+6. **Configuration** (ignored files, mode 600):
+   - Generate a Diagram-only RSA pair (2048 bits or more). `apps/diagram-service/.env.local`: `DIAGRAM_SIGNING_KEY_ID=local-development-<name>`, `DIAGRAM_SIGNING_KEY`, `DIAGRAM_ACCESS_URL=http://[::1]:3001/internal/v1/diagram-access/resolve`, `DIAGRAM_CORS_ORIGIN=http://localhost:3000`, Clerk development keys of the same instance as the Project Service.
+   - `apps/diagram-service/.env.cleanup.local`: `DIAGRAM_CLEANUP_DATABASE_URL` for `archloom_diagrams_cleanup_dev`.
+   - `apps/express-api/.env.local`: `DIAGRAM_SERVICE_PUBLIC_KEYS={"local-development-<name>":"<public PEM>"}`, and only `local-development-` IDs. If cloud mode is used, set `DIAGRAM_SERVICE_PUBLIC_KEYS=` in `.env.cloud`.
+7. **Initialize the consumer group once** (empty topic, new group): build, then run `node dist/apps/diagram-service/src/deletion-worker.js` with `DIAGRAM_DELETION_WORKER=local-development`, `DIAGRAM_CLEANUP_DATABASE_URL`, `DIAGRAM_DELETION_TOPIC=archloom-local-project-lifecycle`, `DIAGRAM_DELETION_GROUP=archloom-local-diagram-deletion`, `KAFKA_BROKERS=127.0.0.1:9092`, `DIAGRAM_DELETION_INITIALIZE_GROUP=earliest`; wait for `DIAGRAM_DELETION_WORKER_READY`, stop with Ctrl+C. The launcher never passes the initialize flag.
+8. **Start** `npm run dev:archloom -- --local --diagram-persistence`.
+
+### Startup order and readiness
+
+Preflight (read-only: configuration, signing pair, three live database identities, privileges including forbidden ones, lifecycle migration, topics) → builds → Project Service with deletion capture, Next.js, notification processes → deletion worker → on `DIAGRAM_DELETION_WORKER_READY` the lifecycle publisher and the Diagram Service. A preflight failure starts no application; any process exiting stops the whole launcher.
+
+### Stopping, disabling, restarting
+
+- Stop: `npm run archloom:stop` or Ctrl+C. Unpublished events stay in the outbox; the group offset stays committed; both resume on the next start.
+- Disabling persistence (starting without the flag) hides the diagram features but never silently disables capture: after migration 4 project deletion answers 503 until the launcher runs with the flag again. Do not reverse migration 4 while any stored diagram exists.
+- Rollback is manual and only on request, from the step 2 dumps.
+
+### Failure handling and operator indicators
+
+| Indicator | Meaning | Action |
+|---|---|---|
+| `Diagram persistence preflight: …` | configuration, identity, grant or migration mismatch | fix the named item; nothing was started |
+| `PROJECT_LIFECYCLE_BACKLOG` with growing `count` / `oldestAgeSeconds` | Kafka or publisher unavailable; deletions are recorded, cleanup is late | restore Kafka; events publish on their own |
+| `PROJECT_LIFECYCLE_POLL_FAILED` | publisher cannot read or update the outbox | check `archloom` and grants |
+| `DIAGRAM_DELETION_WORKER_FAILED` (retrying) | transient database or broker error; offset not committed | restore the dependency |
+| `DIAGRAM_DELETION_WORKER_EXIT` with `RETENTION_GAP`, `MISSING_GROUP_OFFSETS`, `GROUP_OFFSET_OUT_OF_RANGE` | events may be lost to the consumer | keep stopped; replay retained events with `PROJECT_LIFECYCLE_REPLAY_SINCE`, see 13.06 runbook |
+| `DIAGRAM_DELETION_QUARANTINED` | invalid or conflicting record, nothing deleted | inspect `DiagramDeletionQuarantine` |
+
+A deleted project is inaccessible at once (Project Service authorization), whether or not cleanup has run. `GET /health` on 3003 reports the Diagram database.
+
+### Activation acceptance checklist (to run after authorization)
+
+1. Checksums and `_prisma_migrations` match; catalog grants equal the two grant files; API role has no `DELETE` on `Diagram` or `DiagramVersion`.
+2. Launcher starts with the flag; without the flag no diagram request is made and project CRUD works (before migration 4) or deletion answers 503 (after).
+3. Create → save → autosave → refresh → checkpoint → preview → restore → restart → delete a new throwaway project; outbox row `PUBLISHED`, one tombstone, zero diagram rows, group lag 0.
+4. Stop Kafka, delete a second throwaway project (succeeds, backlog 1), start Kafka, cleanup completes.
+5. A `isolated-test-` key or the test database in any of the local files stops the launcher.

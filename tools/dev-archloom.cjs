@@ -18,6 +18,8 @@ const liveEmail = args.includes('--live-email');
 const notifications = args.includes('--local');
 const mockEmail = notifications && !liveEmail;
 const externalFrontend = args.includes('--external-frontend');
+// 13.07 R8: ordinary local diagram persistence is off unless this flag is given and its whole preflight passes.
+const diagramPersistence = args.includes('--diagram-persistence');
 let stopping = false;
 let exitCode = 0;
 let forceTimer;
@@ -68,9 +70,13 @@ function startApps(env, httpsOrigin) {
     { name: 'express-api', host: notifications ? '::1' : 'localhost', port: Number(env.PORT || 3001) },
     ...(externalFrontend ? [] : [{ name: 'next-app', host: 'localhost', port: httpsOrigin ? Number(new URL(httpsOrigin).port || 443) : 3000 }]),
     ...(notifications ? [{ name: 'notification-service', host: '127.0.0.1', port: 3002 }] : []),
+    ...(diagramPersistence ? [{ name: 'diagram-service', host: '127.0.0.1', port: 3003 }] : []),
   ]; });
   const frontend = notifications ? { ...env } : env;
-  if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key.startsWith('REDIS_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
+  if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key.startsWith('REDIS_') || key.startsWith('DIAGRAM_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
+  // Always set, so a value left in the frontend's .env.local can never switch persistence on without the services.
+  if (notifications) frontend.NEXT_PUBLIC_DIAGRAM_PERSISTENCE = diagramPersistence ? 'local-development' : '';
+  if (diagramPersistence) Object.assign(frontend, { NEXT_PUBLIC_API_URL:'http://localhost:3001', NEXT_PUBLIC_DIAGRAM_API_URL:'http://localhost:3003' });
   if (!externalFrontend) {
     if (httpsOrigin) start('nx', ['dev', 'next-app', '--hostname=localhost', `--port=${new URL(httpsOrigin).port || '443'}`, '--experimental-https', `--experimental-https-key=${certificateKey}`, `--experimental-https-cert=${certificate}`], withSystemCa(frontend));
     else start('nx', notifications ? ['dev', 'next-app', '--hostname=localhost'] : ['dev', 'next-app'], frontend);
@@ -99,6 +105,86 @@ async function startLocalRedis(env) {
   console.log('Starting local Redis (optional).');
   try { await runOnce('docker', ['compose', 'up', '-d', '--wait', '--wait-timeout', '30', 'redis'], env); }
   catch { if (!stopping) console.warn('Redis did not become ready; continuing without it. Project functions are unaffected.'); }
+}
+
+// Runs the callback once the child prints its readiness marker; a silent or exiting child stops the whole stack.
+function whenReady(child, marker, label, then) {
+  let output = '';
+  const deadline = setTimeout(() => { console.error(`${label} readiness timed out.`); stop(1); }, 90000);
+  child.once('close', () => clearTimeout(deadline));
+  const forward = data => process.stdout.write(data);
+  child.stdout.on('data', function watch(chunk) {
+    forward(chunk);
+    output = (output + chunk.toString()).slice(-4096);
+    if (!stopping && output.includes(marker)) {
+      clearTimeout(deadline);
+      child.stdout.removeListener('data', watch);
+      child.stdout.on('data', forward);
+      then();
+    }
+  });
+}
+
+const LIFECYCLE_TOPIC = 'archloom-local-project-lifecycle';
+const DELETION_GROUP = 'archloom-local-diagram-deletion';
+
+// 13.07 R8-R10: every configuration, signing identity, live database identity, privilege and migration check of local
+// diagram persistence, before any application starts. It changes nothing. Reasons are fixed text, never values.
+async function prepareDiagramPersistence(project, Client) {
+  const { createPublicKey } = require('node:crypto');
+  const fail = reason => { throw new Error(`Diagram persistence preflight: ${reason}`); };
+  const check = (reason, run) => { try { return run(); } catch { return fail(reason); } };
+  const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(DATABASE_URL$|DIRECT_URL$|PG|POSTGRES_|NOTIFICATION_|PROJECT_|REDIS_|CLERK_|DIAGRAM_SERVICE_PUBLIC_KEYS$|DIAGRAM_CLEANUP_|DIAGRAM_DELETION_)/.test(key)));
+  const diagram = { ...base, DIAGRAM_PERSISTENCE:'local-development', NX_LOAD_DOT_ENV_FILES:'false' };
+  const runtime = check('invalid Diagram Service database configuration', () => require('../apps/diagram-service/src/config.ts').loadRuntimeConfig(diagram));
+  const access = check('invalid Diagram Service authorization configuration', () => require('../apps/diagram-service/src/access-config.ts').loadAccessConfig(diagram));
+  check('Clerk development keys, the development Project Service and a local-development signing key are required', () => require('../apps/diagram-service/src/activation.ts').assertModeAccess('local-development', access));
+  const endpoint = new URL(access.project.url);
+  if (runtime.port !== 3003 || (project.PORT || '3001') !== '3001' || endpoint.hostname !== '[::1]' || access.clerk.origin !== 'http://localhost:3000' || access.clerk.publishableKey !== project.CLERK_PUBLISHABLE_KEY) fail('ports, access URL, browser origin or Clerk instance do not match the local stack');
+  check('the Project Service does not hold exactly the matching local-development public key', () => {
+    const keys = JSON.parse(project.DIAGRAM_SERVICE_PUBLIC_KEYS || '{}');
+    const spki = key => createPublicKey(key).export({ type:'spki', format:'pem' });
+    if (!Object.keys(keys).every(id => id.startsWith('local-development-')) || spki(keys[access.project.keyId]) !== spki(access.project.key)) throw new Error();
+  });
+  const cleanupUrl = check('missing or invalid cleanup database configuration', () => {
+    const url = process.env.DIAGRAM_CLEANUP_DATABASE_URL || require('dotenv').parse(require('node:fs').readFileSync('apps/diagram-service/.env.cleanup.local')).DIAGRAM_CLEANUP_DATABASE_URL;
+    require('../apps/diagram-service/src/target.ts').validateCleanupTarget(url, base, false);
+    return url;
+  });
+  const databases = [
+    [project.DATABASE_URL, 'archloom', 'archloom_project_dev', { ProjectLifecycleOutbox:['SELECT','INSERT','UPDATE'] }, {}],
+    [runtime.url, 'archloom_diagrams', 'archloom_diagrams_dev', { Diagram:['SELECT','INSERT'], DiagramSaveOperation:['SELECT','INSERT','DELETE'], DiagramVersion:['SELECT','INSERT'], DiagramDeletionTombstone:['SELECT'] }, { Diagram:['DELETE'], DiagramVersion:['DELETE'], DiagramDeletionTombstone:['INSERT'] }],
+    [cleanupUrl, 'archloom_diagrams', 'archloom_diagrams_cleanup_dev', { Diagram:['DELETE'], DiagramSaveOperation:['DELETE'], DiagramVersion:['DELETE'], DiagramDeletionTombstone:['INSERT'], DiagramDeletionQuarantine:['INSERT'] }, {}],
+  ];
+  for (const [url, database, role, required, forbidden] of databases) {
+    const db = new Client({ connectionString:url, connectionTimeoutMillis:2000 });
+    try {
+      await db.connect();
+      const identity = await db.query('SELECT current_database() AS database, current_user AS role');
+      if (identity.rows.length !== 1 || identity.rows[0].database !== database || identity.rows[0].role !== role) fail(`unexpected live identity for ${role}`);
+      for (const [expected, grants] of [[true, required], [false, forbidden]]) {
+        for (const [table, privileges] of Object.entries(grants)) {
+          for (const privilege of privileges) {
+            const result = await db.query("SELECT has_table_privilege(current_user, 'public.' || quote_ident($1), $2) AS allowed", [table, privilege]);
+            if (result.rows[0].allowed !== expected) fail(`wrong ${privilege} privilege on ${table} for ${role}`);
+          }
+        }
+      }
+      if (database === 'archloom') {
+        const capture = await db.query("SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.\"ProjectLifecycleOutbox\"') AND conname='ProjectLifecycleOutbox_environment_check' AND pg_get_constraintdef(oid) LIKE '%local-development%') AS capture_ok");
+        if (!capture.rows[0].capture_ok) fail('the local lifecycle migration is missing');
+      }
+    } catch (error) {
+      if (error.message.startsWith('Diagram persistence preflight:')) throw error;
+      fail(`database check failed for ${role}; verify its migrations, grants and credentials`);
+    } finally { await db.end().catch(() => undefined); }
+  }
+  Object.assign(project, { ARCHLOOM_LIFECYCLE_MODE:'local-development', PROJECT_LIFECYCLE_OUTBOX_ENABLED:'true', PROJECT_LIFECYCLE_TOPIC:LIFECYCLE_TOPIC });
+  delete project.PROJECT_LIFECYCLE_REPLAY_SINCE;
+  // Group initialization is a one-time operator step of the runbook, never passed through here.
+  const worker = { ...base, NX_LOAD_DOT_ENV_FILES:'false', DIAGRAM_DELETION_WORKER:'local-development', DIAGRAM_CLEANUP_DATABASE_URL:cleanupUrl, DIAGRAM_DELETION_TOPIC:LIFECYCLE_TOPIC, DIAGRAM_DELETION_GROUP:DELETION_GROUP, KAFKA_BROKERS:'127.0.0.1:9092' };
+  for (const key of Object.keys(worker)) if (key === 'DIAGRAM_DATABASE_URL' || key === 'DIAGRAM_MIGRATION_URL') delete worker[key];
+  return { diagram, worker, build: base };
 }
 
 async function startNotifications() {
@@ -169,12 +255,14 @@ async function startNotifications() {
       }
     } finally { await db.end().catch(() => undefined); }
   }
+  const persistence = diagramPersistence ? await prepareDiagramPersistence(project, Client) : null;
+  const requiredTopics = [topic, 'archloom-local-notification-dlt', ...(persistence ? [LIFECYCLE_TOPIC] : [])];
   const admin = new Kafka({ brokers:['127.0.0.1:9092'], logLevel:logLevel.NOTHING, connectionTimeout:3000, retry:{retries:0} }).admin();
   try {
     await admin.connect();
     const cluster = await admin.describeCluster();
     const topics = await admin.listTopics();
-    if (!cluster.brokers.length || cluster.brokers.some(b => !['127.0.0.1','localhost'].includes(b.host)) || ![topic,'archloom-local-notification-dlt'].every(t => topics.includes(t))) throw new Error('Invalid Kafka configuration');
+    if (!cluster.brokers.length || cluster.brokers.some(b => !['127.0.0.1','localhost'].includes(b.host)) || !requiredTopics.every(t => topics.includes(t))) throw new Error('Invalid Kafka configuration');
   } finally { await admin.disconnect().catch(() => undefined); }
   if (stopping) return;
   const notificationNonDelivery = { ...notification };
@@ -195,34 +283,34 @@ async function startNotifications() {
   }
   if (stopping) return;
   await runOnce('nx', ['run','express-api:outbox-build'], project);
+  if (persistence) {
+    await runOnce('nx', ['run','express-api:lifecycle-build'], project);
+    await runOnce('nx', ['run','diagram-service:build'], persistence.build);
+  }
   if (stopping) return;
   if (bindingReady) project.ARCHLOOM_LOCAL_DELIVERY_BINDING='1';
   startApps(project, httpsOrigin);
   if (httpsOrigin) console.log(`Archloom application: ${httpsOrigin}/editor`);
   start('nx', ['serve','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
   const consumer = start('nx', ['consumer','notification-service','--excludeTaskDependencies'], notificationNonDelivery, true);
-  let output = '';
-  const deadline = setTimeout(() => { console.error('Notification consumer readiness timed out.'); stop(1); }, 90000);
-  consumer.once('close', () => clearTimeout(deadline));
-  consumer.stdout.on('data', chunk => {
-    process.stdout.write(chunk);
-    output = (output + chunk.toString()).slice(-4096);
-    if (!stopping && output.includes('CONSUMER_READY')) {
-      clearTimeout(deadline);
-      output = '';
-      consumer.stdout.removeAllListeners('data');
-      consumer.stdout.on('data', data => process.stdout.write(data));
-      start('nx', ['run','express-api:outbox','--excludeTaskDependencies'], project);
-      start('nx', ['delivery','notification-service','--excludeTaskDependencies'], httpsOrigin ? withSystemCa(notification) : notification);
-      start('nx', ['failure-publisher','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
-    }
+  whenReady(consumer, 'CONSUMER_READY', 'Notification consumer', () => {
+    start('nx', ['run','express-api:outbox','--excludeTaskDependencies'], project);
+    start('nx', ['delivery','notification-service','--excludeTaskDependencies'], httpsOrigin ? withSystemCa(notification) : notification);
+    start('nx', ['failure-publisher','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
+  });
+  if (!persistence) return;
+  // R9: the diagram API starts only after the deletion worker consumes; the Project Service already captures deletions.
+  const worker = start('nx', ['run','diagram-service:deletion-worker','--excludeTaskDependencies'], persistence.worker, true);
+  whenReady(worker, 'DIAGRAM_DELETION_WORKER_READY', 'Diagram deletion worker', () => {
+    start('nx', ['run','express-api:lifecycle-publisher','--excludeTaskDependencies'], project);
+    start('nx', ['serve','diagram-service','--excludeTaskDependencies'], persistence.diagram);
   });
 }
 const appEnv = { ...process.env };
-function modeLabel() { return args.includes('--local') ? (liveEmail ? 'local, live email' : 'local, mock email') : 'cloud'; }
-const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend'];
-if (args.some(arg => !known.includes(arg)) || (args.includes('--local') && args.includes('--cloud')) || (!args.includes('--local') && args.some(arg => ['--notifications', '--mock-email', '--live-email', '--external-frontend'].includes(arg))) || (liveEmail && args.includes('--mock-email')) || (externalFrontend && !liveEmail)) {
-  console.error('Choose either --local or --cloud. --live-email and --external-frontend require --local (--external-frontend also requires --live-email).');
+function modeLabel() { return args.includes('--local') ? `${liveEmail ? 'local, live email' : 'local, mock email'}${diagramPersistence ? ', diagram persistence' : ''}` : 'cloud'; }
+const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend', '--diagram-persistence'];
+if (args.some(arg => !known.includes(arg)) || (args.includes('--local') && args.includes('--cloud')) || (!args.includes('--local') && args.some(arg => ['--notifications', '--mock-email', '--live-email', '--external-frontend'].includes(arg))) || (liveEmail && args.includes('--mock-email')) || (externalFrontend && !liveEmail) || (diagramPersistence && (!args.includes('--local') || liveEmail))) {
+  console.error('Choose either --local or --cloud. --live-email and --external-frontend require --local (--external-frontend also requires --live-email). --diagram-persistence requires --local without --live-email.');
   process.exit(1);
 }
 try { lifecycle.acquireLock({ mode: modeLabel() }); }
@@ -261,7 +349,7 @@ if (cloud || (process.env.ARCHLOOM_SKIP_LOCAL_DATABASE === '1' && !args.includes
       if (stopping) return;
       if (notifications) startNotifications().catch(error => {
         const safe = new Set(['INVALID_SMTP_CONFIGURATION','Notification access settings are missing','Local live delivery migration is missing','Local live notification migration is missing','Invalid Kafka configuration','INVALID_APP_ORIGIN','Local HTTPS certificate is missing']);
-        console.error(safe.has(error?.message) ? `Notification preflight failed: ${error.message}` : 'Notification preflight failed. Verify local identities, schema, topics and runtime configuration.'); stop(1);
+        console.error(safe.has(error?.message) || error?.message?.startsWith('Diagram persistence preflight:') ? `Notification preflight failed: ${error.message}` : 'Notification preflight failed. Verify local identities, schema, topics and runtime configuration.'); stop(1);
       });
       else startApps(appEnv);
       });
