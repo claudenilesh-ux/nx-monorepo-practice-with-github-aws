@@ -1,4 +1,4 @@
-// Feature 13.03. CHECK constraints live only in the migration SQL. Runtime roles receive grants from runtime-grants-test.sql.
+// Features 13.03 and 13.06. CHECK constraints and triggers live only in the migration SQL. Runtime roles receive grants from runtime-grants-test.sql.
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated"
@@ -20,6 +20,7 @@ model Diagram {
   updatedAt     DateTime               @db.Timestamptz(3)
   updatedBy     String
   operations    DiagramSaveOperation[]
+  versions      DiagramVersion[]
 }
 
 /// Receipt of one committed save. Every revision has exactly one, so pruning by revision caps receipts per diagram.
@@ -34,4 +35,49 @@ model DiagramSaveOperation {
 
   @@id([projectId, operationId])
   @@unique([projectId, revision])
+}
+
+/// Feature 13.06: immutable manual checkpoint (UPDATE refused by trigger). Created only from the stored diagram.
+model DiagramVersion {
+  id             String   @id @db.Uuid
+  projectId      String   @db.Uuid
+  versionNumber  Int
+  sourceRevision Int
+  name           String   @db.VarChar(100)
+  snapshot       Json     @db.JsonB
+  schemaVersion  Int
+  createdBy      String
+  createdAt      DateTime @db.Timestamptz(3)
+  operationId    String   @db.Uuid
+  requestHash    String
+  diagram        Diagram  @relation(fields: [projectId], references: [projectId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([projectId, versionNumber])
+  @@unique([projectId, operationId])
+}
+
+/// Permanent deletion marker (UPDATE and DELETE refused by trigger). No graph content, no expiry.
+model DiagramDeletionTombstone {
+  projectId       String   @id @db.Uuid
+  eventId         String   @unique @db.Uuid
+  fingerprint     String
+  deletedAt       DateTime @db.Timestamptz(3)
+  processedAt     DateTime @db.Timestamptz(3)
+  provenance      String
+  sourceTopic     String?
+  sourcePartition Int?
+  sourceOffset    String?
+}
+
+/// Sanitized record of a lifecycle event that was not applied: coordinates, reason and payload hash only.
+model DiagramDeletionQuarantine {
+  id          String   @id @db.Uuid
+  topic       String
+  partition   Int
+  offset      String
+  reason      String   @db.VarChar(64)
+  payloadHash String
+  createdAt   DateTime @db.Timestamptz(3)
+
+  @@unique([topic, partition, offset])
 }

@@ -1,7 +1,7 @@
 import express, { ErrorRequestHandler } from 'express';
 import { KeyObject } from 'node:crypto';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { AccessRequest, isIsolatedKeyId, permits, validateAccessRequest, verificationKey, verifyDiagramToken } from '../../../../../libs/diagram-access/src';
+import { AccessRequest, ExistenceRequest, isIsolatedKeyId, permits, validateAccessRequest, validateExistenceRequest, verificationKey, verifyDiagramToken, verifyExistenceToken } from '../../../../../libs/diagram-access/src';
 import { validateDatabaseTarget } from '../config/load-local';
 import { getPrisma } from '../database/prisma';
 import type { PrismaClient } from '../../generated/prisma/client';
@@ -9,10 +9,10 @@ import { parseServicePublicKeys } from './notification-access-runtime';
 import { getAccessibleProject, ProjectError } from './projects.service';
 
 type Key = string | Buffer | KeyObject;
-type Options = { keys: Record<string, Key>; resolveRole: (userId: string, projectId: string) => Promise<string> };
+type Options = { keys: Record<string, Key>; resolveRole: (userId: string, projectId: string) => Promise<string>; projectExists: (projectId: string) => Promise<boolean> };
 
 /** Mounted at /internal/v1/diagram-access. Authenticates the Diagram Service before reading the body or any permission. */
-export function diagramAccessRouter({ keys, resolveRole }: Options) {
+export function diagramAccessRouter({ keys, resolveRole, projectExists }: Options) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -20,7 +20,8 @@ export function diagramAccessRouter({ keys, resolveRole }: Options) {
     const encrypted = 'encrypted' in req.socket && req.socket.encrypted === true;
     if (!encrypted && !(loopback(req.socket.localAddress) && loopback(req.socket.remoteAddress))) { res.sendStatus(403); return; }
     const auth = /^Bearer ([A-Za-z0-9_.-]+)$/i.exec(req.get('Authorization') || '');
-    const bound = auth && verifyDiagramToken(auth[1], keys);
+    // Each path accepts only tokens of its own scope.
+    const bound = auth && (req.path === '/exists' ? verifyExistenceToken : verifyDiagramToken)(auth[1], keys);
     if (!bound) { res.sendStatus(401); return; }
     res.locals.bound = bound;
     next();
@@ -40,6 +41,14 @@ export function diagramAccessRouter({ keys, resolveRole }: Options) {
     }
     if (!permits(role, request.action)) { res.status(403).json({ ...request, allowed: false }); return; }
     res.json({ ...request, role, allowed: true });
+  });
+  /** 13.06 A5: whether the project exists at all, for the Diagram Service's reconciliation dry-run. No user, no role. */
+  router.post('/exists', async (req, res) => {
+    let request: ExistenceRequest;
+    try { request = validateExistenceRequest(req.body); } catch { res.sendStatus(400); return; }
+    if ((res.locals.bound as ExistenceRequest).projectId !== request.projectId) { res.sendStatus(401); return; }
+    try { res.json({ projectId: request.projectId, exists: await projectExists(request.projectId) }); }
+    catch { res.sendStatus(503); }
   });
   const errors: ErrorRequestHandler = (error, _req, res, next) => {
     if (res.headersSent) return next(error);
@@ -89,6 +98,15 @@ export function isolatedRole(db: Pick<PrismaClient, '$transaction'>, userId: str
   });
 }
 
+/** Existence in the isolated profile, behind the same live identity proof as the role lookup. */
+export function isolatedExists(db: Pick<PrismaClient, '$transaction'>, projectId: string, expected = ISOLATED_IDENTITY): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ database: string; role: string; login: string }[]>`SELECT current_database() AS database, current_user AS role, session_user AS login`;
+    if (rows.length !== 1 || rows[0].database !== expected.database || rows[0].role !== expected.role || rows[0].login !== expected.role) throw new Error('Unexpected project database identity');
+    return !!(await tx.project.findUnique({ where: { id: projectId }, select: { id: true } }));
+  });
+}
+
 export function internalDiagramRouter(env: NodeJS.ProcessEnv = process.env, prisma: () => PrismaClient = getPrisma) {
   const keys = diagramPublicKeys(env);
   return diagramAccessRouter({
@@ -96,5 +114,8 @@ export function internalDiagramRouter(env: NodeJS.ProcessEnv = process.env, pris
     resolveRole: testMode(env) || testProfile(env)
       ? async (userId, projectId) => isolatedRole(prisma(), userId, projectId)
       : async (userId, projectId) => (await getAccessibleProject(userId, projectId, prisma())).accessRole,
+    projectExists: testMode(env) || testProfile(env)
+      ? (projectId) => isolatedExists(prisma(), projectId)
+      : async (projectId) => !!(await prisma().project.findUnique({ where: { id: projectId }, select: { id: true } })),
   });
 }

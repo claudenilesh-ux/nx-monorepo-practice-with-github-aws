@@ -1,0 +1,36 @@
+/* Feature 13.06, approved V1 exception: History reuses the Copilot panel footprint and existing tokens. */
+.history-toggle { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); padding: 0 var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); color: var(--text-primary); background: var(--bg-surface); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; }
+.history-toggle[aria-expanded="true"] { background: var(--bg-hover); }
+.history-toggle:focus-visible, .history-list button:focus-visible, .history-alert button:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
+.history-icon { width: var(--icon-md); height: var(--icon-md); flex: none; }
+.history-panel header > div span { color: var(--text-muted); font-size: var(--font-size-sm); }
+.history-body { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-4); overflow: auto; }
+.history-create { display: block; }
+.history-note, .history-empty p { margin: 0; color: var(--text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
+.history-alert { margin: 0; padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--state-error); border-radius: var(--radius-md); color: var(--text-primary); font-size: var(--font-size-sm); }
+.history-alert button { margin-left: var(--space-1); padding: 0; border: 0; color: var(--accent-primary); background: transparent; font: inherit; text-decoration: underline; cursor: pointer; }
+.history-empty { padding: var(--space-4); border: var(--border-width) dashed var(--border-default); border-radius: var(--radius-lg); text-align: center; }
+.history-empty p { margin-top: var(--space-1); }
+.history-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.history-list li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
+.history-list li.is-open { border-color: var(--accent-primary); background: color-mix(in srgb, var(--accent-primary) 10%, var(--bg-surface)); }
+.history-list button { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1); border: 0; border-radius: var(--radius-md); color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.history-list button:disabled { cursor: not-allowed; opacity: .6; }
+.history-number { flex: none; display: grid; place-items: center; min-width: var(--control-height); height: var(--control-height); border-radius: var(--radius-md); background: var(--bg-hover); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.history-meta { min-width: 0; display: grid; gap: var(--space-1); }
+.history-meta strong, .history-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-meta span { color: var(--text-muted); font-size: var(--font-size-xs); }
+/* Read-only preview: a banner in the canvas, clear of the zoom controls. */
+.preview-banner { position: absolute; z-index: 1; top: var(--space-4); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); max-width: calc(100% - 2 * var(--space-4)); box-sizing: border-box; padding: var(--space-2) var(--space-3); color: var(--text-primary); background: var(--bg-surface); border: var(--border-width) solid var(--accent-primary); border-radius: var(--radius-xl); font-size: var(--font-size-sm); }
+.preview-banner strong { white-space: nowrap; }
+.history-dialog p { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: var(--font-size-sm); }
+.history-dialog uic-input { display: block; margin-top: var(--space-3); }
+/* History is not modal: the canvas stays usable beside the tablet overlay and above the mobile drawer, zoom bar included. */
+@media (min-width: 768px) and (max-width: 1199px) { .editor-workspace.has-history .project-canvas-wrap { right: calc(min(calc(5 * var(--space-8)), calc(100% - 2 * var(--space-3))) + 2 * var(--space-3)); } }
+@media (max-width: 767px) {
+  .editor-workspace.has-history .project-canvas-wrap { bottom: calc(min(50%, calc(100% - 2 * var(--space-3))) + 2 * var(--space-3)); }
+  .persistent-navbar .history-toggle { width: var(--control-height); padding: 0; justify-content: center; }
+  /* Mobile bottom drawer: the upper canvas, its zoom bar and recovery cards stay reachable. */
+  .history-panel { top: auto; height: min(50%, calc(100% - 2 * var(--space-3))); }
+  .preview-banner { top: calc(var(--control-height) + var(--space-5)); }
+}

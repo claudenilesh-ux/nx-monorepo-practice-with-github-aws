@@ -13,8 +13,9 @@ import type { LitElement } from "lit";
 import ProjectCanvas from "./project-canvas";
 import { ProjectsApi, ProjectsApiError, type ApiProject, type AccessibleProject } from "./projects-api";
 import { useProjectAccess } from './use-project-access';
-import { DiagramApi, diagramOrigin } from './diagram-api';
-import { useDiagram } from './use-diagram';
+import { DiagramApi, diagramOrigin, versionName, MAX_VERSION_NAME, type VersionMetadata } from './diagram-api';
+import { SAVED_FEEDBACK_MS, useDiagram } from './use-diagram';
+import VersionHistory, { historyIcon, outcomeText, transientOutcome } from './version-history';
 import ShareDialog from './share-dialog';
 import './access-state.css';
 import './diagram-persistence.css';
@@ -70,7 +71,10 @@ const Button = "uic-button" as React.ElementType<
   ElementProps & { slot?: string; variant?: string; disabled?: boolean }
 >;
 const Modal = "uic-modal" as React.ElementType<
-  ElementProps & { heading?: string; open?: boolean; "onuic-close"?: () => void; "project-dialog"?: string }
+  ElementProps & { heading?: string; open?: boolean; busy?: boolean; "onuic-close"?: () => void; "project-dialog"?: string }
+>;
+const Input = "uic-input" as React.ElementType<
+  ElementProps & { label?: string; value?: string; error?: string; disabled?: boolean; "onuic-change"?: (event: CustomEvent<{ value: string }>) => void }
 >;
 type Store = {
   identity: string;
@@ -84,6 +88,8 @@ type DialogState = {
 
 /** A confirmation belongs to one diagram lifecycle; it disappears with it and never returns. */
 type Discard = { lifecycle: number; proceed: (() => void) | null };
+/** 13.06. A checkpoint confirmation, likewise bound to the lifecycle that opened it. */
+type HistoryDialog = { lifecycle: number; kind: 'create'; name: string } | { lifecycle: number; kind: 'restore'; version: VersionMetadata };
 const warningIcon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.01"/></svg>;
 /** The control that started the action may be gone; keep keyboard users in the workspace. */
 const keepFocus = () => requestAnimationFrame(() => {
@@ -114,6 +120,9 @@ export default function Editor({
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [narrowWorkspace, setNarrowWorkspace] = useState(false);
   const copilotToggle = useRef<HTMLButtonElement>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyToggle = useRef<HTMLButtonElement>(null);
+  const [historyDialog, setHistoryDialog] = useState<HistoryDialog | null>(null);
   const [activeTab, setActiveTab] = useState<SidebarTab>("mine");
   const [shared, setShared] = useState<{ identity: string; projects: AccessibleProject[]; status: 'loading' | 'loaded' | 'error' } | null>(null);
   const [sharedRetry, setSharedRetry] = useState(0);
@@ -152,7 +161,7 @@ export default function Editor({
     update(); window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
-  useEffect(() => { if (narrowWorkspace && copilotOpen) setSidebarOpen(false); }, [narrowWorkspace, copilotOpen]);
+  useEffect(() => { if (narrowWorkspace && (copilotOpen || historyOpen)) setSidebarOpen(false); }, [narrowWorkspace, copilotOpen, historyOpen]);
   useEffect(() => {
     if (!copilotOpen) return;
     const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); setCopilotOpen(false); copilotToggle.current?.focus(); } };
@@ -160,6 +169,7 @@ export default function Editor({
     return () => document.removeEventListener('keydown', dismiss);
   }, [copilotOpen]);
   const closeCopilot = () => { setCopilotOpen(false); copilotToggle.current?.focus(); };
+  const closeHistory = () => { setHistoryOpen(false); historyToggle.current?.focus(); };
   const clearProtected = () => {
     setStore(null);
     setShared(null);
@@ -207,10 +217,20 @@ export default function Editor({
     }),
     onUnauthorized: () => rejectSession(identity),
     revalidateAccess: access.revalidate,
-    paused: !!discard || (dialog?.mode === "delete" && dialog.project?.id === projectId),
+    paused: !!discard || !!historyDialog || (dialog?.mode === "delete" && dialog.project?.id === projectId),
   });
   const discarding = discard && discard.lifecycle === diagram.lifecycle ? discard : null;
   useEffect(() => { setDiscard(previous => previous && previous.lifecycle !== diagram.lifecycle ? null : previous); }, [diagram.lifecycle]);
+  const historyConfirm = historyDialog && historyDialog.lifecycle === diagram.lifecycle ? historyDialog : null;
+  useEffect(() => { setHistoryDialog(previous => previous && previous.lifecycle !== diagram.lifecycle ? null : previous); }, [diagram.lifecycle]);
+  // Each scope loads its own history when the panel is open; nothing of an earlier scope is shown.
+  useEffect(() => { if (historyOpen && diagram.phase === 'ready' && diagram.history.phase === 'idle') void diagram.loadHistory(); }, [historyOpen, diagram.phase, diagram.scope, diagram.history.phase]);
+  // Success feedback is as brief as the save feedback; failures stay until dismissed.
+  useEffect(() => {
+    if (!transientOutcome(diagram.historyOutcome)) return;
+    const timer = setTimeout(() => latestDiagram.current.dismissOutcome(), SAVED_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [diagram.historyOutcome]);
   const latestDiagram = useRef(diagram); latestDiagram.current = diagram;
   /** Runs an application navigation now, or after confirmation when it would lose edits or an unresolved save. */
   const leave = (proceed: () => void) => {
@@ -521,7 +541,30 @@ export default function Editor({
   // The persistence navbar can collapse labels to icons; the ordinary navbar keeps its plain text.
   const navLabel = (text: string) => persistence ? <span className="nav-label">{text}</span> : text;
   const showSave = !!persistence && (access.status === "loaded" || access.status === "loading") && (selected?.accessRole === "OWNER" || selected?.accessRole === "EDITOR");
-  const notice = diagram.status === "unknown"
+  // 13.06: History only exists with persistence; every role that can read the project sees it.
+  const showHistory = !!persistence && !!projectId && !!selected && access.status === "loaded" && diagram.phase === "ready";
+  const panelOpen = copilotOpen || (historyOpen && showHistory);
+  const toggleHistory = () => {
+    if (historyOpen) { closeHistory(); return; }
+    setCopilotOpen(false);
+    if (narrowWorkspace) setSidebarOpen(false);
+    setHistoryOpen(true);
+    void diagram.loadHistory();
+  };
+  const submitHistory = () => {
+    if (!historyConfirm) return;
+    const started = historyConfirm.kind === 'create' ? diagram.createVersion(versionName(historyConfirm.name) ?? '') : diagram.restoreVersion(historyConfirm.version);
+    if (started) { setHistoryDialog(null); keepFocus(); }
+  };
+  const pendingHistory = diagram.historyOperation;
+  const preview = diagram.preview;
+  const notice = pendingHistory?.state === "unknown"
+    ? pendingHistory.kind === "restore"
+      ? { title: "Restore outcome unknown", text: `We could not confirm whether version V${pendingHistory.versionNumber} was restored. Your current diagram is unchanged here.`, action: "Retry restore", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Reload latest", reconcile: () => { diagram.abandonHistoryOperation(); void latestDiagram.current.load().then(keepFocus); } }
+      : { title: "Version creation outcome unknown", text: `We could not confirm whether "${pendingHistory.name}" was created. History does not prove it was not.`, action: "Retry create version", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Check history", reconcile: () => { setHistoryOpen(true); diagram.reconcileHistory(); } }
+    : diagram.status === "stale"
+      ? { title: "Version restored", text: "The restored diagram could not be loaded. Reload to continue editing.", action: "Reload latest", run: () => void latestDiagram.current.load().then(keepFocus), other: null, reconcile: undefined }
+    : diagram.status === "unknown"
     ? { title: "Save outcome unknown", text: "We could not confirm whether your last save reached the server. Your draft is kept.", action: "Retry save", run: () => { diagram.retrySave(); keepFocus(); } }
     : diagram.status === "conflict" || diagram.status === "unconfirmed"
       ? {
@@ -535,7 +578,7 @@ export default function Editor({
           run: () => setDiscard({ lifecycle: diagram.lifecycle, proceed: null }),
         }
       : diagram.status === "rejected" || diagram.invalid
-        ? { title: "Diagram cannot be saved", text: "It is too large or contains invalid items. Your draft is kept. Remove some items, then save again.", action: null, run: undefined }
+        ? { title: "Diagram cannot be saved", text: "It is too large or contains invalid items. Your draft is kept. Remove some items, then save again.", action: null, run: undefined, other: null, reconcile: undefined }
         : null;
   return (
     <div style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
@@ -543,7 +586,7 @@ export default function Editor({
         ref={navbar}
         className={persistence && projectId ? "persistent-navbar" : undefined}
         sidebarOpen={sidebarOpen}
-        onsidebar-toggle={() => { if (narrowWorkspace && copilotOpen) setCopilotOpen(false); setSidebarOpen((value) => !value); }}
+        onsidebar-toggle={() => { if (narrowWorkspace && copilotOpen) setCopilotOpen(false); if (narrowWorkspace) setHistoryOpen(false); setSidebarOpen((value) => !value); }}
       >
         {(selected || !projectId) && (
           <span
@@ -561,16 +604,17 @@ export default function Editor({
         )}
         <div slot="right" className="workspace-actions">
           {showSave && <>
-            <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>
+            <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : pendingHistory?.state === "sending" ? (pendingHistory.kind === "create" ? "Creating version…" : "Restoring version…") : transientOutcome(diagram.historyOutcome) && diagram.historyOutcome ? <><Icon name="check" size="sm" aria-hidden="true" />{outcomeText[diagram.historyOutcome]}</> : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>
             <Button className="save-button" title="Save" variant="secondary" disabled={!diagram.canSave} onClick={diagram.save}><Icon name="save" aria-hidden="true" /> {navLabel("Save")}</Button>
           </>}
+          {showHistory && <button ref={historyToggle} type="button" title="History" className="history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggleHistory}>{historyIcon} {navLabel("History")}</button>}
           {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>}
-          <button ref={copilotToggle} type="button" title={persistence ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else { if (narrowWorkspace) setSidebarOpen(false); setCopilotOpen(true); } }}><Icon name="sparkles" /> {navLabel("AI")}</button>
+          <button ref={copilotToggle} type="button" title={persistence ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else { if (narrowWorkspace) setSidebarOpen(false); setHistoryOpen(false); setCopilotOpen(true); } }}><Icon name="sparkles" /> {navLabel("AI")}</button>
           <UserButton />
         </div>
       </Navbar>
       <main
-        className={`editor-workspace${sidebarOpen ? ' has-sidebar' : ''}${copilotOpen ? ' has-copilot' : ''}`}
+        className={`editor-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-copilot' : ''}${historyOpen && showHistory ? ' has-history' : ''}`}
         style={{
           position: "relative",
           flex: 1,
@@ -583,6 +627,9 @@ export default function Editor({
         }}
       >
         {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel" aria-label="AI Copilot" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></aside></>}
+        {historyOpen && showHistory && <VersionHistory diagram={diagram} writer={selected?.accessRole === "OWNER" || selected?.accessRole === "EDITOR"} onClose={closeHistory}
+          onCreate={() => setHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'create', name: '' })}
+          onRestore={version => setHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version })} />}
         <Sidebar
           ref={sidebar}
           isOpen={sidebarOpen}
@@ -654,7 +701,15 @@ export default function Editor({
           >
             {projectId && selected && (access.status === 'loaded' || access.status === 'loading') ? (
               persistence ? (
-                <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}:${diagram.epoch}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} editable={diagram.editable} snapshot={diagram.draft} onGraph={(nodes, edges) => diagram.edit(diagram.epoch, nodes, edges)}>
+                // A preview is separately loaded, read-only content: its canvas never reports a graph to the draft.
+                <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}:${diagram.epoch}${preview ? `:${preview.versionId}:${preview.phase}` : ''}`} sidebarOpen={sidebarOpen} copilotOpen={panelOpen} blocked={copilotOpen && narrowWorkspace} editable={!preview && diagram.editable} snapshot={preview?.version?.snapshot ?? diagram.draft} onGraph={preview ? undefined : (nodes, edges) => diagram.edit(diagram.epoch, nodes, edges)}>
+                  {preview && <section className="preview-banner" aria-live="polite">
+                    {preview.phase === "ready" && preview.version ? <><strong>Viewing version V{preview.version.versionNumber} · Read-only</strong><span>{preview.version.name}</span></>
+                      : preview.phase === "loading" ? <span role="status">Loading version…</span> : <span role="alert">Unable to load this version.</span>}
+                    {preview.phase === "error" && <Button variant="secondary" onClick={() => void diagram.openPreview(preview.versionId)}>Retry</Button>}
+                    <Button variant="secondary" onClick={() => { diagram.closePreview(); keepFocus(); }}>Back to current</Button>
+                    {preview.version && (selected.accessRole === "OWNER" || selected.accessRole === "EDITOR") && <Button disabled={!diagram.canRestore} onClick={() => preview.version && setHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version: preview.version })}>Restore version</Button>}
+                  </section>}
                   {diagram.phase === "loading" && <div className="diagram-overlay"><p role="status">Loading diagram…</p></div>}
                   {diagram.phase === "load-error" && <div className="diagram-overlay"><section className="access-card" role="alert">
                     <span className="access-icon" aria-hidden="true">{warningIcon}</span>
@@ -665,7 +720,8 @@ export default function Editor({
                   {notice && <section className="diagram-card" role="alert">
                     <strong>{notice.title}</strong>
                     <p>{notice.text}</p>
-                    {notice.action && <Button variant="secondary" disabled={!diagram.editable} onClick={notice.run}>{notice.action}</Button>}
+                    {notice.action && <Button variant="secondary" disabled={pendingHistory || diagram.status === "stale" ? access.status !== "loaded" || diagram.departing : !diagram.editable} onClick={notice.run}>{notice.action}</Button>}
+                    {notice.other && <Button variant="secondary" disabled={access.status !== "loaded" || diagram.departing} onClick={notice.reconcile}>{notice.other}</Button>}
                   </section>}
                 </ProjectCanvas>
               ) : <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} editable={access.status === 'loaded' && selected.accessRole !== 'VIEWER'} />
@@ -714,6 +770,19 @@ export default function Editor({
             : "Your unsaved changes will be discarded. If a save is still pending, leaving does not guarantee it is cancelled."}</p>
           <Button slot="footer" variant="secondary" onClick={() => setDiscard(null)}>{discarding?.proceed === null ? "Cancel" : "Stay here"}</Button>
           <Button slot="footer" variant="destructive" disabled={discarding?.proceed === null && access.status !== "loaded"} onClick={confirmDiscard}>{discarding?.proceed === null ? "Discard and reload" : "Leave and discard"}</Button>
+        </Modal>}
+        {persistence && historyConfirm && <Modal className="history-dialog" project-dialog="" open
+          heading={historyConfirm.kind === "restore" ? `Restore version V${historyConfirm.version.versionNumber}?` : "Create version"}
+          onuic-close={() => setHistoryDialog(null)}>
+          {historyConfirm?.kind === "restore"
+            ? <p slot="description">The current diagram will be replaced with version V{historyConfirm.version.versionNumber} ({historyConfirm.version.name}). Existing versions are preserved, including the one you restore.</p>
+            : <div slot="description">
+                <p>Saves revision {diagram.revision} as a named, read-only version. {diagram.history.versions.length} of 50 versions used.</p>
+                {historyConfirm && <Input label="Version name" value={historyConfirm.name} error={historyConfirm.name && !versionName(historyConfirm.name) ? `Use 1–${MAX_VERSION_NAME} characters without control characters.` : ""}
+                  onuic-change={(event: CustomEvent<{ value: string }>) => setHistoryDialog(previous => previous?.kind === "create" ? { ...previous, name: event.detail.value } : previous)} />}
+              </div>}
+          <Button slot="footer" variant="secondary" onClick={() => setHistoryDialog(null)}>Cancel</Button>
+          <Button slot="footer" disabled={historyConfirm?.kind === "restore" ? !diagram.canRestore : !diagram.canMutateHistory || !versionName(historyConfirm?.kind === "create" ? historyConfirm.name : "")} onClick={submitHistory}>{historyConfirm?.kind === "restore" ? "Restore version" : "Create version"}</Button>
         </Modal>}
         {(access.status === 'loaded' || access.status === 'loading') && selected?.accessRole === 'OWNER' && shareKey === currentShareKey && !!shareKey &&
           <ShareDialog key={shareKey} projectId={selected.id} projectName={selected.name} api={client()} suspended={access.status !== 'loaded'} onClose={() => { setShareKey(''); queueMicrotask(() => shareButton.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus()); }} onUnauthorized={() => rejectSession(identity)} onAccessLost={() => { setShareKey(''); access.revalidate(); }} />}

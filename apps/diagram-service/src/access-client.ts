@@ -6,7 +6,7 @@ export type AccessOutcome = { outcome: 'ALLOWED'; role: ProjectRole } | { outcom
 
 const MAX_BYTES = 1024;
 
-async function readJson(response: Response): Promise<Record<string, unknown>> {
+export async function readJson(response: Response): Promise<Record<string, unknown>> {
   if (!response.body) throw new Error('Empty response');
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

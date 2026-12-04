@@ -15,6 +15,15 @@
       "dependsOn": ["build"],
       "continuous": true
     },
+    "deletion-worker": {
+      "command": "node dist/apps/diagram-service/src/deletion-worker.js",
+      "dependsOn": ["build"],
+      "continuous": true
+    },
+    "reconciliation-dry-run": {
+      "command": "node dist/apps/diagram-service/src/reconciliation-dry-run.js",
+      "dependsOn": ["build"]
+    },
     "typecheck": {
       "command": "tsc --noEmit -p apps/diagram-service/tsconfig.app.json",
       "dependsOn": ["prisma-generate"]

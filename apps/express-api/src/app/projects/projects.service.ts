@@ -3,6 +3,8 @@ import { getPrisma } from "../database/prisma";
 import type { Prisma } from "../../generated/prisma/client";
 import { randomUUID } from "node:crypto";
 import { validateProjectAccessGranted } from "@nx-learning/notification-events";
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { LIFECYCLE_SCHEMA_VERSION, PROJECT_DELETED, validateProjectDeleted } from "../../../../../libs/diagram-access/src";
 import { validateProjectDevelopmentTarget } from "../config/load-local";
 import { getRedis } from "../redis/redis-runtime";
 import { createSlidingWindowLimiter } from "../redis/sliding-window-limiter";
@@ -222,6 +224,30 @@ export async function renameProject(
     select,
   });
 }
+/**
+ * Feature 13.06 R8. With PROJECT_LIFECYCLE_OUTBOX_ENABLED=true (isolated test profile only) the owner-scoped deletion and
+ * its PROJECT_DELETED event commit in one transaction, or neither does: success means deleted and durably recorded, not
+ * cleaned up. Kafka is never called here. Otherwise the existing behaviour is unchanged.
+ */
 export async function deleteProject(ownerId: string, id: string) {
-  await getPrisma().project.delete({ where: { id, ownerId } });
+  if (process.env.PROJECT_LIFECYCLE_OUTBOX_ENABLED !== 'true') {
+    await getPrisma().project.delete({ where: { id, ownerId } });
+    return;
+  }
+  if (process.env.ARCHLOOM_DATABASE_PROFILE !== 'test' || process.env.RUN_DATABASE_TESTS !== '1')
+    throw new Error('Project lifecycle capture requires the isolated test profile');
+  await getPrisma().$transaction(async tx => {
+    const identity = await tx.$queryRaw<Array<{ current_database: string; current_user: string }>>`SELECT current_database(), current_user`;
+    if (identity.length !== 1 || identity[0].current_database !== 'archloom_test' || identity[0].current_user !== 'archloom_project_test') throw new Error('Invalid project database identity');
+    // Collaborators cascade as before; P2025 (not found or not the owner) rolls back and stays a 404.
+    await tx.project.delete({ where: { id, ownerId } });
+    const occurredAt = new Date();
+    const event = validateProjectDeleted({ eventId: randomUUID(), eventType: PROJECT_DELETED, schemaVersion: LIFECYCLE_SCHEMA_VERSION, projectId: id.toLowerCase(), occurredAt: occurredAt.toISOString() }, id.toLowerCase());
+    try {
+      await tx.projectLifecycleOutbox.create({ data: { eventId: event.eventId, projectId: event.projectId, eventType: event.eventType, environment: 'isolated-test', payload: { ...event }, occurredAt }, select: { eventId: true } });
+    } catch {
+      // Never reported as a slug conflict or success: the deletion is rolled back with it.
+      throw new Error('LIFECYCLE_OUTBOX_INSERT_FAILED');
+    }
+  });
 }

@@ -81,6 +81,16 @@
       "dependsOn": ["prisma-generate"],
       "outputs": ["{workspaceRoot}/dist/apps/express-api-outbox"]
     },
+    "lifecycle-build": {
+      "command": "webpack --config apps/express-api/webpack.lifecycle.config.js --mode production",
+      "dependsOn": ["prisma-generate"],
+      "outputs": ["{workspaceRoot}/dist/apps/express-api-lifecycle"]
+    },
+    "lifecycle-publisher": {
+      "command": "node dist/apps/express-api-lifecycle/main.js",
+      "dependsOn": ["lifecycle-build"],
+      "continuous": true
+    },
     "outbox": {
       "command": "node dist/apps/express-api-outbox/main.js",
       "dependsOn": ["outbox-build"],

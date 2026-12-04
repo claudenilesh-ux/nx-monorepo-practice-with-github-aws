@@ -2,7 +2,7 @@ import express from 'express';
 import { generateKeyPairSync } from 'node:crypto';
 import { AddressInfo } from 'node:net';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { AccessRequest, signDiagramToken } from '../../../../../libs/diagram-access/src';
+import { AccessRequest, signDiagramToken, signExistenceToken } from '../../../../../libs/diagram-access/src';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { signServiceToken } from '../../../../../libs/notification-events/src/service-token';
 import { diagramAccessRouter, diagramPublicKeys, internalDiagramRouter } from './diagram-access';
@@ -13,17 +13,18 @@ const diagram = pair();
 const notification = pair();
 const request: AccessRequest = { userId: 'user_abc123', projectId: '345f7565-345f-41aa-8d02-452243fd1c00', action: 'WRITE' };
 const resolveRole = jest.fn<Promise<string>, [string, string]>();
+const projectExists = jest.fn<Promise<boolean>, [string]>();
 let server: ReturnType<express.Express['listen']>;
 let base: string;
 
 beforeAll(async () => {
   const app = express();
-  app.use('/internal/v1/diagram-access', diagramAccessRouter({ keys: { diagram: diagram.publicKey }, resolveRole }));
+  app.use('/internal/v1/diagram-access', diagramAccessRouter({ keys: { diagram: diagram.publicKey }, resolveRole, projectExists }));
   server = await new Promise((ready) => { const listener = app.listen(0, '127.0.0.1', () => ready(listener)); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/internal/v1/diagram-access/resolve`;
 });
 afterAll(() => { server.closeAllConnections(); server.close(); });
-beforeEach(() => resolveRole.mockReset().mockResolvedValue('OWNER'));
+beforeEach(() => { resolveRole.mockReset().mockResolvedValue('OWNER'); projectExists.mockReset().mockResolvedValue(true); });
 
 const token = (bound: AccessRequest = request) => signDiagramToken(bound, diagram.privateKey, 'diagram');
 const post = (body: unknown, bearer: string | null = token(), type = 'application/json') =>
@@ -177,5 +178,27 @@ describe('isolated-test keys and the database profile', () => {
   });
   it('keeps the normal lookup for ordinary keys', async () => {
     expect(await call(ordinary, local, 'diagram-local', { found })).toEqual({ status: 200, inside: 0, outside: 1, transactions: 0 });
+  });
+});
+
+describe('13.06 existence endpoint', () => {
+  const projectId = request.projectId;
+  const exists = (body: unknown, bearer: string | null) => fetch(base.replace('/resolve', '/exists'), { method: 'POST', headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, body: JSON.stringify(body) });
+  it('answers existence for a token bound to that project only', async () => {
+    const yes = await exists({ projectId }, signExistenceToken({ projectId }, diagram.privateKey, 'diagram'));
+    expect(yes.status).toBe(200);
+    expect(await yes.json()).toEqual({ projectId, exists: true });
+    projectExists.mockResolvedValue(false);
+    expect(await (await exists({ projectId }, signExistenceToken({ projectId }, diagram.privateKey, 'diagram'))).json()).toEqual({ projectId, exists: false });
+  });
+  it('never accepts a resolve token, a foreign key or another project, and fails closed', async () => {
+    expect((await exists({ projectId }, token())).status).toBe(401);
+    expect((await exists({ projectId }, signExistenceToken({ projectId }, notification.privateKey, 'diagram'))).status).toBe(401);
+    expect((await exists({ projectId: '345f7565-345f-41aa-8d02-452243fd1c01' }, signExistenceToken({ projectId }, diagram.privateKey, 'diagram'))).status).toBe(401);
+    expect((await exists({ projectId, extra: 1 }, signExistenceToken({ projectId }, diagram.privateKey, 'diagram'))).status).toBe(400);
+    expect((await post(request, signExistenceToken({ projectId }, diagram.privateKey, 'diagram'))).status).toBe(401); // and not the other way round
+    expect(projectExists).not.toHaveBeenCalled();
+    projectExists.mockRejectedValue(new Error('db down'));
+    expect((await exists({ projectId }, signExistenceToken({ projectId }, diagram.privateKey, 'diagram'))).status).toBe(503);
   });
 });
