@@ -34,3 +34,18 @@ Screenshots: `tablet-768-back-dialog.png`, `mobile-390-back-dialog.png`, `tablet
 Screenshot: `desktop-1440-back-inflight-dialog.png` (step 2; existing V02 discard dialog over the unknown-outcome card).
 
 Limits: CDP-driven Back grants activation, so a "no interaction" press can only be emulated with page-timed traversals (step 5). The pure pending-autosave state (inside the 1,500 ms debounce) and unresolved checkpoint/restore are covered by controller-level tests (`editor-persistence.spec.tsx` 13.07 block, `editor-history.spec.tsx`) rather than the browser.
+
+## Final smoke test after the G1 correction (2026-12-04, head `7722ba3`)
+
+Rebuilt isolated stack (Project 3911, Diagram 3913, Next 3000), live test database identities verified first, Clerk development Owner, synthetic projects A and B, Chrome 158. History traversals, button presses and sidebar selection were driven by page script.
+
+| Step | Action | Observed | Result |
+|---|---|---|---|
+| S1 | Clean A: Back, Forward | B then A, no dialog | PASS |
+| S2 | Edit A, Back, wait, Stay here | dialog, path stays A, no write while asked; draft kept and autosaved afterwards (one PUT) | PASS |
+| S3 | Edit A, Back, Leave and discard, Forward | arrives on B; A shows only the stored node; no further write | PASS |
+| S4 | G1: two confirmed traversals held open by a wrapper around `traverseTo`: first confirmed, A reselected, edited again, second confirmed; then fail the first | still given up, no reload (stale failure ignored) | PASS |
+| S5 | Fail the second | A reloaded from the server, editable, stored node only, no write | PASS |
+| S6 | Edit A, select B in the sidebar, Leave and discard, then Back, Forward, Back | dialog, then clean navigation without questions; no further write | PASS |
+
+The failures in S4 and S5 are genuine Chrome `InvalidStateError` rejections obtained by asking the real API for an unknown key; the wrapper only delays them. Console: the corresponding unhandled `finished` rejections (see the report), Clerk development warnings and unresolved Clerk probe hosts. Screenshot of the final state: `desktop-final-smoke.png`. The synthetic records are retained. The isolated services were stopped afterwards.

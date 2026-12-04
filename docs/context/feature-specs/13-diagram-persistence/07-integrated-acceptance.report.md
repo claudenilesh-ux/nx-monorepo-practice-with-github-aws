@@ -5,7 +5,7 @@
 - Approved spec commit SHA: `06d07b97b0607ac1ca86de3f512b2b1cbb76807b` (blob `62a52f55beb487a7c28405c0e97d5d7bcfd0031a`)
 - Integration branch: `dev`; feature branch `feature/diagram-integrated-acceptance`
 - Implementation status: IMPLEMENTED, locally verified; hosted CI, Codex review and correction accounting are recorded in the PR
-- Acceptance: PENDING (developer functional and visual acceptance, V6). Ordinary local activation: NOT EXECUTED, needs separate authorization.
+- Acceptance: ACCEPTED, scoped functional and visual (developer, 2026-12-04), see Developer acceptance. D18 invitation UI pending. Ordinary local activation: NOT EXECUTED, needs separate authorization.
 
 ## TASK ANALYSIS (task-policy.mjs analyze, before the first edit)
 
@@ -61,14 +61,14 @@ Not independently verified for 13.01–13.04: hosted CI (none existed); those co
 | D14, D15 | `activation.spec`, `diagram-access.spec`, `diagram-api.spec`, `lifecycle-publisher.spec`, launcher tests (fixtures) | PASS; real ordinary activation NOT RUN |
 | D16 | `lifecycle-guard.spec`, `projects.service.spec`, launcher ordering test | PASS |
 | D17 | Runbook below; read-only current-state check | PASS |
-| D18 | Full suites; browser create, switch, delete; invite service path with the real local Redis limiter 3/3 (`lookup-limit.integration`, database stubbed); invite UI on the isolated stack NOT RUN | PARTIAL, see Sharing invite evidence |
-| D19 | See Verification; hosted gitleaks secret scan passed at `b98f9c3`; local gitleaks NOT RUN (not installed) | PASS, secret scan hosted only |
-| D20 | Hosted CI and native Codex review at `b98f9c3`; later revisions in PR #43 | PASS at `b98f9c3` |
+| D18 | Full suites; browser create, switch, delete; invite service path with the real local Redis limiter 3/3 (`lookup-limit.integration`, database stubbed); invite UI on the isolated stack NOT RUN | PARTIAL: invitation UI pending until controlled ordinary local activation in mock email mode (developer decision), see Sharing invite evidence |
+| D19 | See Verification; hosted gitleaks secret scan passed at `7722ba3`; local gitleaks NOT RUN (not installed) | PASS, secret scan hosted only |
+| D20 | Hosted CI and native Codex review at `7722ba3`; the head reconciled with `dev` is recorded in PR #43 | PASS at `7722ba3` |
 | D21 | This report, tracker, index | PASS |
 | V1–V3 | Existing dialog and contracts; 1440×900, 768×1024, 390×844 | PASS |
 | V4 | Escape/focus and overflow at tablet and mobile | PASS |
 | V5 | Save, autosave, History in the integrated run; 13.05/13.06 captures reused | PASS |
-| V6 | Developer acceptance | NOT RUN |
+| V6 | Developer scoped acceptance 2026-12-04, conditional on a final navigation smoke test; that test passed | PASS |
 
 ## Verification
 
@@ -79,11 +79,12 @@ Not independently verified for 13.01–13.04: hosted CI (none existed); those co
 
 ## Sharing invite evidence (D18)
 
-The isolated test profile never enables Redis (`loadRedisConfig` returns nothing outside the local profile), so the invite limiter fails closed with 503 `RATE_LIMIT_UNAVAILABLE` there. Running the invite UI would need either that safeguard changed or writes to the ordinary database; neither was done. 13.07 changes no sharing route, sharing UI or limiter code (in `projects.service.ts` only deletion changed). Evidence available: sharing unit and route tests, and the invite service path against the real local Redis with a stubbed database. Editor and Viewer grants in the integrated run were inserted synthetically into `archloom_test`. Accepting D18 on this evidence, or checking one invite by hand after activation, is the developer's decision.
+The isolated test profile never enables Redis (`loadRedisConfig` returns nothing outside the local profile), so the invite limiter fails closed with 503 `RATE_LIMIT_UNAVAILABLE` there. Running the invite UI would need either that safeguard changed or writes to the ordinary database; neither was done. 13.07 changes no sharing route, sharing UI or limiter code (in `projects.service.ts` only deletion changed). Evidence available: sharing unit and route tests, and the invite service path against the real local Redis with a stubbed database. Editor and Viewer grants in the integrated run were inserted synthetically into `archloom_test`. Developer decision 2026-12-04: invitation UI verification stays pending until controlled ordinary local activation in mock email mode.
 
 ## Known limitations
 
-- Back/Forward protection is limited as described under Back/Forward protection boundary.
+- Back/Forward protection is limited as described under Back/Forward protection boundary; verified in Chrome only (accepted for V1).
+- A failed confirmed traversal also logs `Uncaught (in promise) InvalidStateError` to the console; recovery works.
 - The ordinary local preflight and launcher path are verified with fixtures only until activation is authorized.
 - Retained synthetic data stays; no historical orphan cleanup.
 
@@ -194,3 +195,11 @@ Correction round 3 of 3:
 - P2, confirmed: ownership was inferred from `CREATE`, so a role owning the database or `public` with its own `CREATE` revoked passed. The preflight now rejects any owner dependency of the role (`pg_shdepend`: database, schema, relation, function, type). Detected on the test database for database and schema ownership with `CREATE` revoked, inside rolled-back transactions; the isolated roles and, read-only, the two existing ordinary roles hold none.
 
 Verification: launcher 14/14; `git diff --check` clean. Later results are recorded in PR #43.
+
+## Developer acceptance (2026-12-04)
+
+- Scoped Feature 13.07 functional and visual acceptance approved, subject to a focused final navigation smoke test after the G1 correction. The smoke test passed (`07-evidence/browser-back-forward.md`, final smoke test), at reviewed head `7722ba3d2a7051a6fe50abeb4e88e2705fb6e142`.
+- The documented Navigation API and Chrome-only verification limitations are accepted for V1.
+- D18 invitation UI verification remains pending until controlled ordinary local activation in mock email mode.
+- Not authorized: ordinary database migrations, grants, topic provisioning, persistence activation, Feature 13A.
+- Observed in the smoke test, non-blocking, not changed (3 of 3 correction rounds used): when a confirmed traversal fails, the browser's second promise (`finished`) is left unhandled and logs `Uncaught (in promise) InvalidStateError` to the console. The editor handles `committed` and recovers.
