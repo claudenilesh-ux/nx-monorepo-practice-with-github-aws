@@ -186,3 +186,11 @@ Correction round 2 of 3 (developer's final independent review follow-up, reviewe
 - G3, confirmed gap, fixed: the preflight did not bound the cleanup role and checked no role attribute, membership or ownership. It now rejects any of those for all three roles, any public-schema table privilege beyond the grant script for both Diagram roles (including column grants), and `DELETE`, `TRUNCATE`, `REFERENCES` or `TRIGGER` on the lifecycle outbox for the Project role. The preflight SQL was run against the local Postgres: no finding for the three isolated test roles; a `TRUNCATE` grant, an extra column `UPDATE` grant and a role membership were each detected inside rolled-back transactions on the test database; the two existing ordinary roles show no attribute, membership or ownership finding (read-only). The full ordinary preflight remains NOT RUN.
 
 Verification: next-app 310/310; launcher 14/14; typecheck and lint on changed app files clean; Next build pass; `git diff --check` clean. Under very high machine load from unrelated builds, launcher tests with fixed 10 s waits failed (1, then 5) and passed on rerun. Lint of `tools/dev-archloom.test.cjs` reports 2 existing `no-useless-escape` errors on an unchanged line. Express and Diagram sources are unchanged in this round.
+
+Round 2 head `d178f4ba4882f4d73f18df3efa55b774f0f0cf50`: hosted CI run 47360889783 passed (secret scan, quality checks, gate); native Codex review raised 1 P2.
+
+Correction round 3 of 3:
+
+- P2, confirmed: ownership was inferred from `CREATE`, so a role owning the database or `public` with its own `CREATE` revoked passed. The preflight now rejects any owner dependency of the role (`pg_shdepend`: database, schema, relation, function, type). Detected on the test database for database and schema ownership with `CREATE` revoked, inside rolled-back transactions; the isolated roles and, read-only, the two existing ordinary roles hold none.
+
+Verification: launcher 14/14; `git diff --check` clean. Later results are recorded in PR #43.

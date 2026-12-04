@@ -134,7 +134,9 @@ const ADMINISTRATIVE_ROLE = `SELECT (rolsuper OR rolcreatedb OR rolcreaterole OR
   EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid) AS member,
   (has_database_privilege(current_database(), 'CREATE')
     OR EXISTS (SELECT 1 FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' AND has_schema_privilege(oid, 'CREATE'))
-    OR EXISTS (SELECT 1 FROM pg_class WHERE relowner = r.oid AND relnamespace = 'public'::regnamespace)) AS ddl
+    -- Owner dependencies, not privileges: an owner may revoke its own CREATE and still drop or re-grant. Covers the
+    -- database (and with it public through pg_database_owner), schemas, relations, functions and types.
+    OR EXISTS (SELECT 1 FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass AND refobjid = r.oid AND deptype = 'o')) AS ddl
   FROM pg_roles r WHERE rolname = current_user`;
 // $1: allowed privileges by table. $2: the one table to inspect, or NULL for every table of the public schema.
 const EXCESS_PRIVILEGE = `SELECT c.relname AS "table", p AS privilege FROM pg_class c
