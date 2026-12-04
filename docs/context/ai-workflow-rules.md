@@ -10,6 +10,7 @@ Spec-driven incremental development. Read all six context documents before work.
 2. State exact objective, scope, target paths, exclusions, test targets and expected results before editing. Work one verifiable unit at a time.
 3. Reuse existing files and components. Do not duplicate implementations, use workarounds, introduce dependencies or change unrelated files without approval.
 4. Record missing decisions in progress-tracker.md; do not implement ambiguous behavior. Do not overwrite developer changes or commit, push, deploy, delete resources or run paid services without explicit permission.
+5. Adaptive pipeline (Unit 08): before the first edit, show the TASK ANALYSIS from the "Task analysis" section of `.claude/skills/ai-review-loop/SKILL.md` (complexity and engineering risk judged separately; deterministic floor from `tools/ai-controller/task-policy.mjs`; FAST_TRACK, STANDARD or STRICT). Re-check the actual diff before each push; escalate verification automatically, but never widen scope or publication without approval.
 
 ## Mandatory visual design alignment
 
