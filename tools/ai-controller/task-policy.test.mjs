@@ -26,6 +26,12 @@ test('2 isolated button text change is FAST_TRACK only while the diff is literal
   for (const [a, b] of [['  const enabled = count > 0 && count < 10;', '  const enabled = count > 100 && count < 10;'], ['  return a>b&&c<d;', '  return a>x&&c<d;'],
     ['  <b>Save</b>', '  <i>Save</i>'], ["  title={'Save'}", '  title={save}'], ["  const t = 'a' + x + 'b';", "  const t = 'a' + y + 'b';"], ["  f('a', 1)", "  f('a', 2)"], ["  'it\\'s'", "  'it\\'s' + x"]])
     assert.equal(decide(low, [{path: file, patch: patch(a, b)}]), 'STANDARD', b);
+  // Codex finding 4796250703: apostrophes in JSX text, comments and regexes make quoting ambiguous.
+  for (const [a, b] of [["  <span>Don't {count > 0 ? 'items' : 'none'}</span>", "  <span>Don't {count > 100 ? 'items' : 'none'}</span>"],
+    ["  <p>Don't {c > 0} won't</p>", "  <p>Don't {c > 1} won't</p>"], ["  f<T>(a) + 1 // see </b>", "  f<T>(a) + 2 // see </b>"],
+    ["  ok = /'/.test(s) && n > 0 // '", "  ok = /'/.test(s) && n > 9 // '"]])
+    assert.equal(decide(low, [{path: file, patch: patch(a, b)}]), 'STANDARD', b);
+  assert.equal(decide(low, [{path: file, patch: patch("  <p>Don't save</p>", "  <p>Don't store</p>")}]), 'FAST_TRACK');
   for (const [a, b] of [['  <p className="x">Save your work</p>', '  <p className="x">Save your diagram</p>'], ['  <span>Delete</span>', '  <span>Remove</span>'],
     ['  placeholder="Project name"', '  placeholder="Diagram name"'], ["  t('Save changes')", "  t('Save all changes')"]])
     assert.equal(decide(low, [{path: file, patch: patch(a, b)}]), 'FAST_TRACK', b);
