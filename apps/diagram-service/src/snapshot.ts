@@ -46,14 +46,9 @@ function list(value: unknown, max: number): unknown[] {
 
 function addUnique(set: Set<string>, value: string) { must(!set.has(value)); set.add(value); }
 
-/** Returns a rebuilt request holding only the approved fields, in a fixed order; array order is kept. Throws on anything else. */
-export function validateSaveRequest(body: unknown): SaveRequest {
-  const request = exact(body, ['operationId', 'expectedRevision', 'schemaVersion', 'snapshot']);
-  const operationId = uuid(request.operationId);
-  const expectedRevision = request.expectedRevision;
-  must(typeof expectedRevision === 'number' && Number.isInteger(expectedRevision) && expectedRevision >= 0 && expectedRevision <= MAX_EXPECTED_REVISION);
-  must(request.schemaVersion === SCHEMA_VERSION);
-  const graph = exact(request.snapshot, ['nodes', 'edges']);
+/** Rebuilds a graph holding only the approved fields, in a fixed order; array order is kept. Throws on anything else. */
+export function validateSnapshot(value: unknown): Snapshot {
+  const graph = exact(value, ['nodes', 'edges']);
 
   const nodeIds = new Set<string>();
   const nodes = list(graph.nodes, MAX_NODES).map((item): SnapshotNode => {
@@ -78,8 +73,55 @@ export function validateSaveRequest(body: unknown): SaveRequest {
     addUnique(connections, `${source}>${target}`); // directed, so the reverse edge and cycles are allowed
     return { id, source, target, sourceHandle: 'out', targetHandle: 'in' };
   });
+  return { nodes, edges };
+}
 
-  return { operationId, expectedRevision: expectedRevision + 0, schemaVersion: SCHEMA_VERSION, snapshot: { nodes, edges } };
+function revision(value: unknown, min: number): number {
+  must(typeof value === 'number' && Number.isInteger(value) && value >= min && value <= MAX_EXPECTED_REVISION);
+  return value + 0;
+}
+
+/** Returns a rebuilt request holding only the approved fields, in a fixed order; array order is kept. Throws on anything else. */
+export function validateSaveRequest(body: unknown): SaveRequest {
+  const request = exact(body, ['operationId', 'expectedRevision', 'schemaVersion', 'snapshot']);
+  const operationId = uuid(request.operationId);
+  const expectedRevision = revision(request.expectedRevision, 0);
+  must(request.schemaVersion === SCHEMA_VERSION);
+  return { operationId, expectedRevision, schemaVersion: SCHEMA_VERSION, snapshot: validateSnapshot(request.snapshot) };
+}
+
+export const MAX_VERSION_NAME = 100;
+export interface CreateVersionRequest { operationId: string; expectedRevision: number; name: string }
+export interface RestoreRequest { operationId: string; expectedRevision: number }
+
+/** A2: required, trimmed, 1-100 characters, no control characters. The trimmed name is what is stored and fingerprinted. */
+export function validateCreateVersionRequest(body: unknown): CreateVersionRequest {
+  const request = exact(body, ['operationId', 'expectedRevision', 'name']);
+  must(typeof request.name === 'string' && request.name.length <= 1000);
+  const name = request.name.trim();
+  // eslint-disable-next-line no-control-regex
+  must([...name].length >= 1 && [...name].length <= MAX_VERSION_NAME && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(name));
+  return { operationId: uuid(request.operationId), expectedRevision: revision(request.expectedRevision, 1), name };
+}
+
+export function validateRestoreRequest(body: unknown): RestoreRequest {
+  const request = exact(body, ['operationId', 'expectedRevision']);
+  return { operationId: uuid(request.operationId), expectedRevision: revision(request.expectedRevision, 1) };
+}
+
+/** Canonical lowercase UUID path parameter, or throws. */
+export const canonicalId = (value: unknown): string => uuid(typeof value === 'string' ? value.toLowerCase() : value);
+
+const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+/** Checkpoint creation has its own operation namespace (the version table); the kind keeps it apart from saves anyway. */
+export function createVersionFingerprint(actorId: string, projectId: string, request: CreateVersionRequest): string {
+  return sha256(['CREATE_VERSION', actorId, projectId, request.operationId, request.expectedRevision, request.name]);
+}
+
+/** Restore shares the save receipt namespace, so its fingerprint carries the kind and version: never equal to a save's. */
+export function restoreFingerprint(actorId: string, projectId: string, versionId: string, request: RestoreRequest): string {
+  return sha256(['RESTORE_VERSION', actorId, projectId, request.operationId, request.expectedRevision, versionId]);
 }
 
 /** SHA-256 over a validated request. validateSaveRequest fixes the key order, so equal requests serialize identically. */

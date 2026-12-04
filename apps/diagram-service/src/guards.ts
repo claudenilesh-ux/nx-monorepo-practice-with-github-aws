@@ -10,14 +10,18 @@ const errors = {
   UNAUTHORIZED: [401, 'Authentication required'],
   FORBIDDEN: [403, 'You do not have permission for this action'],
   PROJECT_NOT_FOUND: [404, 'Project not found'],
+  VERSION_NOT_FOUND: [404, 'Version not found'],
   REVISION_CONFLICT: [409, 'The diagram has changed since it was loaded'],
   IDEMPOTENCY_KEY_REUSED: [409, 'This operation ID was already used for a different save'],
+  VERSION_LIMIT_REACHED: [409, 'This project already has the maximum number of versions'],
+  DIAGRAM_NOT_SAVED: [409, 'Save the diagram before creating a version'],
   PAYLOAD_TOO_LARGE: [413, 'Request body is too large'],
   ACCESS_UNAVAILABLE: [503, 'Authorization is unavailable'],
   DIAGRAM_UNAVAILABLE: [503, 'Diagram storage is unavailable'],
 } as const;
 
-export function fail(response: Response, code: keyof typeof errors, details: { currentRevision?: number } = {}) {
+export type ErrorCode = keyof typeof errors;
+export function fail(response: Response, code: ErrorCode, details: { currentRevision?: number } = {}) {
   const [status, message] = errors[code];
   response.status(status).json({ error: { code, message, ...details } });
 }
@@ -36,7 +40,7 @@ export function userGuard({ publishableKey, secretKey, origin, jwtKey }: AccessC
       response.vary('Origin');
       if (request.get('Origin') === origin) {
         response.set('Access-Control-Allow-Origin', origin);
-        response.set('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+        response.set('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
         response.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
       }
       if (request.method === 'OPTIONS') { response.sendStatus(204); return; }

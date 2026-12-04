@@ -65,3 +65,26 @@ model ProjectOutbox {
   @@index([status, nextAttemptAt])
   @@index([status, leaseExpiresAt])
 }
+
+/// Feature 13.06: project lifecycle events (PROJECT_DELETED). Separate from the notification ProjectOutbox; no FK to the
+/// deleted project. Identity, payload, environment and occurredAt are immutable (trigger in the migration).
+model ProjectLifecycleOutbox {
+  eventId        String              @id @db.Uuid
+  projectId      String              @unique @db.Uuid
+  eventType      String
+  environment    String
+  payload        Json
+  occurredAt     DateTime            @db.Timestamptz(3)
+  status         ProjectOutboxStatus @default(PENDING)
+  attemptCount   Int                 @default(0)
+  nextAttemptAt  DateTime            @default(now()) @db.Timestamptz(3)
+  claimToken     String?             @db.Uuid
+  leaseExpiresAt DateTime?           @db.Timestamptz(3)
+  lastErrorCode  String?             @db.VarChar(64)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime            @default(now()) @db.Timestamptz(3)
+  publishedAt    DateTime?           @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@index([status, leaseExpiresAt])
+}

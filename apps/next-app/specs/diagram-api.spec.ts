@@ -134,3 +134,26 @@ it('does not send a request whose caller gave up while the token was loading', a
   await new Promise(resolve => setTimeout(resolve));
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+/* Feature 13.06 history endpoints. */
+const vid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const meta = (n: number) => ({ id: vid(900 + n), versionNumber: n, sourceRevision: 1, name: `v${n}`, createdBy: 'user_a', createdAt: '2026-12-04T10:00:00.000Z' });
+describe('DiagramApi history', () => {
+  it('accepts only a newest-first list within the cap', async () => {
+    answer(200, { versions: [meta(2), meta(1)] });
+    await expect(api().listVersions(projectId, new AbortController().signal)).resolves.toEqual([meta(2), meta(1)]);
+    jest.restoreAllMocks(); answer(200, { versions: [meta(1), meta(2)] });
+    await expect(api().listVersions(projectId, new AbortController().signal)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+  it('requires 201 and the requested name and revision for a creation', async () => {
+    const request = { operationId: vid(1), expectedRevision: 1, name: 'v1' };
+    answer(201, meta(1));
+    await expect(api().createVersion(projectId, request, new AbortController().signal)).resolves.toEqual(meta(1));
+    jest.restoreAllMocks(); answer(200, meta(1));
+    await expect(api().createVersion(projectId, request, new AbortController().signal)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  });
+  it('maps the version error contract', async () => {
+    answer(404, { error: { code: 'VERSION_NOT_FOUND', message: 'Version not found' } });
+    await expect(api().getVersion(projectId, vid(901), new AbortController().signal)).rejects.toMatchObject({ code: 'VERSION_NOT_FOUND' });
+  });
+});

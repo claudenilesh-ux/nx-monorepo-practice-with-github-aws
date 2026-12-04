@@ -2,9 +2,9 @@ import express from 'express';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { AddressInfo } from 'node:net';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { AccessRequest, signDiagramToken } from '../../../../../libs/diagram-access/src';
+import { AccessRequest, signDiagramToken, signExistenceToken } from '../../../../../libs/diagram-access/src';
 import { disconnectPrisma, getPrisma } from '../database/prisma';
-import { internalDiagramRouter, isolatedRole } from './diagram-access';
+import { internalDiagramRouter, isolatedExists, isolatedRole } from './diagram-access';
 import { changeProjectAccess, revokeProjectAccess } from './projects.service';
 
 const integration = process.env.RUN_DATABASE_TESTS === '1' ? describe : describe.skip;
@@ -61,5 +61,18 @@ integration('diagram access resolution with isolated database (synthetic users)'
     for (const wrong of [{ ...expected, database: 'archloom' }, { ...expected, role: 'archloom_project_dev' }]) {
       await expect(isolatedRole(getPrisma(), owner, project.id, wrong)).rejects.toThrow('Unexpected project database identity');
     }
+  });
+  it('13.06: proves existence independently of any user, and stops on a wrong live identity', async () => {
+    const project = await getPrisma().project.create({ data: { ownerId: owner, name: 'Diagram existence', slug: `test-${randomUUID()}` } });
+    const exists = async (projectId: string) => {
+      const response = await fetch(base.replace('/resolve', '/exists'), { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${signExistenceToken({ projectId }, privateKey, 'isolated-test-spec')}` }, body: JSON.stringify({ projectId }) });
+      return [response.status, await response.json()];
+    };
+    expect(await exists(project.id)).toEqual([200, { projectId: project.id, exists: true }]);
+    const missing = randomUUID();
+    expect(await exists(missing)).toEqual([200, { projectId: missing, exists: false }]);
+    await getPrisma().project.delete({ where: { id: project.id } });
+    expect(await exists(project.id)).toEqual([200, { projectId: project.id, exists: false }]);
+    await expect(isolatedExists(getPrisma(), missing, { database: 'archloom', role: 'archloom_project_test' })).rejects.toThrow('Unexpected project database identity');
   });
 });

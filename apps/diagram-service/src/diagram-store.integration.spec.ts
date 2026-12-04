@@ -81,7 +81,11 @@ describe('fixture write guard', () => {
       FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace ORDER BY 1`;
     expect(tables).toEqual([
       { name: 'Diagram', owner: false, granted: ['SELECT', 'INSERT'] },
+      // 13.06: markers read-only, quarantine not at all, versions insert-only.
+      { name: 'DiagramDeletionQuarantine', owner: false, granted: [] },
+      { name: 'DiagramDeletionTombstone', owner: false, granted: ['SELECT'] },
       { name: 'DiagramSaveOperation', owner: false, granted: ['SELECT', 'INSERT', 'DELETE'] },
+      { name: 'DiagramVersion', owner: false, granted: ['SELECT', 'INSERT'] },
       { name: '_prisma_migrations', owner: false, granted: [] },
     ]);
     const updatable = await one.prisma.$queryRaw<{ name: string }[]>`
@@ -353,7 +357,7 @@ describe('fixture write guard', () => {
       proxy.resume();
       expect(await until(async () => stalled.save(request(1)).then((result) => result.outcome === 'SAVED', () => false), 4000)).toBe(true);
       const results = await Promise.all(Array.from({ length: 6 }, () => stalled.load(projectId)));
-      expect(results.every((result) => result.revision === 2)).toBe(true);
+      expect(results.every((result) => 'revision' in result && result.revision === 2)).toBe(true);
       expect((await sessions(`${name}-s`)).every((session) => session.state === 'idle' && !session.holds)).toBe(true);
       expect((await counts()).receipts).toBe(2);
     } finally { await proxy.close(); }

@@ -40,3 +40,9 @@ export function expectedIdentity(url: string): { database: string; role: string 
   const target = parse(url);
   return { database: target.pathname.slice(1), role: decodeURIComponent(target.username) };
 }
+
+/** Feature 13.06 B6: the restricted role of the destructive lifecycle transaction, isolated test database only. */
+export const CLEANUP_TEST_ROLE = 'archloom_diagrams_cleanup_test';
+export function validateCleanupTarget(url: string, env: NodeJS.ProcessEnv): void {
+  validateTarget(url, TEST_DATABASE, CLEANUP_TEST_ROLE, env);
+}

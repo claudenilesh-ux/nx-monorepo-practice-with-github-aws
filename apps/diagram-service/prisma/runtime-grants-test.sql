@@ -1,6 +1,8 @@
--- Runtime grants for the isolated test role, applied by the administrator after the migration, with explicit approval.
+-- Runtime grants for the isolated test roles, applied by the administrator after the migrations, with explicit approval.
 -- The normal-development role (archloom_diagrams_dev) gets nothing until the 13.06 deletion lifecycle is accepted.
--- Deliberately absent: DELETE/TRUNCATE on "Diagram", UPDATE on receipts and on "projectId"/"createdAt", any "_prisma_migrations" access.
+-- API role: no DELETE/TRUNCATE on "Diagram" or "DiagramVersion", no UPDATE on receipts, versions or "projectId"/"createdAt",
+-- tombstones read only. Cleanup role (13.06 B6): the destructive lifecycle transaction only; no DDL, TRUNCATE or UPDATE.
+-- Re-running is harmless: GRANT is idempotent.
 \set ON_ERROR_STOP on
 SELECT current_database() = 'archloom_diagrams_test' AS is_test_database \gset
 \if :is_test_database
@@ -8,6 +10,11 @@ BEGIN;
 GRANT SELECT, INSERT ON public."Diagram" TO archloom_diagrams_test;
 GRANT UPDATE ("snapshot", "schemaVersion", "revision", "updatedAt", "updatedBy") ON public."Diagram" TO archloom_diagrams_test;
 GRANT SELECT, INSERT, DELETE ON public."DiagramSaveOperation" TO archloom_diagrams_test;
+GRANT SELECT, INSERT ON public."DiagramVersion" TO archloom_diagrams_test;
+GRANT SELECT ON public."DiagramDeletionTombstone" TO archloom_diagrams_test;
+
+GRANT SELECT, DELETE ON public."Diagram", public."DiagramSaveOperation", public."DiagramVersion" TO archloom_diagrams_cleanup_test;
+GRANT SELECT, INSERT ON public."DiagramDeletionTombstone", public."DiagramDeletionQuarantine" TO archloom_diagrams_cleanup_test;
 COMMIT;
 \else
 \warn 'Refused: not the isolated test database'

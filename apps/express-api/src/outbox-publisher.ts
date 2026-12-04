@@ -12,7 +12,7 @@ type OutboxDb = Pick<PrismaClient, '$queryRaw' | 'projectOutbox'>;
 
 type SenderProducer = Pick<KafkaJS.Producer, 'connect' | 'disconnect' | 'send'>;
 
-export function createReliableSender(create: () => SenderProducer, topic: string) {
+export function createReliableSender<E extends { projectId: string } = ProjectAccessGranted>(create: () => SenderProducer, topic: string, serialize: (event: E) => string = JSON.stringify) {
   let producer: SenderProducer | undefined;
   async function close() {
     if (!producer) return;
@@ -25,7 +25,7 @@ export function createReliableSender(create: () => SenderProducer, topic: string
     finally { if (timer) clearTimeout(timer); }
   }
   return {
-    async send(event: ProjectAccessGranted) {
+    async send(event: E) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let expired = false;
       try {
@@ -37,7 +37,7 @@ export function createReliableSender(create: () => SenderProducer, topic: string
               catch (error) { await close(); throw error; }
             }
             if (expired) return;
-            try { await producer.send({ topic, messages: [{ key: event.projectId, value: JSON.stringify(event) }] }); }
+            try { await producer.send({ topic, messages: [{ key: event.projectId, value: serialize(event) }] }); }
             catch (error) {
               if (error && typeof error === 'object' && 'fatal' in error && error.fatal === true) await close();
               throw error;

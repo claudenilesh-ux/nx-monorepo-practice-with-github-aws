@@ -49,6 +49,10 @@ The Project Service it points at must run in the isolated test profile (`RUN_DAT
 
 No setting enables it for normal development before Feature 13.06 is accepted. After a 503 the outcome of a save is unknown: repeat the identical request (same `operationId`) within 24 hours.
 
+## Version history and deletion (Feature 13.06, isolated tests only)
+
+Checkpoint routes: `POST|GET /api/projects/:projectId/diagram/versions`, `GET …/versions/:versionId`, `POST …/versions/:versionId/restore`. `nx run diagram-service:deletion-worker` consumes `PROJECT_DELETED` with the restricted cleanup role (`DIAGRAM_DELETION_WORKER=isolated-test`, `DIAGRAM_CLEANUP_DATABASE_URL`, disposable `archloom-test-*` topic and `archloom-diagram-deletion-test-*` group; `DIAGRAM_DELETION_INITIALIZE_GROUP=earliest` only for a new group). `nx run diagram-service:reconciliation-dry-run` classifies stored diagrams against the Project Service existence endpoint and changes nothing; cleanup of existing data needs separate approval.
+
 ## Tests
 
 `npx nx test diagram-service` runs the unit tests (including isolated failure fixtures: refused connection and a socket that never answers; no shared PostgreSQL interruption). Database tests are opt-in and use only the isolated test database, with the test URL kept in the ignored `.env.test.local`:

@@ -5,16 +5,20 @@
 import { KeyObject, createPrivateKey, createPublicKey, randomUUID, sign, verify } from 'node:crypto';
 
 export const RESOLVE_PATH = '/internal/v1/diagram-access/resolve';
+/** 13.06 A5: authoritative existence of a project, independent of any user's permission. Own scope; a resolve token never opens it. */
+export const EXISTS_PATH = '/internal/v1/diagram-access/exists';
 
 export type DiagramAction = 'READ' | 'WRITE';
 export type ProjectRole = 'OWNER' | 'EDITOR' | 'VIEWER';
 export type AccessRequest = { userId: string; projectId: string; action: DiagramAction };
+export type ExistenceRequest = { projectId: string };
 type Key = string | Buffer | KeyObject;
 
 const issuer = 'archloom-diagram-service';
 const audience = 'archloom-project-service';
 const subject = 'diagram-service';
 const scope = 'diagram:resolve';
+const existsScope = 'diagram:exists';
 
 export const isProjectId = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -29,6 +33,12 @@ export function validateAccessRequest(value: unknown): AccessRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3 ||
       !isUserId(v.userId) || !isProjectId(v.projectId) || (v.action !== 'READ' && v.action !== 'WRITE')) throw new Error('Invalid access request');
   return { userId: v.userId, projectId: v.projectId, action: v.action };
+}
+
+export function validateExistenceRequest(value: unknown): ExistenceRequest {
+  const v = value as ExistenceRequest;
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 1 || !isProjectId(v.projectId)) throw new Error('Invalid existence request');
+  return { projectId: v.projectId };
 }
 
 /** OWNER and EDITOR read and write, VIEWER reads; any other role or action is denied, whatever the types claim. */
@@ -48,14 +58,29 @@ const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('
 
 /** A 60 second RS256 token bound to exactly one user, project and action. */
 export function signDiagramToken(request: AccessRequest, key: Key, kid: string, now = Math.floor(Date.now() / 1000)): string {
+  return signClaims(scope, validateAccessRequest(request), key, kid, now);
+}
+/** The same 60 second token, bound to one project's existence question only. */
+export function signExistenceToken(request: ExistenceRequest, key: Key, kid: string, now = Math.floor(Date.now() / 1000)): string {
+  return signClaims(existsScope, validateExistenceRequest(request), key, kid, now);
+}
+function signClaims(tokenScope: string, bound: object, key: Key, kid: string, now: number): string {
   if (!isKeyId(kid)) throw new Error('Invalid key ID');
-  const claims = { iss: issuer, aud: audience, sub: subject, scope, jti: randomUUID(), iat: now, exp: now + 60, ...validateAccessRequest(request) };
+  const claims = { iss: issuer, aud: audience, sub: subject, scope: tokenScope, jti: randomUUID(), iat: now, exp: now + 60, ...bound };
   const input = `${encode({ alg: 'RS256', typ: 'JWT', kid })}.${encode(claims)}`;
   return `${input}.${sign('RSA-SHA256', Buffer.from(input), signingKey(key)).toString('base64url')}`;
 }
 
 /** Returns the request the token is bound to, or null. Ten seconds of clock tolerance, as for notification tokens. */
 export function verifyDiagramToken(token: string, keys: Record<string, Key>, now = Math.floor(Date.now() / 1000)): AccessRequest | null {
+  const c = verifyClaims(token, keys, scope, now);
+  try { return c && validateAccessRequest({ userId: c.userId, projectId: c.projectId, action: c.action }); } catch { return null; }
+}
+export function verifyExistenceToken(token: string, keys: Record<string, Key>, now = Math.floor(Date.now() / 1000)): ExistenceRequest | null {
+  const c = verifyClaims(token, keys, existsScope, now);
+  try { return c && validateExistenceRequest({ projectId: c.projectId }); } catch { return null; }
+}
+function verifyClaims(token: string, keys: Record<string, Key>, tokenScope: string, now: number): Record<string, unknown> | null {
   try {
     if (token.length > 4096) return null;
     const parts = token.split('.');
@@ -64,9 +89,10 @@ export function verifyDiagramToken(token: string, keys: Record<string, Key>, now
     if (!header || header.alg !== 'RS256' || header.typ !== 'JWT' || !isKeyId(header.kid) || !Object.prototype.hasOwnProperty.call(keys, header.kid)) return null;
     if (!verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), verificationKey(keys[header.kid]), Buffer.from(parts[2], 'base64url'))) return null;
     const c = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
-    if (!c || c.iss !== issuer || c.aud !== audience || c.sub !== subject || c.scope !== scope ||
+    if (!c || c.iss !== issuer || c.aud !== audience || c.sub !== subject || c.scope !== tokenScope ||
         typeof c.jti !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(c.jti) ||
         !Number.isSafeInteger(c.iat) || !Number.isSafeInteger(c.exp) || c.exp <= c.iat || c.exp - c.iat > 60 || c.iat > now + 10 || c.exp <= now - 10) return null;
-    return validateAccessRequest({ userId: c.userId, projectId: c.projectId, action: c.action });
+    return c;
   } catch { return null; }
 }
+export * from './project-lifecycle';
