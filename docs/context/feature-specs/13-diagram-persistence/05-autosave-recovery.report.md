@@ -12,7 +12,7 @@
 - Correction round 3 of 3 (final): the commit that adds the round-3 section below, on head `94a141f21559dd95321630c2ad646ed5cb5edc40` after merging `dev` `c3337ab6c83c8a4eb3f57a9a50cc631e163357ae` (merge `9b5c31a`, AI pipeline files only, no conflicts)
 - Report-only commits: the commits that record these SHAs
 - Implementation status: **COMPLETE** (local, isolated environment)
-- Acceptance: **PENDING**. Independent review is pending and V6 (developer visual acceptance) is not done.
+- Acceptance: **ACCEPTED (scoped local functional and visual)**. Developer accepted scoped local functional and visual acceptance (D1–D15, V1–V6), all three correction rounds and documented limitations on 2026-12-04. Final independent source review and native Codex review at `837b4c3bba34de1b4bdeb662999ade370952b3e1`; Codex completed with zero findings or unresolved findings. Hosted Archloom CI run [47292018356](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/actions/runs/47292018356) independently verified successful (secret scan, quality checks, gate); 254/254 frontend tests reported, affected next-app only, other projects skipped. PR #36 merged into `dev` at `24d90e4d11d3d5ea682d743df47d9aabeca648c3`; merged tree matches reviewed head. Ordinary persistence remains disabled; 13.06 deletion lifecycle acceptance and resolution or explicit acceptance of Browser Back/Forward draft loss required before activation. 13.06 and 13.07 not started.
 
 Local results below are agent-reported. Hosted CI results for the published head are recorded in the PR.
 
@@ -165,7 +165,7 @@ Approved references: UI-04 V03 and UI-07 V03, with the UI-07 V02 autosaved wordi
 | V3 | PASS | Clean, pending, saving, saved, autosaved, unknown, conflict, invalid at all three sizes; Viewer at all three; denial at desktop |
 | V4 | PASS with limitation | Dismissal measured at about 3,000 ms. At 768 wide Save and AI did not move across states. No horizontal overflow. Feedback is a `status` live region. Keyboard reached Save with a visible 2 px outline and Enter saved (checked again at 390). Escape closed the discard dialog. Screen reader output not checked |
 | V5 | PASS with deviations | See below |
-| V6 | **NOT RUN** | Developer visual acceptance pending |
+| V6 | ACCEPTED (scoped local) | Explicit developer acceptance 2026-12-04, including documented visual deviations and limitations |
 
 Evidence sheets: [desktop save states](05-evidence/01-save-states-desktop.png), [tablet and mobile save states](05-evidence/02-save-states-tablet-mobile.png), [recovery cards](05-evidence/03-recovery.png), [Viewer, denial, discard and focus](05-evidence/04-viewer-denied-discard-focus.png).
 
@@ -198,10 +198,10 @@ Test data: all synthetic projects (five through round 1, five in round 2), their
 
 ## Remaining issues
 
-- Independent review of the round-3 head and V6 developer visual acceptance are pending. Correction round 3 was the last automatic one: any further finding goes to the developer.
+- Independent review and V6 accepted on 2026-12-04. All three correction rounds consumed; no further automatic correction authorized.
 - Ordinary activation stays blocked: 13.06 deletion lifecycle, and Browser Back/Forward draft loss must be resolved or explicitly accepted.
 - A save already submitted may still commit after the user leaves.
-- While a navigation loads, the departing workspace is read-only: Save is disabled and the editing tools are hidden, briefly even on a fast navigation. If the navigation never arrives, selecting the project again restores it. No message explains the state. For V6.
+- While a navigation loads, the departing workspace is read-only: Save is disabled and the editing tools are hidden, briefly even on a fast navigation. If the navigation never arrives, selecting the project again restores it. No message explains the state. Accepted within isolated scope; future UX improvement.
 - Not exercised in the browser: physical touch and mouse drag, screen reader, same-tab account switch, 24-hour receipt expiry.
 
 ## Documentation and handoff
@@ -209,4 +209,11 @@ Test data: all synthetic projects (five through round 1, five in round 2), their
 - Tracker rows updated: feature 13 row, current-unit line, new section 3M
 - Next proposed unit: 13.06, not started
 - Ready for technical review: YES
-- Developer acceptance / merge authorization: PENDING
+- Developer acceptance / merge authorization: Developer accepted scoped local functional and visual acceptance (D1–D15, V1–V6), all three correction rounds and documented limitations on 2026-12-04. Final independent source review and native Codex review at `837b4c3bba34de1b4bdeb662999ade370952b3e1`; Codex completed with zero findings or unresolved findings. Hosted Archloom CI run [47292018356](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/actions/runs/47292018356) independently verified successful (secret scan, quality checks, gate); 254/254 frontend tests reported, affected next-app only, other projects skipped. PR #36 merged into `dev` at `24d90e4d11d3d5ea682d743df47d9aabeca648c3`; merged tree matches reviewed head. Ordinary persistence remains disabled; 13.06 deletion lifecycle acceptance and resolution or explicit acceptance of Browser Back/Forward draft loss required before activation. 13.06 and 13.07 not started.
+
+## Final acceptance evidence and retained limitations (2026-12-04)
+
+- Published screenshot sheets independently inspected; they predate the final correction. Round-3 captures remain local. Earlier title truncation, mobile off-screen nodes and drawer overlap retained; no new visual redesign accepted.
+- Browser and before/after execution evidence agent-reported; selected final-revision browser scenarios, integration/E2E, physical touch/mouse drag, screen reader, and same-tab account-switch runtime checks not run. No dedicated Codex security review. Native final review manually requested; this migrated PR is not proof of a fully automatic loop. STANDARD demonstration remains pending because the task escalated to STRICT.
+- Round 3 reported one additional retained synthetic diagram row; previous retained rows not independently recounted. No administrator cleanup authorized. A previously submitted save may still commit after departure.
+- Subscription/billing verification and notification receipt not independently established. No additional paid API execution reported.
