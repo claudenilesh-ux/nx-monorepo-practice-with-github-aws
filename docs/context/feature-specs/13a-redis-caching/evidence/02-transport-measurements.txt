@@ -1,0 +1,321 @@
+$ jest --config apps/diagram-service/jest.config.cts --runInBand --detectOpenHandles --testPathPatterns="src/cache/|shutdown"
+13A.02 transport measurements
+  offline: bypass in 0 ms; close while reconnecting 1 ms
+  sent command, 100 ms deadline: caller released after 102 ms
+  backpressure, 16 x 1 MiB SET: 3 written and retained, 13 removed unwritten and never sent
+  burst 100: 16 sent, 84 busy; after timeouts a second burst of 100 was all busy; 16 retained, 16,000 payload bytes
+  stall with 16 pending: slots freed after 2033 ms, ready again after 2043 ms
+  stall under 1 command/300 ms: new connection after 6518 ms
+  auth reply withheld: retried after 2117 ms, ready once answered
+  settings reply withheld: retried after 3011 ms, ready once answered
+  close with a reply 30 ms away: 133 ms (graceful)
+  close with a withheld reply: 1504 ms
+
+Test Suites: 1 skipped, 5 passed, 5 of 6 total
+Tests:       8 skipped, 54 passed, 62 total
+Snapshots:   0 total
+Time:        46.895 s, estimated 51 s
+Ran all test suites matching src/cache/|shutdown.
+
+====================================================================================================
+PUBLICATION FOLLOW-UP, G1: stalled connection recovery (Node v22.23.2, redis 6.4.0, local single runs)
+Build: esbuild apps/diagram-service/src/cache/client.ts --bundle --platform=node --format=cjs --packages=external
+Run: node stall-probe.cjs <silent|drip|slowread|timers>
+====================================================================================================
+
+[silent] limits {"pendingCommands":16,"connectTimeoutMs":1000,"socketTimeoutMs":2000,"pingIntervalMs":1000,"closeBudgetMs":1500}
+commands received on the stalled connection after the last reply byte: PING@1.00 s SET@2.98 s SET@4.96 s SET@6.94 s SET@8.92 s SET@10.90 s SET@12.88 s SET@14.86 s SET@16.84 s SET@18.82 s SET@20.80 s SET@22.78 s SET@24.76 s SET@26.74 s SET@28.73 s SET@30.71 s
+total 16; connection destroyed 32.71 s after the last reply byte (2.01 s after the last write)
+caller outcomes: {"timeout":15,"busy":1}; status after drop {"state":"reconnecting","pending":0,"pendingBytes":0,"reconnects":1}
+connection 2, CONFIG reply still withheld: state=reconnecting, get -> {"ok":false,"reason":"unavailable","uncertain":false}
+verified ready 33.21 s after the last reply byte; get -> {"ok":true,"value":null}
+connection 2 received: AUTH CONFIG GET
+process exited by itself 0 ms after cleanup
+exit 0
+21:55  up 12:06, 1 user, load averages: 70.26 74.79 64.25
+[drip] limits {"pendingCommands":16,"connectTimeoutMs":1000,"socketTimeoutMs":2000,"pingIntervalMs":1000,"closeBudgetMs":1500}
+t=20.00 s connections=1 state=ready pending=16 new get -> busy
+t=40.00 s connections=1 state=ready pending=16 new get -> busy
+t=60.00 s connections=1 state=ready pending=16 new get -> busy
+drip stopped at 60.00 s; connection destroyed 0.63 s later; pending=0
+process exited by itself 0 ms after cleanup
+exit 0
+21:56  up 12:07, 1 user, load averages: 32.29 63.13 60.60
+[slowread] limits {"pendingCommands":16,"connectTimeoutMs":1000,"socketTimeoutMs":2000,"pingIntervalMs":1000,"closeBudgetMs":1500}
+t=10.00 s connections=2 state=ready pending=0 server read 384 KiB
+t=20.00 s connections=2 state=ready pending=0 server read 832 KiB
+t=40.00 s connections=2 state=ready pending=0 server read 1599 KiB
+t=60.00 s connections=2 state=ready pending=0 server read 1599 KiB
+reading stopped at 60.00 s; 0.00 s later pending=0 state=ready
+process exited by itself 1 ms after cleanup
+exit 0
+21:57  up 12:08, 1 user, load averages: 20.88 53.24 57.04
+
+[timers] (separate run)
+terminal auth after a ready connection, before close(): state=failed; commands received in the next 2.5 s: 0; active timers: 0
+terminal auth, after close(): state=closed; commands received in the next 2.5 s: 0; active timers: 0
+terminal mismatch after a ready connection, before close(): state=failed; commands received in the next 2.5 s: 0; active timers: 0
+terminal mismatch, after close(): state=closed; commands received in the next 2.5 s: 0; active timers: 0
+close() of an idle ready connection: state=closed; commands received in the next 2.5 s: 0; active timers: 0
+close() with the keepalive PING unanswered took 1.50 s
+after that close(): state=closed; commands received in the next 2.5 s: 0; active timers: 0
+process exited by itself 0 ms after cleanup
+
+--- stall-probe.cjs ---
+// G1 probe: the unchanged cache/client.ts (esbuild bundle) and node-redis 6.4.0 against a scripted RESP server on an
+// ephemeral loopback port. Synthetic values only. Usage: node stall-probe.cjs <silent|drip|slowread|timers>
+const { createServer } = require('node:net');
+const { createCacheTransport, LIMITS } = require('./client.cjs');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const bulk = (v) => `$${Buffer.byteLength(v)}\r\n${v}\r\n`;
+const SETTINGS = ['maxmemory-policy', 'allkeys-lfu', 'appendonly', 'no', 'save', '', 'maxmemory', '67108864'];
+const s = { connections: 0, seen: [], stall: false, auth: '+OK\r\n', settings: SETTINGS, configDelay: 0, sockets: [], onCommand: () => {}, closed: [] };
+const server = createServer((socket) => {
+  const id = ++s.connections;
+  s.sockets.push(socket);
+  let buffer = Buffer.alloc(0);
+  socket.on('error', () => {});
+  socket.on('close', () => s.closed.push({ id, at: performance.now() }));
+  socket.on('data', (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    for (;;) {
+      const head = /^\*(\d+)\r\n/.exec(buffer.subarray(0, 32).toString('latin1'));
+      if (!head) return;
+      let at = head[0].length;
+      const args = [];
+      for (let i = 0; i < Number(head[1]); i++) {
+        const len = /^\$(\d+)\r\n/.exec(buffer.subarray(at, at + 32).toString('latin1'));
+        if (!len || buffer.length < at + len[0].length + Number(len[1]) + 2) return;
+        at += len[0].length;
+        args.push(buffer.subarray(at, at + Math.min(Number(len[1]), 64)).toString());
+        at += Number(len[1]) + 2;
+      }
+      buffer = buffer.subarray(at);
+      const name = args[0].toUpperCase();
+      s.seen.push({ id, name, at: performance.now() });
+      s.onCommand({ id, name, socket });
+      if (name === 'AUTH') { socket.write(s.auth); continue; }
+      if (name === 'CONFIG') {
+        const reply = typeof s.settings === 'string' ? s.settings : `*${s.settings.length}\r\n${s.settings.map(bulk).join('')}`;
+        setTimeout(() => { if (!socket.destroyed) socket.write(reply); }, s.configDelay);
+        continue;
+      }
+      if (s.stall && id === 1) continue;
+      socket.write(name === 'PING' ? '+PONG\r\n' : name === 'GET' ? '$-1\r\n' : '+OK\r\n');
+    }
+  });
+});
+const sec = (ms) => `${(ms / 1000).toFixed(2)} s`;
+const config = () => ({ host: '127.0.0.1', port: server.address().port, password: 'ab'.repeat(32), environment: 'test', namespace: 'synthetic', commandTimeoutMs: 100 });
+async function ready() {
+  const c = createCacheTransport(config(), () => {});
+  c.start();
+  while (c.status().state !== 'ready') await sleep(10);
+  return c;
+}
+
+const scenarios = {
+  // Worst case for a server that goes completely silent: stall right after a PING reply, writes spaced just under 2 s.
+  async silent() {
+    const cache = await ready();
+    const outcomes = [];
+    let t0;
+    let timer;
+    const write = () => { void cache.set(`k${outcomes.length}`, 'v', 1000).then((r) => outcomes.push(r.ok ? 'ok' : r.reason)); };
+    // First PING: answered, and the server goes silent right after that reply. Second PING: the writes start.
+    s.onCommand = ({ name }) => {
+      if (name !== 'PING') return;
+      if (!t0) { setImmediate(() => { t0 = performance.now(); s.stall = true; }); return; }
+      if (!timer) timer = setInterval(write, 1980);
+    };
+    s.configDelay = 0;
+    while (!t0) await sleep(10);
+    s.configDelay = 500;
+    while (!s.closed.some((c) => c.id === 1)) await sleep(10);
+    const dropped = performance.now();
+    clearInterval(timer);
+    const after = s.seen.filter((c) => c.id === 1 && c.at > t0);
+    console.log(`commands received on the stalled connection after the last reply byte: ${after.map((c) => `${c.name}@${sec(c.at - t0)}`).join(' ')}`);
+    console.log(`total ${after.length}; connection destroyed ${sec(dropped - t0)} after the last reply byte (${sec(dropped - after[after.length - 1].at)} after the last write)`);
+    await sleep(20);
+    const counts = {};
+    for (const o of outcomes) counts[o] = (counts[o] || 0) + 1;
+    console.log(`caller outcomes: ${JSON.stringify(counts)}; status after drop ${JSON.stringify(cache.status())}`);
+    while (!s.seen.some((c) => c.id === 2 && c.name === 'CONFIG')) await sleep(5);
+    await sleep(100);
+    console.log(`connection 2, CONFIG reply still withheld: state=${cache.status().state}, get -> ${JSON.stringify(await cache.get('k'))}`);
+    while (cache.status().state !== 'ready') await sleep(5);
+    console.log(`verified ready ${sec(performance.now() - t0)} after the last reply byte; get -> ${JSON.stringify(await cache.get('k'))}`);
+    console.log(`connection 2 received: ${s.seen.filter((c) => c.id === 2).map((c) => c.name).join(' ')}`);
+    await cache.close();
+  },
+  // Partial reply: after going silent the server sends one byte of the first pending reply every 1.5 s.
+  async drip() {
+    const cache = await ready();
+    s.stall = true;
+    const t0 = performance.now();
+    await Promise.all(Array.from({ length: 20 }, () => cache.get('k')));
+    s.sockets[0].write('$100000\r\n');
+    const drip = setInterval(() => s.sockets[0].write('x'), 1500);
+    for (const at of [20000, 40000, 60000]) {
+      await sleep(at - (performance.now() - t0));
+      const fresh = await cache.get('k');
+      console.log(`t=${sec(performance.now() - t0)} connections=${s.connections} state=${cache.status().state} pending=${cache.status().pending} new get -> ${fresh.reason}`);
+    }
+    clearInterval(drip);
+    const stopped = performance.now();
+    while (!s.closed.some((c) => c.id === 1)) await sleep(10);
+    console.log(`drip stopped at ${sec(stopped - t0)}; connection destroyed ${sec(performance.now() - stopped)} later; pending=${cache.status().pending}`);
+    await cache.close();
+  },
+  // Slow consumption: the server never replies and reads about 64 KiB every 1.5 s.
+  async slowread() {
+    const cache = await ready();
+    s.stall = true;
+    const socket = s.sockets[0];
+    socket.removeAllListeners('data');
+    socket.pause();
+    const t0 = performance.now();
+    let read = 0;
+    const reader = setInterval(() => {
+      let left = 65536;
+      while (left > 0) {
+        const part = socket.read(Math.min(left, socket.readableLength || left));
+        if (!part) break;
+        left -= part.length;
+        read += part.length;
+      }
+    }, 1500);
+    const value = 'x'.repeat(1048576);
+    await Promise.all(Array.from({ length: 16 }, (_, i) => cache.set(`k${i}`, value, 1000)));
+    for (const at of [10000, 20000, 40000, 60000]) {
+      await sleep(at - (performance.now() - t0));
+      console.log(`t=${sec(performance.now() - t0)} connections=${s.connections} state=${cache.status().state} pending=${cache.status().pending} server read ${Math.round(read / 1024)} KiB`);
+    }
+    clearInterval(reader);
+    const stopped = performance.now();
+    while (cache.status().pending > 0 && performance.now() - stopped < 10000) await sleep(10);
+    console.log(`reading stopped at ${sec(stopped - t0)}; ${sec(performance.now() - stopped)} later pending=${cache.status().pending} state=${cache.status().state}`);
+    socket.destroy();
+    await cache.close();
+  },
+  // Are any timers or keepalive writes left after a terminal failure or a close?
+  async timers() {
+    const timeouts = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+    async function quiet(label, cache) {
+      const before = s.seen.length;
+      await sleep(2500);
+      // Read after the probe's own sleep has fired, so none of the probe's timers is counted.
+      await new Promise((r) => setImmediate(r));
+      console.log(`${label}: state=${cache.status().state}; commands received in the next 2.5 s: ${s.seen.length - before}; active timers: ${timeouts()}`);
+    }
+    for (const kind of ['auth', 'mismatch']) {
+      s.auth = '+OK\r\n';
+      s.settings = SETTINGS;
+      const cache = await ready();
+      await sleep(1100);
+      if (kind === 'auth') s.auth = '-WRONGPASS invalid\r\n';
+      else s.settings = ['maxmemory-policy', 'noeviction', 'appendonly', 'no', 'save', '', 'maxmemory', '1'];
+      s.sockets[s.sockets.length - 1].destroy();
+      while (cache.status().state !== 'failed') await sleep(10);
+      await quiet(`terminal ${kind} after a ready connection, before close()`, cache);
+      await cache.close();
+      await quiet(`terminal ${kind}, after close()`, cache);
+    }
+    s.auth = '+OK\r\n';
+    s.settings = SETTINGS;
+    const idle = await ready();
+    await sleep(1100);
+    await idle.close();
+    await quiet('close() of an idle ready connection', idle);
+    const stalled = await ready();
+    // The server swallows its reply to the next PING.
+    s.onCommand = ({ name, socket }) => { if (name === 'PING') socket.write = () => true; };
+    await sleep(1300);
+    const closing = performance.now();
+    await stalled.close();
+    console.log(`close() with the keepalive PING unanswered took ${sec(performance.now() - closing)}`);
+    await quiet('after that close()', stalled);
+  },
+};
+server.listen(0, '127.0.0.1', async () => {
+  console.log(`[${process.argv[2]}] limits ${JSON.stringify(LIMITS)}`);
+  await scenarios[process.argv[2]]();
+  for (const x of s.sockets) x.destroy();
+  server.close();
+  // No process.exit: a leaked timer or socket would keep the process alive and show as a hang.
+  const end = performance.now();
+  process.on('exit', () => console.log(`process exited by itself ${Math.round(performance.now() - end)} ms after cleanup`));
+});
+
+====================================================================================================
+PUBLICATION FOLLOW-UP, G2: access-client 2 s deadline on a body that never ends (unchanged access-client.ts)
+Build: esbuild apps/diagram-service/src/access-client.ts --bundle --platform=node --format=cjs (path.cjs: RESOLVE_PATH)
+Run: node --expose-gc gc-probe.cjs <gc|nogc> 10
+====================================================================================================
+
+no forced GC: UNAVAILABLE 2005ms | UNAVAILABLE 2001ms | UNAVAILABLE 2001ms | UNAVAILABLE 2002ms | STILL PENDING 5003ms | UNAVAILABLE 2001ms | UNAVAILABLE 2001ms | UNAVAILABLE 2001ms | UNAVAILABLE 2001ms | UNAVAILABLE 2018ms
+forced GC every 100 ms: STILL PENDING 5108ms | STILL PENDING 5003ms | STILL PENDING 5002ms | STILL PENDING 5004ms | STILL PENDING 5003ms | STILL PENDING 5003ms | STILL PENDING 5002ms | STILL PENDING 5002ms | STILL PENDING 5004ms | STILL PENDING 5003ms
+[control: no response headers] forced GC every 100 ms: UNAVAILABLE 2004ms | UNAVAILABLE 2002ms | UNAVAILABLE 2002ms | UNAVAILABLE 2002ms | UNAVAILABLE 2001ms | UNAVAILABLE 2005ms | UNAVAILABLE 2002ms | UNAVAILABLE 2000ms | UNAVAILABLE 2006ms | UNAVAILABLE 2010ms
+[one call, 330 s observation] forced GC every 100 ms: UNAVAILABLE 301560ms
+Variants: gc-probe-noheaders.cjs withholds the headers; gc-probe-long.cjs waits 330000 ms instead of 5000 ms.
+
+--- gc-probe.cjs ---
+// G2 probe: the unchanged access-client.ts (bundled), a server that sends headers and '{' and never ends.
+// Usage: node --expose-gc gc-probe.cjs <gc|nogc> <trials>
+const { generateKeyPairSync } = require('node:crypto');
+const { createServer } = require('node:http');
+const { resolveDiagramAccess } = require('./access-client.cjs');
+const forced = process.argv[2] === 'gc';
+const trials = Number(process.argv[3]);
+const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const request = { userId: 'user_abc123', projectId: '345f7565-345f-41aa-8d02-452243fd1c00', action: 'WRITE' };
+const server = createServer((_req, res) => { res.writeHead(200); res.write('{'); });
+server.listen(0, '127.0.0.1', async () => {
+  const url = `http://127.0.0.1:${server.address().port}/internal/diagram-access/resolve`;
+  const { RESOLVE_PATH } = require('./path.cjs');
+  const target = `http://127.0.0.1:${server.address().port}${RESOLVE_PATH}`;
+  const results = [];
+  for (let i = 0; i < trials; i++) {
+    const started = performance.now();
+    const gc = forced ? setInterval(() => global.gc(), 100) : undefined;
+    let timer;
+    const outcome = await Promise.race([
+      resolveDiagramAccess(request, { url: target, key: privateKey, keyId: 'active' }).then((r) => r.outcome),
+      new Promise((done) => { timer = setTimeout(() => done('STILL PENDING'), 5000); }),
+    ]);
+    clearInterval(gc); clearTimeout(timer);
+    results.push(`${outcome} ${Math.round(performance.now() - started)}ms`);
+  }
+  console.log(`${forced ? 'forced GC every 100 ms' : 'no forced GC'}: ${results.join(' | ')}`);
+  server.closeAllConnections(); server.close(() => process.exit(0));
+});
+
+--- force-gc.setup.js (jest --setupFilesAfterEnv, unchanged spec, -t "default deadline") ---
+// Scratch-only Jest setup: force a full GC every 100 ms during the test file.
+require('node:v8').setFlagsFromString('--expose-gc');
+const gc = require('node:vm').runInNewContext('gc');
+let timer;
+beforeAll(() => { timer = setInterval(gc, 100); });
+afterAll(() => clearInterval(timer));
+
+Result: Tests: 1 failed, 42 skipped, 1 passed, 44 total ("a body that never ends": Exceeded timeout of 5000 ms for a test.)
+
+--- ordered runs: cache and shutdown specs before access-client.spec.ts, --runInBand, 3 runs ---
+each: Test Suites: 1 skipped, 6 passed, 6 of 7 total; Tests: 8 skipped, 98 passed, 106 total
+per file (loop delay max, unhandled rejections, active resources after), third run:
+cache/cache.spec.ts loopDelayMaxMs=12 unhandled=0 before={"FSReqCallback":1,"IntervalHistogram":1,"Timeout":1,"Immediate":1} after={"Timeout":1}
+cache/config.spec.ts loopDelayMaxMs=12 unhandled=0 before={"IntervalHistogram":1,"Timeout":2,"Immediate":1} after={"Timeout":1}
+cache/entry.spec.ts loopDelayMaxMs=12 unhandled=0 before={"IntervalHistogram":1,"Timeout":2} after={"Timeout":1}
+cache/transport.spec.ts loopDelayMaxMs=173 unhandled=0 before={"IntervalHistogram":2,"Timeout":2} after={"Timeout":1}
+shutdown.spec.ts loopDelayMaxMs=12 unhandled=0 before={"IntervalHistogram":1,"Timeout":2} after={"Timeout":1}
+access-client.spec.ts loopDelayMaxMs=416 unhandled=0 before={"IntervalHistogram":1,"Timeout":2} after={"TCPServerWrap":1,"TCPSocketWrap":2,"Timeout":1}
+(resources listed after access-client.spec.ts are its own server and sockets: the observer hook runs before that file's afterAll)
+
+--- original failed run (database profile), preserved excerpt ---
+FAIL src/access-client.spec.ts (8.119 s)
+  authorization client against a fake Project Service > applies the 2 s default deadline to a body that never ends
+    thrown: "Exceeded timeout of 5000 ms for a test."
+Test Suites: 1 failed, 1 skipped, 20 passed, 21 of 22 total
+Tests:       1 failed, 8 skipped, 472 passed, 481 total
+Time:        83.237 s, estimated 85 s

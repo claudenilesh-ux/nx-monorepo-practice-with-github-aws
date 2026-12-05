@@ -1,0 +1,30 @@
+== disabled: health 503 {"status":"unavailable"}; established peers: []; SIGTERM exit 0 in 37 ms
+   | diagram-service listening on 127.0.0.1:39031
+   | diagram-service stopping (SIGTERM)
+== credential-only: health 503 {"status":"unavailable"}; established peers: []; SIGTERM exit 0 in 36 ms
+   | diagram-service listening on 127.0.0.1:39032
+   | diagram-service stopping (SIGTERM)
+== redis-offline: health 503 {"status":"unavailable"}; established peers: []; SIGTERM exit 0 in 39 ms
+   | diagram-service listening on 127.0.0.1:39033
+   | diagram-cache connection problem: unavailable
+   | diagram-cache state: reconnecting
+   | diagram-service stopping (SIGTERM)
+   | diagram-cache state: closing
+   | diagram-cache state: closed
+== ordinary-refused: health 503 {"status":"unavailable"}; established peers: []; SIGTERM exit 0 in 45 ms
+   | Invalid diagram cache configuration: DIAGRAM_CACHE_MODE (only isolated-test, in test mode); cache disabled
+   | diagram-service listening on 127.0.0.1:39034
+   | diagram-service stopping (SIGTERM)
+== bad-target: health 503 {"status":"unavailable"}; established peers: []; SIGTERM exit 0 in 31 ms
+   | Invalid diagram cache configuration: DIAGRAM_CACHE_REDIS_URL; cache disabled
+   | diagram-service listening on 127.0.0.1:39035
+   | diagram-service stopping (SIGTERM)
+== redis-ready: health 503 {"status":"unavailable"}; established peers: [127.0.0.1:16380 ]; SIGTERM exit 0 in 40 ms
+   | diagram-service listening on 127.0.0.1:39036
+   | diagram-cache state: ready
+   | diagram-service stopping (SIGTERM)
+   | diagram-cache state: closing
+   | diagram-cache state: closed
+fixture keys written by the service: 0
+password occurrences in service logs: 0
+removed smoke fixture
