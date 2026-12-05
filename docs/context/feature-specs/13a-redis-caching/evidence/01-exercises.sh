@@ -4,6 +4,11 @@
 # Synthetic keys only. No FLUSHALL / FLUSHDB. The password stays in the container environment.
 set -eu
 [ -n "${DIAGRAM_CACHE_REDIS_PASSWORD:-}" ] || { echo 'not the cache container' >&2; exit 1; }
+# The run id goes into key names and a SCAN pattern, so it is checked before anything talks to Redis.
+LC_ALL=C; export LC_ALL
+case "${1:-}" in
+  '' | *[!A-Za-z0-9_-]*) echo 'refusing: run id must be non-empty and use only letters, digits, _ or -' >&2; exit 2 ;;
+esac
 export REDISCLI_AUTH="$DIAGRAM_CACHE_REDIS_PASSWORD"
 # Second guard, asked of the server itself: only an allkeys-lfu instance. The rate limiter runs noeviction.
 [ "$(redis-cli config get maxmemory-policy | tail -1)" = allkeys-lfu ] || { echo 'refusing: not an allkeys-lfu cache' >&2; exit 1; }
