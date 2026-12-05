@@ -65,6 +65,40 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  # Feature 13A.01: disposable cache, separate from the rate-limiter `redis`. No volume, no persistence.
+  redis-cache:
+    image: redis:8.2.11
+    profiles: ['caching']
+    # Non-root. The image entrypoint still runs (umask 0077), but it drops privileges only when asked to run
+    # redis-server itself, and here it runs sh; so the user is set explicitly.
+    user: redis
+    environment:
+      DIAGRAM_CACHE_REDIS_PASSWORD: ${DIAGRAM_CACHE_REDIS_PASSWORD:-}
+    # Refuse to start without a password. Configuration arrives on stdin, so the password is never a process argument.
+    command:
+      - sh
+      - -c
+      - |
+        [ -n "$$DIAGRAM_CACHE_REDIS_PASSWORD" ] || { echo 'DIAGRAM_CACHE_REDIS_PASSWORD is not set' >&2; exit 1; }
+        exec redis-server - <<EOF
+        requirepass "$$DIAGRAM_CACHE_REDIS_PASSWORD"
+        maxmemory 64mb
+        maxmemory-policy allkeys-lfu
+        appendonly no
+        save ""
+        dir /data
+        EOF
+    mem_limit: 128m
+    ports:
+      - '127.0.0.1:6380:6379'
+    # Covers the image's declared /data volume, so no anonymous volume is created.
+    tmpfs:
+      - /data:size=1m
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$DIAGRAM_CACHE_REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
 volumes:
   postgres-data:
   kafka-data:

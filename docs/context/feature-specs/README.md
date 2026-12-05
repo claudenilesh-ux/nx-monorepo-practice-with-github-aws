@@ -55,6 +55,15 @@ The Resend integration specification is historical and superseded by the SMTP de
 | 13.06 | [06-version-history-deletion.spec.md](13-diagram-persistence/06-version-history-deletion.spec.md) | [report](13-diagram-persistence/06-version-history-deletion.report.md) | Accepted (local functional and visual); PR #41 merged |
 | 13.07 | [07-integrated-acceptance.spec.md](13-diagram-persistence/07-integrated-acceptance.spec.md) | [report](13-diagram-persistence/07-integrated-acceptance.report.md) | Accepted (local functional and visual); PR #43 merged; ordinary local activation accepted 2026-12-05 |
 
+## Feature 13A — Redis caching
+
+| Unit | Specification | Report | State (see tracker) |
+|---|---|---|---|
+| Overview | [overview.md](13a-redis-caching/overview.md) | — | Approved |
+| 13A.01 | [01-cache-infrastructure.spec.md](13a-redis-caching/01-cache-infrastructure.spec.md) | [report](13a-redis-caching/01-cache-infrastructure.report.md) | Implemented and verified locally; hosted CI, review and acceptance pending |
+
+Units 13A.02–13A.06 are listed in the overview; their specifications are not yet written.
+
 ## Historical reference note
 
 The original 12A candidate formerly reported at `docs/context/12a-project-sharing-email-notifications.md` is not present in the current tree. This path is historical only; the approved 12A overview and unit specifications in `12a-email-notifications/` govern implementation. Do not recreate the missing candidate or infer its contents. The architecture guide has moved to [docs/learning/architecture-guide/Archloom_Architecture_Guide.md](../../learning/architecture-guide/Archloom_Architecture_Guide.md).

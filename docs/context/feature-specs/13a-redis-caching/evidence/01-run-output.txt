@@ -1,0 +1,263 @@
+Feature 13A.01 sanitized run output, 2026-12-05, local only. Synthetic keys; no credentials.
+
+########## 01-baseline
+runId=20261205104930 time=2026-12-05T05:19:30Z
+== existing containers
+/nx-learning-redis-1 id=1e4f38cef90d started=2026-12-05T04:24:29.76137653Z restarts=0 health=healthy mem=268435456
+/nx-learning-postgres-1 id=3a49607743bf started=2026-12-05T04:23:59.378581836Z restarts=0 health=healthy mem=0
+/nx-learning-kafka-1 id=463784784de9 started=2026-12-05T04:23:58.973243988Z restarts=0 health=healthy mem=0
+== volumes
+      10
+archloom-redis-data created=2026-12-02T06:46:29Z mount=/var/lib/docker/volumes/archloom-redis-data/_data
+== limiter
+redis_version:8.2.11
+run_id:a319cebfdbc1d8bee24ad4703ba49a529fdc18ec
+maxmemory=134217728
+maxmemory-policy=noeviction
+appendonly=yes
+appendfsync=everysec
+save=3600 1 300 100 60 10000
+dir=/data
+dbsize=1
+expired_keys:1
+evicted_keys:0
+sentinel set: OK get=sentinel-20261205104930 ttl=3600 at=1796447972
+== app
+next / 307
+project GET /api/health 404 (no such route)
+{"status":"ok"} diagram 200
+/var/run/postgresql:5432 - accepting connections
+kafka broker OK
+== project service (no health route): 401 unauthenticated GET /api/projects
+
+########## 02-start
+== missing credential (one-off container, no published port)
+ Container nx-learning-redis-cache-run-6843574e8254 Creating
+ Container nx-learning-redis-cache-run-6843574e8254 Created
+DIAGRAM_CACHE_REDIS_PASSWORD is not set
+
+exit=1
+== start
+ Container nx-learning-redis-cache-1 Creating
+ Container nx-learning-redis-cache-1 Created
+ Container nx-learning-redis-cache-1 Starting
+ Container nx-learning-redis-cache-1 Started
+ Container nx-learning-redis-cache-1 Waiting
+ Container nx-learning-redis-cache-1 Healthy
+exit=0
+id=c668d344446f image=redis:8.2.11 imageId=sha256:bb3025172117 user=redis health=healthy mem=134217728 ports={"6379/tcp":[{"HostIp":"127.0.0.1","HostPort":"6380"}]} mounts=[] tmpfs={"/data":"size=1m"} restart=no project=nx-learning networks=nx-learning_default aliases=["nx-learning-redis-cache-1","redis-cache"]
+platform=linux/amd64 digest=redis@sha256:bb302517211721bf85ae3152b663c848a7cb36e79b02d69239ce20b5ddce95be
+host listener:
+com.docke 127.0.0.1:6380
+process args:
+PID                 USER                COMMAND
+30104               999                 redis-server *:6379
+redis_version:8.2.11
+os:Linux 7.0.14-linuxkit x86_64
+arch_bits:64
+run_id:d353a7f7f5f9de32ed056775af94087eba2129fd
+config_file:
+maxmemory=[67108864]
+maxmemory-policy=[allkeys-lfu]
+appendonly=[no]
+save=[]
+dir=[/data]
+modules=[name vectorset ver 1 path  args  ]
+unauthenticated PING: NOAUTH Authentication required.
+unauthenticated GET: NOAUTH Authentication required.
+wrong password: AUTH failed: WRONGPASS invalid username-password pair or user is disabled. NOAUTH Authentication required.
+rate-limiter password on cache: AUTH failed: WRONGPASS invalid username-password pair or user is disabled. NOAUTH Authentication required.
+authenticated PING: PONG
+dns: 172.18.0.5      redis-cache
+password in logs: 0
+dbsize=0
+nx-learning-redis-cache-1 12.18MiB / 128MiB
+nx-learning-redis-1 50MiB / 256MiB
+nx-learning-kafka-1 1.328GiB / 7.75GiB
+nx-learning-postgres-1 98.24MiB / 7.75GiB
+volume list unchanged
+
+########## 03-ttl
+== basics
+expired_keys:0 evicted_keys:0 keyspace_hits:0 keyspace_misses:0
+> PING
+PONG
+> SET archloom:learning:13a01:20261205104930:basic synthetic-value EX 120
+OK
+> GET archloom:learning:13a01:20261205104930:basic
+"synthetic-value"
+> EXISTS archloom:learning:13a01:20261205104930:basic
+(integer) 1
+> DEL archloom:learning:13a01:20261205104930:basic
+(integer) 1
+> EXISTS archloom:learning:13a01:20261205104930:basic
+(integer) 0
+> GET archloom:learning:13a01:20261205104930:basic
+(nil)
+== TTL states
+> SET archloom:learning:13a01:20261205104930:expiring v1 EX 60
+OK
+> TTL archloom:learning:13a01:20261205104930:expiring
+(integer) 60
+> PTTL archloom:learning:13a01:20261205104930:expiring
+(integer) 59988
+> SET archloom:learning:13a01:20261205104930:persistent-learning-only v
+OK
+> TTL archloom:learning:13a01:20261205104930:persistent-learning-only
+(integer) -1
+> PTTL archloom:learning:13a01:20261205104930:persistent-learning-only
+(integer) -1
+> DEL archloom:learning:13a01:20261205104930:persistent-learning-only
+(integer) 1
+> TTL archloom:learning:13a01:20261205104930:never-set
+(integer) -2
+> PTTL archloom:learning:13a01:20261205104930:never-set
+(integer) -2
+== overwrite with explicit TTL
+> SET archloom:learning:13a01:20261205104930:expiring v2 EX 30
+OK
+> GET archloom:learning:13a01:20261205104930:expiring
+"v2"
+> TTL archloom:learning:13a01:20261205104930:expiring
+(integer) 30
+> DEL archloom:learning:13a01:20261205104930:expiring
+(integer) 1
+== automatic expiration
+expired_keys:0 keyspace_misses:4
+> SET archloom:learning:13a01:20261205104930:short short-lived PX 3000
+OK
+> GET archloom:learning:13a01:20261205104930:short
+"short-lived"
+> PTTL archloom:learning:13a01:20261205104930:short
+(integer) 2984
+> PTTL archloom:learning:13a01:20261205104930:short
+(integer) 1975
+> GET archloom:learning:13a01:20261205104930:short
+(nil)
+> EXISTS archloom:learning:13a01:20261205104930:short
+(integer) 0
+> TTL archloom:learning:13a01:20261205104930:short
+(integer) -2
+expired_keys:1 keyspace_misses:7
+== info
+used_memory:992856 used_memory_human:969.59K used_memory_rss_human:19.47M maxmemory_human:64.00M maxmemory_policy:allkeys-lfu mem_fragmentation_ratio:20.94
+expired_keys:1 evicted_keys:0 keyspace_hits:11 keyspace_misses:7
+dbsize=0
+
+########## 04-lfu
+== before
+used_memory:1017544 used_memory_human:993.70K used_memory_rss_human:19.47M maxmemory_human:64.00M maxmemory_policy:allkeys-lfu mem_fragmentation_ratio:20.43
+expired_keys:1 evicted_keys:0
+freq hot:1=12 cold:1=5
+first eviction observed by write 800
+== after 1100 fill writes
+used_memory:67021320 used_memory_human:63.92M used_memory_rss_human:72.10M maxmemory_human:64.00M maxmemory_policy:allkeys-lfu mem_fragmentation_ratio:1.13
+expired_keys:1 evicted_keys:316
+dbsize=804 PING=PONG policy=allkeys-lfu
+survivors hot=10/10 cold=6/10 fill=788/1100
+evicted fill:1
+> GET archloom:learning:13a01:20261205104930:fill:1
+(nil)
+keyspace_misses:325
+nx-learning-redis-cache-1 67.02MiB / 128MiB
+nx-learning-redis-1 45.91MiB / 256MiB
+nx-learning-kafka-1 1.406GiB / 7.75GiB
+nx-learning-postgres-1 98.1MiB / 7.75GiB
+oom=false restarts=0 health=healthy
+own keys before=804
+own keys after=0 dbsize=0
+
+########## 05-isolation-restart
+== limiter after eviction exercise
+limiter run_id=a319cebfdbc1d8bee24ad4703ba49a529fdc18ec
+ sentinel=sentinel-20261205104930 ttl=3461 at=1796448112 dbsize=2
+evicted_keys:0
+maxmemory=134217728 maxmemory-policy=noeviction appendonly=yes appendfsync=everysec save=3600 1 300 100 60 10000
+id=1e4f38cef90d started=2026-12-05T04:24:29.76137653Z restarts=0 health=healthy hash=c4e2b561f084 vol=archloom-redis-data
+== restart cache only
+run_id before=d353a7f7f5f9de32ed056775af94087eba2129fd
+SET: OK GET: "survives-not" TTL: (integer) 599
+ Container nx-learning-redis-cache-1 Restarting
+ Container nx-learning-redis-cache-1 Started
+ Container nx-learning-redis-cache-1 Running
+ Container nx-learning-redis-cache-1 Waiting
+ Container nx-learning-redis-cache-1 Healthy
+run_id after=61214b566d904cfef303b6f15c7f7c8c58106c6f
+GET after restart: (nil) dbsize=(integer) 0
+maxmemory=["67108864"] maxmemory-policy=["allkeys-lfu"] appendonly=["no"] save=[""]
+unauth after restart: NOAUTH Authentication required.
+id=c668d344446f health=healthy mounts=[]
+data dir files: []
+== limiter after cache restart
+limiter run_id=a319cebfdbc1d8bee24ad4703ba49a529fdc18ec
+ sentinel=sentinel-20261205104930 ttl=3445 at=1796448127 dbsize=2
+evicted_keys:0
+maxmemory=134217728 maxmemory-policy=noeviction appendonly=yes appendfsync=everysec save=3600 1 300 100 60 10000
+id=1e4f38cef90d started=2026-12-05T04:24:29.76137653Z restarts=0 health=healthy hash=c4e2b561f084 vol=archloom-redis-data
+== stop cache only
+ Container nx-learning-redis-cache-1 Stopping
+ Container nx-learning-redis-cache-1 Stopped
+state=exited exit=0
+connection failure (not a miss): Could not connect to Redis at redis-cache:6379: Name or service not known
+host port 6380: refused
+next=307 project=401 diagram={"status":"ok"}:200
+/var/run/postgresql:5432 - accepting connections
+kafka OK
+limiter run_id=a319cebfdbc1d8bee24ad4703ba49a529fdc18ec
+ sentinel=sentinel-20261205104930 ttl=3431 at=1796448141 dbsize=2
+evicted_keys:0
+maxmemory=134217728 maxmemory-policy=noeviction appendonly=yes appendfsync=everysec save=3600 1 300 100 60 10000
+id=1e4f38cef90d started=2026-12-05T04:24:29.76137653Z restarts=0 health=healthy hash=c4e2b561f084 vol=archloom-redis-data
+
+########## 06-final
+== persisted diagram rows while cache stopped (read-only counts)
+BEGIN
+Diagram=0 DiagramVersion=0 SaveOperation=0 Tombstone=3
+COMMIT
+authenticated smoke (isolated browser, Owner test account): list 200 (0 projects), shared 200 (0), diagram unknown project 404 PROJECT_NOT_FOUND, no token 401
+== start cache again
+ Container nx-learning-redis-cache-1 Starting
+ Container nx-learning-redis-cache-1 Started
+ Container nx-learning-redis-cache-1 Waiting
+ Container nx-learning-redis-cache-1 Healthy
+id=c668d344446f health=healthy ports={"6379/tcp":[{"HostIp":"127.0.0.1","HostPort":"6380"}]} mounts=[]
+PING=PONG dbsize=(integer) 0 policy=2) "allkeys-lfu"
+== sentinel cleanup
+before delete: get="sentinel-20261205104930" ttl=(integer) 3305 at=1796448267
+del=(integer) 1 get=(nil) dbsize=(integer) 1
+own learning keys: limiter=0 cache=0
+== final
+nx-learning-redis-cache-1 Up 10 seconds (healthy) 127.0.0.1:6380->6379/tcp
+nx-learning-redis-1 Up 59 minutes (healthy) 127.0.0.1:6379->6379/tcp
+nx-learning-kafka-1 Up About an hour (healthy) 127.0.0.1:9092->9092/tcp
+nx-learning-postgres-1 Up About an hour (healthy) 127.0.0.1:5432->5432/tcp
+/nx-learning-redis-1 id=1e4f38cef90d started=2026-12-05T04:24:29.76137653Z restarts=0 health=healthy
+/nx-learning-postgres-1 id=3a49607743bf started=2026-12-05T04:23:59.378581836Z restarts=0 health=healthy
+/nx-learning-kafka-1 id=463784784de9 started=2026-12-05T04:23:58.973243988Z restarts=0 health=healthy
+3000 pid=12162
+3001 pid=12566
+3003 pid=12399
+next=307 project=401 diagram={"status":"ok"}:200
+volume list identical to baseline
+archloom-redis-data created=2026-12-02T06:46:29Z
+NAME                STATUS              CONFIG FILES
+nx-learning         running(4)          /Users/nilesh/Docume
+nx-learning-1307    created(2)          /Users/nilesh/Docume
+
+########## 07-d11-persisted-diagram (ordinary local environment, mock email, synthetic project, since deleted)
+baseline: projects=6 collaborators=1 Diagram=0 Tombstone=3 lifecycleOutbox PUBLISHED=3 deletion group offset 3 lag 0
+saved: GET 200 revision=3 nodes=2 edges=1
+stop cache only 08:35:33Z: state=exited exit=0; 127.0.0.1:6380 refused; redis/postgres/kafka start times unchanged
+reload: GET 200 revision=3 canvas=EC2,PostgreSQL edges=1
+modify: PUT 200, PUT 200; GET 200 revision=5 nodes=3 edges=2; row updatedAt=2026-12-05T08:36:22.244Z
+reload: GET 200 revision=5 canvas=EC2,PostgreSQL,S3 edges=2
+start cache only: healthy PONG dbsize=0
+delete project (UI): project 404 PROJECT_NOT_FOUND; diagram 404 PROJECT_NOT_FOUND; rows Diagram=0 Version=0 SaveOperation=0
+tombstone: deletedAt=08:37:21.840Z processedAt=08:37:24.486Z provenance=KAFKA partition=0 offset=3
+after: projects=6 collaborators=1 (digests identical) Diagram=0 Tombstone=4 lifecycleOutbox PUBLISHED=4 mail outbox PUBLISHED=13
+deletion group offset 4 log-end 4 lag 0
+
+########## 08-guard (exercise script server-side guard)
+limiter container, as-is: not the cache container (exit 1)
+limiter container, credential injected in-container, cleanup phase: refusing: not an allkeys-lfu cache (exit 1); dbsize 1 -> 1; noeviction; evicted_keys:0
+cache: ttl and cleanup phases pass; dbsize=0
