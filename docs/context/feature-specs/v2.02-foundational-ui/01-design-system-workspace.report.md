@@ -8,7 +8,7 @@
 - Tested tree: `651bf6c` ("Synchronization and engineering acceptance" below). The documentation commit after it changes only this report and the tracker. Earlier sections describe the revisions they name
 - Developer decision 2026-12-04: V2 branches originate from `dev` and target `dev`; the separate V2 integration branch (historical Spec 00, and the "Remote implementation gate" sentence in this spec) is superseded. The spec text is unchanged.
 - Implementation status: COMPLETE. Local engineering verification COMPLETE; scope gate `DIFF CONFIRMED: STRICT`
-- Acceptance: developer visual acceptance PASS and CLOSED (2026-12-05; visual "PENDING" rows below predate it). Hosted CI and Codex review PENDING. Final acceptance and merge PENDING; not merged
+- Acceptance: developer visual acceptance PASS and CLOSED (2026-12-05; visual "PENDING" rows below predate it). F5 reopened for the History recovery states and re-verified in "Manual correction: F5 History recovery touch targets". Hosted CI and Codex review of the corrected revision are recorded on the pull request. Final acceptance and merge PENDING; not merged
 
 ## Task analysis
 
@@ -100,7 +100,7 @@ The earlier protected-spec conflict is resolved (Spec 01 is in `dev` through PR 
 | F2 | PASS | V2 theme switch, server render matches the cookie, no hydration error, no V2 scope on V1; cookie-failure fallback unit-tested |
 | F3 | PASS | Select, create, rename, delete, shared role labels, error with Retry, access and sign-in flows in the browser; A4–A6 |
 | F4 | PASS | Theme, panel, drawer and viewport changes keep canvas viewport and nodes; unit test asserts no remount and identical requests |
-| F5 | PASS | Escape and focus return (AI, drawer, Share), modal focus, mobile controls at least 44px, reduced motion: no app transition (only Clerk's 0.1–0.2s colour/opacity fades) |
+| F5 | PASS | Escape and focus return (AI, drawer, Share), modal focus, mobile controls at least 44px (History Retry and Dismiss were missed here; see the manual F5 correction), reduced motion: no app transition (only Clerk's 0.1–0.2s colour/opacity fades) |
 | F6 | PASS | No new backend, contract or persistence activation; A8; actual diff |
 | F7 | PASS | Gallery exercises the shared components; semantic mapping and V1 checks recorded |
 | Visual DoD / V7 | PARTIAL | Measured on the application at 1440: rail 46, sidebar 242, tutor 380, canvas radius 14, dot grid 24, Plus Jakarta Sans; 1440/768/390 in both themes without horizontal overflow. Mock-only areas (tutor, drawing, boards) are intentionally absent. Developer sign-off pending |
@@ -359,6 +359,43 @@ Checkpoint `828d774` (13 approved files), then a normal merge of `dev` `1188db9`
 | Local engineering verification | COMPLETE |
 
 The earlier default-parallel failure did not recur in this run. It is one passing run: the load-sensitive 1 s waits are unchanged, so recurrence on a busy machine remains possible. Evidence (ignored): `tmp/verification/v2accept/sync-651bf6c/`. `next-env.d.ts`, rewritten by the build, was restored.
+
+## Manual correction: F5 History recovery touch targets (2026-12-05, on `0cf6b52`)
+
+Separately authorized manual correction 1, outside the automatic review loop. That loop stays terminal `BLOCKED` (the controller cannot page a PR with 100 or more files) with its counter at 0 of 3; it was not restarted or reset.
+
+**Finding.** Native Codex review of `0cf6b52`, P2: [History recovery buttons lose the mobile touch target](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/pull/50#discussion_r4811770660). Confirmed. F5 was reopened for these two states; the earlier "none under 44px at 390" measurement did not include them.
+
+**Change.** One rule inside the existing `@media (max-width: 767px)` block of `ui-v2/workspace.css`, using the existing V2 `--touch-target` token (44px):
+
+```css
+.v2-workspace .history-alert button { min-height: var(--touch-target); min-width: var(--touch-target); }
+```
+
+**Method.** Isolated stack (`archloom_test`, `archloom_diagrams_test`, Diagram persistence `isolated-test`, Next development server), isolated browser (`chrome-devtools-viva`), Clerk development Owner test account, one synthetic project. Failures were injected in the browser only, for the versions endpoint: a synthetic 503 on the list (Retry) and a synthetic 409 version limit on create (Dismiss). No service, authorization or Redis behaviour was changed. 390x844, touch emulation.
+
+| Button | Theme | Before (w x h) | After (w x h) |
+|---|---|---|---|
+| Retry | light | 34.84 x 21 | 44 x 44 |
+| Retry | dark | 34.84 x 21 | 44 x 44 |
+| Dismiss | light | 50.89 x 21 | 50.89 x 44 |
+| Dismiss | dark | 50.89 x 21 | 50.89 x 44 |
+
+| Check | Status | Evidence |
+|---|---|---|
+| Retry runs the existing recovery | PASS | Enter (light) and pointer click (dark): a second list request reached the real service, 200, error cleared |
+| Dismiss removes the outcome | PASS | Enter (light) and pointer click (dark) |
+| Keyboard focus | PASS | Tab reaches each button; 2px solid focus outline |
+| Hit area | PASS | A 2px grid hits the button everywhere except the corners outside the shared 8px radius |
+| Overflow, overlap, readability | PASS | No page or panel horizontal overflow, no overlapping control or text, nothing clipped, text colours unchanged; no console error |
+| Desktop 1440x900 | PASS | Button and alert boxes equal before and after; the Dismiss-state screenshots are pixel-identical |
+| V1 `/editor` | PASS | Retry box and computed style unchanged at 1440 and 390 (33.45 x 21); the rule is scoped to `.v2-workspace`. V1 Dismiss not re-measured |
+
+Visible change, mobile V2 only: the alert grows from 39px to 62px (Retry) and from 60px to 83px (Dismiss), and the line holding the button is taller. No approved mock covers these error states. Before and after captures are kept locally under the ignored `tmp/verification/v2f5/` and are not part of the published change.
+
+**Local verification** on the working tree: `tools/ci/verify.sh` against `ba1f83a` PASS (angular-app 4, next-app 333, shared-ui 13, shared-sections 16 Jest tests; 28 policy and selector tests; lint; angular-app and next-app builds); `tsc --noEmit -p apps/next-app/tsconfig.json` PASS. No regression test was added: jsdom performs no layout, so it cannot measure a target. Existing hook tests cover loading history and its error state; the Retry and Dismiss button wiring and outcome dismissal have no automated test and were verified in the browser above.
+
+Not covered: physical touch devices, a production build in the browser. The synthetic project was deleted through the UI; its diagram row stays in `archloom_diagrams_test` (no deletion worker in this stack).
 
 ## Remaining issues
 

@@ -161,4 +161,6 @@
      !important because the canvas library sets visibility on its own nodes. */
   .v2-workspace.has-panel :is(.v2-top, .v2-sidebar-toggle, .project-canvas-wrap, .project-canvas-wrap *) { visibility: hidden !important; }
   .v2-workspace .copilot-panel { left: var(--shell-gap); width: auto; z-index: 5; }
+  /* F5: History Retry and Dismiss keep the mobile touch target. */
+  .v2-workspace .history-alert button { min-height: var(--touch-target); min-width: var(--touch-target); }
 }
