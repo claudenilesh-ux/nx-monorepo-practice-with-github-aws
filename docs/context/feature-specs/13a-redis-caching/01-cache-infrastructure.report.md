@@ -7,8 +7,9 @@
 - Integration branch and base SHA: `dev` at `02bca5070c7689dacc7d19f51cb6e230e3b04df3` (remote `dev` equal to the baseline on 2026-12-05)
 - Feature branch / PR: `feature/redis-cache-infrastructure`, PR #47, merged into `dev` as `cc439bfc05a163f3627903ca47b81efba279912a` (developer account, 2026-12-05T09:05:57Z) without an independent review. Corrections G1 and G2: local branch `fix/redis-cache-input-validation` from that merge
 - Tested implementation: working tree on `93bfef0`, published as the first implementation commit on the branch. After the runtime runs only a Compose comment (service config hash unchanged), one exercise-script guard and documentation changed
-- Implementation status: COMPLETE locally; hosted CI and independent review NOT RUN
-- Acceptance: PENDING; corrections G1 and G2 not yet published
+- Forward fix: `fix/redis-cache-input-validation`, PR #48, correction revision `6f9b98767ba7b753bfa9f78907a6b40d71cdef75`, merged into `dev` as `ba33d97fbe524355133be573c39f282310609f94` (2026-12-05T10:45:50Z)
+- Implementation status: COMPLETE
+- Acceptance: ACCEPTED by the developer for scoped local operational acceptance (2026-12-05), including D1–D14, the G1/G2 corrections and the documented limitations. D13 PASS under the combined-review recovery the developer explicitly accepted; see Operational closure. Sections written before that closure are kept as history
 
 ## Objective and actual result
 
@@ -48,8 +49,8 @@ Private and untracked: new `apps/diagram-service/.env.local` in the feature work
 | D10 | Rate limiter unaffected | PASS | Same container ID, start time, `run_id`, config hash, volume and settings; sentinel unchanged, TTL tracked elapsed time; limiter `evicted_keys` 0 |
 | D11 | Cache restart and stop do not interrupt persistence | PASS | Synthetic project: saved revision 3, reloaded and saved revision 5 with the cache stopped, reloaded revision 5, then deleted with tombstone and lag 0 (D11 section) |
 | D12 | Synthetic keys removed, nothing else | PASS | 0 `archloom:learning:13a01:*` keys on both instances; limiter `dbsize` back to its baseline of 1; volume list identical to baseline |
-| D13 | Diff, policy, secret scan, whitespace, CI and review | BLOCKED | `7abfaec`: hosted CI PASS (run 47500447567); automated loop `BLOCKED / OUT_OF_SCOPE_DIFF`; no Codex review. Corrections: local parts PASS, hosted CI and review NOT RUN |
-| D14 | Report, architecture, index, tracker | PASS | This change set |
+| D13 | Diff, policy, secret scan, whitespace, CI and review | PASS (accepted recovery) | Original: `7abfaec` hosted CI PASS (run 47500447567), loop `BLOCKED / OUT_OF_SCOPE_DIFF`, no Codex review, merged as PR #47. Recovery: PR #48 `6f9b987`, hosted CI PASS (run 47506856669), exact-revision Codex review with no findings; developer accepted this combined-review recovery (see Operational closure) |
+| D14 | Report, architecture, index, tracker | PASS | PR #47 and #48 change sets; closure records in the documentation-only change set |
 
 Visual DoD: not applicable (no UI change).
 
@@ -88,6 +89,8 @@ Ordinary local environment from `dev` code (`f329802`): `npm run dev:archloom --
 | Exercise safety | Script refuses without the cache variable (run in the limiter container: `not the cache container`, exit 1) and, added in this review, unless the server reports `allkeys-lfu` (limiter with its credential deliberately injected: `refusing: not an allkeys-lfu cache`, exit 1, `dbsize` 1 to 1, `evicted_keys` 0). `ttl` and `cleanup` re-run on the cache: pass. The earlier `lfu` run predates the guard; its phase is unchanged |
 
 ## Independent review findings G1 and G2 on `7abfaec` — corrections
+
+Recorded before publication; publication, CI, review, merge and recreation followed (see Operational closure).
 
 Findings supplied by the developer. Authorized scope: G1 and G2 only.
 
@@ -199,24 +202,70 @@ The password must be exactly 64 hexadecimal characters; the service refuses to s
 - Optional LRU versus LFU comparison: NOT RUN.
 - No dependency, source, migration, grant, Kafka or CI change.
 
+## Operational closure (2026-12-05)
+
+Developer authorization: PR #48 manually merged; combined-review recovery for D13 accepted; documented launcher-test instability and remaining local infrastructure limitations accepted for this unit; cache-only recreation and final verification authorized. Application caching stays disabled.
+
+### Review history
+
+| Item | Fact |
+|---|---|
+| PR #47 | Merged (`cc439bf`) before any native independent review; it never received a Codex review |
+| Original loop | `BLOCKED / OUT_OF_SCOPE_DIFF`, round 0 of 3. Not reset, edited or re-run; it did not succeed |
+| PR #48 | Forward fix for G1 and G2, revision `6f9b987`, merge `ba33d97` |
+| Hosted CI | Run 47506856669 on `6f9b987`: PASS |
+| Codex | Requested for exactly `6f9b987`: completed, no findings, 0 reviews and 0 inline comments. CodeRabbit skipped the draft |
+| Limit of that evidence | The request asked for the whole 13A.01 change on `dev` to be reviewed with the correction, but the receipt names only the revision and does not independently establish that all original PR #47 content was reviewed |
+| D13 | PASS under the combined-review recovery the developer explicitly accepted |
+| Correction accounting | One manual batch (G1 and G2), zero automated correction rounds on either PR; cumulative 1 of 3 |
+
+### Preflight, recreation and verification
+
+Evidence: `evidence/01-recreate-output.txt`. Remote `dev` was `ba33d97`; `compose.yaml` there equals the accepted revision (blob `b13461545c40fa00a1559f593fd6d38147b7d145`); approved overview and specification blobs unchanged. Before recreation the cache held no keys, and the config hashes of `postgres`, `kafka` and `redis` computed from the merged file matched the running containers. The credential in the ignored mode-600 file has the required 64-hex format and the same digest as the running one; nothing was generated or rotated.
+
+| Check | Result |
+|---|---|
+| `up -d --no-deps --force-recreate --wait --wait-timeout 60 redis-cache` | exit 0, healthy; no other service addressed |
+| Cache identity | `c668d344446f` to `28105222f8e5`; new `run_id`; config hash now equals the merged file; startup command contains the 64-hex check |
+| Runtime | Redis 8.2.11, same image digest; user `redis` (UID 999), `CapEff` 0; `127.0.0.1:6380` only; `maxmemory` 64 MiB, `allkeys-lfu`; container limit 128 MiB; tmpfs `/data`, no mounts or volume; AOF `no`, `save ""`; `dbsize` 0 |
+| Authentication | Unauthenticated `NOAUTH`; authenticated `PONG`; credential absent from container logs |
+| Valid `ttl` (run id `closure-20261205111337`) | exit 0; short-lived entry gone, `expired_keys` 0 to 1 |
+| Unsafe run ids containing `*` (4 invocations) | each exit 2; `SET`, `DEL`, `SCAN`, `GET`, `DBSIZE` and `CONFIG GET` call counts unchanged; synthetic probe key intact |
+| Valid `cleanup` | exit 0; removed the one probe key; final `dbsize` 0 |
+| Guards | `not the cache container` re-checked (exit 1, before any Redis command); the `allkeys-lfu` check passed on the cache. Its refusal on another policy was not re-run (earlier evidence retained; script unchanged from the accepted revision) |
+| Rate limiter | Same container, start time, `run_id`, config hash, volume; `noeviction`, 128 MiB, `appendonly yes`, `everysec`; `dbsize` 1 before and after; no learning keys |
+| PostgreSQL and Kafka | Same containers, start times, volumes; healthy |
+| Applications, other stacks | Ordinary applications (3000-3003) stopped before and after, not started; demo listeners 4310, 3911, 3913 unchanged; `nx-learning-1307` created containers unchanged |
+
+Not repeated: memory-pressure exercise (eviction settings equal the accepted configuration), malformed-credential cases, the 46 unsafe-invocation regression and D11 (earlier evidence retained). Application tests and builds: NOT RUN (no source change).
+
+### Launcher-test instability (accepted, cause unproven)
+
+`tools/dev-archloom.test.cjs`, ten local runs on `tools/` identical to `dev` after PR #48 publication: six 14/14; runs 4, 6, 8 (11/14) and 10 (13/14) failed in tests 2, 4, 5, 6 and 8, all in waits of about 10 s. The 1-minute load average was about 190 to 410 and some runs passed at similar load: load is a plausible contributor, not a proven cause. The tests passed in hosted CI. No test or tool was changed. Recorded as technical debt.
+
+### Running state after closure
+
+`redis-cache` running and healthy, recreated from merged `dev`, empty. `redis`, `postgres`, `kafka` running and healthy, untouched. Ordinary applications stopped. Separate UI demo stack left running.
+
 ## Remaining issues and limitations
 
-- D13: no independent review of `7abfaec` through the repository workflow; `dev` holds it without G1 and G2 until the corrections are published and merged.
+- Local single-node infrastructure only; no cloud or production deployment. Application caching is not implemented or enabled.
+- Launcher-test timing instability: accepted technical debt, cause unproven.
 - Future hardening (non-blocking): the entrypoint's own privilege drop would also set `no-new-privileges` and empty the capability bounding set; here `NoNewPrivs` is 0 and only `CapEff` is empty. `security_opt: no-new-privileges` would close that.
 - Observed, pre-existing, out of scope: the rate-limiter `redis` runs as root for the same entrypoint reason (UID 0 on PID 1). It was not changed.
 - The cache password lives only in the feature worktree's ignored file and in the container environment. As with the rate limiter, anyone with Docker access can read it with `docker inspect`. Removing the worktree loses the file; regenerate and recreate the container (nothing durable is lost). 13A.02 needs the value in the Diagram Service configuration of the checkout it runs from.
 - No restart policy (same as the other services): after a Docker restart, start the cache explicitly.
 - The running container was created from the feature worktree. A checkout without this service reports it as an orphan; `--remove-orphans` would remove it (disposable).
 - Observed, pre-existing and untouched: the running infrastructure's Compose working directory is `nx-learning`, while the application runs from `nx-learning-1307`; a second project `nx-learning-1307` holds two never-started containers and a volume `nx-learning-1307_postgres-data`.
-- Local single-node evidence only; no cloud or production claim.
 
-## Final running state (2026-12-05)
+## Running state before the forward fix (2026-12-05, history)
 
 `redis-cache` running and healthy, empty. `redis`, `postgres`, `kafka` healthy with unchanged IDs and start times. Ordinary applications (3000–3003) stopped, as found before the D11 run. A separate UI demo stack on 4310/3911/3913 belonging to other work was left running.
 
 ## Documentation and handoff
 
 - Tracker rows updated: 13A, section 3P.
-- Next proposed unit: 13A.02 (cache client; specification not yet written or approved).
-- Ready for technical review: YES.
-- Developer acceptance / merge authorization: PENDING.
+- Next proposed unit: 13A.02 (cache client; specification not yet written or approved; not started).
+- Merges: PR #47 and PR #48 by the developer.
+- Developer acceptance: scoped local operational acceptance of 13A.01 (2026-12-05).
+- Closure documentation: developer authorized one commit on `docs/redis-cache-infrastructure-acceptance`, its push and a documentation-only PR to `dev`; CI and review results for it are recorded on that PR. Merge is manual.
