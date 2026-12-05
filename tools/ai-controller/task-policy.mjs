@@ -78,7 +78,10 @@ export function requirements(mode) {
 }
 
 // Repository-relative, no traversal, no absolute or hidden git paths.
-export const safePath = p => typeof p === 'string' && /^[A-Za-z0-9_.][A-Za-z0-9_./@+-]*$/.test(p) && !p.includes('//') && !p.split('/').some(s => s === '..' || s === '.' || s === '.git');
+const plainPath = p => /^[A-Za-z0-9_.][A-Za-z0-9_./@+-]*$/.test(p) && !p.includes('//') && !p.split('/').some(s => s === '..' || s === '.' || s === '.git');
+// A complete Next.js dynamic segment such as [projectId]. Catch-all, optional and partial brackets stay unsafe.
+const DYNAMIC_SEGMENT = /^\[[A-Za-z_][A-Za-z0-9_]*\]$/;
+export const safePath = p => typeof p === 'string' && plainPath(p.split('/').map(s => DYNAMIC_SEGMENT.test(s) ? '_' : s).join('/'));
 const covers = (entries, p) => entries.some(e => e.endsWith('/') ? p.startsWith(e) : p === e);
 
 export function validateTask(t) {
@@ -155,7 +158,8 @@ ${check.status === 'BLOCKED' ? 'Out of approved scope. Authorization required.' 
 
 // `git diff --raw -z -M` plus per-file patches for the actual change.
 export function gitDiff(base, head, cwd = process.cwd()) {
-  const git = args => execFileSync('git', args, {cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+  // Literal pathspecs: a file name such as [projectId] must never be read as a glob.
+  const git = args => execFileSync('git', ['--literal-pathspecs', ...args], {cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
   const range = head ? [base, head] : [base];
   const raw = git(['diff', '--raw', '-z', '-M', ...range]).split('\0');
   const files = [];

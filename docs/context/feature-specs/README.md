@@ -53,7 +53,7 @@ The Resend integration specification is historical and superseded by the SMTP de
 | 13.04 | [04-frontend-manual-save.spec.md](13-diagram-persistence/04-frontend-manual-save.spec.md) | [report](13-diagram-persistence/04-frontend-manual-save.report.md) | Accepted (local functional and visual) |
 | 13.05 | [05-autosave-recovery.spec.md](13-diagram-persistence/05-autosave-recovery.spec.md) | [report](13-diagram-persistence/05-autosave-recovery.report.md) | Accepted (local functional and visual) |
 | 13.06 | [06-version-history-deletion.spec.md](13-diagram-persistence/06-version-history-deletion.spec.md) | [report](13-diagram-persistence/06-version-history-deletion.report.md) | Accepted (local functional and visual); PR #41 merged |
-| 13.07 | [07-integrated-acceptance.spec.md](13-diagram-persistence/07-integrated-acceptance.spec.md) | [report](13-diagram-persistence/07-integrated-acceptance.report.md) | Accepted (scoped local functional and visual); invitation UI check and ordinary activation pending |
+| 13.07 | [07-integrated-acceptance.spec.md](13-diagram-persistence/07-integrated-acceptance.spec.md) | [report](13-diagram-persistence/07-integrated-acceptance.report.md) | Accepted (local functional and visual); PR #43 merged; ordinary local activation accepted 2026-12-05 |
 
 ## Historical reference note
 

@@ -5,7 +5,7 @@
 - Approved spec commit SHA: `06d07b97b0607ac1ca86de3f512b2b1cbb76807b` (blob `62a52f55beb487a7c28405c0e97d5d7bcfd0031a`)
 - Integration branch: `dev`; feature branch `feature/diagram-integrated-acceptance`
 - Implementation status: IMPLEMENTED, locally verified; hosted CI, Codex review and correction accounting are recorded in the PR
-- Acceptance: ACCEPTED, scoped functional and visual (developer, 2026-12-04), see Developer acceptance. D18 invitation UI pending. Ordinary local activation: NOT EXECUTED, needs separate authorization.
+- Acceptance: ACCEPTED, scoped functional and visual (developer, 2026-12-04), see Developer acceptance. Ordinary local activation: EXECUTED 2026-12-04/05 under separate authorization, D18 invitation UI PASS in mock mode; ACCEPTED (developer, 2026-12-05), see Final operational acceptance. Features 13.01–13.07 completed and accepted.
 
 ## TASK ANALYSIS (task-policy.mjs analyze, before the first edit)
 
@@ -58,10 +58,10 @@ Not independently verified for 13.01–13.04: hosted CI (none existed); those co
 | D9 | Downgrade, revocation, sign-out during a protected draft; account-switch tests reused | PASS |
 | D10 | Stale 409, exact retry; unknown outcome in browser step 1; 13.05 evidence | PASS |
 | D13 | Reused 13.06 `kafka-e2e.md`; DB tests rerun | PASS (reused) |
-| D14, D15 | `activation.spec`, `diagram-access.spec`, `diagram-api.spec`, `lifecycle-publisher.spec`, launcher tests (fixtures) | PASS; real ordinary activation NOT RUN |
+| D14, D15 | `activation.spec`, `diagram-access.spec`, `diagram-api.spec`, `lifecycle-publisher.spec`, launcher tests (fixtures) | PASS; real ordinary activation executed later, see Ordinary local activation |
 | D16 | `lifecycle-guard.spec`, `projects.service.spec`, launcher ordering test | PASS |
 | D17 | Runbook below; read-only current-state check | PASS |
-| D18 | Full suites; browser create, switch, delete; invite service path with the real local Redis limiter 3/3 (`lookup-limit.integration`, database stubbed); invite UI on the isolated stack NOT RUN | PARTIAL: invitation UI pending until controlled ordinary local activation in mock email mode (developer decision), see Sharing invite evidence |
+| D18 | Full suites; browser create, switch, delete; invite service path with the real local Redis limiter 3/3 (`lookup-limit.integration`, database stubbed); invite UI on the isolated stack NOT RUN; invitation UI verified during ordinary activation in mock email mode | PASS (accepted 2026-12-05), see Ordinary local activation |
 | D19 | See Verification; hosted gitleaks secret scan passed at `7722ba3`; local gitleaks NOT RUN (not installed) | PASS, secret scan hosted only |
 | D20 | Hosted CI and native Codex review at `7722ba3`; the head reconciled with `dev` is recorded in PR #43 | PASS at `7722ba3` |
 | D21 | This report, tracker, index | PASS |
@@ -85,10 +85,10 @@ The isolated test profile never enables Redis (`loadRedisConfig` returns nothing
 
 - Back/Forward protection is limited as described under Back/Forward protection boundary; verified in Chrome only (accepted for V1).
 - A failed confirmed traversal also logs `Uncaught (in promise) InvalidStateError` to the console; recovery works.
-- The ordinary local preflight and launcher path are verified with fixtures only until activation is authorized.
+- The ordinary local preflight and launcher path were verified with fixtures only at 13.07 merge; the real run is recorded under Ordinary local activation.
 - Retained synthetic data stays; no historical orphan cleanup.
 
-## Activation runbook (R9, R10) — prepared, not executed
+## Activation runbook (R9, R10) — executed 2026-12-04, see Ordinary local activation
 
 Every step below changes ordinary local-development state and needs explicit developer authorization first. Local loopback only; never a cloud or production target. No reset, volume removal, password change of an existing role, broad grant or automatic rollback.
 
@@ -203,3 +203,70 @@ Verification: launcher 14/14; `git diff --check` clean. Later results are record
 - D18 invitation UI verification remains pending until controlled ordinary local activation in mock email mode.
 - Not authorized: ordinary database migrations, grants, topic provisioning, persistence activation, Feature 13A.
 - Observed in the smoke test, non-blocking, not changed (3 of 3 correction rounds used): when a confirmed traversal fails, the browser's second promise (`finished`) is left unhandled and logs `Uncaught (in promise) InvalidStateError` to the console. The editor handles `committed` and recovers.
+
+## Ordinary local activation (2026-12-04 to 2026-12-05)
+
+Run from `dev` at `8badff6504905be963cf6d28968b7fe15c290c96` (application code identical to `86125e3`). Local loopback only; mock email; no cloud target; no source change.
+
+### Provisioning
+
+| Step | Result |
+|---|---|
+| Backups | PASS: `~/.archloom/backups/20261204-pre-1307-activation/` (private, outside the repository). `archloom.dump` SHA-256 `47add2422d94ed60c43982ead0b2e3578d88473b953244a20b810e46bf6a162c`, scratch restore matched; `archloom_diagrams.dump` `bc5b553893d8ac85ff3f7e40c948a3f145063ec4f867d06975b2411116d8890d` (no tables). Prior private configs copied alongside. Retained |
+| Migrations | PASS: four applied in order; `_prisma_migrations` checksums equal the table above |
+| Roles and grants | PASS: `archloom_diagrams_cleanup_dev` created without administrative attributes, membership or ownership; both grant files applied; no `DELETE` on `Diagram`/`DiagramVersion` for the API role |
+| Signing identity | New Diagram-only RSA pair with a `local-development-` ID; the previous `diagram-local-` ID was replaced; access URL changed to `[::1]`. Ignored files, mode 600 |
+| Kafka | PASS: `archloom-local-project-lifecycle` (1 partition, replication 1, `retention.ms=-1`, delete); group `archloom-local-diagram-deletion` initialized once on the empty topic |
+| Launch | PASS: preflight, then deletion worker ready before publisher and Diagram Service |
+
+### Acceptance (synthetic throwaway projects only)
+
+| Check | Evidence | Status |
+|---|---|---|
+| Create, edit, manual save | `PUT` 200 about 0.8 s after the edit, before the 1.5 s autosave | PASS |
+| Autosave, refresh, service restart | saved without a click; diagram intact after relaunch | PASS |
+| Switch, Back/Forward, unsaved guard | each project showed only its own nodes; Back held the URL, Stay here kept and saved the edit | PASS |
+| Checkpoint, preview, restore | V1 at revision 3; read-only preview; restore gave revision 5 and kept V1 | PASS |
+| Non-member access | Project, diagram and versions 404 `PROJECT_NOT_FOUND`, no content | PASS |
+| D18 invitation UI (mock) | 201, collaborator listed, outbox `PUBLISHED`, job `SENT` / `MOCK_ACCEPTED` ([screenshot](07-evidence/activation-share-invite.png)). First lookup after a Redis start answered 503 `RATE_LIMIT_UNAVAILABLE` for the 60 s restart gate, as designed | PASS |
+| Deletion cleanup | outbox `PUBLISHED`; no diagram, version or receipt rows; tombstone; lag 0 | PASS |
+| Kafka unreachable | broker paused: deletion succeeded, event `PROCESSING`, diagram retained; after unpause published and cleaned | PASS |
+| Capture without the flag | `DELETE` 503, project kept, no outbox row; no Diagram Service request | PASS |
+| Fail-closed preflight | isolated key ID, test database, wrong cleanup role: each exit 1, no application started | PASS |
+
+Final state: 6 pre-existing projects and 1 collaborator unchanged; 0 diagrams, 3 tombstones, 0 quarantined, group lag 0.
+
+### Observations (non-blocking)
+
+- A full Kafka stop, or laptop sleep, makes the notification consumer exit (`CONSUMER_FAILURE`); the launcher then stops the whole stack by design. Saved diagrams and recorded events survive; restart resumes. The outage test therefore used a paused broker. Future improvement: consumer reconnect.
+- Run from a secondary worktree with `COMPOSE_PROJECT_NAME=nx-learning`. Without it Compose created a second project (`nx-learning-1307`: two never-started containers, one network, one empty volume `nx-learning-1307_postgres-data`). Left in place; removal needs authorization.
+- A pre-13.07 Project Service from another worktree was running against `archloom` and was stopped, with developer approval, before migration. Any checkout without 13.07 deletes projects without capture; do not run one against `archloom`.
+
+### Operational limitations
+
+The limitations above (Known limitations, Developer acceptance) remain. In addition:
+
+- Laptop sleep or a full Kafka shutdown can make a critical worker exit, and the coordinated launcher then stops the whole stack. Restart it. A paused broker and its recovery were verified; recovery from a full Kafka stop was NOT verified.
+- After a Redis start, invitation lookups answer 503 `RATE_LIMIT_UNAVAILABLE` for the 60 s restart quarantine. Expected.
+- Do not run an application checkout older than 13.07 against the migrated ordinary local Project database `archloom`: it deletes projects without lifecycle capture.
+
+### Startup and shutdown
+
+Run from the activated worktree `nx-learning-1307`, with Compose project identity `nx-learning`. Its ignored local configuration holds the activation settings.
+
+- Start: `COMPOSE_PROJECT_NAME=nx-learning npm run dev:archloom -- --local --diagram-persistence`
+- Status: `COMPOSE_PROJECT_NAME=nx-learning npm run archloom:status`
+- Stop: `COMPOSE_PROJECT_NAME=nx-learning npm run archloom:stop`, or Ctrl+C
+
+## Final operational acceptance (developer, 2026-12-05)
+
+- Feature 13 ordinary local persistence activation and the runtime verification above are accepted, including D18 sharing invitation UI in mock email mode. The documented operational and browser limitations are accepted for V1.
+- Features 13.01–13.07 completed and accepted. PR #43 merged into `dev` at `8badff6504905be963cf6d28968b7fe15c290c96`.
+- Four approved migrations applied with matching checksums; runtime role provisioning and least privilege verified; Kafka topic and consumer group provisioned.
+- Manual Save, autosave, refresh, restart, version history, preview and restore verified. Project deletion, durable outbox, Kafka cleanup and permanent tombstone verified.
+- Kafka pause and recovery PASS (full Kafka-stop recovery not verified). Persistence-disabled deletion safeguard PASS. Invalid configuration refusal PASS.
+- Notification delivery confirmed in mock mode; no real email sent.
+- The existing six projects and one collaborator are unchanged. The three newly created throwaway projects were deleted through the intended lifecycle.
+- No source changes during activation. Correction counter remains 3 of 3. Unit tests, lint and builds were not rerun for this operational task.
+- Verified private backups and the leftover Compose resources are retained.
+- Production and cloud activation remain out of scope.
