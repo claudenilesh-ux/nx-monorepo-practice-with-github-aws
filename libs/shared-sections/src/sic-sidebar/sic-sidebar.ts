@@ -125,9 +125,11 @@ export class SicSidebar extends LitElement {
         aria-hidden=${!this.isOpen}
         @keydown=${this.handleKeydown}
       >
-        <header>
-          <h2>Projects</h2>
+        <slot name="brand"></slot>
+        <header part="header">
+          <h2 part="heading">Projects</h2>
           <uic-icon-button
+            part="close"
             icon="x"
             label="Close projects sidebar"
             @click=${() => this.emit('sidebar-close')}
@@ -135,6 +137,7 @@ export class SicSidebar extends LitElement {
         </header>
 
         <uic-tabs
+          part="body"
           .items=${this.items}
           .value=${this.activeTab}
           panels
@@ -156,7 +159,7 @@ export class SicSidebar extends LitElement {
           </uic-scroll-area>
         </uic-tabs>
 
-        <footer>
+        <footer part="footer">
           <uic-button full-width ?disabled=${this.loading || this.loadError} @click=${() => this.emit('project-create')}>
             <uic-icon name="plus" size="sm"></uic-icon>
             New Project

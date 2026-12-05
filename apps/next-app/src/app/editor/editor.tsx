@@ -692,7 +692,9 @@ export default function Editor({
         ontab-change={(event: CustomEvent<{ value: SidebarTab }>) =>
           setActiveTab(event.detail.value)
         }
-      />
+      >
+        {ui && <span slot="brand" className="v2-wordmark">ARCH<b>LOOM</b></span>}
+      </Sidebar>
       <div className="workspace-notices">
         {legacy?.identity === identity &&
           (legacy.error ? (

@@ -9,7 +9,7 @@ const IconButton = 'uic-icon-button' as unknown as FunctionComponent<Record<stri
  * For the Clerk `UserButton` in the `account` slot: its 28px trigger gets the V2 control size (44px on mobile).
  * The root provider uses Clerk's dark base theme, so the neutral colour follows the V2 text colour for light mode.
  */
-export const ACCOUNT_APPEARANCE = { variables: { colorNeutral: 'var(--text-primary)' }, elements: { userButtonTrigger: { justifyContent: 'center', minWidth: 'var(--control-height)', minHeight: 'var(--control-height)' }, userButtonPopoverActionButton: { color: 'var(--text-primary)' } } };
+export const ACCOUNT_APPEARANCE = { variables: { colorNeutral: 'var(--text-primary)' }, elements: { userButtonAvatarBox: { width: '32px', height: '32px' }, userButtonTrigger: { justifyContent: 'center', minWidth: 'var(--control-height)', minHeight: 'var(--control-height)' }, userButtonPopoverActionButton: { color: 'var(--text-primary)' } } };
 
 interface Props {
   sidebarOpen: boolean;
@@ -43,7 +43,7 @@ export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarTo
         <button type="button" aria-pressed={!panelOpen} onClick={onShowCanvas}>Canvas</button>
         <button type="button" aria-pressed={panelOpen} onClick={onShowPanel}>Panel</button>
       </div>
-      <IconButton className="v2-theme-toggle" icon={theme === 'dark' ? 'moon' : 'sun'} label="Dark theme" title="Dark theme" pressed={String(theme === 'dark')} onClick={toggle} />
+      <IconButton className="v2-theme-toggle" icon={theme === 'dark' ? 'sun' : 'moon'} label="Dark theme" title="Dark theme" pressed={String(theme === 'dark')} onClick={toggle} />
       {account}
     </div>
     <div className="v2-stage">

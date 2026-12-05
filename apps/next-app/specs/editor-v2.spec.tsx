@@ -55,6 +55,7 @@ const requests = () => jest.mocked(fetch).mock.calls.map(([url, init]) => `${ini
 it('arranges the same controls in the V2 shell and sends the same requests as V1', async () => {
   const v1 = await open();
   expect(v1.container.querySelector('.v2-workspace')).toBeNull();
+  expect(v1.container.querySelector('[slot="brand"]')).toBeNull();
   expect(v1.container.querySelector('sic-editor-navbar')).toBeTruthy();
   expect(mockGraph.appearance).toBeUndefined();
   const before = requests();
@@ -62,6 +63,7 @@ it('arranges the same controls in the V2 shell and sends the same requests as V1
 
   const v2 = await open('v2');
   expect(v2.container.querySelector('sic-editor-navbar')).toBeNull();
+  expect(v2.container.querySelector('sic-sidebar [slot="brand"]')?.textContent).toBe('ARCHLOOM');
   for (const label of ['Save', 'History', 'Share', 'AI']) expect(v2.getByText(label).className).toBe('nav-label');
   expect(v2.container.querySelector('.v2-title strong')?.textContent).toBe('First');
   expect(mockGraph.appearance).toBe('v2');

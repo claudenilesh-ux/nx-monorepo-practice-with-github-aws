@@ -3,12 +3,12 @@
 - Feature ID / execution unit: V2.02.01
 - Spec path: `docs/context/feature-specs/v2.02-foundational-ui/01-design-system-workspace.spec.md`
 - Approved spec commit / SHA-256: `bdf0875c30e8fd6c75d90f57c213da496b5a51f3` / `fb340a27eeb06c46a01510277735fec839a4cc7ef78322e33cb6a1fe7e69f0c3` (working tree, spec commit and remote branch all match)
-- Integration branch and base: `dev` at `8badff6504905be963cf6d28968b7fe15c290c96`
-- Feature branch / PR: `feature/ui-v2-design-system`; local checkpoint `3e8d697`, local merge of `dev` `86aec19`; nothing pushed, no PR
-- Tested tree: `86aec19` plus uncommitted Checkpoint D editor integration, corrections, tests, evidence and this report
+- Integration branch and base: `dev` at `ca758539fa60f1ce50ae2e99adb83d3f7753ffb5` (merged; earlier base `8badff6`)
+- Feature branch / PR: `feature/ui-v2-design-system`; commits `3e8d697` (A–C), `86aec19` (dev merge), `82f697d` (D/E), `f5b66df` (dev merge); nothing pushed, no PR
+- Tested tree: `f5b66df`. The last `dev` merge changed no file under `apps/` or `libs/`, so earlier D/E browser evidence still applies
 - Developer decision 2026-12-04: V2 branches originate from `dev` and target `dev`; the separate V2 integration branch (historical Spec 00, and the "Remote implementation gate" sentence in this spec) is superseded. The spec text is unchanged.
-- Implementation status: Checkpoints A–E implemented and verified locally; publication scope gate BLOCKED (below)
-- Acceptance: PENDING
+- Implementation status: Checkpoints A–E committed and verified locally; scope gate PASS (final integration below)
+- Acceptance: visual acceptance PASS (developer, 2026-12-05; closed, no further visual changes); engineering publication acceptance PENDING. Visual "PENDING" rows below predate this decision
 
 ## Task analysis
 
@@ -88,7 +88,7 @@ Fixture method: the share grant returns 503 in the isolated test profile because
 
 Observations, not reproduced: one fixture held an extra EC2 node after what the agent recorded as a single component click; two repeats (including a fresh project's first add) added exactly one node, client and server. The browser window was shared and visible, so a second click source cannot be excluded. One transient 503 from the Project API on create; the existing error and Retry appeared, nothing was written, retry succeeded. One earlier `contains` TypeError came from a synthetic event dispatched by the test script. One earlier load-related failure of an `editor-persistence` test passed on reruns.
 
-## Scope policy conflict (open)
+## Scope policy conflict (resolved by Unit 09, PR #46)
 
 The earlier protected-spec conflict is resolved (Spec 01 is in `dev` through PR #44). New: `task-policy.mjs check tmp/ai-loop/task.json 8badff6` on the working tree reports `SCOPE BLOCKED` for one file, `apps/next-app/src/app/ui-v2/editor/[projectId]/page.tsx: unsafe path`. `safePath` rejects `[` and `]`, which Next.js requires for the approved `/ui-v2/editor/{projectId}` route. Without that file the same tree is `DIFF CONFIRMED: STRICT`. Neither the controller nor the route was altered to get around it. Developer decision needed: a separately authorized `safePath` change for Next.js segment names, or a manual review exception for this file.
 
@@ -138,13 +138,210 @@ Isolated stack (`archloom_test`, `archloom_diagrams_test`, Clerk development `+c
 
 The Share dialog check supersedes the direct row seeding as the sharing evidence. My synthetic project and collaborators were removed through the UI; its diagram row stays in `archloom_diagrams_test` (no deletion worker in this stack). The scope-gate correction is drafted for review; the controller is unchanged.
 
+## Final integration (2026-12-05, `f5b66df`)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Scope gate against `ca758539` | PASS | `task-policy.mjs check` exit 0, `DIFF CONFIRMED: STRICT`; `ui-v2/editor/[projectId]/page.tsx` accepted; `tools`, `.github`, `.claude` and workflow rules identical to `dev` |
+| `tools/ci/verify.sh`, `PR_BASE=ca758539` | PASS | angular-app, design-tokens, next-app, shared-sections, shared-ui; other projects SKIPPED (not affected) |
+| Policy, selector, controller and review tests | PASS | 22/22, 6/6, 253/253 |
+| TypeScript | PASS | next-app, shared-ui, shared-sections |
+| Backend tests, database suites off | PASS | express-api 202 passed, 46 skipped; diagram-service 368 passed, 55 skipped |
+| Secret scan (D/E commit) | PASS | gitleaks 8.30.0 |
+| V2 editor, isolated stack, Owner | PASS | Autosave revision 1 to 2; version create and restore (revision 4, 2 nodes); theme, sidebar and AI toggles keep the canvas element, zoom and positions with no write |
+| V2 responsive 1440, 768, 390, light and dark | PASS | No horizontal overflow; mobile drawer and History panel work |
+| Component gallery | PASS | Renders; dialog opens, Escape closes, focus returns; dark theme; no overflow at 768 and 390; console shows only Lit and Clerk development warnings |
+| V1 editor | PASS | Same synthetic project loads with both nodes, History present, no V2 scope, no console error |
+| Back/Forward, roles A4–A6, sharing, Angular sign-in | PASS (reused) | Evidence above; no application file changed since |
+| Mock email delivery with sharing | NOT RUN | Unchanged limitation |
+| CI, exact-revision Codex review | NOT RUN | Nothing pushed |
+| Visual DoD | PENDING | Developer decision |
+
+Screenshots are local under the ignored `tmp/verification/v2final/`. Sharing-environment deviation (Project API in the `local` profile against `archloom_test`) is unchanged.
+
+## Visual fidelity refinement (2026-12-05, working tree on `f5b66df`, uncommitted)
+
+Developer review found presentation differences against the approved designs. Authorized 2026-12-05: additive `sic-sidebar` `brand` slot, and presentation custom properties in `uic-tabs` and `uic-list-item` with the previous values as fallback.
+
+Changes: ARCHLOOM wordmark above Projects; compact underline tabs; neutral selected row; 14px sidebar radius; rail spacing and plain theme button (moon in light, sun in dark); 48px floating cards with 14px control text; one-row header from 1001px, and at 768-1000px with no project selected; 0.85px dots; welcome icon and line height; neutral AI placeholder and bordered panel close; transparent canvas attribution.
+
+New contract properties: `--tabs-gap`, `--tabs-track`, `--tabs-divider`, `--tabs-track-radius`, `--tabs-track-padding`, `--tabs-item-flex`, `--tabs-item-padding`, `--tabs-selected-font`, `--tabs-selected-background`, `--tabs-selected-border`, `--tabs-selected-radius`, `--list-selected-background`, `--list-selected-outline`, `--list-selected-marker`.
+
+### Geometry at 1440x900, zoom 1
+
+| Item | Expected | Before | After |
+|---|---|---|---|
+| Rail / sidebar / right panel width | 46 / 242 / 380 | 46 / 242 / 380 | 46 / 242 / 380 |
+| Gutters (rail, sidebar, canvas, panel x) | 10, 66, 318, 1050 | same | same |
+| Canvas, panel radius | 14 | 14 | 14 |
+| Sidebar radius | 14 | 12 | 14 |
+| Dot grid pitch / radius | 24 / 0.85 | 24 / 1.0 | 24 / 0.85 |
+| Wordmark | Plus Jakarta Sans 800, 18px, -0.6px | absent | match |
+| Tabs | one line, 12px, 2px coral underline | two lines, segmented, 14px | match; top at y 101 (mock 92) |
+| Title card (x, y, w, h) | 331, 23, min 190, 48 | 330, 22, 164, 48 | 330, 22, 190, 48 |
+| Action / edit / zoom card height | 48 | 49 | 48 |
+| Edit card y | 81 | 81 | 81 |
+| Theme button, centre y | 40x40, 821 | 36x36, 828 | 40x40, 817 |
+| Account, centre y | 32 avatar, 869 | 28 avatar, 872 | 32 avatar, 867 |
+| New Project button | 36 high, 700 | 36, 500 | 36, 700 |
+| Light and dark semantic colors | approved tokens | match | match |
+| Horizontal overflow (1440, 1100, 768, 390) | 0 | not measured at 1100 | 0 |
+
+### Desktop floating cards against the placement mock (1440x900, boxes are x, y, w, h)
+
+| Item | Placement mock | Application | Note |
+|---|---|---|---|
+| Title card | 331, 23, 214, 48 | 330, 22, 190, 48 | Mock subtitle is longer; both use a 190 minimum or content width |
+| Action card | 1067, 23, 350, 48 | 1038, 22, 380, 48 | Right edge matches within 1px; 30px wider |
+| Edit card | 1201, 81, 216, 48 | 1241, 81, 176, 48 | Mock has a node selected, so Delete is shown |
+| Zoom card | 331, 829, 212, 48 | 331, 829, 212, 48 | Match |
+| First project row | 77, 139, 220, 36 | 75, 147, 224, 52 | Application name wraps to two lines and starts 8px lower |
+
+### Tablet 768x1024 and mobile 390x844 (light and dark boxes are identical)
+
+| Item | Mock 768 (light) | Application 768 | Mock 390 (light) | Application 390 |
+|---|---|---|---|---|
+| Canvas | 66, 10, 692, 1004 | 66, 10, 692, 1004 | 8, 8, 374, 766 | 8, 8, 374, 766 |
+| Rail or bottom bar | 10, 10, 46, 1004 | 10, 10, 46, 1004 | 8, 782, 374, 54 | 8, 782, 374, 54 |
+| Title card | 79, 23, 666, 48 | 78, 22, 668, 48 | 17, 17, 356, 56 | 16, 16, 358, 56 |
+| Action card | 395, 79, 350, 48 | 366, 80, 380, 48 | 17, 81, 356, 56 | 16, 80, 358, 56 |
+| Edit card (mock includes Delete) | 529, 137, 216, 48 | 569, 139, 176, 48 | 151, 145, 222, 56 | 197, 145, 176, 56 |
+| Zoom card | 79, 953, 212, 48 | 79, 953, 212, 48 | 17, 709, 356, 56 | 17, 709, 356, 56 |
+| Theme button | not measured | 13, 921, 40, 40 | 279, 787, 44, 44 | 277, 787, 44, 44 |
+| Horizontal overflow | - | 0 | - | 0 |
+
+There is no approved dark mock at tablet or mobile size; dark was compared with the before capture only.
+
+### Remaining differences
+
+| Difference | Reason |
+|---|---|
+| Sidebar keeps dividers under its header and above its footer; "Projects" is 14px (mock 12px); close button 36px (mock 30px); tabs sit 9px lower | `sic-sidebar` shadow styles beyond the authorized slot |
+| Project rows have no 9px gap and longer names wrap (action buttons and gap are wider than the mock) | `uic-list-item` geometry beyond the authorized selection styling |
+| History "Create version" is not full width | Existing history panel layout, not changed |
+| Selected row is distinguished by fill only | As drawn; a weak non-colour cue, no `aria-current` today |
+| Board search, pages, recents, tutor content, drawing toolbar, Studio, temporary-board chip absent | Approved control placement; Specs 02 and 03 |
+| UI-04 draws the sidebar flat on the app background; the application draws a card | Approved control-placement design takes precedence |
+| Title card spans the width up to 1000px with a project open, and on mobile | Approved tablet and mobile placement |
+| No approved mock exists for the no-project welcome | Light refinement only |
+| Action card is 30px wider than the placement mock at 1440 and 768 | Found in the final comparison; not changed |
+| Mobile AI button is a 44px square; the mock draws a wide coral button filling its slot | Present before the refinement; not changed |
+| Version rows in History differ in detail (version badge, date line) | Existing history panel content, not changed |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| next-app tests | PASS 333/333 in three standalone runs. Two parallel `run-many` runs failed the task: one with 333/333 reported, one with 2 timing failures at machine load average about 150 |
+| shared-ui, shared-sections, angular-app tests | PASS 13, 16, 4 |
+| Lint, builds (five affected projects) | PASS, 0 lint errors |
+| TypeScript (next-app, shared-ui, shared-sections) | PASS |
+| Controller tests | PASS 234/234 |
+| Scope gate, working tree against `ca758539` | `DIFF CONFIRMED: STRICT`. `next-env.d.ts` and `tsconfig.tsbuildinfo` regenerated by builds were restored first |
+| gitleaks on changed files | PASS |
+| V1 editor | Pixel-identical to the pre-change capture outside the development badge; computed tab and row styles unchanged |
+| Angular | Build served from a scratch copy with the development publishable key injected in memory: tabs, selected row and header unchanged (two synthetic rows set in the page) |
+| Visual DoD | PENDING developer review |
+
+Local evidence (ignored folder `tmp/verification/v2fid/`): `before/`, `final/` (re-captured on the final working tree), `compare/` side-by-side sheets (before, final, approved). Of 12 captures shared with the earlier `after/` set, 11 are pixel-identical; the no-project light capture differs only where the development badge had covered the account avatar. Limits: History has no "before" capture, and the dark active "before" capture has a developer-tools highlight over the sidebar. During re-capture one Clerk development token request returned 500 and the diagram showed its load-error state; Retry load recovered it.
+
+## Final visual corrections (2026-12-05, same uncommitted tree on `f5b66df`)
+
+Supersedes the "Remaining differences" and verification tables of the refinement section above.
+
+| Correction | Result at 1440x900 unless noted (mock / application) |
+|---|---|
+| Action card | 350x48 / 350x48; actions 79, 94, 85, 61 wide in both. Width follows content, so nothing clips |
+| Sidebar | Heading, tabs (77, 92, 220x38) match; no header or footer divider; close 30px drawn / 36px target on the same centre |
+| Project rows | 220x36 at y 139 and 184 in both; one line with ellipsis; full name stays the accessible name and tooltip |
+| Selected project | 3px coral inner edge, semibold name, `aria-current`, in addition to the drawn fill |
+| History panel | Header 60, close 43x36, Create version 354x36, version row 354x56, Restore 76x36: all match; 390x844 matches (Create 348x44, row 348x64) |
+| Mobile AI button | 82x44 in both |
+| Targets | No visible button under 24px at 1440; none under 44px at 390. Two defects found while measuring were fixed (23px name button; 36px History preview button on mobile) |
+
+Shared components (additive, previous values as fallback): `sic-sidebar` shadow parts `header`, `heading`, `close`, `body`, `footer`; `--tabs-margin`; `--list-padding`, `--list-gap`, `--list-spacing`, `--list-selected-shadow`, `--list-selected-weight`, `--list-label-space`, `--list-label-overflow`, `--list-label-height`; `uic-list-item` name button gains `title` and, when selected, `aria-current` (both also in V1 and Angular, no visual change). History is styled from `workspace.css` only.
+
+Remaining intentional differences: 32px row actions and 36px sidebar close (targets kept); History version line keeps the date beside the revision; title and edit card widths follow live text and selection; New Project sits 30px lower (the mock has a static caption under it); top cards are offset 1-2px from the mock; Specs 02-03 content absent. No approved mock exists for dark tablet, dark mobile, the open mobile sidebar or the no-project welcome.
+
+### Test reliability
+
+| Run (final tree) | Result | Load average (12 cores) |
+|---|---|---|
+| `nx affected -t test lint build --base=ca758539`, run 1 | FAIL: next-app 331/333; other targets pass | 230-440 |
+| Same, run 2, started after load fell to 21 | FAIL: next-app 332/333; other targets pass | rose to 180 |
+| `nx test next-app`, last three | PASS 333/333 each | 120-180 |
+| `nx test next-app`, three earlier | 2 pass, 1 FAIL 331/333 | 105-320 |
+| Full jest suite alternated, `ca758539` export against this tree | baseline 3 of 5 pass (failures include the History test); this tree 4 of 5 pass | 220-335 |
+
+Cause: Testing Library asynchronous waits (1s default) expiring under CPU contention from processes outside the run (container VM, indexing and agent processes) and from the parallel targets. Failures seen on this tree: "offers History between Save and Share" and "shows the empty state" (13.06 specs, unchanged since `ca758539`) and "arranges the same controls in the V2 shell" (added by V2, same wait pattern). Baseline also failed "keeps ordinary development temporary". The earlier report's copilot test did not fail today. Classification: pre-existing timing sensitivity, shared by one V2 test; no regression found. A clean affected run was not obtained. No assertion, skip or timeout changed; raising the wait timeout or limiting jest workers needs authorization.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Affected tests, lint, builds | FAIL on `next-app:test` (above). Lint 0 errors and all builds PASS; shared-sections 13/13, angular-app 16/16, shared-ui 4/4 |
+| next-app standalone, final | PASS 333/333, three consecutive |
+| TypeScript (next-app, shared-ui, shared-sections) | PASS |
+| Controller tests | PASS 234/234 |
+| Scope gate, working tree against `ca758539` | `DIFF CONFIRMED: STRICT` |
+| gitleaks 8.30.0 on changed files | PASS |
+| V1 editor | Navbar and sidebar pixel-identical to the earlier baseline; canvas differs only where the two synthetic nodes sit |
+| Angular runtime in browser | NOT RUN this round |
+| Browser | Isolated `chrome-devtools-viva`, development Owner test account; console shows development-mode warnings only; no horizontal overflow |
+| Visual DoD | PENDING developer acceptance |
+
+Local evidence (ignored folder `tmp/verification/v2accept/`): `ARCHLOOM-V2.02.01-visual-review.pdf` (side-by-side comparisons, 42-element geometry matrix, differences), `app/`, `geom/`.
+
+## Final verification (2026-12-05, same uncommitted tree; no source, test or config change)
+
+Supersedes the "Test reliability" conclusion and the Angular and affected-run rows above.
+
+| Check | Result | Load average, 1 min (12 cores) | Duration |
+|---|---|---|---|
+| `nx affected -t test lint build --base=ca758539 --skip-nx-cache` (default parallelism) | **FAIL**: next-app 332/333; other 11 tasks pass | 8 at start, 145 by 80 s | 82 s |
+| Same with `--parallel=1`, two runs | PASS twice: next-app 333/333, shared-ui 13/13, shared-sections 16/16, angular-app 4/4; lint 0 errors; builds pass | 13-47 | 129 s, 116 s |
+| `bash tools/ci/verify.sh` (what the CI quality job runs, unchanged; Jest `--runInBand`) | PASS, same counts | 10-13 | 101 s |
+| `nx test next-app` equivalent, standalone | PASS 333/333 | 12-15 | |
+| Scope gate, working tree against `ca758539` | `DIFF CONFIRMED: STRICT` | | |
+| Controller tests; gitleaks 8.30.0 (changed files and new evidence) | PASS 234/234; no leaks | | |
+
+### Root cause of the remaining failure
+
+Failing test: "arranges the same controls in the V2 shell and sends the same requests as V1" (`editor-v2.spec.tsx:47`): the first `waitFor` for "History" (Testing Library default 1000 ms) on the first, V1, render of the file. Standalone the whole test takes 947 ms (two renders); the History test in `editor-history.spec.tsx` takes 943 ms.
+
+Time until "History" appears, measured with temporary probe copies of the specs (deleted afterwards; real specs untouched):
+
+| Condition | `ca758539` | This tree |
+|---|---|---|
+| Idle, alternating order, 6 runs each | 56-214 ms (median 75) | 56-311 ms (median 116); V2 spec V1 render 73-137 ms, 3 runs |
+| 96 added CPU burners (total load 200-700), 5 runs each | 893-3045 ms, over 1000 ms in 4 of 5 | 1005-2300 ms, over 1000 ms in 5 of 5; V2 spec V1 render 1653-2994 ms |
+
+The fixed 1 s wait is exceeded under CPU starvation on the accepted `dev` baseline too. Default `nx affected` creates that starvation itself: three tasks at once, with both production builds beside Jest. Idle ranges overlap; the samples are too noisy to exclude a small render-time difference, and under burners load rose through each round with the baseline running first.
+
+Smallest correction: run the affected verification with `--parallel=1` (command flag only; CI is already sequential). A longer per-test wait or a Jest worker limit would need approval and is not recommended now.
+
+### Regression against the accepted `dev` baseline (`ca758539`)
+
+Identical synthetic data on baseline and current builds; isolated `chrome-devtools-viva`; development Owner test account.
+
+| Surface | Result |
+|---|---|
+| Angular editor, 1440x900 and 390x844, empty and with projects | 0 differing pixels; no element box or marker differs. Added: one empty `display:contents` brand slot, `title` on name buttons, `aria-current` on the selected one, a `text-overflow` value with no effect while labels wrap. Angular binds no projects, so synthetic ones were assigned to the real sidebar element |
+| Angular keyboard: Tab order, Enter select, tab arrows, Escape and focus return | Logs identical apart from `aria-current` |
+| Next V1 editor, 1440x900, project open | 0 differing pixels, no box differs, same API reads |
+| Next V1 editor, 390x844 | No box differs; 5147 canvas-gradient pixels differ by at most 2/255, the same difference the baseline shows between two of its own screenshots |
+| Next V2, live local API: keyboard select twice, tab arrows, Escape, reopen | PASS: selection and `aria-current` follow; focus ring and coral edge visible; focus returns to the toggle |
+| V2 long project name (injected) | One 32 px line, truncated; full name in button text, tooltip and Edit label; no horizontal overflow |
+
+Evidence (ignored): `tmp/verification/v2accept/final/`. The 20-page review PDF is unchanged.
+
 ## Remaining issues
 
 | Item | Classification |
 |---|---|
-| `[projectId]` path rejected by the scope gate | Blocks publication, not local use |
-| Visual sign-off | Developer |
-| Checkpoint D/E changes uncommitted | Needs commit authorization |
+| Visual sign-off | CLOSED: PASS (developer, 2026-12-05) |
+| Default-parallel `nx affected` fails a next-app timing test from its own load; `--parallel=1` and the CI script pass | Open: developer to accept the `--parallel=1` local command |
+| This report and the tracker row updated after `f5b66df`, uncommitted | Needs commit authorization before publication |
 | React Flow handle `aria-label` | Non-blocking, pre-existing |
 | Angular has no local publishable-key injection | Non-blocking, pre-existing |
 | CI, Codex review | NOT RUN |
@@ -154,4 +351,4 @@ The Share dialog check supersedes the direct row seeding as the sharing evidence
 - Files changed since `86aec19`: `editor.tsx`, `editor-route.tsx`, `ui-v2/editor/` (new), `ui-v2/workspace-shell.tsx`, `ui-v2/workspace.css`, `specs/ui-v2.spec.tsx`, `specs/editor-v2.spec.tsx` (new), application evidence captures, this report, Checkpoint D note, progress tracker. Untracked `artifacts/` and `claude/` untouched.
 - Tracker rows updated: V2.02.01
 - Correction rounds used: 0 of 3 (local verification fixes, no CI or review round)
-- Developer acceptance / publication / merge authorization: PENDING
+- Developer acceptance / publication / merge authorization: PENDING (local D/E commit and `dev` merge were authorized 2026-12-05)
