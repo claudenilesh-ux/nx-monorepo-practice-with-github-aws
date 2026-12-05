@@ -43,6 +43,34 @@ describe('graceful shutdown', () => {
     jest.advanceTimersByTime(5000);
     expect(f.exit).toHaveBeenCalledWith(1);
   });
+  it('stops the cache at once, closes it after the HTTP drain and only then disconnects', async () => {
+    const calls: string[] = [];
+    let onClose: () => void = () => undefined;
+    const server = { close: (cb: () => void) => { onClose = cb; }, closeIdleConnections: jest.fn(), closeAllConnections: jest.fn() };
+    const cache = { stop: () => { calls.push('stop'); }, close: async () => { calls.push('close'); } };
+    const exit = jest.fn();
+    const shutdown = createShutdown({ server, cache, disconnect: async () => { calls.push('disconnect'); }, exit, log: jest.fn() });
+    shutdown('SIGTERM');
+    shutdown('SIGINT');
+    expect(calls).toEqual(['stop']);
+    onClose();
+    await flush();
+    expect(calls).toEqual(['stop', 'close', 'disconnect']);
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+  it('still disconnects the database when closing the cache fails, without logging its error', async () => {
+    let onClose: () => void = () => undefined;
+    const server = { close: (cb: () => void) => { onClose = cb; }, closeIdleConnections: jest.fn(), closeAllConnections: jest.fn() };
+    const disconnect = jest.fn(async () => undefined);
+    const exit = jest.fn();
+    const log = jest.fn();
+    createShutdown({ server, cache: { stop: jest.fn(), close: () => Promise.reject(new Error('redis secret')) }, disconnect, exit, log })('SIGTERM');
+    onClose();
+    await flush();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(0);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret');
+  });
   it('ignores repeated signals', () => {
     const f = fixture(() => Promise.resolve());
     f.shutdown('SIGTERM');

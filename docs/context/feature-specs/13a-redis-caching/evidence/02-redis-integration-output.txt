@@ -1,0 +1,16 @@
+$ bash apps/diagram-service/src/cache/run-redis-tests.sh
+Redis server v=8.2.11 sha=00000000:1 malloc=jemalloc-5.3.0 bits=64 build=7f1335f7a5e3161f
+
+13A.02 real Redis measurements
+  PTTL after SET: diagram 50414 ms, version 247888 ms
+  1 MiB entry SET then GET: 45 ms
+  CLIENT KILL: ready again 0 ms after the reconnect attempt
+  docker pause: callers released at the deadline; all 16 slots freed 2021 ms after the burst
+  after unpause: ready again in 20 ms
+  graceful close: 0 ms
+Test Suites: 1 passed, 1 total
+Tests:       8 passed, 8 total
+Snapshots:   0 total
+Time:        10.439 s, estimated 14 s
+Ran all test suites matching cache/redis\.integration.
+Removed fixture archloom-13a02-cache-test

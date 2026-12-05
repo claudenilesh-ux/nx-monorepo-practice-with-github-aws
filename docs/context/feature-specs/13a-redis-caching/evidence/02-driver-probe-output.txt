@@ -1,0 +1,51 @@
+node v22.23.2, redis 6.4.0
+
+[sent, rejectInFlight=false] after 300ms: [ 'pending', 'pending', 'pending' ]
+  4th command while 3 sent are unanswered: rejected(Error: The queue is full) @304ms
+  after late replies: [ 'resolved(a) @305ms', 'resolved(b) @305ms', 'resolved(c) @305ms' ]
+  next command gets its own reply: resolved(next) @355ms
+
+[sent, rejectInFlight=true] after 300ms: [
+  'rejected(TimeoutReadError: Command timed out after 100ms waiting for a reply; it may ha) @104ms',
+  'rejected(TimeoutReadError: Command timed out after 100ms waiting for a reply; it may ha) @105ms',
+  'rejected(TimeoutReadError: Command timed out after 100ms waiting for a reply; it may ha) @105ms'
+]
+  4th command while 3 sent are unanswered: rejected(Error: The queue is full) @302ms
+  after late replies: [
+  'rejected(TimeoutReadError: Command timed out after 100ms waiting for a reply; it may ha) @104ms',
+  'rejected(TimeoutReadError: Command timed out after 100ms waiting for a reply; it may ha) @105ms',
+  'rejected(TimeoutReadError: Command timed out after 100ms waiting for a reply; it may ha) @105ms'
+]
+  next command gets its own reply: resolved(next) @353ms
+
+[queued behind backpressure] [
+  'pending',
+  'rejected(TimeoutError: Command timed out after 100ms waiting to be sent) @102ms',
+  'rejected(TimeoutError: Command timed out after 100ms waiting to be sent) @102ms'
+]
+  after destroy: [
+  'rejected(DisconnectsClientError: Disconnects client) @302ms',
+  'rejected(TimeoutError: Command timed out after 100ms waiting to be sent) @102ms',
+  'rejected(TimeoutError: Command timed out after 100ms waiting to be sent) @102ms'
+]
+
+[socket closed] rejected(SocketClosedUnexpectedlyError: Socket closed unexpectedly) @53ms
+  server saw: c1:AUTH c1:SET c2:AUTH
+
+[idle 1700ms, socketTimeout=500, pingInterval=undefined] connections=4 [
+  '31ms ready',
+  '533ms error SocketTimeoutError',
+  '534ms ready',
+  '1034ms error SocketTimeoutError'
+]
+
+[idle 1700ms, socketTimeout=500, pingInterval=200] connections=1 [ '30ms ready' ]
+
+[stalled, 1 command/300ms, limit 5, socketTimeout 500] reconnected after 1722ms [
+  '1745ms error SocketTimeoutError',
+  '1745ms error SocketTimeoutError'
+] sent on stalled socket=5
+
+[AUTH never answered] connections=3 ready=false [ '535ms error SocketTimeoutError', '1138ms error SocketTimeoutError' ]
+
+[WRONGPASS] connections=1 isOpen=false strategy causes= [ 'SimpleError WRONGPASS' ]
