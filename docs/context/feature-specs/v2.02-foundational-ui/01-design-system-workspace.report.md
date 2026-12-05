@@ -3,16 +3,16 @@
 - Feature ID / execution unit: V2.02.01
 - Spec path: `docs/context/feature-specs/v2.02-foundational-ui/01-design-system-workspace.spec.md`
 - Approved spec commit / SHA-256: `bdf0875c30e8fd6c75d90f57c213da496b5a51f3` / `fb340a27eeb06c46a01510277735fec839a4cc7ef78322e33cb6a1fe7e69f0c3` (working tree, spec commit and remote branch all match)
-- Integration branch and base: `dev` at `ca758539fa60f1ce50ae2e99adb83d3f7753ffb5` (merged; earlier base `8badff6`)
-- Feature branch / PR: `feature/ui-v2-design-system`; commits `3e8d697` (A–C), `86aec19` (dev merge), `82f697d` (D/E), `f5b66df` (dev merge); nothing pushed, no PR
-- Tested tree: `f5b66df`. The last `dev` merge changed no file under `apps/` or `libs/`, so earlier D/E browser evidence still applies
+- Integration branch and base: `dev` at `1188db9caca90c844a74d29a7f89aa12277d5354` (merged; earlier bases `8badff6`, `ca75853`)
+- Feature branch / PR: `feature/ui-v2-design-system`; commits `3e8d697` (A–C), `86aec19` (dev merge), `82f697d` (D/E), `f5b66df` (dev merge), `828d774` (visual checkpoint), `651bf6c` (dev merge), then this documentation commit. Publication of a draft PR authorized 2026-12-05; PR number and hosted results are recorded on the pull request
+- Tested tree: `651bf6c` ("Synchronization and engineering acceptance" below). The documentation commit after it changes only this report and the tracker. Earlier sections describe the revisions they name
 - Developer decision 2026-12-04: V2 branches originate from `dev` and target `dev`; the separate V2 integration branch (historical Spec 00, and the "Remote implementation gate" sentence in this spec) is superseded. The spec text is unchanged.
-- Implementation status: Checkpoints A–E committed and verified locally; scope gate PASS (final integration below)
-- Acceptance: visual acceptance PASS (developer, 2026-12-05; closed, no further visual changes); engineering publication acceptance PENDING. Visual "PENDING" rows below predate this decision
+- Implementation status: COMPLETE. Local engineering verification COMPLETE; scope gate `DIFF CONFIRMED: STRICT`
+- Acceptance: developer visual acceptance PASS and CLOSED (2026-12-05; visual "PENDING" rows below predate it). Hosted CI and Codex review PENDING. Final acceptance and merge PENDING; not merged
 
 ## Task analysis
 
-Complexity HIGH, engineering risk HIGH, mode STRICT (`task-policy.mjs analyze`). Publication NOT GRANTED. Correction rounds used: 0 of 3.
+Complexity HIGH, engineering risk HIGH, mode STRICT (`task-policy.mjs analyze`). Publication: draft PR authorized 2026-12-05. Correction rounds used before publication: 0 of 3.
 
 ## Visual readiness
 
@@ -335,20 +335,45 @@ Identical synthetic data on baseline and current builds; isolated `chrome-devtoo
 
 Evidence (ignored): `tmp/verification/v2accept/final/`. The 20-page review PDF is unchanged.
 
+## Synchronization and engineering acceptance (2026-12-05, `651bf6c`)
+
+Checkpoint `828d774` (13 approved files), then a normal merge of `dev` `1188db9` (PRs #47-#49; `dev` had advanced past `ba33d97` by the docs-only PR #49) as `651bf6c`, no conflicts. The merge changed no file under `apps/next-app/src`, `apps/angular-app` or `libs/`. No other session was modifying the worktree.
+
+| Check | Result |
+|---|---|
+| `nx affected -t test lint build --base=1188db9 --head=HEAD --skip-nx-cache` (default parallelism) | PASS, 95 s; next-app 333/333, shared-ui 13/13, shared-sections 16/16, angular-app 4/4; lint 0 errors; builds pass. 1-minute load (12 cores) 39 at start, peak 170 |
+| `PR_BASE=1188db9 bash tools/ci/verify.sh` | PASS, 163 s, load 125 at start, 53 at end; policy 22/22, selector 6/6 |
+| Controller tests | PASS 234/234 |
+| Scope gate against `1188db9` | `DIFF CONFIRMED: STRICT` |
+| gitleaks 8.30.0 (staged checkpoint; `1188db9..HEAD`, 4 commits) | PASS, no leaks |
+| Approved spec SHA-256 | PASS, `fb340a27eeb06c46a01510277735fec839a4cc7ef78322e33cb6a1fe7e69f0c3` |
+| Design assets against `MANIFEST-R03-FONTS.tsv` | PASS 236/236. The older `MANIFEST-R03.tsv` is itself listed there and no longer matches every file after the R03 font revision |
+| PR file scope against `1188db9` | 304 files (254 under `ui-design-v2/`); no deletion; nothing under `.github`, `tools`, `.claude`, backend services, `compose.yaml` or `ui-design/`; no `artifacts/`, `claude/` or build output |
+| Angular browser, current build, development Owner test account | PASS: signed-out `/editor` redirects to sign-in; email-code sign-in; sidebar keyboard order, Enter, tab arrows, Escape and focus return as in the baseline-compared run; `aria-current` follows selection; sign-out; `/editor` guarded again; no console error |
+| V2 style leak into Angular | PASS: no `data-ui`, no `.v2-` node or style rule, no brand content |
+| Angular and Next V1 pixel regression against `ca758539` | PASS (reused: application and library files unchanged since) |
+| Developer visual acceptance | PASS and CLOSED |
+| Hosted CI, exact-revision Codex review | PENDING |
+| Mock email delivery with sharing | NOT RUN (unchanged limitation) |
+| V1 regression | PASS (reused pixel and behaviour comparison; `next-app` suite on `651bf6c`) |
+| Local engineering verification | COMPLETE |
+
+The earlier default-parallel failure did not recur in this run. It is one passing run: the load-sensitive 1 s waits are unchanged, so recurrence on a busy machine remains possible. Evidence (ignored): `tmp/verification/v2accept/sync-651bf6c/`. `next-env.d.ts`, rewritten by the build, was restored.
+
 ## Remaining issues
 
 | Item | Classification |
 |---|---|
 | Visual sign-off | CLOSED: PASS (developer, 2026-12-05) |
-| Default-parallel `nx affected` fails a next-app timing test from its own load; `--parallel=1` and the CI script pass | Open: developer to accept the `--parallel=1` local command |
-| This report and the tracker row updated after `f5b66df`, uncommitted | Needs commit authorization before publication |
+| Default-parallel `nx affected` timing sensitivity | PASS on `651bf6c`; non-blocking, can recur under load |
+| Mock email delivery with sharing | NOT RUN |
 | React Flow handle `aria-label` | Non-blocking, pre-existing |
 | Angular has no local publishable-key injection | Non-blocking, pre-existing |
-| CI, Codex review | NOT RUN |
+| Hosted CI, Codex review, final acceptance, manual merge | PENDING |
 
 ## Documentation and handoff
 
 - Files changed since `86aec19`: `editor.tsx`, `editor-route.tsx`, `ui-v2/editor/` (new), `ui-v2/workspace-shell.tsx`, `ui-v2/workspace.css`, `specs/ui-v2.spec.tsx`, `specs/editor-v2.spec.tsx` (new), application evidence captures, this report, Checkpoint D note, progress tracker. Untracked `artifacts/` and `claude/` untouched.
 - Tracker rows updated: V2.02.01
-- Correction rounds used: 0 of 3 (local verification fixes, no CI or review round)
-- Developer acceptance / publication / merge authorization: PENDING (local D/E commit and `dev` merge were authorized 2026-12-05)
+- Correction rounds used before publication: 0 of 3
+- Visual acceptance PASS; draft publication authorized 2026-12-05; final acceptance and merge authorization PENDING
