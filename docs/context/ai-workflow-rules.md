@@ -264,7 +264,7 @@ Keep existing approved files and links intact. For new work use mandatory execut
 
 ### Publication safety
 
-Check the exact staged diff or proposed remote file changes for unrelated work, credentials, private configuration and sensitive evidence. Use sanitized synthetic examples and redact identities, tokens and private payloads; public repositories require particular care. Keep raw sensitive logs/screenshots outside Git and reference only approved accessible sanitized evidence. Never publish private data or change repository visibility, permissions, CI/deployment configuration or secrets without separate approval. GitHub access is not authorization to act. Do not repeat approval requests for operations already explicitly authorized within the task.
+Check the exact staged diff or proposed remote file changes for unrelated work, credentials, private configuration and sensitive evidence. Stage files with `git --literal-pathspecs add -- <paths>` and compare `git diff --cached --name-only` with the approved list. Use sanitized synthetic examples and redact identities, tokens and private payloads; public repositories require particular care. Keep raw sensitive logs/screenshots outside Git and reference only approved accessible sanitized evidence. Never publish private data or change repository visibility, permissions, CI/deployment configuration or secrets without separate approval. GitHub access is not authorization to act. Do not repeat approval requests for operations already explicitly authorized within the task.
 
 ### Status and review
 

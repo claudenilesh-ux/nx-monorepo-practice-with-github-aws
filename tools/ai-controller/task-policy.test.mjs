@@ -113,3 +113,131 @@ test('the developer notification has every required field before editing', () =>
     assert.ok(text.includes(f), f);
   assert.equal(analysisText({...task({paths: ['tools/ai-controller/live-loop.mjs']}), semantic: low}).mode, 'STRICT');
 });
+
+// Unit 09: ordinary dynamic route segments and literal Git path handling.
+import {execFileSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname, join} from 'node:path';
+import {gitDiff, safePath, validateTask} from './task-policy.mjs';
+
+const editor = 'apps/next-app/src/app/ui-v2/editor/';
+const segment = editor + '[projectId]/';
+const route = segment + 'page.tsx';
+const sibling = editor + 'p/page.tsx'; // matched by the glob reading of [projectId]
+const routeTask = change => task({mode: 'STRICT', paths: [route], protected: [], ...change});
+
+test('U1 previously accepted paths stay accepted', () => {
+  for (const p of ['apps/next-app/src/app/projects/', 'docs/a.md', '.github/workflows/ci.yml', '.env.example', 'libs/a/b-c_d+e@f.ts', 'app/@slot/page.tsx', 'README.md'])
+    assert.equal(safePath(p), true, p);
+});
+
+test('U2 a complete bracketed identifier segment is accepted', () => {
+  for (const p of [route, segment, 'app/[id]/page.tsx', 'a/[_x]/[y2]/z.ts', '[id]/page.tsx', 'a/[id]']) assert.equal(safePath(p), true, p);
+  validateTask(routeTask({paths: [route, segment], protected: ['app/[id]/']}));
+});
+
+test('U3 malformed, partial, catch-all, wildcard, traversal and unsafe forms stay rejected', () => {
+  const bad = ['a/[]/b', 'a/[/b', 'a/]/b', 'a/[id/b', 'a/id]/b', 'a/[[id]]/b', 'a/[id]]/b', 'a/[a][b]/b', 'a/x[id]/b', 'a/[id]x/b', 'a/[id].tsx',
+    'a/[...slug]/b', 'a/[[...slug]]/b', 'a/[a-z]/b', 'a/[!a]/b', 'a/[^a]/b', 'a/[1]/b', 'a/[[:alpha:]]/b', 'a/[id,x]/b',
+    '../[id]', 'a/[id]/../b', 'a/./[id]', 'a/[..]/b', 'a/[.]/b', '/a/[id]', '/[id]', 'a//[id]', '[id]//b', '.git/[id]', 'a/[id]/.git/config', 'a/[.git]/b',
+    'a/*/b', 'a/[id]/*', 'a/**', 'a/?/b', 'a/{x}/b', ':(glob)a/[id]', ':!a/[id]', ':/[id]', '-[id]', 'a\\[id]', 'a/\\[id\\]', 'a/[id] /b', 'a/[ id]/b', 'a/[id]\n', 'a/[id]\0', 'a/[ïd]/b'];
+  for (const p of bad) {
+    assert.equal(safePath(p), false, JSON.stringify(p));
+    assert.throws(() => validateTask(routeTask({paths: [p]})), /Unauthorized path scope/, JSON.stringify(p));
+    assert.throws(() => validateTask(routeTask({protected: [p]})), /Invalid protected paths/, JSON.stringify(p));
+    assert.equal(checkScope(routeTask(), [{path: p}]).ok, false, JSON.stringify(p));
+  }
+  for (const p of ['', null, undefined, 7, ['a/[id]']]) assert.equal(safePath(p), false, String(p));
+});
+
+test('U4 authorization of a bracketed path is literal and explicit', () => {
+  assert.equal(checkScope(routeTask(), [{path: route}]).ok, true);
+  assert.deepEqual(checkScope(routeTask(), [{path: sibling}]).violations, [`${sibling}: outside approved paths`]);
+  assert.equal(checkScope(routeTask({paths: [sibling]}), [{path: route}]).ok, false);
+  assert.equal(checkScope(routeTask({paths: [segment]}), [{path: route}]).ok, true);
+  assert.equal(checkScope(routeTask({paths: [segment]}), [{path: sibling}]).ok, false);
+});
+
+test('U5 protected bracketed files and directories stay protected', () => {
+  for (const entry of [route, segment]) {
+    const t = routeTask({paths: [editor], protected: [entry]});
+    validateTask(t);
+    assert.deepEqual(checkScope(t, [{path: route}]).violations, [`${route}: protected`]);
+    assert.equal(checkScope(t, [{path: sibling}]).ok, true);
+    assert.equal(checkDiff(t, [{path: sibling, previous: route}]).status, 'BLOCKED');
+  }
+  assert.throws(() => validateTask(routeTask({protected: [segment]})), /Allowed path is protected/);
+  assert.throws(() => validateTask(routeTask({protected: [route]})), /Allowed path is protected/);
+});
+
+test('U6 renames, symlinks and submodules stay restricted for bracketed paths', () => {
+  assert.equal(checkScope(routeTask(), [{path: route, previous: 'apps/express-api/a.ts'}]).ok, false);
+  assert.equal(checkScope(routeTask(), [{path: 'apps/express-api/[id]/a.ts', previous: route}]).ok, false);
+  for (const mode of [{newMode: '120000'}, {oldMode: '120000'}, {newMode: '160000'}, {oldMode: '160000'}])
+    assert.deepEqual(checkScope(routeTask(), [{path: route, ...mode}]).violations, [`${route}: symlink or submodule`]);
+});
+
+test('U7 classification of bracketed paths is unchanged', () => {
+  const t = routeTask({mode: 'STANDARD'});
+  assert.equal(checkDiff(t, [{path: route, patch: patch('a', 'b')}]).status, 'CONFIRMED');
+  assert.equal(checkDiff(t, [{path: route, patch: patch('a', 'const role = x;')}]).required, 'STRICT');
+  assert.equal(checkDiff(t, [{path: route, patch: null}]).required, 'STRICT');
+  assert.equal(classifyDiff([{path: 'apps/next-app/src/app/[roleId]/page.tsx', patch: patch('a', 'b')}]).mode, 'STRICT');
+});
+
+// Temporary repository holding a bracketed file and the sibling its glob reading would match.
+function repository(run) {
+  const cwd = mkdtempSync(join(tmpdir(), 'policy-literal-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {cwd, encoding: 'utf8'});
+  const write = (p, text) => { mkdirSync(join(cwd, dirname(p)), {recursive: true}); writeFileSync(join(cwd, p), text); };
+  const commit = () => { git('add', '-A'); git('commit', '-qm', 'fixture'); return git('rev-parse', 'HEAD').trim(); };
+  try {
+    git('init', '-q');
+    write(route, 'ROUTE_BASE\nkeep one\nkeep two\nkeep three\n');
+    write(sibling, 'SIBLING_BASE\n');
+    run({cwd, git, write, commit, base: commit()});
+  } finally { rmSync(cwd, {recursive: true, force: true}); }
+}
+const byPath = files => Object.fromEntries(files.map(f => [f.path, f]));
+const own = (files, p, marker, foreign) => { assert.ok(byPath(files)[p].patch.includes(marker), `${p} lacks ${marker}`); assert.ok(!byPath(files)[p].patch.includes(foreign), `${p} includes ${foreign}`); };
+
+test('U8 gitDiff reads bracketed paths literally, committed and working tree', () => repository(({cwd, write, commit, base}) => {
+  write(route, 'ROUTE_NEW\nkeep one\nkeep two\nkeep three\n');
+  write(sibling, 'SIBLING_NEW\n');
+  const check = files => {
+    assert.deepEqual(files.map(f => f.path).sort(), [route, sibling].sort());
+    own(files, route, 'ROUTE_NEW', 'SIBLING_NEW');
+    own(files, sibling, 'SIBLING_NEW', 'ROUTE_NEW');
+    assert.deepEqual(checkDiff(routeTask(), files).reasons, [`${sibling}: outside approved paths`]);
+  };
+  check(gitDiff(base, undefined, cwd));
+  check(gitDiff(base, commit(), cwd));
+}));
+
+test('U9 gitDiff stays literal for a renamed and for a deleted bracketed file', () => {
+  repository(({cwd, git, write, commit, base}) => {
+    const moved = segment + 'view.tsx';
+    git('--literal-pathspecs', 'mv', route, moved);
+    write(sibling, 'SIBLING_NEW\n');
+    const files = gitDiff(base, commit(), cwd);
+    assert.equal(byPath(files)[moved].previous, route);
+    assert.ok(!byPath(files)[moved].patch.includes('SIBLING'));
+  });
+  repository(({cwd, write, commit, base}) => {
+    rmSync(join(cwd, route));
+    write(sibling, 'SIBLING_NEW\n');
+    own(gitDiff(base, commit(), cwd), route, '-ROUTE_BASE', 'SIBLING');
+  });
+});
+
+test('U10 the documented literal staging command stages only the named file', () => repository(({git, write}) => {
+  write(route, 'ROUTE_NEW\n');
+  write(sibling, 'SIBLING_NEW\n');
+  const staged = () => git('diff', '--cached', '--name-only').split('\n').filter(Boolean).sort();
+  git('add', '--', route);
+  assert.deepEqual(staged(), [route, sibling].sort(), 'control: the default pathspec is a glob');
+  git('reset', '-q');
+  git('--literal-pathspecs', 'add', '--', route);
+  assert.deepEqual(staged(), [route]);
+}));
