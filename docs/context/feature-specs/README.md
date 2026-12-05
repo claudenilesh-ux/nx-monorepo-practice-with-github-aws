@@ -60,7 +60,7 @@ The Resend integration specification is historical and superseded by the SMTP de
 | Unit | Specification | Report | State (see tracker) |
 |---|---|---|---|
 | Overview | [overview.md](13a-redis-caching/overview.md) | — | Approved |
-| 13A.01 | [01-cache-infrastructure.spec.md](13a-redis-caching/01-cache-infrastructure.spec.md) | [report](13a-redis-caching/01-cache-infrastructure.report.md) | Merged (PR #47); G1 and G2 corrections, review and acceptance pending |
+| 13A.01 | [01-cache-infrastructure.spec.md](13a-redis-caching/01-cache-infrastructure.spec.md) | [report](13a-redis-caching/01-cache-infrastructure.report.md) | Accepted (scoped local operational); PR #47 and forward-fix PR #48 merged; D13 under accepted combined-review recovery; application caching disabled |
 
 Units 13A.02–13A.06 are listed in the overview; their specifications are not yet written.
 
