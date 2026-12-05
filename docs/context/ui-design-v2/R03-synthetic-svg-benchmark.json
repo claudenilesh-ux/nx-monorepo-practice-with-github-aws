@@ -1,0 +1,96 @@
+{
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/144.0.0.0 Safari/537.36",
+  "results": [
+    {
+      "elements": 100,
+      "points": 25000,
+      "build_ms": [
+        19.4,
+        7.8,
+        9.6,
+        9.3,
+        14.3
+      ],
+      "next_frame_interval_ms": [
+        16.8,
+        16.6,
+        16.7,
+        16.7,
+        16.6
+      ],
+      "transform_to_second_raf_p95_ms": 33.8,
+      "samples": 30
+    },
+    {
+      "elements": 250,
+      "points": 50000,
+      "build_ms": [
+        36.9,
+        20.7,
+        21.4,
+        23.5,
+        17.8
+      ],
+      "next_frame_interval_ms": [
+        16.7,
+        16.7,
+        16.6,
+        16.6,
+        16.6
+      ],
+      "transform_to_second_raf_p95_ms": 33.8,
+      "samples": 30
+    },
+    {
+      "elements": 500,
+      "points": 100000,
+      "build_ms": [
+        39.5,
+        35.5,
+        31.9,
+        39.4,
+        35.8
+      ],
+      "next_frame_interval_ms": [
+        16.7,
+        16.6,
+        16.7,
+        16.8,
+        16.7
+      ],
+      "transform_to_second_raf_p95_ms": 33.6,
+      "samples": 30
+    }
+  ],
+  "host": {
+    "cpu": "AMD EPYC 9V74",
+    "architecture": "x86_64",
+    "cpu_quota": "4 vCPU-equivalent cgroup quota; 5 visible CPUs",
+    "memory_limit_bytes": 4294967296,
+    "browser": "Chromium 144.0.7559.96 headless Debian",
+    "scope": "isolated SVG DOM probe, not actual app or reference mobile device"
+  },
+  "cap_probes": {
+    "strokePoints": 4096,
+    "strokeBuildAndBoundsMs": 2,
+    "textCharacters": 2000,
+    "textBoundsMs": 3.6,
+    "historyTransactions": 50,
+    "serializedHistoryBytes": 5026991,
+    "serializeMs": 19.3,
+    "syntheticImageDimensions": [
+      2048,
+      2048
+    ],
+    "decodedBitmapCount": 4,
+    "estimatedRgbaBytes": 67108864,
+    "decodeMs": [
+      21.8,
+      16.4,
+      9.4,
+      14.3
+    ],
+    "bitmapsClosed": true,
+    "limitations": "Synthetic browser probe; bitmap estimate not measured process/GPU memory. No React, actual graph, user gestures, app undo/redo, or mobile tests."
+  }
+}

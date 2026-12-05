@@ -68,3 +68,7 @@ Units 13A.03–13A.06 are listed in the overview; their specifications are not y
 ## Historical reference note
 
 The original 12A candidate formerly reported at `docs/context/12a-project-sharing-email-notifications.md` is not present in the current tree. This path is historical only; the approved 12A overview and unit specifications in `12a-email-notifications/` govern implementation. Do not recreate the missing candidate or infer its contents. The architecture guide has moved to [docs/learning/architecture-guide/Archloom_Architecture_Guide.md](../../learning/architecture-guide/Archloom_Architecture_Guide.md).
+
+## UI V2
+
+[V2.02.01 design system and workspace](v2.02-foundational-ui/01-design-system-workspace.spec.md) and its [report](v2.02-foundational-ui/01-design-system-workspace.report.md).

@@ -1,0 +1,166 @@
+/* V2 workspace layout around the existing editor elements. Every rule is under .v2-workspace, so V1 never matches.
+   Geometry follows the approved placement mocks (ui-design-v2/v20201-review/png). */
+.v2-workspace {
+  --inset: var(--space-3);
+  /* Height of the floating title, action and control cards. */
+  --card: calc(var(--control-height) + var(--space-3));
+  /* One header row: edit controls and notices start under it. */
+  --edit-top: calc(var(--inset) + var(--card) + var(--shell-gap));
+  --card-top: var(--edit-top);
+  --canvas-left: var(--shell-gap);
+  --canvas-right: var(--shell-gap);
+  --overlay-width: 350px;
+  position: relative; display: flex; height: 100dvh; overflow: hidden; background: var(--bg-base); color: var(--text-primary);
+}
+.v2-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: var(--space-2); width: var(--rail-width); margin: var(--shell-gap) 0 var(--shell-gap) var(--shell-gap); }
+.v2-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--accent-primary); color: var(--text-on-accent); font-weight: 800; }
+.v2-theme-toggle { margin-top: auto; }
+/* A plain rail button in both states, as drawn; the icon and aria-pressed carry the state. */
+.v2-workspace .v2-theme-toggle { --accent-primary: transparent; --text-on-accent: var(--text-primary); }
+@media (min-width: 768px) {
+  .v2-workspace .v2-rail { gap: var(--space-3); padding: 5px 0; }
+  .v2-workspace .v2-rail uic-icon-button { --control-height: 40px; }
+}
+.v2-views { display: none; }
+.v2-stage { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
+
+/* Title and actions: cards over the top of the canvas. */
+.v2-top { position: absolute; z-index: 3; top: calc(var(--shell-gap) + var(--inset)); left: calc(var(--canvas-left) + var(--inset)); right: calc(var(--canvas-right) + var(--inset)); pointer-events: none; }
+.v2-top-row { display: flex; flex-wrap: var(--top-wrap, nowrap); align-items: flex-start; justify-content: space-between; gap: var(--shell-gap); }
+.v2-title, .v2-actions { box-sizing: border-box; min-height: var(--card); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); pointer-events: auto; }
+.v2-title { display: grid; flex: 0 1 var(--title-basis, auto); align-content: center; min-width: 0; padding: var(--space-1) var(--space-3); line-height: 1.3; }
+.v2-title strong, .v2-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-subtitle { display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-xs); }
+.v2-workspace .save-feedback { position: static; height: auto; font-size: inherit; }
+.v2-subtitle .save-feedback:not(:empty)::before { content: '·'; }
+.v2-actions { display: flex; flex: none; align-items: center; margin-left: auto; padding: 5px; }
+/* Drawn action card: 6px apart, 10px side padding inside the transparent 1px border, regular labels, bold AI. Width follows the content, so nothing clips. */
+.v2-workspace .workspace-actions { gap: 6px; }
+.v2-workspace .v2-actions uic-button { --space-4: 10px; --font-weight-medium: 400; }
+.v2-workspace .v2-actions :is(.history-toggle, .copilot-toggle) { gap: 6px; padding: 0 10px; font-weight: 400; }
+.v2-workspace .v2-actions .copilot-toggle { font-weight: 700; }
+.v2-actions uic-button { --border-default: transparent; }
+.v2-workspace .v2-actions .history-toggle { border-color: transparent; }
+
+/* Existing editor elements, re-placed. */
+.v2-workspace .editor-workspace { --sidebar-width: inherit; }
+.v2-workspace sic-sidebar { --radius-lg: var(--radius-panel); top: var(--shell-gap); bottom: var(--shell-gap); left: var(--shell-gap); }
+.v2-workspace sic-sidebar .v2-wordmark { display: block; padding: var(--space-3) var(--space-4) 0; line-height: 21px; }
+.v2-workspace .v2-stage .editor-workspace .project-canvas-wrap { inset: var(--shell-gap) var(--canvas-right) var(--shell-gap) var(--canvas-left); border-radius: var(--radius-panel); background: var(--canvas-bg); }
+.v2-workspace .editor-home-surface::before { background-image: radial-gradient(var(--canvas-dot) .85px, transparent .85px); background-size: 24px 24px; }
+.v2-workspace .editor-home-icon { width: 44px; height: 44px; }
+.v2-workspace .editor-home-copy uic-empty-state { line-height: 1.4; }
+/* Diagram content uses the learning blue; controls keep the primary coral. */
+.v2-workspace .project-canvas { --accent-primary: var(--learning); }
+.v2-workspace .project-canvas-wrap .project-canvas-controls { --control-height: inherit; left: var(--inset); right: auto; bottom: var(--inset); padding: 5px; border-radius: var(--radius-lg); }
+.v2-workspace .project-canvas-controls uic-button { --border-default: transparent; }
+/* Block-level hosts, so the floating cards are exactly one control plus padding (48px). */
+.v2-workspace :is(.v2-actions, .project-canvas-controls) uic-button { display: flex; --space-2: 6px; }
+.v2-workspace .project-canvas-controls uic-button { --font-size-sm: var(--font-size-md); }
+.v2-workspace .react-flow__attribution { background: transparent; }
+.v2-workspace .react-flow__attribution a { color: var(--text-muted); }
+.v2-workspace .project-canvas-wrap .project-canvas-controls.canvas-edit-controls { top: var(--edit-top); right: var(--inset); bottom: auto; left: auto; }
+.v2-workspace .project-canvas-wrap .component-panel { top: calc(var(--edit-top) + var(--card) + var(--shell-gap)); right: var(--inset); bottom: var(--inset); }
+.v2-workspace .project-canvas-wrap .diagram-card,
+.v2-workspace .project-canvas-wrap .diagram-notice { top: var(--card-top); left: var(--inset); max-width: calc(100% - 2 * var(--inset)); }
+.v2-workspace .project-canvas-wrap .preview-banner { top: var(--edit-top); }
+.v2-workspace .project-canvas-wrap .diagram-message { left: 50%; bottom: calc(var(--inset) + var(--card) + var(--shell-gap)); max-width: calc(100% - 2 * var(--inset)); width: max-content; transform: translateX(-50%); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
+.v2-workspace .v2-stage .workspace-notices { top: calc(var(--shell-gap) + var(--card-top)); left: var(--canvas-left); right: var(--canvas-right); max-width: none; text-align: center; pointer-events: none; }
+.v2-workspace .workspace-notices > * { pointer-events: auto; }
+.v2-workspace .editor-workspace > p { margin: 0; padding-top: calc(var(--shell-gap) + var(--card-top)); text-align: center; }
+.v2-workspace .copilot-panel { top: var(--shell-gap); right: var(--shell-gap); bottom: var(--shell-gap); width: min(var(--panel-width), calc(100% - 2 * var(--shell-gap))); height: auto; border-radius: var(--radius-panel); }
+
+/* Panel header and the AI placeholder: approved type, spacing and neutral surfaces. */
+.v2-workspace .copilot-panel header { box-sizing: border-box; min-height: 60px; padding: 11px 15px; }
+.v2-workspace .copilot-close { width: 43px; height: var(--control-height); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); color: var(--text-primary); }
+.v2-workspace #ai-copilot header > uic-icon { display: none; }
+.v2-workspace #ai-copilot header > div { gap: 0; line-height: 17px; }
+.v2-workspace #ai-copilot :is(header span, .copilot-info p, .copilot-future) { font-size: var(--font-size-xs); line-height: 18px; }
+.v2-workspace #ai-copilot :is(.copilot-info, .copilot-future) { margin: var(--space-3) var(--space-3) 0; border-radius: 10px; background: var(--bg-surface); }
+.v2-workspace #ai-copilot .copilot-future strong { color: var(--text-primary); font-weight: 700; text-transform: none; letter-spacing: 0; }
+.v2-workspace #ai-copilot .copilot-icon { color: var(--text-primary); background: var(--bg-hover); }
+
+/* History as drawn: full-width Create version, flat version rows. The date stays beside the revision. */
+.v2-workspace .history-panel header > div { gap: 0; line-height: 17px; }
+.v2-workspace .history-panel header > div span { font-size: var(--font-size-xs); line-height: 18px; }
+.v2-workspace .history-body { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: var(--space-3); }
+/* A grid host stretches the shared button without a new public attribute. */
+.v2-workspace .history-create { display: grid; --space-2: 6px; --font-weight-medium: 400; --icon-sm: 19px; }
+.v2-workspace .history-list { gap: 10px; }
+.v2-workspace .history-list li { gap: 10px; padding: 9px 10px; border-radius: 10px; }
+.v2-workspace .history-list li uic-button { --space-2: 6px; --space-4: 11px; --font-weight-medium: 400; }
+.v2-workspace .history-number { min-width: 0; height: auto; background: transparent; font-size: var(--font-size-sm); font-weight: 700; }
+.v2-workspace .history-meta { gap: 0; line-height: 17px; }
+
+/* Corrections for existing rules under the V2 tokens (contrast matrix) and form-control borders. */
+.v2-workspace .history-list button { gap: 10px; min-height: var(--control-height); padding: 0; border: 0; background: transparent; }
+.v2-workspace .history-alert button { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--learning); }
+.v2-workspace .share-owner-avatar { color: var(--text-primary); }
+.v2-workspace .connect-select select { border-color: var(--control-border); background: var(--bg-surface); }
+
+@media (min-width: 1200px) {
+  .v2-workspace.has-sidebar { --canvas-left: calc(var(--sidebar-width) + 2 * var(--shell-gap)); }
+  .v2-workspace.has-panel { --canvas-right: calc(var(--panel-width) + 2 * var(--shell-gap)); }
+}
+@media (min-width: 1001px) {
+  .v2-title { min-width: 190px; }
+}
+/* Two header rows when the canvas is too narrow for one: up to 1000px (approved tablet mock), or with both panels docked on a small desktop. */
+@media (max-width: 1000px) {
+  .v2-workspace { --top-wrap: wrap; --title-basis: 100%; --edit-top: calc(var(--inset) + 2 * (var(--card) + var(--shell-gap))); --card-top: calc(var(--inset) + 3 * (var(--card) + var(--shell-gap))); }
+}
+/* With no project selected there is only the AI action, so the title card stays compact beside it. */
+@media (min-width: 768px) and (max-width: 1000px) {
+  .v2-workspace:has(.editor-home-surface) { --top-wrap: nowrap; --title-basis: auto; }
+}
+/* The drawer opens above the title and action cards. */
+@media (max-width: 1199px) {
+  .v2-workspace sic-sidebar { z-index: 4; }
+}
+@media (min-width: 1200px) and (max-width: 1359px) {
+  .v2-workspace.has-sidebar.has-panel { --top-wrap: wrap; --title-basis: 100%; --edit-top: calc(var(--inset) + 2 * (var(--card) + var(--shell-gap))); --card-top: calc(var(--inset) + 3 * (var(--card) + var(--shell-gap))); }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  /* 13.06: History is not modal, so the canvas stays usable beside it. */
+  .v2-workspace:has(.editor-workspace.has-history) { --canvas-right: calc(var(--overlay-width) + 2 * var(--shell-gap)); }
+  .v2-workspace .copilot-panel { width: min(var(--overlay-width), calc(100% - 2 * var(--shell-gap))); }
+  /* Beside History the canvas is too narrow for labelled actions; the hidden labels remain their accessible names. */
+  .v2-workspace:has(.editor-workspace.has-history) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 767px) {
+  .v2-workspace { --inset: var(--space-2); flex-direction: column; }
+  .v2-rail { order: 2; flex-direction: row; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
+  .v2-mark { display: none; }
+  .v2-views { display: flex; flex: 1; gap: var(--space-2); }
+  .v2-workspace .v2-views button { flex: 1; min-height: var(--control-height); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); font: inherit; }
+  .v2-workspace .v2-views button[aria-pressed="true"] { background: var(--bg-hover); font-weight: 700; }
+  .v2-theme-toggle { margin-top: 0; }
+  /* One toggle for every size; on mobile it sits in the title card. */
+  /* Above the title card; the drawer and panels come later in the document and cover it. */
+  .v2-sidebar-toggle { position: absolute; z-index: 4; top: calc(var(--shell-gap) + var(--inset) + 6px); left: calc(var(--shell-gap) + var(--inset) + var(--space-1)); }
+  .v2-title { padding-left: calc(var(--control-height) + var(--space-3)); }
+  /* Keep the canvas attribution above the full-width zoom bar. */
+  .v2-workspace .react-flow__panel.bottom { bottom: calc(var(--card) + var(--inset)); }
+  .v2-workspace .copilot-close { min-width: var(--control-height); min-height: var(--control-height); }
+  .v2-workspace .copilot-panel header { padding-block: 7px; }
+  .v2-actions { flex: 1 0 100%; }
+  /* Each action fills one of the four drawn slots; with fewer actions the slots stay that size, right-aligned. */
+  .v2-workspace .workspace-actions { justify-content: flex-end; width: 100%; }
+  .v2-workspace .workspace-actions > * { flex: 1; max-width: calc((100% - 18px) / 4); }
+  .v2-workspace .workspace-actions uic-button { display: grid; }
+  .v2-workspace .history-toggle, .v2-workspace .copilot-toggle { justify-content: center; min-width: var(--control-height); }
+  /* Icon-only actions; the hidden labels remain their accessible names. */
+  .v2-workspace .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .v2-workspace .project-canvas-wrap .project-canvas-controls { right: var(--inset); justify-content: center; }
+  .v2-workspace .project-canvas-wrap .project-canvas-controls.canvas-edit-controls { left: auto; }
+  .v2-workspace .project-canvas-wrap .component-panel { bottom: calc(var(--card) + 2 * var(--inset)); }
+  .v2-workspace .project-canvas-wrap .diagram-card { width: calc(100% - 2 * var(--inset)); }
+  /* 13.04: the project drawer must not hide a recovery action. */
+  .v2-workspace .project-canvas-wrap.sidebar-open .diagram-card { z-index: 5; top: auto; bottom: calc(var(--card) + 2 * var(--inset)); }
+  /* History and AI are the full "Panel" view; the Canvas tab returns. Nothing behind it stays focusable;
+     !important because the canvas library sets visibility on its own nodes. */
+  .v2-workspace.has-panel :is(.v2-top, .v2-sidebar-toggle, .project-canvas-wrap, .project-canvas-wrap *) { visibility: hidden !important; }
+  .v2-workspace .copilot-panel { left: var(--shell-gap); width: auto; z-index: 5; }
+  /* F5: History Retry and Dismiss keep the mobile touch target. */
+  .v2-workspace .history-alert button { min-height: var(--touch-target); min-width: var(--touch-target); }
+}

@@ -4,15 +4,15 @@ import ProjectCanvas from '../src/app/editor/project-canvas';
 jest.mock('@xyflow/react', () => {
   const React = require('react');
   return {
-    Background: () => null,
+    Background: (props: { variant: string; gap: number }) => <i data-testid="grid" data-variant={props.variant} data-gap={props.gap} />,
     Handle: () => null, Position: { Top: 'top', Bottom: 'bottom' }, MarkerType: { ArrowClosed: 'arrowclosed' },
     useEdgesState: (initial: unknown[]) => { const [edges, setEdges] = React.useState(initial); return [edges, setEdges, () => undefined]; },
-    BackgroundVariant: { Dots: 'dots' },
+    BackgroundVariant: { Dots: 'dots', Lines: 'lines' },
     useNodesState: (initial: unknown[]) => { const [nodes, setNodes] = React.useState(initial); return [nodes, setNodes, () => undefined]; },
-    ReactFlow: (props: { nodes: { id: string; data: { componentId: string } }[]; edges: { id: string; source: string; target: string }[]; onConnect: (connection: { source: string; target: string; sourceHandle: string; targetHandle: string }) => void; onInit: (instance: unknown) => void; onMove: (event: null, viewport: { x: number; y: number; zoom: number }) => void }) => {
+    ReactFlow: (props: { children?: import('react').ReactNode; nodes: { id: string; data: { componentId: string } }[]; edges: { id: string; source: string; target: string }[]; onConnect: (connection: { source: string; target: string; sourceHandle: string; targetHandle: string }) => void; onInit: (instance: unknown) => void; onMove: (event: null, viewport: { x: number; y: number; zoom: number }) => void }) => {
       const viewport = React.useRef({ x: 0, y: 0, zoom: 1 });
       React.useEffect(() => { props.onInit({ getViewport: () => viewport.current, setViewport: (next: { x: number; y: number; zoom: number }) => { viewport.current = next; props.onMove(null, next); }, screenToFlowPosition: (point: { x: number; y: number }) => point }); }, []);
-      return <div data-testid="flow"><button onClick={() => { if (props.nodes.length > 1) { const connection = { source: props.nodes[0].id, target: props.nodes[1].id, sourceHandle: 'out', targetHandle: 'in' }; props.onConnect(connection); props.onConnect(connection); } }}>Native connect twice</button>{props.nodes.map((node: { id: string; data: { componentId: string } }) => <div key={node.id} data-id={node.id} className="react-flow__node" tabIndex={0}>{node.data.componentId}</div>)}{props.edges.map(edge => <div key={edge.id} data-testid="edge">{edge.source} → {edge.target}</div>)}</div>;
+      return <div data-testid="flow">{props.children}<button onClick={() => { if (props.nodes.length > 1) { const connection = { source: props.nodes[0].id, target: props.nodes[1].id, sourceHandle: 'out', targetHandle: 'in' }; props.onConnect(connection); props.onConnect(connection); } }}>Native connect twice</button>{props.nodes.map((node: { id: string; data: { componentId: string } }) => <div key={node.id} data-id={node.id} className="react-flow__node" tabIndex={0}>{node.data.componentId}</div>)}{props.edges.map(edge => <div key={edge.id} data-testid="edge">{edge.source} → {edge.target}</div>)}</div>;
     },
   };
 });
@@ -225,4 +225,20 @@ it('hydrates a persisted graph, reports it and replaces the temporary notice', (
 it('keeps the temporary notice without a persisted graph', () => {
   render(<ProjectCanvas />);
   expect(screen.getByText(/Temporary diagram/)).toBeTruthy();
+});
+
+it('keeps the V1 canvas unless the V2 appearance is requested', () => {
+  const view = render(<ProjectCanvas />);
+  const grid = () => [screen.getByTestId('grid').getAttribute('data-variant'), screen.getByTestId('grid').getAttribute('data-gap')];
+  const group = (selector: string) => [...view.container.querySelectorAll(`${selector} uic-button`)].map(button => button.getAttribute('title') ?? button.textContent);
+  expect(grid()).toEqual(['lines', '40']);
+  expect(group('.component-toggle')).toEqual(['Components']);
+  expect(group('[aria-label="Canvas controls"]')).toEqual(['Connect', 'Zoom out', 'Zoom in', 'Reset']);
+  view.rerender(<ProjectCanvas appearance="v2" />);
+  expect(grid()).toEqual(['dots', '24']);
+  expect(view.container.querySelector('.component-toggle')).toBeNull();
+  expect(group('.canvas-edit-controls')).toEqual(['Components', 'Connect']);
+  expect(group('[aria-label="Canvas controls"]')).toEqual(['Zoom out', 'Zoom in', 'Reset']);
+  view.rerender(<ProjectCanvas appearance="v2" editable={false} />);
+  expect(view.container.querySelector('.canvas-edit-controls')).toBeNull();
 });
