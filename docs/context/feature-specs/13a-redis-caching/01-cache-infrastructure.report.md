@@ -5,10 +5,10 @@
 - Spec path: `docs/context/feature-specs/13a-redis-caching/01-cache-infrastructure.spec.md` (blob `77e722129a8a1516f03b82feef1304a8ffcc86eb`); overview blob `61af89b338c47a1ac9f26fee9e4a2f9075312e14`
 - Approved spec commit SHA / approval reference: `93bfef0639c09a6dd40b1d2856199eaa1171dc03`; developer approval recorded in the specs and in the 13A.01 handoff
 - Integration branch and base SHA: `dev` at `02bca5070c7689dacc7d19f51cb6e230e3b04df3` (remote `dev` equal to the baseline on 2026-12-05)
-- Feature branch / PR: `feature/redis-cache-infrastructure`; PR against `dev` (see the branch)
+- Feature branch / PR: `feature/redis-cache-infrastructure`, PR #47, merged into `dev` as `cc439bfc05a163f3627903ca47b81efba279912a` (developer account, 2026-12-05T09:05:57Z) without an independent review. Corrections G1 and G2: local branch `fix/redis-cache-input-validation` from that merge
 - Tested implementation: working tree on `93bfef0`, published as the first implementation commit on the branch. After the runtime runs only a Compose comment (service config hash unchanged), one exercise-script guard and documentation changed
 - Implementation status: COMPLETE locally; hosted CI and independent review NOT RUN
-- Acceptance: PENDING
+- Acceptance: PENDING; corrections G1 and G2 not yet published
 
 ## Objective and actual result
 
@@ -28,6 +28,7 @@ Task policy (`tools/ai-controller/task-policy.mjs`): complexity LOW, risk MEDIUM
 | `docs/context/feature-specs/13a-redis-caching/01-cache-infrastructure.report.md` | This report. |
 | `docs/context/feature-specs/13a-redis-caching/evidence/01-exercises.sh` | Repeatable TTL, LFU and cleanup exercises (synthetic keys only). |
 | `docs/context/feature-specs/13a-redis-caching/evidence/01-run-output.txt` | Sanitized output of the runs. |
+| `docs/context/feature-specs/13a-redis-caching/evidence/01-validation-test.sh` | Regression check for G1 and G2. |
 
 Private and untracked: new `apps/diagram-service/.env.local` in the feature worktree (mode 600, ignored by `.gitignore` `.env.*`) holding only the generated cache password. Existing private configuration was read for interpolation and not modified.
 
@@ -47,7 +48,7 @@ Private and untracked: new `apps/diagram-service/.env.local` in the feature work
 | D10 | Rate limiter unaffected | PASS | Same container ID, start time, `run_id`, config hash, volume and settings; sentinel unchanged, TTL tracked elapsed time; limiter `evicted_keys` 0 |
 | D11 | Cache restart and stop do not interrupt persistence | PASS | Synthetic project: saved revision 3, reloaded and saved revision 5 with the cache stopped, reloaded revision 5, then deleted with tombstone and lag 0 (D11 section) |
 | D12 | Synthetic keys removed, nothing else | PASS | 0 `archloom:learning:13a01:*` keys on both instances; limiter `dbsize` back to its baseline of 1; volume list identical to baseline |
-| D13 | Diff, policy, secret scan, whitespace, CI and review | NOT RUN | Local parts PASS (see Verification); hosted CI and Codex results are recorded on the PR for the exact published revision |
+| D13 | Diff, policy, secret scan, whitespace, CI and review | BLOCKED | `7abfaec`: hosted CI PASS (run 47500447567); automated loop `BLOCKED / OUT_OF_SCOPE_DIFF`; no Codex review. Corrections: local parts PASS, hosted CI and review NOT RUN |
 | D14 | Report, architecture, index, tracker | PASS | This change set |
 
 Visual DoD: not applicable (no UI change).
@@ -85,6 +86,32 @@ Ordinary local environment from `dev` code (`f329802`): `npm run dev:archloom --
 | Disclosure | 0 occurrences in container logs and diff; visible to `docker inspect` (limitation below) |
 | Existing services | `compose.yaml` only adds lines; config hashes of `postgres`, `kafka`, `redis` match the running containers |
 | Exercise safety | Script refuses without the cache variable (run in the limiter container: `not the cache container`, exit 1) and, added in this review, unless the server reports `allkeys-lfu` (limiter with its credential deliberately injected: `refusing: not an allkeys-lfu cache`, exit 1, `dbsize` 1 to 1, `evicted_keys` 0). `ttl` and `cleanup` re-run on the cache: pass. The earlier `lfu` run predates the guard; its phase is unchanged |
+
+## Independent review findings G1 and G2 on `7abfaec` — corrections
+
+Findings supplied by the developer. Authorized scope: G1 and G2 only.
+
+| ID | Finding | Correction |
+|---|---|---|
+| G1 | The exercise run id reached key names and the cleanup `SCAN` pattern unchecked | `01-exercises.sh` refuses (exit 2) an empty or absent id, or any character outside `A-Z a-z 0-9 _ -`, under `LC_ALL=C`, before the first Redis command. Environment and `allkeys-lfu` guards retained |
+| G2 | The cache credential was written into a configuration line without a format check | `redis-cache` starts only for exactly 64 hexadecimal characters (either case); the refusal is fixed text. `.env.example` states the rule |
+
+Regression check: `evidence/01-validation-test.sh` (disposable Compose project, generated credentials, no published port or volume; removes its own container and network).
+
+| Check | Result |
+|---|---|
+| Missing, 63, 65, non-hex, quote and newline injection, trailing space, embedded newline | Each exits 1 with the fixed refusal; server never starts; value not printed |
+| Valid credentials, upper and lower case | Healthy; unauthenticated `NOAUTH`, authenticated `PONG`; user `redis`, no mounts, 1 MiB tmpfs, 128 MiB, credential not in logs |
+| 15 unsafe run ids in 3 phases, plus no id | 46 refusals; no `SET`, `DEL`, `SCAN`, `CONFIG GET`, `GET` or `DBSIZE` reached the server; a foreign sentinel key unchanged |
+| Valid `ttl` and `cleanup` | Pass; cleanup removed only its own run |
+| Retained guards | `not the cache container`; `refusing: not an allkeys-lfu cache` |
+| Fails without the fix | Old `compose.yaml`: `short credential started`. Old script: `unsafe run id accepted` |
+| Existing instances | Container ids, start times, limiter `run_id`, `dbsize`, settings, volumes and networks identical before and after the test. Running cache: healthy, authenticated, ephemeral; `ttl` and `cleanup` with a valid id pass, `*` refused; real credential already has the required format |
+| Compose | Valid; profiles unchanged; config hashes of `postgres`, `kafka`, `redis` match the running containers |
+
+The running `redis-cache` container was **not** recreated: it still has the earlier startup command, so its config hash now differs and G2 takes effect there only after a developer-approved recreate (it holds nothing durable). D11 and the other earlier runtime evidence concern behaviour these corrections do not touch.
+
+Oversight records: the review loop for PR #47 stays `BLOCKED` at correction round 0 of 3; its state was not reset or edited, and a terminal loop cannot record or publish a round. These corrections are therefore a developer-authorized manual change outside the loop. A manually posted review request was denied by the permission classifier on 2026-12-05 and was not retried.
 
 ## Redis exercises (run ID `20261205104930`)
 
@@ -162,7 +189,7 @@ docker exec -i nx-learning-redis-cache-1 sh -s <runId> cleanup < …/01-exercise
 docker exec -i nx-learning-redis-cache-1 sh -s <runId> lfu     < …/01-exercises.sh
 ```
 
-The password must be hex (it is quoted into a Redis configuration line). The Project Service launcher does not start this service: it names `postgres`, `kafka` and `redis` explicitly and enables no `caching` profile.
+The password must be exactly 64 hexadecimal characters; the service refuses to start otherwise. A run id may use only letters, digits, `_` and `-`. The Project Service launcher does not start this service: it names `postgres`, `kafka` and `redis` explicitly and enables no `caching` profile.
 
 ## Architecture, security and deviations
 
@@ -174,7 +201,7 @@ The password must be hex (it is quoted into a Redis configuration line). The Pro
 
 ## Remaining issues and limitations
 
-- D13 hosted CI and independent review: recorded on the PR; acceptance pending.
+- D13: no independent review of `7abfaec` through the repository workflow; `dev` holds it without G1 and G2 until the corrections are published and merged.
 - Future hardening (non-blocking): the entrypoint's own privilege drop would also set `no-new-privileges` and empty the capability bounding set; here `NoNewPrivs` is 0 and only `CapEff` is empty. `security_opt: no-new-privileges` would close that.
 - Observed, pre-existing, out of scope: the rate-limiter `redis` runs as root for the same entrypoint reason (UID 0 on PID 1). It was not changed.
 - The cache password lives only in the feature worktree's ignored file and in the container environment. As with the rate limiter, anyone with Docker access can read it with `docker inspect`. Removing the worktree loses the file; regenerate and recreate the container (nothing durable is lost). 13A.02 needs the value in the Diagram Service configuration of the checkout it runs from.

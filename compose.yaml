@@ -74,12 +74,15 @@ services:
     user: redis
     environment:
       DIAGRAM_CACHE_REDIS_PASSWORD: ${DIAGRAM_CACHE_REDIS_PASSWORD:-}
-    # Refuse to start without a password. Configuration arrives on stdin, so the password is never a process argument.
+    # Refuse to start unless the password is 64 hex characters: it is written into a configuration line, so nothing
+    # else may reach it. The refusal never prints the value. Configuration arrives on stdin, never as a process argument.
     command:
       - sh
       - -c
       - |
         [ -n "$$DIAGRAM_CACHE_REDIS_PASSWORD" ] || { echo 'DIAGRAM_CACHE_REDIS_PASSWORD is not set' >&2; exit 1; }
+        case "$$DIAGRAM_CACHE_REDIS_PASSWORD" in *[!0-9a-fA-F]*) false ;; esac && [ "$${#DIAGRAM_CACHE_REDIS_PASSWORD}" -eq 64 ] ||
+          { echo 'DIAGRAM_CACHE_REDIS_PASSWORD must be 64 hexadecimal characters' >&2; exit 1; }
         exec redis-server - <<EOF
         requirepass "$$DIAGRAM_CACHE_REDIS_PASSWORD"
         maxmemory 64mb

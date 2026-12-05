@@ -261,3 +261,26 @@ deletion group offset 4 log-end 4 lag 0
 limiter container, as-is: not the cache container (exit 1)
 limiter container, credential injected in-container, cleanup phase: refusing: not an allkeys-lfu cache (exit 1); dbsize 1 -> 1; noeviction; evicted_keys:0
 cache: ttl and cleanup phases pass; dbsize=0
+
+########## 09-g1-g2-validation (disposable Compose project; generated credentials)
+== credential validation
+ok rejected: missing
+ok rejected: short
+ok rejected: long
+ok rejected: nonhex
+ok rejected: injection
+ok rejected: spaced
+ok rejected: newline
+ok valid credentials healthy (upper and lower case)
+ok authentication, non-root, tmpfs only, 128 MiB, no published port, credential not logged
+== run id validation
+ok 46 unsafe invocations refused; no Redis command issued; sentinel intact
+== valid exercises
+ok ttl and cleanup pass; cleanup removed only its own run
+== retained guards
+ok environment and allkeys-lfu guards
+PASS
+red: old compose.yaml -> FAIL: short credential started
+red: old exercise script -> FAIL: unsafe run id accepted (phase ttl, exit 0)
+leftover test containers=0 networks=0
+running cache: healthy, unauth NOAUTH, auth PONG; ttl and cleanup pass; run id * refused (exit 2)
