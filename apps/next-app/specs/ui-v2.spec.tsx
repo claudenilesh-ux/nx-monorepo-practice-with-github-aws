@@ -10,6 +10,7 @@ const mockNotFound = jest.fn(() => { throw new Error('NOT_FOUND'); });
 jest.mock('@clerk/nextjs/server', () => ({ auth: { protect: () => mockProtect() } }));
 jest.mock('next/navigation', () => ({ notFound: () => mockNotFound() }));
 jest.mock('@nx-learning/shared-sections', () => ({}));
+jest.mock('../src/app/editor/editor-route', () => ({ __esModule: true, default: () => null }));
 
 const flag = process.env.ARCHLOOM_UI_V2_PREVIEW;
 afterEach(() => { process.env.ARCHLOOM_UI_V2_PREVIEW = flag; jest.clearAllMocks(); });
@@ -61,4 +62,14 @@ it('shows unavailable features only as disabled, labelled demos', async () => {
   const tools = [...view.container.querySelectorAll('[role="toolbar"] uic-icon-button')];
   expect(tools).toHaveLength(DRAWING_TOOLS.length);
   expect(tools.every(tool => tool.hasAttribute('disabled') || (tool as unknown as { disabled?: boolean }).disabled)).toBe(true);
+});
+
+it.each([
+  ['layout', () => require('../src/app/ui-v2/editor/layout').default({ children: null })],
+  ['home page', () => require('../src/app/ui-v2/editor/page').default()],
+  ['project page', () => require('../src/app/ui-v2/editor/[projectId]/page').default()],
+])('gates the V2 editor %s', async (_, render) => {
+  delete process.env.ARCHLOOM_UI_V2_PREVIEW;
+  await expect(render()).rejects.toThrow('NOT_FOUND');
+  expect(mockProtect).toHaveBeenCalled();
 });

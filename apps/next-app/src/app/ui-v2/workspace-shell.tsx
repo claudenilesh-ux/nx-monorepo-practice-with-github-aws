@@ -1,5 +1,5 @@
 "use client";
-import type { FunctionComponent, ReactNode, Ref } from 'react';
+import { useEffect, useRef, type FunctionComponent, type ReactNode, type Ref } from 'react';
 import { useV2Theme } from './theme';
 import './workspace.css';
 
@@ -31,7 +31,10 @@ interface Props {
 export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, onShowCanvas, onShowPanel, title, actions, account, children }: Props) {
   const { theme, toggle } = useV2Theme();
   const sidebarLabel = sidebarOpen ? 'Close projects sidebar' : 'Open projects sidebar';
-  return <div className={`v2-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-panel' : ''}`}>
+  const root = useRef<HTMLDivElement>(null);
+  // The mobile panel view hides the canvas and header cards (CSS), so keyboard focus moves into the panel.
+  useEffect(() => { if (panelOpen && window.innerWidth < 768) root.current?.querySelector<HTMLElement>('.copilot-close')?.focus(); }, [panelOpen]);
+  return <div ref={root} className={`v2-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-panel' : ''}`}>
     <div className="v2-rail">
       <span className="v2-mark" aria-hidden="true">A</span>
       <IconButton className="v2-sidebar-toggle" ref={sidebarToggle} icon={sidebarOpen ? 'panel-left-close' : 'panel-left-open'} label={sidebarLabel} title={sidebarLabel} expanded={String(sidebarOpen)} onClick={onToggleSidebar} />

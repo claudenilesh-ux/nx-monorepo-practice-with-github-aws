@@ -26,6 +26,7 @@
 .v2-title strong, .v2-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-subtitle { display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-xs); }
 .v2-workspace .save-feedback { position: static; height: auto; font-size: inherit; }
+.v2-subtitle .save-feedback:not(:empty)::before { content: '·'; }
 .v2-actions { display: flex; flex: none; align-items: center; margin-left: auto; padding: 5px; }
 .v2-workspace .workspace-actions { gap: var(--space-1); }
 .v2-actions uic-button { --border-default: transparent; }
@@ -92,6 +93,7 @@
   .v2-title { padding-left: calc(var(--control-height) + var(--space-3)); }
   /* Keep the canvas attribution above the full-width zoom bar. */
   .v2-workspace .react-flow__panel.bottom { bottom: calc(var(--card) + var(--inset)); }
+  .v2-workspace .copilot-close { min-width: var(--control-height); min-height: var(--control-height); }
   .v2-actions { flex: 1 0 100%; }
   .v2-workspace .workspace-actions { justify-content: space-around; width: 100%; }
   .v2-workspace .history-toggle, .v2-workspace .copilot-toggle { justify-content: center; min-width: var(--control-height); }
@@ -103,6 +105,8 @@
   .v2-workspace .project-canvas-wrap .diagram-card { width: calc(100% - 2 * var(--inset)); }
   /* 13.04: the project drawer must not hide a recovery action. */
   .v2-workspace .project-canvas-wrap.sidebar-open .diagram-card { z-index: 5; top: auto; bottom: calc(var(--card) + 2 * var(--inset)); }
-  /* History and AI are the full "Panel" view; the Canvas tab returns. */
+  /* History and AI are the full "Panel" view; the Canvas tab returns. Nothing behind it stays focusable;
+     !important because the canvas library sets visibility on its own nodes. */
+  .v2-workspace.has-panel :is(.v2-top, .v2-sidebar-toggle, .project-canvas-wrap, .project-canvas-wrap *) { visibility: hidden !important; }
   .v2-workspace .copilot-panel { left: var(--shell-gap); width: auto; z-index: 5; }
 }

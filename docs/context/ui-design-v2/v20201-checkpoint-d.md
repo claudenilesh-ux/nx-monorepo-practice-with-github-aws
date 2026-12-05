@@ -1,5 +1,7 @@
 # V2.02.01 — Checkpoint D integration preparation
 
+**Implemented 2026-12-05; results and open scope-gate conflict are in the [report](../feature-specs/v2.02-foundational-ui/01-design-system-workspace.report.md). The text below is the preparation snapshot.**
+
 Snapshot 2026-12-04. Scope and placement follow the approved [readiness review](v20201-review/README.md) (decisions 1–6). No new design decision is requested here except the two behaviour notes at the end.
 
 ## State
@@ -79,5 +81,5 @@ Not included: drawing tools (Spec 02), AI behaviour or tutor content (Spec 03).
 
 ## Behaviour notes to confirm during visual sign-off
 
-- The existing editor opens the sidebar from 768px up; the tablet placement mock shows it closed. Plan: keep the existing behaviour.
+- Changed during verification: V2 with a project open starts with the drawer closed below 1200px, matching the tablet mock; V1 and the V2 home keep the 768px rule.
 - On mobile, "Panel" with nothing open shows the AI "Coming soon" panel.
