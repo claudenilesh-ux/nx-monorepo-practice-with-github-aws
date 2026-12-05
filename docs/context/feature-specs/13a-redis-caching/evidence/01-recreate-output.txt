@@ -1,0 +1,199 @@
+# Feature 13A.01 operational closure: cache-only recreation, 2026-12-05 (sanitized)
+# dev ba33d97fbe524355133be573c39f282310609f94; compose.yaml blob b13461545c40fa00a1559f593fd6d38147b7d145
+# Project nx-learning. No container environment or credential value is recorded.
+
+## Recreation (11:13:08Z to 11:13:15Z)
+docker compose -p nx-learning --env-file <project-service .env.local> --env-file apps/diagram-service/.env.local \
+  --profile caching up -d --no-deps --force-recreate --wait --wait-timeout 60 redis-cache
+exit=0: Recreated, Started, Healthy
+
+## Cache before -> after
+container    c668d344446f -> 28105222f8e5
+run_id       1801b21cc0708e4fe0006af5fe08b9b8b7a14565 -> ecae02565b1dc5b4675a1bf3154101340f52d9e9
+config hash  534c9e3b5681... -> 32983941a4ae... (equals the hash computed from merged compose.yaml)
+64-hex guard in startup command: absent -> present
+dbsize       0 -> 0
+
+## Cache after
+id=28105222f8e5 created=2026-12-05T11:13:08.975002666Z started=2026-12-05T11:13:10.019656929Z status=running health=healthy restarts=0 user=redis mem=134217728 policy=no tmpfs={"/data":"size=1m"} mounts=[] ports={"6379/tcp":[{"HostIp":"127.0.0.1","HostPort":"6380"}]} image=redis:8.2.11 imageid=sha256:bb302517211721bf85ae3152b663c848a7cb36e79b02d69239ce20b5ddce95be
+hash=32983941a4ae3f2b9bb04b32b9a09dffe6cdbf06279e7cc3681b086a3419c096
+-- cmd
+sh
+-c
+[ -n "$DIAGRAM_CACHE_REDIS_PASSWORD" ] || { echo 'DIAGRAM_CACHE_REDIS_PASSWORD is not set' >&2; exit 1; }
+case "$DIAGRAM_CACHE_REDIS_PASSWORD" in *[!0-9a-fA-F]*) false ;; esac && [ "${#DIAGRAM_CACHE_REDIS_PASSWORD}" -eq 64 ] ||
+  { echo 'DIAGRAM_CACHE_REDIS_PASSWORD must be 64 hexadecimal characters' >&2; exit 1; }
+exec redis-server - <<EOF
+requirepass "$DIAGRAM_CACHE_REDIS_PASSWORD"
+maxmemory 64mb
+maxmemory-policy allkeys-lfu
+appendonly no
+save ""
+dir /data
+EOF
+-- redis
+redis_version:8.2.11
+run_id:ecae02565b1dc5b4675a1bf3154101340f52d9e9
+maxmemory=67108864
+maxmemory-policy=allkeys-lfu
+appendonly=no
+save=
+dir=/data
+dbsize=0
+learning_keys=0
+other_keys=0
+PID 1: redis-server *:6379; Uid/Gid 999; CapEff 0; NoNewPrivs 0
+/data: tmpfs 1024k, 0 files; mounts [] (no volume); host listener 127.0.0.1:6380
+image: redis@sha256:bb302517211721bf85ae3152b663c848a7cb36e79b02d69239ce20b5ddce95be linux/amd64
+unauthenticated PING: (error) NOAUTH Authentication required.
+authenticated PING: PONG
+credential occurrences in container logs: 0
+
+## Before and after snapshot (limiter, PostgreSQL, Kafka, volumes, networks, listeners, containers)
+Only differences: redis-cache container id, and the Docker proxy file descriptor on port 6380.
+Snapshot after:
+/nx-learning-redis-1 id=1e4f38cef90d created=2026-12-02T09:07:08.372881398Z started=2026-12-05T04:24:29.76137653Z status=running health=healthy restarts=0 hash=c4e2b561f084ad15 mem=268435456 mount=volume:archloom-redis-data:/data
+/nx-learning-postgres-1 id=3a49607743bf created=2026-11-25T09:09:29.322187895Z started=2026-12-05T04:23:59.378581836Z status=running health=healthy restarts=0 hash=0a1d510846a7c2be mem=0 mount=volume:nx-learning_postgres-data:/var/lib/postgresql/data
+/nx-learning-kafka-1 id=463784784de9 created=2026-11-29T08:32:05.790503162Z started=2026-12-05T04:23:58.973243988Z status=running health=healthy restarts=0 hash=c49c0f42724866a2 mem=0 mount=volume:7da5df077e1687ca978693c8f691ea15541eda5c9284d4a7279be5d983b05898:/etc/kafka/secrets mount=volume:53387f43c525a1ab6edeb6d2efc4da33013ef5a70498819ad543ae6d685c43e5:/mnt/shared/config mount=volume:archloom-kafka-data:/var/lib/kafka/data
+
+volume 366e3daf6eee8ed5693df2549426e7fa533938910a82198a8ff900295e2145dc created=2026-12-04T17:13:24Z
+volume 53387f43c525a1ab6edeb6d2efc4da33013ef5a70498819ad543ae6d685c43e5 created=2026-11-29T08:17:37Z
+volume 7da5df077e1687ca978693c8f691ea15541eda5c9284d4a7279be5d983b05898 created=2026-11-29T08:17:37Z
+volume 7f9561e6494efdd47db92a121b64f9b6857c966f798ec00ca02d06214ed9979b created=2026-12-02T10:21:34Z
+volume 8a913ea0f91c06c901b27a1d0eab01ababa2db70b7caa224238fb39d49bb9aeb created=2026-12-04T17:13:24Z
+volume archloom-kafka-data created=2026-11-29T08:17:37Z
+volume archloom-redis-data created=2026-12-02T06:46:29Z
+volume f890d9f5d801bac716106659f69c122bd0db1f4cb275475765ee9dd1d253cc3f created=2026-12-02T10:07:16Z
+volume nx-learning-1307_postgres-data created=2026-12-04T17:13:24Z
+volume nx-learning_postgres-data created=2026-11-25T09:09:29Z
+network bridge b9b4a5513a9b
+network host fc49e463a15a
+network none f8b54a877a60
+network nx-learning-1307_default 644927f116be
+network nx-learning_default ec2f90b02a03
+-- limiter
+redis_version:8.2.11
+run_id:a319cebfdbc1d8bee24ad4703ba49a529fdc18ec
+maxmemory=134217728
+maxmemory-policy=noeviction
+appendonly=yes
+appendfsync=everysec
+save=3600 1 300 100 60 10000
+dbsize=1
+learning_keys=0
+-- processes
+port 3000:
+port 3001:
+port 3002:
+port 3003:
+port 5432: docker 127.0.0.1:5432
+port 6379: docker 127.0.0.1:6379
+port 6380: docker 127.0.0.1:6380
+port 9092: docker 127.0.0.1:9092
+-- containers
+633dc3ba32d1 nx-learning-1307-kafka-1 created
+1bc00a55d0da nx-learning-1307-postgres-1 created
+463784784de9 nx-learning-kafka-1 running
+3a49607743bf nx-learning-postgres-1 running
+1e4f38cef90d nx-learning-redis-1 running
+28105222f8e5 nx-learning-redis-cache-1 running
+Unrelated demo stack listeners 4310, 3911, 3913: same processes before and after. Ports 3000-3003: not listening before and after.
+
+## Smoke
+run id closure-20261205111337  script blob 1e0099714637b277ef5be12d70954f70082bf0ee  2026-12-05T11:13:37Z
+== valid ttl
+== basics
+expired_keys:0 evicted_keys:0 keyspace_hits:0 keyspace_misses:0
+> PING
+PONG
+> SET archloom:learning:13a01:closure-20261205111337:basic synthetic-value EX 120
+OK
+> GET archloom:learning:13a01:closure-20261205111337:basic
+"synthetic-value"
+> EXISTS archloom:learning:13a01:closure-20261205111337:basic
+(integer) 1
+> DEL archloom:learning:13a01:closure-20261205111337:basic
+(integer) 1
+> EXISTS archloom:learning:13a01:closure-20261205111337:basic
+(integer) 0
+> GET archloom:learning:13a01:closure-20261205111337:basic
+(nil)
+== TTL states
+> SET archloom:learning:13a01:closure-20261205111337:expiring v1 EX 60
+OK
+> TTL archloom:learning:13a01:closure-20261205111337:expiring
+(integer) 60
+> PTTL archloom:learning:13a01:closure-20261205111337:expiring
+(integer) 59986
+> SET archloom:learning:13a01:closure-20261205111337:persistent-learning-only v
+OK
+> TTL archloom:learning:13a01:closure-20261205111337:persistent-learning-only
+(integer) -1
+> PTTL archloom:learning:13a01:closure-20261205111337:persistent-learning-only
+(integer) -1
+> DEL archloom:learning:13a01:closure-20261205111337:persistent-learning-only
+(integer) 1
+> TTL archloom:learning:13a01:closure-20261205111337:never-set
+(integer) -2
+> PTTL archloom:learning:13a01:closure-20261205111337:never-set
+(integer) -2
+== overwrite with explicit TTL
+> SET archloom:learning:13a01:closure-20261205111337:expiring v2 EX 30
+OK
+> GET archloom:learning:13a01:closure-20261205111337:expiring
+"v2"
+> TTL archloom:learning:13a01:closure-20261205111337:expiring
+(integer) 30
+> DEL archloom:learning:13a01:closure-20261205111337:expiring
+(integer) 1
+== automatic expiration
+expired_keys:0 keyspace_misses:4
+> SET archloom:learning:13a01:closure-20261205111337:short short-lived PX 3000
+OK
+> GET archloom:learning:13a01:closure-20261205111337:short
+"short-lived"
+> PTTL archloom:learning:13a01:closure-20261205111337:short
+(integer) 2987
+> PTTL archloom:learning:13a01:closure-20261205111337:short
+(integer) 1976
+> GET archloom:learning:13a01:closure-20261205111337:short
+(nil)
+> EXISTS archloom:learning:13a01:closure-20261205111337:short
+(integer) 0
+> TTL archloom:learning:13a01:closure-20261205111337:short
+(integer) -2
+expired_keys:1 keyspace_misses:7
+== info
+used_memory:991392 used_memory_human:968.16K used_memory_rss_human:17.59M maxmemory_human:64.00M maxmemory_policy:allkeys-lfu mem_fragmentation_ratio:18.94
+expired_keys:1 evicted_keys:0 keyspace_hits:11 keyspace_misses:7
+dbsize=0
+exit=0
+== probe for refusal and cleanup
+SET probe EX 120: OK
+dbsize=1
+commandstats before: cmdstat_config|get:calls=6 cmdstat_dbsize:calls=3 cmdstat_del:calls=3 cmdstat_get:calls=5 cmdstat_scan:calls=2 cmdstat_set:calls=6
+== unsafe id 'closure-20261205111337*' phase ttl
+refusing: run id must be non-empty and use only letters, digits, _ or -
+exit=2
+== unsafe id 'closure-20261205111337*' phase cleanup
+refusing: run id must be non-empty and use only letters, digits, _ or -
+exit=2
+== unsafe id 'closure-20261205111337*' phase lfu
+refusing: run id must be non-empty and use only letters, digits, _ or -
+exit=2
+== unsafe id '*' phase cleanup
+refusing: run id must be non-empty and use only letters, digits, _ or -
+exit=2
+commandstats after:  cmdstat_config|get:calls=6 cmdstat_dbsize:calls=3 cmdstat_del:calls=3 cmdstat_get:calls=5 cmdstat_scan:calls=2 cmdstat_set:calls=6
+unsafe invocations sent no SET/DEL/UNLINK/SCAN/GET/DBSIZE/CONFIG GET: PASS
+probe pttl=118717 exists=1
+== valid cleanup
+own keys before=1
+own keys after=0 dbsize=0
+exit=0
+== baseline
+dbsize=0 scan_keys=0 policy=allkeys-lfu
+expired_keys:1 evicted_keys:0
+== guards
+script without cache variable (limiter container): not the cache container
+exit=1
