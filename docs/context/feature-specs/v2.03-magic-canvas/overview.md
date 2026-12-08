@@ -7,7 +7,7 @@
 - Execution sequence: units 01-06 (web milestone), then 07-09 (mobile milestone). Each unit gets its own `NN-name.spec.md` before implementation.
 - Integration branch / base: `dev` at `a9ca9b8`
 - Feature branch: `feature/magic-canvas-integration`
-- Status: **APPROVED** (developer, 2026-12-07, in session: overview approved, G1, G2, G5 decided; G3, G4 open)
+- Status: **APPROVED** (developer, 2026-12-07, in session: overview approved, G1, G2, G5 decided; G3, G4 decided via unit 04 W1/W5, recorded 2026-12-08)
 - Source repository merged in: `claudenilesh-ux/magic-canvas` `main` at `57f74cc`
 - Companion report: `overview.report.md` (after units close)
 
@@ -19,7 +19,7 @@ Bring the Magic Canvas (whiteboard + AI tutor engine) into Archloom as the behav
 
 | ID | Decision |
 |---|---|
-| DD1 | **V1 keeps React Flow, V2 uses Magic Canvas.** `/editor` and Features 08-13 stay unchanged. The V2 workspace (`/ui-v2/editor/[projectId]`) renders the Magic Canvas (whiteboard + tutor). Projects, sharing and roles are shared by both. |
+| DD1 | **Amended 2026-12-08 (developer approval, in session): one editor, one rendering engine, one workspace.** The Magic Canvas becomes the single editor; architecture design (Diagram) moves onto it under V2.03C (`../v2.03c-unified-canvas/unified-canvas-retirement.spec.md`). Diagram and Board stay independent persistent documents. Until React Flow retirement is separately approved and accepted, V1 `/editor` keeps React Flow and Features 08-13 stay unchanged; the V2 workspace (`/ui-v2/editor/[projectId]`) renders the Magic Canvas (whiteboard + tutor); projects, sharing and roles are shared by both. React Flow deletion, permanent redirects and dependency removal each need separate approval. _Original 2026-12-07 wording: "V1 keeps React Flow, V2 uses Magic Canvas."_ |
 | DD2 | **New microservice `apps/tutor-service`** holds all AI endpoints (today Next.js routes in magic-canvas): lesson, answer, icon studio, reference, speech, transcribe. Signed-in users only; no unauthenticated access to live AI endpoints. |
 | DD3 | **Board persistence is a separate unit with its own approval.** Existing persistence contracts (13.03 snapshot, Diagram Service routes and models) are not modified without separate approval. Until that unit is approved, a V2 board is temporary (browser-local per user and project), with the same "not saved or shared" notice pattern as Feature 08. |
 | DD4 | **Mobile is a separate milestone after web is verified.** Reuse the existing magic-canvas Expo app, do not rebuild it. Target: Clerk sign-in, project management, sharing, Magic Canvas and tutor. Shared core, API contracts and rendering interfaces support web and React Native from the first unit. Exact mobile dependency versions, compatibility analysis and justification are presented for approval before any install. |
@@ -76,7 +76,7 @@ Nx alignment rules for the new projects:
 | 03 tutor-service | New Express service: `POST /api/tutor/{lesson,answer,icons,reference,speech,transcribe}` wrapping the existing handlers; Clerk `userGuard` pattern from Diagram Service; CORS to the frontend origin; body limits; `no-store`; app-local `.env.local` + `.env.example`; launcher entry; `tutor-api` client lib | 01 | Decisions G1, G2 |
 | 04 V2 workspace integration | `/ui-v2/editor/[projectId]` renders the Magic Canvas inside the existing V2 shell; sidebar boards = projects (existing ProjectsApi, UI-14 dialogs); Share = existing dialog; Viewer: view and replay only; tutor panel (UI-12) talks to tutor-service; temporary board per user + project (DD3) | 01-03 | Approved mock IDs per screen (G3) |
 | 05 Board persistence | Save/load/version the board through the Diagram Service (new document kind, new routes and model) | 04 | **Separate spec and approval (DD3)** |
-| 06 Web acceptance | Functional and Visual DoD at 1440x900, 768x1024, 390x844 with Owner/Editor/Viewer/Outsider test identities; regression of V1 `/editor` and Features 08-13 | 04 (and 05 if approved) | — |
+| 06 Web acceptance | Functional and Visual DoD at 1440x900, 768x1024, 390x844 with Owner/Editor/Viewer/Outsider test identities; regression of V1 `/editor` and Features 08-13 | 04 (and 05 if approved) | **ACCEPTED 2026-12-08** (`06-web-acceptance.spec.md` results; V7 signed off as-is) |
 
 ### Milestone B — mobile (after unit 06)
 
@@ -92,8 +92,8 @@ Nx alignment rules for the new projects:
 |---|---|---|
 | G1 | Tutor-service authorization | **Decided 2026-12-07:** verified Clerk session **plus** project WRITE check through the existing internal resolve endpoint; `libs/diagram-access` is extended with a tutor-service identity (approved contract extension). Viewers and Outsiders are refused. |
 | G2 | AI provider in local development | **Decided 2026-12-07:** Groq free tier with the developer's key in `apps/tutor-service/.env.local` (never committed), local development only, no paid calls, no production; tests use a mocked provider. Learner own-key option out of scope for now. Amended 2026-12-08 by unit 03 **G2-A**: Gemini allowed as a second provider (`LLM_PROVIDER`), voice routes off with Gemini (V1). |
-| G3 | V2 mocks UI-06, UI-07, UI-12, UI-18 exist but their contracts are DRAFT; UI work needs an approved mock ID. | Approve per unit 04 screen set before implementation; until then unit 04 reuses the approved Spec 01 shell (UI-04/05/13/14/15) only. |
-| G4 | Export (MP4/PNG/PDF): UI-17 mocks are R01 and not approved for R03. | Keep the engine in `canvas-web`; expose the existing chat command ("export as MP4") only after UI-17 approval. |
+| G3 | V2 mocks UI-06, UI-07, UI-12, UI-18 exist but their contracts are DRAFT; UI work needs an approved mock ID. | **Decided via unit 04 W1 (recorded 2026-12-08, unit 06 Q1):** UI-12, UI-18 and UI-06 govern the V2 screens; pixel sign-off in unit 06. Approve per unit 04 screen set before implementation; until then unit 04 reuses the approved Spec 01 shell (UI-04/05/13/14/15) only. |
+| G4 | Export (MP4/PNG/PDF): UI-17 mocks are R01 and not approved for R03. | **Decided via unit 04 W5 (recorded 2026-12-08, unit 06 Q1):** export off until UI-17 approval. Keep the engine in `canvas-web`; expose the existing chat command ("export as MP4") only after UI-17 approval. |
 | G5 | Tutor panel technology | **Decided 2026-12-07:** thin React panel in `canvas-web` for milestone A, using existing Lit UICs (`uic-textarea`, `uic-button`, `uic-icon-button`) where they exist; a Lit SIC is a possible later unit. |
 
 ## Out of scope (whole feature)

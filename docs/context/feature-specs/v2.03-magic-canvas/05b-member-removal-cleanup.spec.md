@@ -1,6 +1,6 @@
 # V2.03 Unit 05b: Member removal removes that member's private chat (U05-D11)
 
-- Status: **DRAFT, awaiting developer approval**. Nothing here is implemented.
+- Status: **DEFERRED** (developer, 2026-12-08): it needs new DB migrations (partial unique index on the lifecycle outbox, grant-keyed chat index, `BoardGrantRemoval` table, deletion of existing personal chat rows), which the current milestone forbids. Kept as the design for a later milestone; nothing here is implemented. Q1–Q3 stay open until then.
 - Parent: `05-board-persistence.spec.md` (A1, P1 a). Closes the blocked part of U05-D11.
 - Scope: local development and the isolated test profile, the same as 13.06/13.07. No production, cloud or deployment work.
 
