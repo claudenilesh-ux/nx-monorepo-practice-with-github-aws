@@ -1,7 +1,6 @@
 // Architecture nodes (V2.03C P1): the V1 diagram's catalog components as canvas elements, the two ports an arrow ties
 // to, and the rules the Diagram Service's validateSnapshot enforces, so the canvas can say what it could not save.
 // Only types come from ./elements, so the two modules do not load each other.
-import { tokens } from "@nx-learning/design-tokens";
 import type { El, Pt, Style, Surface } from "./elements";
 
 export type Component = { id: string; label: string; category: string; icon: string };
@@ -29,10 +28,10 @@ export const NODE_W = 112, NODE_H = 72;
 export const GRAPH_LIMITS = { nodes: 500, edges: 2000, coordinate: 1_000_000 } as const;
 
 // a node's colours: V1's --bg-surface, --border-default, --text-primary and --accent-primary. The host passes its
-// theme's values in the Pen; without them a node has the light theme's
+// theme's values in the Pen; without them a node has the light theme's. Copied, not imported: tutor-service loads
+// this lib from plain tsc output, which cannot resolve package aliases (canvas-catalog.spec.ts checks they match).
 export type NodeLook = { surface: string; border: string; ink: string; accent: string };
-const L = tokens.color.light;
-export const NODE_LOOK: NodeLook = { surface: L.surface, border: L.divider, ink: L.textPrimary, accent: L.primary };
+export const NODE_LOOK: NodeLook = { surface: "#ffffff", border: "#e8eaec", ink: "#172454", accent: "#fc575b" };
 
 export const isNode = (e: El) => e.type === "node";
 // in: top centre, out: bottom centre (V1's handles)

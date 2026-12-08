@@ -1,4 +1,5 @@
-import { COMPONENTS, DEFAULT, GRAPH_LIMITS, connection, graphErrors, placeNode, type El } from '@nx-learning/canvas-core';
+import { COMPONENTS, DEFAULT, GRAPH_LIMITS, NODE_LOOK, connection, graphErrors, placeNode, type El } from '@nx-learning/canvas-core';
+import { tokens } from '@nx-learning/design-tokens';
 import { componentCatalog } from '../src/app/editor/component-catalog';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Contract parity with the real service validator.
 import { validateSnapshot } from '../../diagram-service/src/snapshot';
@@ -8,6 +9,11 @@ import { validateSnapshot } from '../../diagram-service/src/snapshot';
 it('N11 the canvas catalog is the V1 catalog', () => {
   expect(COMPONENTS.map(({ id, label, category, icon }) => ({ id, label, category, icon })))
     .toEqual(componentCatalog.map(({ id, label, category, icon }) => ({ id, label, category, icon })));
+});
+
+it('the node colours are the light theme tokens', () => {
+  const l = tokens.color.light;
+  expect(NODE_LOOK).toEqual({ surface: l.surface, border: l.divider, ink: l.textPrimary, accent: l.primary });
 });
 
 // P1 only: the canvas graph as a V1 snapshot, so the rules can be compared (the real adapter is P2)
