@@ -70,26 +70,28 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
     Promise.all(Object.values(fonts).flatMap((f) => [`400 30px ${f}`, `700 30px ${f}`].map((s) => document.fonts.load(s)))).finally(() => { v.dirty = true; });
 
     let lastWash = 0, look = lookOf(canvas);
+    // UI-18 reduced motion: each lesson state shows at once (camera jumps, shapes appear together, flow and wash hold still)
+    const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)"), FROZEN = 1e7;
     const frame = () => {
       raf = requestAnimationFrame(frame);
-      const now = performance.now() / 1000, dt = Math.min(0.1, now - last);
+      const now = performance.now() / 1000, dt = Math.min(0.1, now - last), calm = !!still?.matches;
       last = now;
       const scene = session.scene(), w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio || 1;
       // shapes drawn for an answer appear one after another; anything else (a restored board, an edit) just shows
-      for (const e of scene.els) if (!born.has(e.id)) { born.set(e.id, session.busy ? (queued = Math.max(queued, now)) : -1e9); if (session.busy) queued += after(e, STAGGER); } // a typed line finishes before the next starts
-      const goal = v.follow && scene.focus ? fit(scene.focus, w, h) : v.cam, c = v.cam, k = 1 - Math.exp(-dt * 2.5); // eased glide toward the goal
+      for (const e of scene.els) if (!born.has(e.id)) { const stagger = session.busy && !calm; born.set(e.id, stagger ? (queued = Math.max(queued, now)) : -1e9); if (stagger) queued += after(e, STAGGER); } // a typed line finishes before the next starts
+      const goal = v.follow && scene.focus ? fit(scene.focus, w, h) : v.cam, c = v.cam, k = calm ? 1 : 1 - Math.exp(-dt * 2.5); // eased glide toward the goal
       const moving = Math.abs(goal.x - c.x) * c.z > 0.5 || Math.abs(goal.y - c.y) * c.z > 0.5 || Math.abs(goal.z - c.z) > 0.002;
       if (moving) { c.x += (goal.x - c.x) * k; c.y += (goal.y - c.y) * k; c.z += (goal.z - c.z) * k; }
-      const view = viewOf(c, w, h), flowing = scene.els.some((e) => (e.flow || e.type === "anim" || e.move) && seen(view, e.x, e.y, e.w, e.h)), // only what is on screen keeps the canvas repainting
+      const view = viewOf(c, w, h), flowing = !calm && scene.els.some((e) => (e.flow || e.type === "anim" || e.move) && seen(view, e.x, e.y, e.w, e.h)), // only what is on screen keeps the canvas repainting
          appearing = queued + Math.max(APPEAR, ...Object.values(ENTER)) > now; // the longest entrance (a number rolling up)
-      const washing = scene.pages.some((p) => p.wash && seen(view, p.x, p.y, p.w, p.h)) && now - lastWash > 1 / 30; // the colour behind the cards drifts: a frame now and then
+      const washing = !calm && scene.pages.some((p) => p.wash && seen(view, p.x, p.y, p.w, p.h)) && now - lastWash > 1 / 30; // the colour behind the cards drifts: a frame now and then
       const next = lookOf(canvas); if (next.canvas !== look.canvas || next.select !== look.select) { look = next; v.dirty = true; } // the host switched theme
       if (!moving && !flowing && !appearing && !v.dirty && !washing && canvas.width === Math.round(w * dpr)) return; // nothing changed: skip the frame
       if (washing) lastWash = now;
       v.dirty = false;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
 
-      paint(ctx, scene.pages, scene.els, c, w, h, dpr, pen, (e) => (e.id === ui.current.hidden ? undefined : born.get(e.id)), now, look); // the text box shows a shape while it is being written
+      paint(ctx, scene.pages, scene.els, c, w, h, dpr, pen, (e) => (e.id === ui.current.hidden ? undefined : born.get(e.id)), calm ? FROZEN : now, look); // the text box shows a shape while it is being written
       // selection: a box around each picked shape, corner handles when there is one
       const picked = scene.els.filter((e) => ui.current.sel.includes(e.id)), pad = 4 / c.z;
       ctx.setLineDash([]); ctx.strokeStyle = look.select; ctx.lineWidth = 1 / c.z;

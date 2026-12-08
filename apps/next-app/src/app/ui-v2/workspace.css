@@ -169,8 +169,12 @@
 .v2-workspace .v2-tutor-stage .tutor-board { border: 0; border-radius: 0; }
 /* The drawing tools start below the title and action cards, like the diagram edit controls. */
 .v2-workspace .v2-tutor-stage .tutor-dock { top: var(--edit-top); }
-/* The board notice goes on the row below the tools (same specificity as the .diagram-notice rule it overrides). */
-.v2-workspace .v2-tutor-stage .v2-tutor-notice { top: calc(var(--edit-top) + var(--card) + var(--shell-gap)); left: auto; right: var(--inset); bottom: auto; max-width: min(50%, 360px); text-align: right; }
+/* The lib puts the properties card 52px below its dock (46px button + 6px gap); keep that under the moved dock (unit 06 V6). */
+.v2-workspace .v2-tutor-stage .tutor-props { top: calc(var(--edit-top) + 52px); max-height: calc(100% - var(--edit-top) - 128px); }
+/* The board notice is a small card at the bottom right, one row above the zoom bar, clear of lesson titles (top left) and the tools
+   (unit 06 V2; same specificity as the .diagram-notice rule it overrides). */
+.v2-workspace .v2-tutor-stage .v2-tutor-notice { top: auto; left: auto; right: var(--inset); bottom: calc(var(--inset) + var(--card) + var(--shell-gap)); max-width: min(50%, 320px); text-align: left;
+  background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2); }
 .v2-workspace .v2-tutor-panel { overflow: hidden; }
 .v2-workspace .v2-tutor-slot { flex: 1; min-height: 0; display: flex; }
 /* V2.03 unit 05: board save notices (conflict, refused) and the browser-board offer reuse the 13.05 card and overlay. */
