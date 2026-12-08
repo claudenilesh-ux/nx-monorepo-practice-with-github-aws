@@ -22,19 +22,22 @@ export const TOOLS: { id: Tool; key?: string; title: string; d: string }[] = [
   { id: "note", key: "n", title: "Sticky note", d: "M5 4h10l4 4v12H5z M15 4v4h4 M8 12h8 M8 16h5" },
   { id: "eraser", key: "0", title: "Eraser", d: "M4 15l8.5-8.5 6 6L12 19H8z M10 19h10" },
 ];
+// Design mode (architecture diagrams): only what a V1 diagram can hold, so no free shapes
+const by = (id: Tool) => TOOLS.find((t) => t.id === id)!;
+export const DESIGN_TOOLS = [by("hand"), by("select"), { id: "node" as Tool, key: "c", title: "Component", d: "M5 7h14v10H5z M12 3.5V7 M12 17v3.5" }, by("arrow"), by("eraser")];
 export const SHAPES = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "draw", "text", "table", "note"]);
 const WORDS = new Set(["text", "note", "rect", "diamond", "ellipse", "table"]);
 
 const Icon = ({ d, w = 1.8 }: { d: string; w?: number }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 
-export function Toolbar({ tool, locked, onTool, onLock }: { tool: Tool; locked: boolean; onTool: (t: Tool) => void; onLock: () => void }) {
+export function Toolbar({ tool, locked, onTool, onLock, tools = TOOLS }: { tool: Tool; locked: boolean; onTool: (t: Tool) => void; onLock: () => void; tools?: typeof TOOLS }) {
   return (
     <div className="tutor-tools" role="toolbar" aria-label="Drawing tools">
       <button title={`Keep tool after drawing: ${locked ? "on" : "off"} (Q)`} aria-label="Keep tool after drawing" aria-pressed={locked} onClick={onLock}>
         <Icon d={locked ? "M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v10H5z M12 15v2" : "M7 11V8a5 5 0 0 1 9.6-2 M5 11h14v10H5z M12 15v2"} />
       </button>
       <span className="tutor-sep" />
-      {TOOLS.map((t) => (
+      {tools.map((t) => (
         <button key={t.id} title={`${t.title}${t.key ? ` (${t.key.toUpperCase()})` : ""}`} aria-label={t.title} aria-pressed={tool === t.id} onClick={() => onTool(t.id)}>
           <Icon d={t.d} />{t.key && t.key !== "h" && <small>{t.key.toUpperCase()}</small>}
         </button>

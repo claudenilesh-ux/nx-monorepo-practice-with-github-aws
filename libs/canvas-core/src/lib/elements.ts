@@ -5,8 +5,10 @@ import { BOLD_W, FACE_EM, FRAME_FILLS, HEAVY_EM, ITALIC_W, MONO_EM, SERIF_EM, ad
 import type { Icon, Shot } from "./shapes";
 import { drawAnim, type Anim } from "./anim";
 import { pose, type Move } from "./compose";
+import { componentOf, NODE_LOOK, type NodeLook } from "./catalog";
+import { CATALOG_ICONS } from "./catalog-icons";
 
-export type Kind = "rect" | "diamond" | "ellipse" | "arrow" | "line" | "draw" | "text" | "table" | "note" | "path" | "anim";
+export type Kind = "rect" | "diamond" | "ellipse" | "arrow" | "line" | "draw" | "text" | "table" | "note" | "path" | "anim" | "node";
 export type Font = "hand" | "sans" | "code" | "codebold" | "serif" | "rounded" | "marker" | "display" | "italic"; // codebold, italic (serif italic): lesson text only, not in the picker
 // every font family a shape can use, in picker order, with its name for people
 export const FONTS: [Font, string][] = [["hand", "Hand-drawn"], ["sans", "Normal"], ["code", "Code"], ["serif", "Serif"], ["rounded", "Rounded"], ["marker", "Marker"], ["display", "Display"]];
@@ -28,6 +30,7 @@ export type El = Style & {
   anim?: Anim; // anim: a looping diagram the animation engine draws in the box
   move?: Move; // path: a picture part that acts (drains, spins, flows), posed by the seconds since it appeared
   enter?: Enter; // how it comes in (scene pages: Spotlight, Code Reel); none: the plain fade
+  component?: string; // node: its catalog component id (catalog.ts)
 };
 
 // ---- entrances (motion design on scene pages) ----
@@ -87,6 +90,7 @@ export function shiftEnds(a: El, first: boolean, last: boolean, dx: number, dy: 
 export const tieAt = (els: El[], p: Pt, skip?: string) => [...els].reverse().find((e) => e.id !== skip && !isLine(e) && e.type !== "text" && e.type !== "path" && hit(e, p, 14));
 // stretch into a new box (pictures keep their shape: they scale evenly)
 export function resize(e: El, x: number, y: number, w: number, h: number): El {
+  if (e.type === "node") return e; // a node keeps the V1 size
   const kx = e.w ? w / e.w : 1, ky = e.h ? h / e.h : 1;
   if (e.type === "path") { const k = Math.min(Math.abs(kx), Math.abs(ky)) || 1; return { ...e, x, y, w: e.w * k, h: e.h * k, s: e.s! * k, tx: x + (e.tx! - e.x) * k, ty: y + (e.ty! - e.y) * k }; }
   if (e.type === "text") { const k = Math.abs(ky) || 1; return { ...e, x, y, w: e.w * k, h: e.h * k, size: (e.size ?? 28) * k }; }
@@ -193,7 +197,8 @@ export type Surface = {
   textAlign: unknown; textBaseline: unknown; shadowColor: unknown; shadowBlur: number; shadowOffsetY: number;
 };
 // fonts: CSS font family per Font. path: turns an SVG path string into what Surface.fill/stroke take (web: new Path2D(d)).
-export type Pen = { fonts: Record<Font, string>; path: (d: string) => unknown };
+// node: the host theme's colours for architecture nodes (light theme without it)
+export type Pen = { fonts: Record<Font, string>; path: (d: string) => unknown; node?: NodeLook };
 // seeded random, so a sloppy shape keeps the same wobble every frame
 const rnd = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
 const sample = (a: Pt, b: Pt, step: number): Pt[] => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); return Array.from({ length: n }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
@@ -291,7 +296,8 @@ export function drawEl(ctx: Surface, e: El, pen: Pen, t = 1, sec = 0) {
       if (q.cut) { const [cx, cy, cw, ch] = q.cut; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + cw, cy); ctx.lineTo(cx + cw, cy + ch); ctx.lineTo(cx, cy + ch); ctx.closePath(); ctx.clip(); } }
     if (e.fill !== "transparent") { ctx.fillStyle = e.fill; ctx.fill(p); }
     ctx.stroke(p);
-  } else if (e.type === "text") {
+  } else if (e.type === "node") drawNode(ctx, e, pen);
+  else if (e.type === "text") {
     ctx.fillStyle = e.stroke; ctx.font = font(e.size ?? 28); ctx.textBaseline = "top"; ctx.textAlign = e.center ? "center" : "left";
     (e.text ?? "").split("\n").forEach((row, i) => ctx.fillText(row, e.center ? e.x + e.w / 2 : e.x, e.y + i * (e.size ?? 28) * 1.2, e.w > 0 ? e.w : undefined)); // maxWidth: a font wider than board.ts guessed squeezes instead of running off the page
   } else if (e.points && isLine(e)) {
@@ -326,6 +332,21 @@ export function drawEl(ctx: Surface, e: El, pen: Pen, t = 1, sec = 0) {
     }
   }
   ctx.restore();
+}
+
+// an architecture node as V1 draws it: a rounded box, the catalog icon in the accent colour above the label
+function drawNode(ctx: Surface, e: El, pen: Pen) {
+  const k = pen.node ?? NODE_LOOK, c = componentOf(e.component), { x, y, w, h } = e, r = 8, icon = c && CATALOG_ICONS[c.icon];
+  ctx.setLineDash([]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath(); ctx.fillStyle = k.surface; ctx.fill(); ctx.strokeStyle = k.border; ctx.stroke();
+  const top = y + (h - 48) / 2; // icon 24, gap 8, label line 16, centred as V1's flex column
+  if (icon) { ctx.save(); ctx.translate(x + w / 2 - 12, top); ctx.strokeStyle = k.accent; ctx.lineWidth = 2; ctx.stroke(pen.path(icon)); ctx.restore(); }
+  ctx.fillStyle = k.ink; ctx.font = `400 12px ${pen.fonts.sans}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(c?.label ?? e.component ?? "", x + w / 2, top + 40, w - 16);
 }
 
 // data dots travel along a flowing arrow; sec: seconds since the scene started
