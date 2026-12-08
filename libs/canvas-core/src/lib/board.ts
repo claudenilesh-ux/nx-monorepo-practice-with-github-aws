@@ -193,6 +193,8 @@ export type Item =
   | { id: string; type: "art"; at: number; caption?: string; pattern?: Pattern; paths: { d: string; color: Ink; fill?: Ink }[] }
   | { type: "link"; from: string; to: string; label?: string }
   | { type: "footer"; text: string };
+// the owner name of what an item draws on the canvas: its id, its link or the footer (document.ts `of`)
+export const ownerOf = (i: Item) => (i.type === "link" ? `link:${i.from}>${i.to}` : i.type === "footer" ? "footer" : i.id);
 export const INKS = ["ink", "muted", "accent", "blue", "red", "green", "amber", "white"] as const;
 type Ink = (typeof INKS)[number];
 export const PATTERNS = ["dots", "grid", "lines", "waves", "stars"] as const;
@@ -335,7 +337,7 @@ const fitted = (paths: PicPart[], cx: number, cy: number, size: number): Icon =>
   return at(paths, cx - (bx + bw / 2) * k, cy - (by + bh / 2) * k, k);
 };
 // a card's picture: the one the brain drew for it, else the named icon
-const drawn = (item: { icon?: IconName; pic?: PicPart[] }, x: number, y: number, ph: number) => item.pic ? fitted(item.pic, x, y, ph * 0.92) : picture(item.icon!, x, y, ph);
+const drawn = (item: { icon?: IconName; pic?: PicPart[] }, x: number, y: number, ph: number): Icon => item.pic ? { ...fitted(item.pic, x, y, ph * 0.92), pic: true } : picture(item.icon!, x, y, ph); // pic: the card's own picture (document.ts reads it back)
 
 // a card with neither a picture nor a motion of its own gets one made from its own words, a different recipe by title so a row of
 // plain steps does not repeat itself (the AI is told to pick its own; this is the safety net)
@@ -903,7 +905,7 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
     const item = cleanItem(raw, ctx);
     if (!item) return [];
     if (item.type !== "footer") items.push(item);
-    const icons = draw(item, page, style, id !== "whiteboard");
+    const owner = ownerOf(item), icons = draw(item, page, style, id !== "whiteboard").map((i): Icon => ({ ...i, of: owner })); // which item drew it (document.ts)
     if ("at" in item) {
       page.bySlot.set(item.at, item.id);
       const lane = style.lanes?.find((l) => l.includes(item.at)), before = lane && page.bySlot.get(lane[lane.indexOf(item.at) - 1]);

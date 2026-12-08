@@ -136,7 +136,8 @@ export function pathRuns(d: string): Pt[][] {
 // ---- lesson board -> elements ----
 // cards become rectangles, number badges ellipses, arrows arrows, words text; pictures stay as grouped path pieces.
 // idp: id prefix; with it ids are stable (prefix + position), so the same page converted again keeps its ids
-export function fromShot(shot: Shot, idp?: string): El[] {
+// from: when given, gets the picture (Icon) each element came from, in the same order (the canvas document's owners)
+export function fromShot(shot: Shot, idp?: string, from?: Icon[]): El[] {
   const crisp = shot.look === "build", base: Style = { ...DEFAULT, rough: crisp ? 0 : 1, round: true };
   const font: Font = crisp ? "sans" : "hand", textEm = crisp ? 0.56 : 0.53, out: El[] = [];
   const icons: Icon[] = [...shot.icons, ...shot.lines.flatMap((l) => l.draw ?? [])];
@@ -160,6 +161,7 @@ export function fromShot(shot: Shot, idp?: string): El[] {
         if (shapes.length === 1 && p.fill) out.push({ ...base, id, seed, type: w < 40 && h < 40 ? "ellipse" : "rect", stroke, fill: p.fill, x, y, w, h, width: 1.5 });
         else out.push({ ...base, id, seed, type: "path", stroke, fill: p.fill ?? "transparent", d: p.d, tx: icon.x, ty: icon.y, s: icon.s, x, y, w, h, group, width: 2, ...(p.move && { move: p.move }) });
       }
+      from?.push(icon); // every part above made exactly one element
     }
   });
   // a card carries what is drawn on it (words, cells, pictures), so they move together; lane panels hold cards but stay apart
