@@ -5,18 +5,19 @@
 - Parent: `unified-canvas-document.spec.md` §6 (strategy), §7 (versions), §9 (write authority and cutover), §13 A1, A2,
   U4.V1-V3, decisions Q2, Q4-Q8. Builds on U1 (`129a274`: contract, compiler, namespaces), U2 (`2e67df5`) and U3
   (`355a0cd`: canvas tables, write authority, `restoreArchitecture`, `deleteProjectRows`).
-- Status: **DRAFT for approval (2026-12-09).** STRICT: persistence, migration, concurrency, authorization. Nothing is
+- Status: **SPECIFICATION APPROVED (decisions U4-Q1 to Q7 approved by the developer, 2026-12-09: "Approve Q1–Q7").**
+  **Implementation not yet authorized.** STRICT: persistence, migration, concurrency, authorization. Nothing is
   implemented. Each database step (test database, dev copy, dev database) needs its own approval.
 - Size: M-L (about 1,200-1,600 lines including tests). Data change: **rows in the new canvas tables only**. Legacy
   rows are never modified. No schema change, no new role, no dependency, no new service.
-- Prerequisite met (2026-12-09, uncommitted): U3 builds refuse to run the deletion worker, reconciliation and the
+- Prerequisite met (2026-12-09, `845ba74`): U3 builds refuse to run the deletion worker, reconciliation and the
   launcher's persistence profile against a database without the canvas tables (`MISSING_PROJECT_TABLE`).
 - Developer requirements (2026-12-09 message), each mapped in §10: read-only dry-run by default; deterministic
   conversion; preserve components, ids, connections; preserve learner edits, drawings, lesson frames, semantic items,
   animations, reveal references; preserve legacy version history with architecture-only restore; detect identity
-  collisions and unsupported content; overlap-offset rule; verify before writing; project lock and tombstone; respect
-  the database-enforced visual write authority. The message was cut off after "Respect database-enforced visual
-  write". This spec reads it as "authority". **Please confirm, or send any requirement that followed.**
+  collisions and unsupported content; overlap-offset rule; verify before writing; project lock and tombstone; and
+  "respect database-enforced visual write authority throughout the migration lifecycle", with its ten rules (developer
+  clarification, 2026-12-09), specified in §2a.
 
 ## Objective
 
@@ -42,7 +43,7 @@ nothing is dropped silently, and running it twice changes nothing. By default it
 
 | Mode | Default | Database access | Writes |
 |---|---|---|---|
-| `dry-run` | **yes** | `BEGIN READ ONLY` per project, any role that can `SELECT` the legacy tables | none (the database refuses any write) |
+| `dry-run` | **yes** | `BEGIN READ ONLY` per project, as the **API role** (never the owner) | none: the database refuses any write, and the API role could not write a migrated row anyway (42501) |
 | `freeze` | no | migration role, `canvas_set_authority(LEGACY → FROZEN)` per listed project | authority row only |
 | `apply` | no | migration role, one transaction per project | `CanvasDocument` revision 1, `LEGACY_ARCHITECTURE` versions |
 | `verify` | no | `BEGIN READ ONLY` | none: re-runs V1-V3 on stored rows against current legacy rows |
@@ -54,6 +55,21 @@ nothing is dropped silently, and running it twice changes nothing. By default it
 - `apply`, `freeze` and `abort` print the plan and need `--confirm=<count of projects>`.
 - Credentials come from git-ignored files only. Output never contains documents, user content, URLs or credentials:
   only project ids (hashed by default; `--ids` shows them raw), counts, reasons, paths and fingerprints.
+
+## 2a. Write authority throughout the lifecycle (developer requirement, 2026-12-09)
+
+| Rule | How U4 meets it | Proof |
+|---|---|---|
+| Dry-run strictly read-only | `READ ONLY` transaction, API role, no write statement in the code path; the tool refuses `dry-run` with the owner URL | U4.4: schema and row hashes equal before and after |
+| Freeze ordinary legacy writes before migration | `apply` writes only in `FROZEN`; `freeze` is a separate, confirmed step; legacy writes in `FROZEN` raise `UC001` from any instance | U4.6 |
+| Approved transitions and project locks | Only `canvas_set_authority` (`LEGACY→FROZEN`, `FROZEN→LEGACY`); every write inside `guardedTransaction` under the exclusive `lockProject` | U4.6 |
+| Migration writes only through the migration role | `apply`, `freeze` and `abort` check `session_user` = owner of `CanvasWriteAuthority` before anything else; the database refuses migrated rows (`migratedFrom`, `LEGACY_ARCHITECTURE`) from any other role (42501) | U4.6 |
+| Reject tombstoned projects | Checked under the lock (`lockProject`) in every mode; reported `DELETED`, nothing written; `freeze` gets `UC003` from the database | U4.6 |
+| Never overwrite an existing `CanvasDocument` | The tool contains no `UPDATE` or `DELETE` statement. An existing row is either `UNCHANGED` (same source revisions and same text) or a refusal (`SOURCE_CHANGED`, `NOT_DETERMINISTIC`, `NOT_FROZEN`); it is never replaced | U4.5 |
+| Detect changes to legacy source revisions | `migratedFrom.{diagramRevision, boardRevision}` compared under the lock; the database repeats the check at cutover (`UC006`) | U4.5 |
+| Preserve legacy rows and private chat | Reads `Board` only `WHERE scope = 'project'`; chat rows are never selected; legacy and chat rows hashed before and after | U4.5 |
+| No automatic `CANVAS` authority | No code path calls `FROZEN→CANVAS`; authority is still `FROZEN` after `apply` and `verify` | U4.5 |
+| Cutover reserved for U6 | `FROZEN→CANVAS`, `CANVAS→LEGACY` and `MAINTENANCE` are out of scope (separately approved U6 operations) | — |
 
 ## 3. Per-project conversion (pure, in canvas-core; the same function serves dry-run and apply)
 
@@ -105,7 +121,7 @@ and the project is reported `EMPTY`.
 
 Inside `guardedTransaction` as the migration role, under `lockProject` (exclusive):
 
-1. Tombstoned project → skip (`DELETED`).
+1. Tombstoned project → rejected (`DELETED`), nothing written.
 2. Authority must be `FROZEN`. Any other state → skip (`NOT_FROZEN`), nothing written. The database enforces the same
    rule (canvas inserts in `FROZEN` are owner only; legacy writes in `FROZEN` raise `UC001`), so no other instance or
    worker can change the legacy rows while the tool works.
@@ -172,8 +188,8 @@ rollback rehearsal are U6.
 | U4.2 | Fixtures cover a real lesson, a painted card, learner `over`/`added`/`removed`/`order`, an orphan edit, a learner arrow tied to an AI card, a diagram with connections, a diagram overlapping the board (offset) and not overlapping it (no offset), versions, an empty project, and a lesson that cannot rebuild exactly (`LESSON_NOT_EXACT`) | Jest |
 | U4.3 | V1-V5 pass for every fixture; injected faults (duplicate id, dangling reference, unknown kind, over-limit) stop the project with the expected reason, nothing written | Jest + DB integration |
 | U4.4 | Dry-run writes nothing: database-level `READ ONLY`; schema and row hashes before and after equal | DB integration |
-| U4.5 | Apply: only in `FROZEN`; legacy rows byte-equal before and after; read-back equals the verified text; second run `UNCHANGED`; legacy change after migration → `SOURCE_CHANGED` (and `UC006` at `FROZEN → CANVAS`) | DB integration |
-| U4.6 | Authority: legacy writes during `FROZEN` refused `UC001` from another client; API role cannot insert a migrated row (42501); deletion during a run waits and then removes everything | DB integration, two clients |
+| U4.5 | Apply: only in `FROZEN`; legacy rows **and every chat row** byte-equal before and after; read-back equals the verified text; authority still `FROZEN` afterwards (never `CANVAS`); second run `UNCHANGED`; an existing document is never replaced; legacy change after migration → `SOURCE_CHANGED` (and `UC006` at `FROZEN → CANVAS`) | DB integration |
+| U4.6 | Authority: legacy writes during `FROZEN` refused `UC001` from another client; API role cannot insert a migrated row or change authority (42501); `apply` refused outside `FROZEN` and for a non-owner role; a tombstoned project is rejected in every mode; deletion during a run waits and then removes everything | DB integration, two clients |
 | U4.7 | Version history: V4 on real rows; numbering continues at max + 1 for a new `CANVAS` version | DB integration |
 | U4.8 | Rehearsal on a copy of development data (scratch database, read-only `pg_dump` of the dev database): dry-run, freeze, apply, verify; 100% `MIGRATED`/`EMPTY` or each other status explained; dev database hashes unchanged | Rehearsal log |
 | U4.9 | Existing suites unchanged; typecheck, lint, gitleaks clean; files only from §11 | Nx + gitleaks |
@@ -194,7 +210,7 @@ Development database apply is **not** part of U4 acceptance. It is a separate ap
 | Overlap-offset rule | §3.5, V1, V4 |
 | Verify before writing | §4.4, §4.7 |
 | Project lock and tombstone | §4.1, §5 |
-| Database-enforced visual write authority | §4.2, U4.6 |
+| Database-enforced visual write authority throughout the lifecycle (10 rules) | §2a, §4, U4.4-U4.6 |
 
 ## 11. Files
 
@@ -209,9 +225,9 @@ Development database apply is **not** part of U4 acceptance. It is a separate ap
 
 Not touched: migration SQL, grants, legacy stores and routes, `Board` chat, tutor-service, access-client (13.07a).
 
-## 12. Decisions for review
+## 12. Decisions (all approved as recommended, 2026-12-09)
 
-| ID | Question | Recommendation |
+| ID | Question | Approved decision |
 |---|---|---|
 | U4-Q1 | Legacy group names: keep as stored (parent §6.5) or map to the compiler's document-unique `<key>:<owner>` | **Map.** `g<n>` is page-local, so two lessons can share a name and one document would join them for selection and erasing. Membership per page is unchanged and verified. This amends parent §6.5 |
 | U4-Q2 | Style of migrated nodes and connections | One canvas-core constant equal to what placement uses today (`{...DEFAULT, rough: 0}`, connections in the accent colour), so migrated and new components match |
@@ -219,6 +235,7 @@ Not touched: migration SQL, grants, legacy stores and routes, `Board` chat, tuto
 | U4-Q4 | Where conversion runs | canvas-core (pure, shared with the browser's later legacy preview); the service only reads, locks and writes |
 | U4-Q5 | Who runs `freeze` | The U4 tool, per listed project, with `--confirm`; cutover stays U6 |
 | U4-Q6 | Rehearsal data | Read-only `pg_dump` of `archloom_diagrams` restored into a scratch database (`archloom_diagrams_rehearsal`), dropped after; dev database unchanged |
+| U4-Q7 | A staged document that became stale after `abort` (`FROZEN→LEGACY`, legacy edited since) | U4 refuses it (`SOURCE_CHANGED`) and never overwrites it. Removing or replacing an inert staged document is a separately approved operation (U6 rehearsal); parent §9 "replaced by a later re-migration" is amended accordingly |
 
 ## 13. Risks
 

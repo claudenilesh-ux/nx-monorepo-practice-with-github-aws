@@ -243,8 +243,9 @@ Per project, in one transaction under the project's exclusive advisory lock, ski
 5. Identity: one id space over **the final edited scene, learner-added elements, frames, architecture nodes and
    connections**; namespaces are disjoint by construction (U1 §2: compiler `<key>:<n>`, legacy AI `<key>p<p>-<i>`,
    learner `e<time36><n>`, UUIDs for components and migrated architecture, frames `<key>:frame<p>`). Any duplicate stops
-   that project (reported, nothing written). Nothing is renamed silently; legacy `c<id>`/`g<n>` group names are kept
-   as they are (stable once ids are frozen).
+   that project (reported, nothing written). Nothing is renamed silently. Legacy `c<id>`/`g<n>` group names are mapped
+   to the compiler's document-unique `<key>:<owner>` names, with membership per page unchanged and verified
+   (**amended by U4-Q1, 2026-12-09**: `g<n>` is page-local, so keeping it could join two lessons' groups).
 6. Unsupported content (anything the canvas validator refuses) stops that project with a report; nothing is dropped.
    Not carried into the document, listed per project in the report: lesson `previous` items (AI edit context of the
    previous lesson version) and `steps[].add` scripts (replaced by the compiled elements). They remain in the legacy
@@ -335,7 +336,8 @@ only choose routes; they never grant writes.
 5. **Rollback** (Q8 revised):
    - Before cutover: `FROZEN→LEGACY`; nothing else changed.
    - After cutover, before the first meaningful canvas write of a project: `CANVAS→LEGACY`; the migrated row stays
-     inert and is replaced by a later re-migration.
+     inert. U4 never overwrites it; removing or replacing it is a separately approved U6 operation (**amended by
+     U4-Q7, 2026-12-09**).
    - After a meaningful canvas write: `CanvasDocument` is the sole authority. Recovery is a compatible application
      rollback (canvas reads/writes kept), `MAINTENANCE` (read-only), or forward repair. No divergent legacy and
      canvas histories. Any reverse migration needs its own approved loss and conflict-resolution strategy.

@@ -80,13 +80,13 @@ Not guaranteed (limitations):
 - Built `deletion-worker`: with an unknown `projectId` table it exits `UNKNOWN_PROJECT_TABLE` before Kafka; without
   one it stops at `TOPIC_MISSING` and creates no topic. Reconciliation refuses the same way.
 
-## Finding after acceptance (fixed 2026-12-09, approved "Yes, add guard")
+## Finding after acceptance (fixed 2026-12-09 in `845ba74`, approved "Yes, add guard")
 
 **A U3 build against a database without the canvas migration.** `deleteProjectRows` and the reconciliation dry-run name
 all nine `PROJECT_TABLES`. On a database without the canvas tables (today: the development database) every deletion or
 dry-run would fail with `42P01`, and the launcher preflight tolerated the missing tables.
 
-Fix (uncommitted):
+Fix:
 
 - `assertKnownProjectTables` also refuses when a listed table or the tombstone is missing: `MISSING_PROJECT_TABLE`, the
   mirror of U3.W5. The deletion worker treats it as fatal (`FATAL` set), before any Kafka connection. Reconciliation
@@ -104,8 +104,35 @@ Fix (uncommitted):
 | Diagram Service unit, typecheck, lint | 431 pass (73 DB tests skipped without the database); typecheck clean; 2 existing warnings in `board.spec.ts` |
 
 Consequence: from this branch, `npm run dev:archloom -- --local --diagram-persistence` does not start until the dev
-canvas migration is approved and applied. The running stack (started 17:44 from a pre-U3 build) keeps running. If its
-worker restarts, it loads the new build and stops with `MISSING_PROJECT_TABLE` instead of failing deletions.
+canvas migration is approved and applied. The pre-U3 development stack was stopped on 2026-12-09 (see below).
+
+## Security item: development signing key (2026-12-09, approved)
+
+The Diagram Service's development signing key had been printed into local tool output during U3 (local only, never
+sent anywhere). It was rotated, and the services holding the old key were stopped. No value was printed.
+
+- **Purpose:** the Diagram Service signs a token for every Project Service access check
+  (`/internal/v1/diagram-access/resolve`). The Project Service trusts only `DIAGRAM_SERVICE_PUBLIC_KEYS`. The Tutor and
+  Notification services have their own pairs, which were not changed.
+- **Rotation:** new 3072-bit pair, ID `local-development-diagram-8b359a86` (public fingerprint `bc0bd95e930d`), in the
+  git-ignored `apps/diagram-service/.env.local`. `apps/express-api/.env.local` trusts only it. The old ID
+  (`…59363d08`, fingerprint `c0ccac32576b`) is in no env file, and the old private key was destroyed after rotation.
+- **Running processes:** the development launcher (started 17:44 with `--diagram-persistence`) was stopped with SIGINT.
+  Every application process exited in 3 s. Postgres, Kafka and Redis containers (same IDs, healthy) and both volumes
+  were kept; `archloom:stop` was not used, because it also stops containers. Not restarted: verification did not need
+  it.
+- **Verification** (temporary Project Service from the same build on `[::1]:3011`, read-only, then stopped):
+
+| Check | Before shutdown | After shutdown |
+|---|---|---|
+| New key, owner WRITE / READ | 200 OWNER | 200 OWNER |
+| New key, unknown project / non-member | 404 | 404 |
+| Old key (old ID / new ID) | 401 / 401 | old key destroyed; an untrusted key under the old ID / the new ID: 401 / 401 |
+| No token | 401 | 401 |
+| Tutor authorization (own key) | OWNER | OWNER |
+
+- **Remaining:** two local Claude session transcripts contain private-key header text; no complete key could be
+  extracted from them. Any copy of the old key is untrusted anyway.
 
 ## Reliability gates (MR10)
 
@@ -128,6 +155,7 @@ Branch `feature/magic-canvas-integration`, ahead of `origin/feature/magic-canvas
 | `2e67df5` | U2 engine on the document |
 | `355a0cd` | **U3 canvas persistence and write authority** |
 | `f2fe042` | Docs: engineering standards in their own context file |
+| `845ba74` | U3 follow-up: `MISSING_PROJECT_TABLE` guard and launcher preflight; this report; U4 spec draft |
 
 Uncommitted on purpose: P3 design-mode work (`apps/next-app/*`, `libs/canvas-web/*`, P3 specs).
 
