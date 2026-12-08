@@ -14,7 +14,7 @@ import { cleanupIdentity, validateCleanupTarget } from './target';
 
 const LOOPBACK_BROKER = /^(localhost|127\.0\.0\.1):[1-9][0-9]{0,4}$/;
 /** Safety failures: never retried automatically; an operator decides (see the runbook in the README). */
-export const FATAL = new Set(['MISSING_GROUP_OFFSETS', 'RETENTION_GAP', 'GROUP_OFFSET_OUT_OF_RANGE', 'INVALID_DELIVERED_OFFSET', 'GROUP_ALREADY_EXISTS', 'TOPIC_MISSING', 'INVALID_BROKER_METADATA', 'INVALID_DATABASE_IDENTITY', 'SOURCE_COORDINATE_CONFLICT', 'UNKNOWN_PROJECT_TABLE']);
+export const FATAL = new Set(['MISSING_GROUP_OFFSETS', 'RETENTION_GAP', 'GROUP_OFFSET_OUT_OF_RANGE', 'INVALID_DELIVERED_OFFSET', 'GROUP_ALREADY_EXISTS', 'TOPIC_MISSING', 'INVALID_BROKER_METADATA', 'INVALID_DATABASE_IDENTITY', 'SOURCE_COORDINATE_CONFLICT', 'UNKNOWN_PROJECT_TABLE', 'MISSING_PROJECT_TABLE']);
 
 export interface WorkerConfig { url: string; brokers: string[]; topic: string; groupId: string; initialize: boolean; test: boolean }
 /** 13.07: the only names the ordinary local profile uses; never the isolated or notification ones. */

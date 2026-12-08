@@ -258,7 +258,9 @@ async function prepareDiagramPersistence(project, Client) {
       fail(`database check failed for ${role}; verify its migrations, grants and credentials`);
     } finally { await db.end().catch(() => undefined); }
   }
-  if (check('invalid ARCHLOOM_CANVAS_DOCUMENT', () => require('../apps/diagram-service/src/activation.ts').canvasDocumentEnabled(diagram)) && !canvasTables) fail('ARCHLOOM_CANVAS_DOCUMENT needs the canvas migration and its grants');
+  check('invalid ARCHLOOM_CANVAS_DOCUMENT', () => require('../apps/diagram-service/src/activation.ts').canvasDocumentEnabled(diagram));
+  // U3 builds delete from the canvas tables: without them every project deletion would fail (the worker refuses too).
+  if (!canvasTables) fail('the canvas migration and its grants are missing; apply them first (U3 runbook)');
   Object.assign(project, { ARCHLOOM_LIFECYCLE_MODE:'local-development', PROJECT_LIFECYCLE_OUTBOX_ENABLED:'true', PROJECT_LIFECYCLE_TOPIC:LIFECYCLE_TOPIC });
   delete project.PROJECT_LIFECYCLE_REPLAY_SINCE;
   // Group initialization is a one-time operator step of the runbook, never passed through here.

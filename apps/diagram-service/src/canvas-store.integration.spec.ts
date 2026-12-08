@@ -319,5 +319,12 @@ const state = (work: Promise<unknown>) => work.then(() => 'OK', (error) => sqlSt
       await expect(reconciliationDryRun(api, API, check)).rejects.toThrow('UNKNOWN_PROJECT_TABLE');
     } finally { await owner.$executeRawUnsafe(`DROP TABLE public."${table}"`); }
     await expect(assertKnownProjectTables(cleanupDb)).resolves.toBeUndefined();
+
+    // a listed table missing (a database before the canvas migration): refused too; the drop is rolled back
+    await expect(owner.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('DROP TABLE public."CanvasVersion"');
+      await assertKnownProjectTables(tx);
+    })).rejects.toThrow('MISSING_PROJECT_TABLE');
+    await expect(assertKnownProjectTables(cleanupDb)).resolves.toBeUndefined();
   });
 });

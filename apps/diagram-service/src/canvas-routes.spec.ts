@@ -239,5 +239,9 @@ describe('U3 helpers', () => {
     const known = [...PROJECT_TABLES, 'DiagramDeletionTombstone'].map((table) => ({ table }));
     await expect(assertKnownProjectTables({ $queryRaw: async () => known } as never)).resolves.toBeUndefined();
     await expect(assertKnownProjectTables({ $queryRaw: async () => [...known, { table: 'CanvasComment' }] } as never)).rejects.toThrow('UNKNOWN_PROJECT_TABLE');
+    // a database before the canvas migration: every listed table and the tombstone must exist
+    for (const gone of ['CanvasVersion', 'DiagramDeletionTombstone']) {
+      await expect(assertKnownProjectTables({ $queryRaw: async () => known.filter((r) => r.table !== gone) } as never)).rejects.toThrow('MISSING_PROJECT_TABLE');
+    }
   });
 });

@@ -26,8 +26,9 @@ export async function deleteProjectRows(tx: Tx, projectId: string): Promise<Dele
 
 /**
  * U3.W5: refuse to run when the database has a project table this build does not know (a newer migration), so an older
- * worker stops instead of leaving rows behind. Reads pg_catalog, not information_schema, which hides tables the role
- * has no privilege on: exactly the tables an older build would miss.
+ * worker stops instead of leaving rows behind; and when a table this build deletes from is missing (an older schema,
+ * e.g. before the canvas migration), so a newer worker stops instead of failing every deletion. Reads pg_catalog, not
+ * information_schema, which hides tables the role has no privilege on: exactly the tables an older build would miss.
  */
 export async function assertKnownProjectTables(tx: Pick<Tx, '$queryRaw'>): Promise<void> {
   const rows = await tx.$queryRaw<{ table: string }[]>`
@@ -36,6 +37,8 @@ export async function assertKnownProjectTables(tx: Pick<Tx, '$queryRaw'>): Promi
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND a.attname = 'projectId' AND a.attnum > 0 AND NOT a.attisdropped`;
   const known = new Set<string>([...PROJECT_TABLES, ...KEPT]);
   if (rows.some((r) => !known.has(r.table))) throw new Error('UNKNOWN_PROJECT_TABLE');
+  const present = new Set(rows.map((r) => r.table));
+  if ([...known].some((t) => !present.has(t))) throw new Error('MISSING_PROJECT_TABLE');
 }
 
 /** Every project id that has any stored row and no deletion marker (reconciliation dry-run). */
