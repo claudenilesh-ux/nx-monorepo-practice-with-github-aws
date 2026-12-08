@@ -2,6 +2,7 @@ import express, { ErrorRequestHandler, RequestHandler, Response, Router } from '
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { AccessRequest, isProjectId } from '../../../libs/diagram-access/src';
 import { AccessOutcome } from './access-client';
+import { authorityRefusal } from './canvas-document';
 import { DiagramStore, VersionMetadata } from './diagram-store';
 import { ErrorCode, fail, projectAccess, userGuard } from './guards';
 import {
@@ -47,6 +48,9 @@ const versionParam: RequestHandler = (request, response, next) => {
 };
 
 function unavailable(response: Response, error: unknown) {
+  // V2.03C-U3: the write-authority trigger refused a legacy write (the project is on the canvas now, or deleted).
+  const refusal = authorityRefusal(error);
+  if (refusal) { fail(response, refusal); return; }
   const code = (error as { code?: unknown } | undefined)?.code;
   console.error(`diagram persistence unavailable${typeof code === 'string' && /^P\d{4}$/.test(code) ? ` (${code})` : ''}`);
   fail(response, 'DIAGRAM_UNAVAILABLE');

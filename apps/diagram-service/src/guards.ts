@@ -13,6 +13,8 @@ const errors = {
   IDEMPOTENCY_KEY_REUSED: [409, 'This operation ID was already used for a different save'],
   VERSION_LIMIT_REACHED: [409, 'This project already has the maximum number of versions'],
   DIAGRAM_NOT_SAVED: [409, 'Save the diagram before creating a version'],
+  LEGACY_READ_ONLY: [409, 'This project is edited on the canvas now'],
+  CANVAS_READ_ONLY: [409, 'This canvas cannot be changed right now'],
   DIAGRAM_UNAVAILABLE: [503, 'Diagram storage is unavailable'],
 } as const;
 

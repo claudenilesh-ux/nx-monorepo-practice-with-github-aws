@@ -44,3 +44,14 @@ export function assertModeAccess(mode: PersistenceMode, { clerk, project }: Mode
     throw new Error('Local diagram persistence requires the development Project Service and a local-development signing key');
   }
 }
+
+/**
+ * V2.03C-U3 (U3-Q6): ARCHLOOM_CANVAS_DOCUMENT=1 mounts the /canvas routes beside the others; unset, empty or 0 leaves
+ * them off (the default). It never grants a write: the database's write authority decides that per project.
+ */
+export function canvasDocumentEnabled(env: NodeJS.ProcessEnv): boolean {
+  const value = env.ARCHLOOM_CANVAS_DOCUMENT;
+  if (value === undefined || value === '' || value === '0') return false;
+  if (value === '1') return true;
+  throw new Error('Invalid ARCHLOOM_CANVAS_DOCUMENT');
+}

@@ -12,6 +12,8 @@ export * from './lib/document';
 export * from './lib/elements';
 export * from './lib/exportAsk';
 export * from './lib/history';
+export * from './lib/identity';
+export * from './lib/restore';
 export * from './lib/icons';
 export * from './lib/memory';
 export * from './lib/pdf';

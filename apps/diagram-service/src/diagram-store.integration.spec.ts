@@ -83,6 +83,11 @@ describe('fixture write guard', () => {
       // V2.03 unit 05: the board tables follow the diagram pattern (no DELETE on the document, receipts pruned).
       { name: 'Board', owner: false, granted: ['SELECT', 'INSERT'] },
       { name: 'BoardSaveOperation', owner: false, granted: ['SELECT', 'INSERT', 'DELETE'] },
+      // V2.03C-U3: the canvas tables again; the write authority is read only (changed through the owner's functions).
+      { name: 'CanvasDocument', owner: false, granted: ['SELECT', 'INSERT'] },
+      { name: 'CanvasSaveOperation', owner: false, granted: ['SELECT', 'INSERT', 'DELETE'] },
+      { name: 'CanvasVersion', owner: false, granted: ['SELECT', 'INSERT'] },
+      { name: 'CanvasWriteAuthority', owner: false, granted: ['SELECT'] },
       { name: 'Diagram', owner: false, granted: ['SELECT', 'INSERT'] },
       // 13.06: markers read-only, quarantine not at all, versions insert-only.
       { name: 'DiagramDeletionQuarantine', owner: false, granted: [] },
@@ -96,6 +101,7 @@ describe('fixture write guard', () => {
       WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace AND a.attnum > 0 AND NOT a.attisdropped AND has_column_privilege(c.oid, a.attnum, 'UPDATE') ORDER BY 1`;
     expect(updatable.map((row) => row.name).sort()).toEqual([
       'Board.document', 'Board.revision', 'Board.schemaVersion', 'Board.updatedAt', 'Board.updatedBy',
+      'CanvasDocument.document', 'CanvasDocument.identity', 'CanvasDocument.revision', 'CanvasDocument.schemaVersion', 'CanvasDocument.updatedAt', 'CanvasDocument.updatedBy',
       'Diagram.revision', 'Diagram.schemaVersion', 'Diagram.snapshot', 'Diagram.updatedAt', 'Diagram.updatedBy',
     ]);
   });

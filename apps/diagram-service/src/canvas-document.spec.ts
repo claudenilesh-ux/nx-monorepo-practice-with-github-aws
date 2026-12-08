@@ -39,8 +39,9 @@ describe('checkCanvasDocument', () => {
   it('imports canvas-core only through its entry point, and no rendering package (option A)', () => {
     const dir = __dirname, files = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
     const imports = files.flatMap((f) => [...readFileSync(join(dir, f), 'utf8').matchAll(/from\s+'([^']+)'/g)].map((m) => [f, m[1]]));
-    const canvas = imports.filter(([, s]) => s.includes('canvas-'));
-    expect(canvas).toEqual([['canvas-document.ts', '../../../libs/canvas-core/src']]);
+    const canvas = imports.filter(([, s]) => /libs\/canvas-/.test(s));
+    expect(canvas.length).toBeGreaterThan(0); // U3: canvas-document, canvas-store and canvas-routes
+    expect(canvas.filter(([, s]) => s !== '../../../libs/canvas-core/src')).toEqual([]);
     expect(imports.filter(([, s]) => /canvas-(web|react)|^react|react-dom/.test(s))).toEqual([]);
   });
 });
