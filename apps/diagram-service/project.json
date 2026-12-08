@@ -24,6 +24,10 @@
       "command": "node dist/apps/diagram-service/src/reconciliation-dry-run.js",
       "dependsOn": ["build"]
     },
+    "canvas-migrate": {
+      "command": "node dist/apps/diagram-service/src/canvas-migrate.js",
+      "dependsOn": ["build"]
+    },
     "typecheck": {
       "command": "tsc --noEmit -p apps/diagram-service/tsconfig.app.json",
       "dependsOn": ["prisma-generate"]

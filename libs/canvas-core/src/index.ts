@@ -16,6 +16,7 @@ export * from './lib/identity';
 export * from './lib/restore';
 export * from './lib/icons';
 export * from './lib/memory';
+export * from './lib/migrate';
 export * from './lib/pdf';
 export * from './lib/plan';
 export * from './lib/reel';

@@ -6,8 +6,9 @@
   U4.V1-V3, decisions Q2, Q4-Q8. Builds on U1 (`129a274`: contract, compiler, namespaces), U2 (`2e67df5`) and U3
   (`355a0cd`: canvas tables, write authority, `restoreArchitecture`, `deleteProjectRows`).
 - Status: **SPECIFICATION APPROVED (decisions U4-Q1 to Q7 approved by the developer, 2026-12-09: "Approve Q1–Q7").**
-  **Implementation not yet authorized.** STRICT: persistence, migration, concurrency, authorization. Nothing is
-  implemented. Each database step (test database, dev copy, dev database) needs its own approval.
+  **Implemented 2026-12-09 (authorized); test database run approved and PASS; awaiting acceptance.** Evidence:
+  `u4-legacy-migration.report.md`. STRICT: persistence, migration, concurrency, authorization. Each further database
+  step (dev copy rehearsal U4.8, dev database) needs its own approval.
 - Size: M-L (about 1,200-1,600 lines including tests). Data change: **rows in the new canvas tables only**. Legacy
   rows are never modified. No schema change, no new role, no dependency, no new service.
 - Prerequisite met (2026-12-09, `845ba74`): U3 builds refuse to run the deletion worker, reconciliation and the

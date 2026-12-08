@@ -73,11 +73,16 @@ const stepItems = (show: string[], ownerOf: Map<string, string>) => [...new Set(
 const picturesIn = (els: CanvasElement[], key: string) => [...new Set(els.flatMap((e) => (e.of?.[0] === key && e.of[2] ? [e.of[1]] : [])))];
 
 // a lesson's first drawing at `origin` (the top left of its first page)
-export function compileLesson(src: LessonSource, origin = { x: 0, y: 0 }): Compiled {
+export const compileLesson = (src: LessonSource, origin = { x: 0, y: 0 }): Compiled => assemble(src, origin, (_, n) => `${src.key}:${n}`);
+// V2.03C-U4: a legacy lesson drawn by the same builder, with the ids the legacy board gave it (`<key>p<page>-<n>`, the
+// temporary id behind the key). `next` = number of parts, so a later compiler id `<key>:<n>` never equals one of them
+export const migrateLesson = (src: LessonSource, origin = { x: 0, y: 0 }): Compiled => assemble(src, origin, (tmp) => `${src.key}${tmp}`);
+
+function assemble(src: LessonSource, origin: { x: number; y: number }, idOf: (tmp: string, n: number) => string): Compiled {
   if (!LESSON_KEY.test(src.key)) return { ok: false, reason: "INVALID_KEY" };
   const b = build(src, origin);
   if (!b) return { ok: false, reason: "REPLAY_NOT_EXACT" };
-  const ids = new Map(b.parts.map((p, n) => [p.tmp, `${src.key}:${n}`])), ownerOf = new Map(b.parts.map((p) => [p.tmp, p.owner]));
+  const ids = new Map(b.parts.map((p, n) => [p.tmp, idOf(p.tmp, n)])), ownerOf = new Map(b.parts.map((p) => [p.tmp, p.owner]));
   const elements = b.parts.map((p) => finish(p, got(ids, p.tmp), ids, src.key));
   const lesson: Lesson = {
     key: src.key, header: src.header, ...(src.theme && { theme: src.theme }), ...(src.shape && { shape: src.shape }), ...(src.held !== undefined && { held: src.held }),
