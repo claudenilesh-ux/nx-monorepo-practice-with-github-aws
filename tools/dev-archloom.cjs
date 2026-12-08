@@ -20,6 +20,8 @@ const mockEmail = notifications && !liveEmail;
 const externalFrontend = args.includes('--external-frontend');
 // 13.07 R8: ordinary local diagram persistence is off unless this flag is given and its whole preflight passes.
 const diagramPersistence = args.includes('--diagram-persistence');
+// V2.03 unit 03: the AI tutor service (Groq, local development only) runs only with this flag.
+const tutor = args.includes('--tutor');
 let stopping = false;
 let exitCode = 0;
 let forceTimer;
@@ -71,12 +73,14 @@ function startApps(env, httpsOrigin) {
     ...(externalFrontend ? [] : [{ name: 'next-app', host: 'localhost', port: httpsOrigin ? Number(new URL(httpsOrigin).port || 443) : 3000 }]),
     ...(notifications ? [{ name: 'notification-service', host: '127.0.0.1', port: 3002 }] : []),
     ...(diagramPersistence ? [{ name: 'diagram-service', host: '127.0.0.1', port: 3003 }] : []),
+    ...(tutor ? [{ name: 'tutor-service', host: '127.0.0.1', port: 3004 }] : []),
   ]; });
   const frontend = notifications ? { ...env } : env;
-  if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key.startsWith('REDIS_') || key.startsWith('DIAGRAM_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
+  if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key.startsWith('REDIS_') || key.startsWith('DIAGRAM_') || key.startsWith('TUTOR_') || key.startsWith('LLM_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
   // Always set, so a value left in the frontend's .env.local can never switch persistence on without the services.
   if (notifications) frontend.NEXT_PUBLIC_DIAGRAM_PERSISTENCE = diagramPersistence ? 'local-development' : '';
   if (diagramPersistence) Object.assign(frontend, { NEXT_PUBLIC_API_URL:'http://localhost:3001', NEXT_PUBLIC_DIAGRAM_API_URL:'http://localhost:3003' });
+  if (notifications) frontend.NEXT_PUBLIC_TUTOR_API_URL = tutor ? 'http://localhost:3004' : '';
   if (!externalFrontend) {
     if (httpsOrigin) start('nx', ['dev', 'next-app', '--hostname=localhost', `--port=${new URL(httpsOrigin).port || '443'}`, '--experimental-https', `--experimental-https-key=${certificateKey}`, `--experimental-https-cert=${certificate}`], withSystemCa(frontend));
     else start('nx', notifications ? ['dev', 'next-app', '--hostname=localhost'] : ['dev', 'next-app'], frontend);
@@ -146,9 +150,30 @@ const EXCESS_PRIVILEGE = `SELECT c.relname AS "table", p AS privilege FROM pg_cl
     AND CASE WHEN p IN ('SELECT','INSERT','UPDATE','REFERENCES') THEN has_any_column_privilege(c.oid, p) ELSE has_table_privilege(c.oid, p) END
   LIMIT 1`;
 const API_UPDATE_COLUMNS = ['snapshot','schemaVersion','revision','updatedAt','updatedBy'];
+const BOARD_UPDATE_COLUMNS = ['document','schemaVersion','revision','updatedAt','updatedBy']; // V2.03 unit 05
 
 // 13.07 R8-R10: every configuration, signing identity, live database identity, privilege and migration check of local
 // diagram persistence, before any application starts. It changes nothing. Reasons are fixed text, never values.
+// V2.03 unit 03: tutor-service configuration, its signing identity and the stack it must match, before anything starts.
+// It changes nothing. Reasons are fixed text, never values.
+function prepareTutor(project) {
+  const { createPublicKey } = require('node:crypto');
+  const fail = reason => { throw new Error(`Tutor service preflight: ${reason}`); };
+  const tutorEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(DATABASE_URL$|DIRECT_URL$|PG|POSTGRES_|NOTIFICATION_|PROJECT_|REDIS_|CLERK_|DIAGRAM_|TUTOR_SERVICE_PUBLIC_KEYS$)/.test(key)));
+  Object.assign(tutorEnv, { NX_LOAD_DOT_ENV_FILES:'false' });
+  let config;
+  try { config = require('../apps/tutor-service/src/config.ts').loadTutorConfig(tutorEnv); } catch (error) { fail(`invalid configuration (${String(error.message).split(':')[0]})`); }
+  const endpoint = new URL(config.project.url);
+  if (config.port !== 3004 || (project.PORT || '3001') !== '3001' || endpoint.hostname !== '[::1]' || endpoint.port !== '3001' || config.clerk.origin !== 'http://localhost:3000' || config.clerk.publishableKey !== project.CLERK_PUBLISHABLE_KEY) fail('ports, access URL, browser origin or Clerk instance do not match the local stack');
+  try {
+    const keys = JSON.parse(project.TUTOR_SERVICE_PUBLIC_KEYS || '{}');
+    const spki = key => createPublicKey(key).export({ type:'spki', format:'pem' });
+    if (spki(keys[config.project.keyId]) !== spki(config.project.key)) throw new Error();
+  } catch { fail('the Project Service does not hold the matching tutor public key'); }
+  if (!tutorEnv.LLM_API_KEY) console.warn('Tutor service: LLM_API_KEY is not set; only rehearsal lessons will work.');
+  return tutorEnv;
+}
+
 async function prepareDiagramPersistence(project, Client) {
   const { createPublicKey } = require('node:crypto');
   const fail = reason => { throw new Error(`Diagram persistence preflight: ${reason}`); };
@@ -173,8 +198,8 @@ async function prepareDiagramPersistence(project, Client) {
   const databases = [
     // The Project Service role legitimately holds other application tables: only the lifecycle outbox is bounded.
     [project.DATABASE_URL, 'archloom', 'archloom_project_dev', { ProjectLifecycleOutbox:['SELECT','INSERT','UPDATE'] }, 'ProjectLifecycleOutbox'],
-    [runtime.url, 'archloom_diagrams', 'archloom_diagrams_dev', { Diagram:['SELECT','INSERT'], DiagramSaveOperation:['SELECT','INSERT','DELETE'], DiagramVersion:['SELECT','INSERT'], DiagramDeletionTombstone:['SELECT'] }, null],
-    [cleanupUrl, 'archloom_diagrams', 'archloom_diagrams_cleanup_dev', { Diagram:['SELECT','DELETE'], DiagramSaveOperation:['SELECT','DELETE'], DiagramVersion:['SELECT','DELETE'], DiagramDeletionTombstone:['SELECT','INSERT'], DiagramDeletionQuarantine:['SELECT','INSERT'] }, null],
+    [runtime.url, 'archloom_diagrams', 'archloom_diagrams_dev', { Diagram:['SELECT','INSERT'], DiagramSaveOperation:['SELECT','INSERT','DELETE'], DiagramVersion:['SELECT','INSERT'], DiagramDeletionTombstone:['SELECT'], Board:['SELECT','INSERT'], BoardSaveOperation:['SELECT','INSERT','DELETE'] }, null],
+    [cleanupUrl, 'archloom_diagrams', 'archloom_diagrams_cleanup_dev', { Diagram:['SELECT','DELETE'], DiagramSaveOperation:['SELECT','DELETE'], DiagramVersion:['SELECT','DELETE'], DiagramDeletionTombstone:['SELECT','INSERT'], DiagramDeletionQuarantine:['SELECT','INSERT'], Board:['SELECT','DELETE'], BoardSaveOperation:['SELECT','DELETE'] }, null],
   ];
   for (const [url, database, role, required, only] of databases) {
     const db = new Client({ connectionString:url, connectionTimeoutMillis:2000 });
@@ -192,16 +217,18 @@ async function prepareDiagramPersistence(project, Client) {
           if (result.rows[0].allowed !== true) fail(`wrong ${privilege} privilege on ${table} for ${role}`);
         }
       }
-      const allowed = role === 'archloom_diagrams_dev' ? { ...required, Diagram:[...required.Diagram, 'UPDATE'] } : required;
+      const allowed = role === 'archloom_diagrams_dev' ? { ...required, Diagram:[...required.Diagram, 'UPDATE'], Board:[...required.Board, 'UPDATE'] } : required;
       const excess = (await db.query(EXCESS_PRIVILEGE, [JSON.stringify(allowed), only])).rows[0];
       if (excess) fail(`excess ${excess.privilege} privilege on ${excess.table} for ${role}`);
       if (role === 'archloom_diagrams_dev') {
         // Saves lock and replace the row through column grants, which table privilege checks do not report.
-        const columns = (await db.query(`SELECT bool_and(has_column_privilege(current_user, attrelid, attnum, 'UPDATE')) FILTER (WHERE attname = ANY($1::text[])) AS columns_ok,
-          bool_or(has_column_privilege(current_user, attrelid, attnum, 'UPDATE')) FILTER (WHERE attname <> ALL($1::text[])) AS columns_excess
-          FROM pg_attribute WHERE attrelid = 'public."Diagram"'::regclass AND attnum > 0 AND NOT attisdropped`, [API_UPDATE_COLUMNS])).rows[0];
-        if (!columns.columns_ok) fail(`missing column UPDATE privilege on Diagram for ${role}`);
-        if (columns.columns_excess !== false) fail(`excess column UPDATE privilege on Diagram for ${role}`);
+        for (const [table, updatable] of [['Diagram', API_UPDATE_COLUMNS], ['Board', BOARD_UPDATE_COLUMNS]]) {
+          const columns = (await db.query(`SELECT bool_and(has_column_privilege(current_user, attrelid, attnum, 'UPDATE')) FILTER (WHERE attname = ANY($1::text[])) AS columns_ok,
+            bool_or(has_column_privilege(current_user, attrelid, attnum, 'UPDATE')) FILTER (WHERE attname <> ALL($1::text[])) AS columns_excess
+            FROM pg_attribute WHERE attrelid = to_regclass('public.' || quote_ident($2)) AND attnum > 0 AND NOT attisdropped`, [updatable, table])).rows[0];
+          if (!columns.columns_ok) fail(`missing column UPDATE privilege on ${table} for ${role}`);
+          if (columns.columns_excess !== false) fail(`excess column UPDATE privilege on ${table} for ${role}`);
+        }
       }
       if (database === 'archloom') {
         const capture = await db.query("SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.\"ProjectLifecycleOutbox\"') AND conname='ProjectLifecycleOutbox_environment_check' AND pg_get_constraintdef(oid) LIKE '%local-development%') AS capture_ok");
@@ -289,6 +316,7 @@ async function startNotifications() {
     } finally { await db.end().catch(() => undefined); }
   }
   const persistence = diagramPersistence ? await prepareDiagramPersistence(project, Client) : null;
+  const tutorEnv = tutor ? prepareTutor(project) : null;
   const requiredTopics = [topic, 'archloom-local-notification-dlt', ...(persistence ? [LIFECYCLE_TOPIC] : [])];
   const admin = new Kafka({ brokers:['127.0.0.1:9092'], logLevel:logLevel.NOTHING, connectionTimeout:3000, retry:{retries:0} }).admin();
   try {
@@ -320,6 +348,7 @@ async function startNotifications() {
     await runOnce('nx', ['run','express-api:lifecycle-build'], project);
     await runOnce('nx', ['run','diagram-service:build'], persistence.build);
   }
+  if (tutorEnv) await runOnce('nx', ['run','tutor-service:build'], tutorEnv);
   if (stopping) return;
   if (bindingReady) project.ARCHLOOM_LOCAL_DELIVERY_BINDING='1';
   startApps(project, httpsOrigin);
@@ -331,6 +360,7 @@ async function startNotifications() {
     start('nx', ['delivery','notification-service','--excludeTaskDependencies'], httpsOrigin ? withSystemCa(notification) : notification);
     start('nx', ['failure-publisher','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
   });
+  if (tutorEnv) start('nx', ['serve','tutor-service','--excludeTaskDependencies'], tutorEnv);
   if (!persistence) return;
   // R9: the diagram API starts only after the deletion worker consumes; the Project Service already captures deletions.
   const worker = start('nx', ['run','diagram-service:deletion-worker','--excludeTaskDependencies'], persistence.worker, true);
@@ -340,10 +370,10 @@ async function startNotifications() {
   });
 }
 const appEnv = { ...process.env };
-function modeLabel() { return args.includes('--local') ? `${liveEmail ? 'local, live email' : 'local, mock email'}${diagramPersistence ? ', diagram persistence' : ''}` : 'cloud'; }
-const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend', '--diagram-persistence'];
-if (args.some(arg => !known.includes(arg)) || (args.includes('--local') && args.includes('--cloud')) || (!args.includes('--local') && args.some(arg => ['--notifications', '--mock-email', '--live-email', '--external-frontend'].includes(arg))) || (liveEmail && args.includes('--mock-email')) || (externalFrontend && !liveEmail) || (diagramPersistence && (!args.includes('--local') || liveEmail))) {
-  console.error('Choose either --local or --cloud. --live-email and --external-frontend require --local (--external-frontend also requires --live-email). --diagram-persistence requires --local without --live-email.');
+function modeLabel() { return args.includes('--local') ? `${liveEmail ? 'local, live email' : 'local, mock email'}${diagramPersistence ? ', diagram persistence' : ''}${tutor ? ', tutor' : ''}` : 'cloud'; }
+const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend', '--diagram-persistence', '--tutor'];
+if (args.some(arg => !known.includes(arg)) || (args.includes('--local') && args.includes('--cloud')) || (!args.includes('--local') && args.some(arg => ['--notifications', '--mock-email', '--live-email', '--external-frontend'].includes(arg))) || (liveEmail && args.includes('--mock-email')) || (externalFrontend && !liveEmail) || (diagramPersistence && (!args.includes('--local') || liveEmail)) || (tutor && (!args.includes('--local') || liveEmail))) {
+  console.error('Choose either --local or --cloud. --live-email and --external-frontend require --local (--external-frontend also requires --live-email). --diagram-persistence and --tutor require --local without --live-email.');
   process.exit(1);
 }
 try { lifecycle.acquireLock({ mode: modeLabel() }); }

@@ -1,0 +1,13 @@
+{
+  "name": "canvas-react",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/canvas-react/src",
+  "projectType": "library",
+  "tags": ["scope:canvas", "type:ui"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": { "cwd": "libs/canvas-react", "command": "tsc --noEmit -p tsconfig.lib.json" }
+    }
+  }
+}

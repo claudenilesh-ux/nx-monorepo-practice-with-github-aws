@@ -10,6 +10,21 @@
 //   typography.application --font-sans      typography.handwritten --font-handwritten
 //   spacing.medium --space-3                radius.panel --radius-panel
 
+// Instrument Serif: lesson content only (the Magic Canvas Serif look and Spotlight subtitles), no UI role.
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('./fonts/InstrumentSerif-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url('./fonts/InstrumentSerif-Italic.ttf') format('truetype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
 @font-face {
   font-family: 'Plus Jakarta Sans';
   src: url('./fonts/PlusJakartaSans-wght.ttf') format('truetype');

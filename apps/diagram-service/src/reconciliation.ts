@@ -33,10 +33,10 @@ export async function projectExistence(projectId: string, options: AccessConfig[
 
 export interface DryRun { checked: number; exists: number; missing: string[]; uncertain: string[] }
 
-/** Read-only: every stored diagram without a deletion marker, classified one at a time. Nothing is changed. */
+/** Read-only: every stored diagram or board (unit 05) without a deletion marker, classified one at a time. Nothing is changed. */
 export async function reconciliationDryRun(prisma: PrismaClient, expected: Identity, check: ExistenceCheck): Promise<DryRun> {
   const rows = await guardedTransaction(prisma, expected)((tx) => tx.$queryRaw<{ projectId: string }[]>`
-    SELECT d."projectId"::text AS "projectId" FROM "Diagram" d
+    SELECT d."projectId"::text AS "projectId" FROM (SELECT "projectId" FROM "Diagram" UNION SELECT "projectId" FROM "Board") d
     WHERE NOT EXISTS (SELECT 1 FROM "DiagramDeletionTombstone" t WHERE t."projectId" = d."projectId") ORDER BY d."projectId"`);
   const result: DryRun = { checked: rows.length, exists: 0, missing: [], uncertain: [] };
   for (const { projectId } of rows) {
@@ -69,6 +69,9 @@ export async function reconcileMissingProject(prisma: PrismaClient, expected: Id
     const versions = await tx.$executeRaw`DELETE FROM "DiagramVersion" WHERE "projectId" = ${projectId}::uuid`;
     const receipts = await tx.$executeRaw`DELETE FROM "DiagramSaveOperation" WHERE "projectId" = ${projectId}::uuid`;
     const diagrams = await tx.$executeRaw`DELETE FROM "Diagram" WHERE "projectId" = ${projectId}::uuid`;
+    // V2.03 unit 05: the board goes in the same transaction, under the same marker.
+    await tx.$executeRaw`DELETE FROM "BoardSaveOperation" WHERE "projectId" = ${projectId}::uuid`;
+    await tx.$executeRaw`DELETE FROM "Board" WHERE "projectId" = ${projectId}::uuid`;
     return { outcome: 'DELETED', diagrams, versions, receipts } as const;
   });
 }

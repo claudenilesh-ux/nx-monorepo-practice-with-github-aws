@@ -1,4 +1,4 @@
-// Features 13.03 and 13.06. CHECK constraints and triggers live only in the migration SQL. Runtime roles receive grants from runtime-grants-test.sql.
+// Features 13.03 and 13.06; V2.03 unit 05 (Board). CHECK constraints and triggers live only in the migration SQL. Runtime roles receive grants from runtime-grants-test.sql.
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated"
@@ -80,4 +80,35 @@ model DiagramDeletionQuarantine {
   createdAt   DateTime @db.Timestamptz(3)
 
   @@unique([topic, partition, offset])
+}
+
+/// V2.03 unit 05 (A1): one Magic Canvas document per project and scope. scope 'project' is the shared board (lessons,
+/// learner edits); a Clerk user ID scope is that member's own conversation. Same lifecycle as Diagram.
+model Board {
+  projectId     String               @db.Uuid
+  scope         String
+  document      Json                 @db.JsonB
+  schemaVersion Int
+  revision      Int
+  createdAt     DateTime             @db.Timestamptz(3)
+  updatedAt     DateTime             @db.Timestamptz(3)
+  updatedBy     String
+  operations    BoardSaveOperation[]
+
+  @@id([projectId, scope])
+}
+
+/// Receipt of one committed board save; same idempotency and pruning as DiagramSaveOperation.
+model BoardSaveOperation {
+  projectId   String   @db.Uuid
+  scope       String
+  operationId String   @db.Uuid
+  actorId     String
+  requestHash String
+  revision    Int
+  committedAt DateTime @db.Timestamptz(3)
+  board       Board    @relation(fields: [projectId, scope], references: [projectId, scope], onDelete: Restrict, onUpdate: Restrict, map: "BoardSaveOperation_board_fkey")
+
+  @@id([projectId, operationId])
+  @@unique([projectId, scope, revision])
 }

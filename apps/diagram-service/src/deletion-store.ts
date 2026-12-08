@@ -49,6 +49,9 @@ export function createDeletionStore(prisma: PrismaClient, expected: Identity) {
       const versions = await tx.$executeRaw`DELETE FROM "DiagramVersion" WHERE "projectId" = ${event.projectId}::uuid`;
       const receipts = await tx.$executeRaw`DELETE FROM "DiagramSaveOperation" WHERE "projectId" = ${event.projectId}::uuid`;
       const diagrams = await tx.$executeRaw`DELETE FROM "Diagram" WHERE "projectId" = ${event.projectId}::uuid`;
+      // V2.03 unit 05: the board goes in the same transaction, under the same marker.
+      await tx.$executeRaw`DELETE FROM "BoardSaveOperation" WHERE "projectId" = ${event.projectId}::uuid`;
+      await tx.$executeRaw`DELETE FROM "Board" WHERE "projectId" = ${event.projectId}::uuid`;
       return { outcome: 'DELETED', diagrams, versions, receipts };
     }),
   };

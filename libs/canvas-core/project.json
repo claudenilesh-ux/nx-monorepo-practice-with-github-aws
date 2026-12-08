@@ -1,0 +1,21 @@
+{
+  "name": "canvas-core",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/canvas-core/src",
+  "projectType": "library",
+  "tags": ["scope:canvas", "type:core"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "libs/canvas-core",
+        "command": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js",
+        "env": { "TS_NODE_COMPILER_OPTIONS": "{\"moduleResolution\":\"node10\",\"module\":\"commonjs\",\"customConditions\":null}" }
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": { "cwd": "libs/canvas-core", "command": "tsc --noEmit -p tsconfig.lib.json" }
+    }
+  }
+}

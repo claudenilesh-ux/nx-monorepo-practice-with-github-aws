@@ -1,0 +1,152 @@
+"use client";
+// The chat: type, speak (recorded, then turned into text on the server) or attach a picture or video. A picture is taught
+// from, or (ticked) read as a design reference; a video is always a design reference, sent as a few still frames.
+// Replies stream in while the canvas draws. Settings (voice, Creative, own key, what it learned) live in the Sidebar.
+import { Fragment, useEffect, useRef, useState } from "react";
+import { blocks, type Session } from "@nx-learning/canvas-core";
+import { Steps } from "./Waiting";
+import Parts from "./Parts";
+import { readDoc, recordVoice, shrinkImage, stopSpeaking, transcribe, videoFrames } from "./platform";
+
+const Icon = ({ d }: { d: string }) => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
+const CLIP = "M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9";
+const MIC = "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M19 11a7 7 0 0 1-14 0 M12 18v3 M8 21h8";
+const SEND = "M5 12h13 M13 6l6 6-6 6";
+const STOP = "M7 7h10v10H7z";
+const COPY = "M9 9h11v11H9z M5 15H4V4h11v1", EDIT = "M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3", RETRY = "M4 12a8 8 0 1 0 2.4-5.7 M4 4v4h4";
+
+// exports: offer the export commands in the hint. disabled: why the learner cannot ask (no composer; history stays)
+type Props = { session: Session; transcribeUrl: string; fetch?: typeof fetch; exports?: boolean; disabled?: string };
+
+const LONG = 500; // characters: a longer message is lesson material
+
+export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled }: Props) {
+  const [text, setText] = useState("");
+  // pics: one picture, or frames of a video; design: read it as a design to copy, not a picture to teach
+  // doc: the learner's own material (a PDF's or text file's words), built into a lesson in its own words
+  const [att, setAtt] = useState<{ pics: string[]; video: boolean; design: boolean; doc?: { name: string; text: string } }>();
+  const [status, setStatus] = useState("");
+  const [recording, setRecording] = useState<() => Promise<Blob>>();
+  const list = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null), input = useRef<HTMLTextAreaElement>(null);
+  const [copied, setCopied] = useState(-1);
+  const { messages, busy } = session;
+
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [messages.length, messages.at(-1)?.text, messages.at(-1)?.parts?.length]);
+
+  const send = (words = text) => {
+    if (busy || (!words.trim() && !att)) return;
+    // a long paste is the learner's own lesson material, not a question
+    const pasted = !att?.doc && words.trim().length > LONG ? { name: "Pasted text", text: words } : undefined;
+    if (att?.design) void session.reference(att.pics, words);
+    else void session.ask(pasted ? "" : words, att?.pics[0], att?.doc ?? pasted);
+    setText(""); setAtt(undefined); setStatus("");
+  };
+  const attach = async (blob?: File | null) => {
+    if (blob && !blob.type.startsWith("image/") && !blob.type.startsWith("video/")) {
+      setStatus("Reading the document…");
+      try {
+        const got = await readDoc(blob);
+        if ("picture" in got) { setAtt({ pics: [got.picture], video: false, design: false }); setStatus("This PDF has no text, so I will read its first page as a picture."); }
+        else if (got.text.trim()) { setAtt({ pics: [], video: false, design: false, doc: { name: blob.name, text: got.text } }); setStatus("I will build the lesson from this document, in its words. Add a note if you like, then send."); }
+        else setStatus("That document has no text I can read.");
+      } catch { setStatus("That document could not be opened. Try a PDF, TXT or MD file."); }
+      return;
+    }
+    if (blob?.type.startsWith("video/")) {
+      setStatus("Reading the video…");
+      try { setAtt({ pics: await videoFrames(blob), video: true, design: true }); setStatus("I will copy this video's design. Add a note if you like, then send."); }
+      catch { setStatus("That video could not be opened here. Try an MP4 or a screenshot."); }
+      return;
+    }
+    if (!blob?.type.startsWith("image/")) return;
+    try { setAtt({ pics: [await shrinkImage(blob)], video: false, design: false }); setStatus(""); } catch { setStatus("That picture could not be opened."); }
+  };
+  const mic = async () => {
+    if (recording) { // second press: stop, turn the clip into words, and send them
+      setRecording(undefined); setStatus("Listening to your clip…");
+      try {
+        const words = await transcribe(transcribeUrl, await recording(), post);
+        if (words) send(words); else setStatus("I did not catch any words. Try again.");
+      } catch (e) { setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+      return;
+    }
+    try { const stop = await recordVoice(); setRecording(() => stop); setStatus("Recording… press the mic again to send."); }
+    catch { setStatus("The microphone is not available. Allow it in the browser, or type instead."); }
+  };
+  const lastReady = messages.findLastIndex((m) => m.ready);
+
+  return (
+    <section className="tutor-chat" aria-label="Chat with the tutor">
+      <div className="tutor-messages" ref={list} aria-live="polite">
+        {!messages.length && <p className="tutor-hint">Ask anything and I will draw it: &ldquo;How does a CDN work?&rdquo;, &ldquo;Explain photosynthesis for kids&rdquo;, or attach a photo of your notes.{exports && <> Then say &ldquo;export as MP4 4K 60fps&rdquo;, &ldquo;save as PDF&rdquo; or &ldquo;download PNG&rdquo;.</>}</p>}
+        {messages.map((m, i) => (
+          <Fragment key={i}>
+          <div className={`tutor-msg from-${m.role}${m.error ? " error" : ""}`}>
+            {m.doc && <i className="tutor-doc">{m.doc}</i>}
+            {m.image ? <img src={m.image} alt="Picture you sent" /> : m.pic ? <i>🖼 picture</i> : null}
+            {m.title && !m.parts?.length && <b>{m.title}</b>}
+            {m.parts?.length ? <Parts parts={m.parts} /> : m.text && (m.role === "tutor" ? blocks(m.text).map((b, k) => b.head ? <h4 key={k} className="tutor-h">{b.text}</h4> : <p key={k}>{b.text}</p>) : <p>{m.text}</p>)}
+            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">Preparing the visuals<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps creative={session.creative} />)}
+            {m.ready && i === lastReady && ( // the answer first; its lesson is prepared out of sight: draw it, play it, or ask for a change
+              <div className="tutor-ready">
+                {session.held(m.lesson) && <button className="tutor-play" onClick={() => session.draw(m.lesson)} disabled={busy}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ marginRight: 7 }}><path d="M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3" /></svg>Draw it on the board</button>}
+                <button className={session.held(m.lesson) ? "" : "tutor-play"} onClick={() => void session.replay([])} disabled={busy}><svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden style={{ marginRight: 7 }}><path d="M3 1.8v8.4L10 6z" /></svg>Play lesson</button>
+                <span className="tutor-muted">Or tell me what to change:</span>
+                <div className="tutor-asks">{m.asks?.map((a) => <button key={a} onClick={() => send(a)} disabled={busy}>{a}</button>)}</div>
+              </div>
+            )}
+            {m.file && ( // an export, ready: a look at it, what it is, and the download
+              <div className="tutor-file">
+                {m.file.kind === "mp4" ? <video src={m.file.url} controls playsInline preload="metadata" aria-label="Preview of the video" />
+                  : m.file.kind === "pdf" ? <div className="tutor-file-pdf" aria-hidden="true">PDF</div>
+                  : <img src={m.file.url} alt="Preview of the picture" />}
+                <span className="tutor-file-name" title={m.file.name}>{m.file.name}</span>
+                <ul className="tutor-file-details">{m.file.details.map((d) => <li key={d}>{d}</li>)}</ul>
+                <a className="tutor-download" href={m.file.url} download={m.file.name}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  Download {m.file.kind.toUpperCase()}
+                </a>
+              </div>
+            )}
+          </div>
+          {m.role === "user" && m.text && ( // under a question: copy it, put it back in the box to change, or ask it again
+            <div className="tutor-msg-acts">
+              <button type="button" aria-label="Copy" title={copied === i ? "Copied" : "Copy"} onClick={() => void navigator.clipboard?.writeText(m.text).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1500); })}>
+                {copied === i ? <Icon d="M5 12.5l4.5 4.5L19 7" /> : <Icon d={COPY} />}</button>
+              {!disabled && <> {/* both ask again, so a learner who cannot ask gets Copy only */}
+                <button type="button" aria-label="Edit" title="Edit" disabled={busy} onClick={() => { setText(m.text); input.current?.focus(); }}><Icon d={EDIT} /></button>
+                <button type="button" aria-label="Retry" title="Ask again" disabled={busy} onClick={() => void session.ask(m.text, m.image)}><Icon d={RETRY} /></button>
+              </>}
+            </div>
+          )}
+          </Fragment>
+        ))}
+      </div>
+      {disabled ? <p className="tutor-status tutor-disabled" role="status">{disabled}</p> : <form onSubmit={(e) => { e.preventDefault(); send(); }}>
+        {att && (
+          <div className="tutor-attach-row">
+            <div className="tutor-attachment">
+              {att.doc && <span className="tutor-doc">📄 {att.doc.name}</span>}
+              {att.pics.map((p, i) => <img key={i} src={p} alt={att.video ? `Video frame ${i + 1}` : "Picture to send"} />)}
+              <button type="button" onClick={() => { setAtt(undefined); setStatus(""); }} aria-label={att.video ? "Remove video" : att.doc ? "Remove document" : "Remove picture"}><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button>
+            </div>
+            {att.doc ? <span className="tutor-status">Your lesson material</span> : att.video ? <span className="tutor-status">Design reference</span>
+              : <label className="tutor-status"><input type="checkbox" checked={att.design} onChange={(e) => setAtt({ ...att, design: e.target.checked })} /> Copy this design</label>}
+          </div>
+        )}
+        {status && <p className="tutor-status" role="status">{status}</p>}
+        <div className="tutor-compose">
+          <textarea ref={input} aria-label="Message" rows={2} maxLength={12000} value={text} placeholder="Ask, or describe a change…" onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+            onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); void attach(f); } }} />
+          <input ref={file} type="file" accept="image/*,video/*,application/pdf,.pdf,.txt,.md,text/plain,text/markdown" hidden onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
+          <button type="button" onClick={() => file.current?.click()} aria-label="Attach a picture or video" title="Attach a picture, a PDF or text file of your own lesson, or a picture or video of a design you like"><Icon d={CLIP} /></button>
+          <button type="button" onClick={mic} aria-label={recording ? "Stop and send voice" : "Speak"} aria-pressed={!!recording} className={recording ? "on" : ""} title="Speak"><Icon d={MIC} /></button>
+          {busy
+            ? <button type="button" onClick={() => { session.stop(); stopSpeaking(); }} aria-label="Stop" className="primary"><Icon d={STOP} /></button>
+            : <button type="submit" aria-label="Send" className="primary" disabled={!text.trim() && !att}><Icon d={SEND} /></button>}
+        </div>
+      </form>}
+    </section>
+  );
+}

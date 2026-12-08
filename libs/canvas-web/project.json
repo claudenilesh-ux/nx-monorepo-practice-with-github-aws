@@ -1,0 +1,21 @@
+{
+  "name": "canvas-web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/canvas-web/src",
+  "projectType": "library",
+  "tags": ["scope:canvas", "type:ui"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "libs/canvas-web",
+        "command": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js",
+        "env": { "TS_NODE_COMPILER_OPTIONS": "{\"moduleResolution\":\"node10\",\"module\":\"commonjs\",\"customConditions\":null}" }
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": { "cwd": "libs/canvas-web", "command": "tsc --noEmit -p tsconfig.lib.json" }
+    }
+  }
+}

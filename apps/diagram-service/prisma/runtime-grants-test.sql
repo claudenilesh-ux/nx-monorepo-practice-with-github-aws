@@ -12,8 +12,13 @@ GRANT UPDATE ("snapshot", "schemaVersion", "revision", "updatedAt", "updatedBy")
 GRANT SELECT, INSERT, DELETE ON public."DiagramSaveOperation" TO archloom_diagrams_test;
 GRANT SELECT, INSERT ON public."DiagramVersion" TO archloom_diagrams_test;
 GRANT SELECT ON public."DiagramDeletionTombstone" TO archloom_diagrams_test;
+-- V2.03 unit 05 board: same shape as the diagram grants (no DELETE on "Board", no UPDATE on receipts or "projectId"/"scope"/"createdAt").
+GRANT SELECT, INSERT ON public."Board" TO archloom_diagrams_test;
+GRANT UPDATE ("document", "schemaVersion", "revision", "updatedAt", "updatedBy") ON public."Board" TO archloom_diagrams_test;
+GRANT SELECT, INSERT, DELETE ON public."BoardSaveOperation" TO archloom_diagrams_test;
 
 GRANT SELECT, DELETE ON public."Diagram", public."DiagramSaveOperation", public."DiagramVersion" TO archloom_diagrams_cleanup_test;
+GRANT SELECT, DELETE ON public."Board", public."BoardSaveOperation" TO archloom_diagrams_cleanup_test;
 GRANT SELECT, INSERT ON public."DiagramDeletionTombstone", public."DiagramDeletionQuarantine" TO archloom_diagrams_cleanup_test;
 COMMIT;
 \else

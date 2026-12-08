@@ -1,0 +1,44 @@
+import { refusalText, tutorClient } from './client';
+
+const sent: { url: string; init: RequestInit }[] = [];
+const fake = (async (url: string, init: RequestInit) => { sent.push({ url, init }); return new Response('ok'); }) as unknown as typeof fetch;
+const client = (token: string | null = 'tok') => tutorClient({ baseUrl: 'http://localhost:3004/', projectId: 'p 1', getToken: async () => token, fetch: fake });
+beforeEach(() => { sent.length = 0; });
+
+it('maps every canvas path to the project-scoped route and adds the bearer token', async () => {
+  for (const path of ['/api/lesson', '/api/answer', '/api/tutor/icons', '/api/reference', '/api/speech', '/api/transcribe']) await client()(path, { method: 'POST' });
+  expect(sent.map((s) => s.url)).toEqual(['lesson', 'answer', 'icons', 'reference', 'speech', 'transcribe'].map((op) => `http://localhost:3004/api/v1/projects/p%201/tutor/${op}`));
+  expect(new Headers(sent[0].init.headers).get('authorization')).toBe('Bearer tok');
+});
+
+it("keeps the host's other headers and the body, and replaces any Authorization it was given", async () => {
+  await client()('/api/answer', { method: 'POST', body: '{"q":1}', headers: { 'content-type': 'application/json', authorization: 'Bearer other' } });
+  const headers = new Headers(sent[0].init.headers);
+  expect(headers.get('content-type')).toBe('application/json');
+  expect(headers.get('authorization')).toBe('Bearer tok');
+  expect(sent[0].init.body).toBe('{"q":1}');
+});
+
+it('sends the token only to baseUrl, whatever origin the path names', async () => {
+  await client()('http://evil.example/api/lesson');
+  expect(sent[0].url.startsWith('http://localhost:3004/')).toBe(true);
+});
+
+it('makes no request when signed out or for a path that is not a tutor route', async () => {
+  await expect(client(null)('/api/lesson')).rejects.toThrow('Sign in');
+  await expect(client()('/api/diagrams')).rejects.toThrow('Not a tutor path');
+  await expect(client()('/api/lesson/../../admin')).rejects.toThrow('Not a tutor path');
+  expect(sent).toHaveLength(0);
+});
+
+it('rewords auth-chain refusals for the canvas and reports them; passes the AI\'s own errors through', async () => {
+  const seen: [number, string][] = [];
+  const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => tutorClient({ baseUrl: 'http://t', projectId: 'p', getToken: async () => 'tok', onError: (s, c) => seen.push([s, c]),
+    fetch: (async () => new Response(JSON.stringify(body), { status, headers })) as unknown as typeof fetch })('/api/lesson');
+  const limited = await reply(429, { error: { code: 'RATE_LIMITED', message: 'x' } }, { 'retry-after': '42' });
+  expect(await limited.json()).toEqual({ error: 'Too many requests. Try again in 42 seconds.' });
+  expect(limited.status).toBe(429);
+  expect(await (await reply(403, { error: { code: 'FORBIDDEN', message: 'x' } })).json()).toEqual({ error: refusalText(403) });
+  expect(await (await reply(502, { error: 'The AI is busy.' })).json()).toEqual({ error: 'The AI is busy.' });
+  expect(seen).toEqual([[429, 'RATE_LIMITED'], [403, 'FORBIDDEN']]);
+});

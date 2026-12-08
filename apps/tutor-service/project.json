@@ -1,0 +1,13 @@
+{
+  "name": "tutor-service",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/tutor-service/src",
+  "targets": {
+    "build": { "command": "tsc -p apps/tutor-service/tsconfig.app.json" },
+    "serve": { "command": "node dist/apps/tutor-service/src/main.js", "dependsOn": ["build"], "continuous": true },
+    "typecheck": { "command": "tsc --noEmit -p apps/tutor-service/tsconfig.app.json" },
+    "test": { "command": "jest --config apps/tutor-service/jest.config.cts --runInBand" },
+    "lint": { "command": "eslint apps/tutor-service/src" }
+  }
+}
