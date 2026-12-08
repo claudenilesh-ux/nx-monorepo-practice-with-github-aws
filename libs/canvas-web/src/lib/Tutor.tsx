@@ -3,7 +3,7 @@
 //   <Tutor endpoint="/api/tutor/lesson" fetch={authedFetch} />   (inside a [data-ui="v2"] element; fonts default to the V2 tokens)
 // The host owns the shell (projects, sharing, theme, settings) and passes `fetch` that signs requests to tutor-service.
 import { useEffect, useMemo, useRef } from "react";
-import type { Font, Store } from "@nx-learning/canvas-core";
+import { CanvasSession, type Font, type Store } from "@nx-learning/canvas-core";
 import { useSession } from "@nx-learning/canvas-react";
 import { tokens } from "@nx-learning/design-tokens";
 import Chat from "./Chat";
@@ -11,7 +11,8 @@ import { webExporter } from "./exporter";
 import { pauseSpeech, speak, webStore } from "./platform";
 import Whiteboard from "./Whiteboard";
 
-export type TutorOptions = { endpoint?: string; referenceUrl?: string; speechUrl?: string; storeKey?: string; store?: Store; fetch?: typeof fetch; voice?: boolean; fonts?: Partial<Record<Font, string>>; exports?: boolean };
+// document: keep the canvas as one canonical document (CanvasSession, V2.03C-U2); off by default: today's Session
+export type TutorOptions = { endpoint?: string; referenceUrl?: string; speechUrl?: string; storeKey?: string; store?: Store; fetch?: typeof fetch; voice?: boolean; fonts?: Partial<Record<Font, string>>; exports?: boolean; document?: boolean };
 type Props = TutorOptions & { transcribeUrl?: string; className?: string };
 // V2 fonts from the tokens (the host loads their files), the rest built into macOS, Windows, iOS and Android, with fallbacks
 const SYSTEM_FONTS = {
@@ -32,10 +33,10 @@ const SYSTEM_FONTS = {
  * exports: false leaves the exporter out, so export requests are answered "not available yet".
  * store: where the board and memory are kept (default: this browser); a host may keep the board on its server.
  */
-export function useTutor({ endpoint = "/api/lesson", referenceUrl, speechUrl = "/api/speech", storeKey = "tutor", store = webStore, fetch: send = fetch, voice = false, fonts: given = {}, exports = true }: TutorOptions = {}) {
+export function useTutor({ endpoint = "/api/lesson", referenceUrl, speechUrl = "/api/speech", storeKey = "tutor", store = webStore, fetch: send = fetch, voice = false, fonts: given = {}, exports = true, document: canvas = false }: TutorOptions = {}) {
   const fonts: Record<Font, string> = useMemo(() => ({ ...SYSTEM_FONTS, ...given }), [JSON.stringify(given)]);
   const voiceRef = useRef(false);
-  const session = useSession(() => ({ endpoint, answer: endpoint.replace(/[^/]*$/, "answer"), reference: referenceUrl, storeKey, store, fetch: send, speak: (t) => (voiceRef.current ? speak(t) : undefined), pauseSpeech, exporter: exports ? webExporter(fonts, speechUrl, send) : undefined }));
+  const session = useSession(() => ({ endpoint, answer: endpoint.replace(/[^/]*$/, "answer"), reference: referenceUrl, storeKey, store, fetch: send, speak: (t) => (voiceRef.current ? speak(t) : undefined), pauseSpeech, exporter: exports ? webExporter(fonts, speechUrl, send) : undefined }), canvas ? CanvasSession : undefined);
   useEffect(() => { voiceRef.current = voice; if (!voice && typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); }, [voice]);
   return { session, fonts };
 }

@@ -1,7 +1,9 @@
 // A lesson as a film: when each sentence is said, when each shape appears, where the camera looks. Pure data built from
 // a lesson's saved steps, so any moment can be drawn exactly (video export at any size and frame rate, frame by frame,
 // with no screen recording) on any platform. Durations come from the spoken clips when there are any, else reading pace.
-import { slotsUsed, startBoard, type Item, type LayoutId, type PageShape } from "./board";
+import { sentences, slotsUsed, startBoard, type Item, type LayoutId, type PageShape } from "./board";
+import { headStep, scriptOf } from "./compile";
+import type { CanvasDocument, CanvasElement } from "./document";
 import type { Theme } from "./design";
 import { after, fromShot, move, type El } from "./elements";
 import { H, W } from "./shapes";
@@ -17,7 +19,7 @@ export type Film = {
 };
 
 export const APPEAR = 0.45, STAGGER = 0.07; // seconds a shape takes to appear, and between shapes of one step
-const GAP = 0.5, LEAD = 0.8, TAIL = 2.5, PAGE_GAP = 80; // pause after a sentence, before the first step, and on the last page at the end
+export const GAP = 0.5, LEAD = 0.8, TAIL = 2.5, PAGE_GAP = 80; // pause after a sentence, before the first step, and on the last page at the end
 // a sentence's time when it is not spoken: a slow pace a beginner can follow (about 140 words a minute)
 export const WORD_SECONDS = 0.43;
 export const readSeconds = (text: string) => Math.max(1.6, text.split(/\s+/).length * WORD_SECONDS);
@@ -58,6 +60,62 @@ export function film(src: FilmSource, speech: (text: string) => number | undefin
   const pages: Film["pages"] = lesson.shots.map((shot, p) => ({ ...page(p), ...(shot.paper && { paper: shot.paper }), ...(shot.glow && { glow: shot.glow }), ...(shot.wash && { wash: shot.wash }), ...(shot.keys && { keys: shot.keys }) }));
   const els = lesson.shots.flatMap((shot, p) => fromShot(shot, `p${p}-`).map((e) => move(e, at(p), 0)));
   return { title: src.title, pages, els, born, clips: clips.filter((c) => c.text), shots, duration: t + TAIL };
+}
+
+// ---- V2.03C-U2: a lesson as a film from the canonical document (G5) ----
+// a lesson's export scope, in document order: its own elements; every element without `of` whose box meets one of its
+// frames (whole, even when it crosses the frame's edge); every arrow or line without `of` tied to one of those.
+// Elements of other lessons never
+export function lessonScope(doc: CanvasDocument, key: string): CanvasElement[] {
+  const frames = doc.frames.filter((f) => f.lesson === key);
+  const meets = (e: CanvasElement) => { const x1 = Math.min(e.x, e.x + e.w), x2 = Math.max(e.x, e.x + e.w), y1 = Math.min(e.y, e.y + e.h), y2 = Math.max(e.y, e.y + e.h); return frames.some((f) => x1 <= f.x + f.w && x2 >= f.x && y1 <= f.y + f.h && y2 >= f.y); };
+  const inside = new Set(doc.elements.filter((e) => e.of?.[0] === key || (!e.of && meets(e))).map((e) => e.id));
+  for (const e of doc.elements) if (!e.of && (e.type === "arrow" || e.type === "line") && ((e.start && inside.has(e.start)) || (e.end && inside.has(e.end)))) inside.add(e.id);
+  return doc.elements.filter((e) => inside.has(e.id));
+}
+
+// lesson `key` as it is drawn now: its frames, the elements of its export scope (learner changes included, manual
+// content shown from the start), and the timing film() gives its compiled steps. One pipeline for Play and export
+export function filmOf(doc: CanvasDocument, key: string, speech: (text: string) => number | undefined = () => undefined): Film | undefined {
+  const l = doc.lessons.find((x) => x.key === key), frames = doc.frames.filter((f) => f.lesson === key);
+  if (!l || !frames.length) return undefined;
+  const els = lessonScope(doc, key), byId = new Map(els.map((e) => [e.id, e]));
+  // Code Reel pages colour caption words (keys): not in the document, so read from the lesson's source when it rebuilds
+  const reel = l.items.some((i) => i.type === "scene") ? scriptOf(doc, key) : undefined;
+  const keys = reel && startBoard(reel.header, [], [], undefined, 12, reel.theme, undefined, slotsUsed([reel.header, ...reel.steps]), reel.shape);
+  if (keys && reel) reel.steps.forEach((s) => keys.add(s));
+  const pages: Film["pages"] = frames.map((f, p) => { const k = keys?.shots[p]?.keys; return { x: f.x, y: f.y, w: f.w, h: f.h, ...(f.paper && { paper: f.paper }), ...(f.glow && { glow: f.glow }), ...(f.wash && { wash: f.wash }), ...(k && { keys: k }) }; });
+  // the furthest page a set of shapes reaches: a page's own furniture (`page<n>`), else the frame holding its centre
+  let open = 0;
+  const reach = (ids: string[]) => { for (const id of ids) { const e = byId.get(id); if (!e) continue; const m = /^page(\d+)$/.exec(e.of?.[1] ?? ""), cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+    const p = m ? Number(m[1]) : frames.findIndex((f) => cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h); if (p > open && p < frames.length) open = p; } };
+  const born = new Map<string, number>(), clips: Clip[] = [], shots: Film["shots"] = [];
+  for (const e of els) if (e.of?.[0] !== key) born.set(e.id, 0); // the learner's own content is there throughout
+  let t = 0;
+  const rect = (p: number): Rect => ({ x: frames[p].x, y: frames[p].y, w: frames[p].w, h: frames[p].h });
+  const turn = (when: number) => { const r = rect(open), last = shots[shots.length - 1].rect; if (last.x !== r.x || last.y !== r.y) shots.push({ at: when, rect: r }); };
+  const tell = (lines: string[], shapes: number) => { // as film()
+    lines = lines.filter((text) => text !== clips.at(-1)?.text);
+    if (!lines.length) return;
+    const start = t || LEAD;
+    lines.forEach((text, i) => { const d = speech(text) ?? readSeconds(text), s = i ? t : start; clips.push({ text, start: s, end: s + d }); t = s + d + GAP; });
+    t = Math.max(t, start + shapes * STAGGER + APPEAR + GAP);
+  };
+  const head = headStep(l), first = head ? sentences(head.say) : [];
+  const intro = l.intro.filter((id) => byId.has(id));
+  reach(intro);
+  l.intro.forEach((id, i) => { const e = byId.get(id); if (e) born.set(id, (first.length ? LEAD : 0) + (e.enter ? i * STAGGER : 0)); });
+  shots.push({ at: 0, rect: rect(0) });
+  if (first.length) { turn(LEAD); tell(first, intro.length); }
+  for (const step of l.steps.slice(head ? 1 : 0)) {
+    const start = t || LEAD, shown = step.show.filter((id) => byId.has(id));
+    let next = start;
+    for (const id of shown) { born.set(id, next); next += after(byId.get(id) as El, STAGGER); }
+    reach(shown); turn(start);
+    tell(sentences(step.say).length ? sentences(step.say) : [""], (next - start) / STAGGER);
+  }
+  for (const e of els) if (!born.has(e.id)) born.set(e.id, 0);
+  return { title: frames[0].title, pages, els, born, clips: clips.filter((c) => c.text), shots, duration: t + TAIL };
 }
 
 // the film whose pages fill a frame best: as drawn, laid out for portrait, or for landscape. aspect: width / height of

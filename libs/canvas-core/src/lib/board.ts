@@ -777,7 +777,7 @@ export function cleanPic(v: unknown): PicPart[] | undefined {
   return parts.length >= 2 && Math.max(...pts.map((q) => q[0])) - Math.min(...pts.map((q) => q[0])) >= 25 && Math.max(...pts.map((q) => q[1])) - Math.min(...pts.map((q) => q[1])) >= 25 ? parts : undefined;
 }
 // split a step into sentences so each gets its own caption and pause
-const sentences = (s: string) => s.split(/(?<=[.!?])\s+/).reduce<string[]>((out, x) => (out.length && x.length < 14 ? (out[out.length - 1] += ` ${x}`) : out.push(x), out), []).slice(0, 8);
+export const sentences = (s: string) => s.split(/(?<=[.!?])\s+/).reduce<string[]>((out, x) => (out.length && x.length < 14 ? (out[out.length - 1] += ` ${x}`) : out.push(x), out), []).slice(0, 8);
 
 // used: taken slots on this page (absent when only re-checking items sent back by a client)
 type Ctx = { motion?: boolean; slots: number; used?: Set<number>; ids: Set<string>; here: Set<string>; links: Set<string>; footer: boolean };

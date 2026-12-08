@@ -4,6 +4,7 @@ export type ExportKind = "mp4" | "png" | "jpg" | "pdf";
 export type ExportAsk = {
   kind: ExportKind; width: number; height: number; fps: number; quality: "standard" | "high" | "max"; captions: boolean; watermark: boolean; voice?: string;
   ratio: [number, number]; res: number; // shape and short side the size came from, so "make it 4K" keeps the shape
+  fit?: boolean; // V2.03C-U2 "Fit to video": lay the lesson out again for the frame (only offered for an unedited lesson; the control is U5)
 };
 // a file made for the chat: url to download it (only while the page is open), details to show beside it
 export type ExportFile = { url: string; name: string; size: number; kind: ExportKind; details: string[] };

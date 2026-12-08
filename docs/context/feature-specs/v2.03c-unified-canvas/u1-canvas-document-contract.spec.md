@@ -3,7 +3,8 @@
 ## Metadata
 
 - Parent: `unified-canvas-document.spec.md`. Evidence: `u0-measurements.report.md` (accepted 2026-12-08).
-- Status: **IMPLEMENTED 2026-12-08, awaiting developer acceptance** (evidence in §12; uncommitted). Approved
+- Status: **ACCEPTED 2026-12-08** for scoped local engineering completion (evidence in §12; local commit `129a274`, on
+  the runtime fix `b85d7a5`). Performance provisionally accepted: repeat the U1.15 timings in U2; not a production guarantee. Approved
   2026-12-08 ("Final U0 Acceptance and U1 Implementation Approval"): U1-Q1 approved, Q2 approved with safeguards, Q3
   option A, Q4 approved with safeguards. The amendments in §11 **override** earlier sections where they differ.
   Implementation authorized for the U1 scope only. STRICT workflow.

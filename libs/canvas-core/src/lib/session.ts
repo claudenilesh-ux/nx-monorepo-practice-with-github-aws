@@ -9,7 +9,7 @@ import { EMPTY, learn, loadMemory, promptNotes, recallIcon, remember, rememberIc
 import { planLesson } from "./plan";
 import { offSource, reviewLesson } from "./review";
 import { H, W } from "./shapes";
-import { readSeconds, type FilmSource } from "./timeline";
+import { readSeconds, type Film, type FilmSource } from "./timeline";
 import { parseExport, refineExport, type ExportAsk, type ExportFile } from "./exportAsk";
 import { cleanPart, type Part } from "./answer";
 
@@ -47,12 +47,17 @@ export type Options = {
   fetch?: typeof fetch;
   // makes and saves a file of the latest lesson when the learner asks for one in the chat ("export as MP4 4K 60fps");
   // returns what to tell them and the file to offer. progress: 0-1. Without it such requests go to the AI like any other
-  exporter?: (lesson: FilmSource, ask: ExportAsk, progress: (share: number) => void, signal: AbortSignal) => Promise<{ text: string; file?: ExportFile }>;
+  exporter?: (lesson: FilmSource | DrawnLesson, ask: ExportAsk, progress: (share: number) => void, signal: AbortSignal) => Promise<{ text: string; file?: ExportFile }>;
 };
+// a lesson exported as it is drawn on the canvas (CanvasSession): its film, timed by the spoken clips when there are
+// any; fit: its source for "Fit to video", only when the lesson is proven unedited
+export type DrawnLesson = { title: string; film: (speech?: (text: string) => number | undefined) => Film; fit?: FilmSource };
+// what a request is about: the latest lesson, as ask() reads it once at the start
+export type Base = { key: string; items: Item[]; style: string; held?: boolean; row: number; y?: number; theme?: Theme; shape?: PageShape };
 
 // a lesson on the canvas: its source lines (so it can be rebuilt after a reload) and the built pages
-type Source = { key: string; row: number; y?: number; header: unknown; steps: unknown[]; previous: Item[]; theme?: Theme; shape?: PageShape; held?: boolean }; // held: prepared, not drawn until the learner asks (draw()) // theme: kept with the lesson, so a later design does not repaint it; y: its top, fixed when it began (below everything then on the board, the learner's own shapes too)
-type Diagram = Source & { lesson: BoardPage };
+export type Source = { key: string; row: number; y?: number; header: unknown; steps: unknown[]; previous: Item[]; theme?: Theme; shape?: PageShape; held?: boolean }; // held: prepared, not drawn until the learner asks (draw()) // theme: kept with the lesson, so a later design does not repaint it; y: its top, fixed when it began (below everything then on the board, the learner's own shapes too)
+export type Diagram = Source & { lesson: BoardPage };
 // the learner's own changes, kept on top of what the AI drew (AI shapes have stable ids, so changes survive a reload):
 // over: changed AI shapes, added: new shapes, removed: deleted AI shapes, order: drawing order once anything was edited
 type Edits = { over: Record<string, El>; added: El[]; removed: string[]; order: string[] };
@@ -91,12 +96,18 @@ export function keyLine(sentence: string, max = 80): string {
   return words.join(" ").replace(/[,;:—–-]$/, "");
 }
 
-const build = (s: Source): Diagram => {
+export const build = (s: Source): Diagram => {
   const lesson = startBoard(s.header, s.previous, [], undefined, MAX_STEPS, s.theme, undefined, s.steps.length ? slotsUsed([s.header, ...s.steps]) : undefined, s.shape); // shape: undefined on lessons saved before the choice, which keep their look // a whole lesson is known: a layout for its number of cards
   for (const step of s.steps) lesson.add(step);
   return { ...s, lesson };
 };
 
+// the saved chat, with notes of older versions left out and an answer cut off by a closed page marked
+export const readMessages = (raw: unknown): Msg[] => (Array.isArray(raw) ? raw.filter((m: Msg) => m && typeof m.text === "string" && ["user", "tutor", "note"].includes(m.role) && !/^(Layout plan|Review:)/.test(m.text)) // old debug notes saved by earlier versions
+  .map((m: Msg) => (m.role === "tutor" && !m.text ? { ...m, text: "Interrupted. Please ask again.", error: true } : m)) : []); // the page closed mid-answer
+
+// Seams (V2.03C-U2): the protected members and the overridable points below let CanvasSession keep lessons in the
+// canonical document instead of `diagrams`/`edits`. Session's own behaviour is unchanged.
 export class Session {
   messages: Msg[] = [];
   memory: Memory = EMPTY;
@@ -104,15 +115,15 @@ export class Session {
   private broken = 0; // lines of the last lesson that came broken (repaired or lost): the review tells the next prompt
   creative = false; // Creative mode (the chat's switch): new lessons are motion-graphics storyboards
   private diagrams: Diagram[] = [];
-  private focus?: { key: string; page: number; rect?: Rect };
+  protected focus?: { key: string; page: number; rect?: Rect };
   private cached?: Scene;
   private drawn?: Scene; // the AI's drawing alone, before the learner's edits
   private edits: Edits = NO_EDITS;
   private saving?: ReturnType<typeof setTimeout>;
   private version = 0;
   private listeners = new Set<() => void>();
-  private abort?: AbortController;
-  private opts: Options;
+  protected abort?: AbortController;
+  protected opts: Options;
 
   constructor(opts: Options) { this.opts = opts; }
 
@@ -124,7 +135,7 @@ export class Session {
   setShape(v: PageShape) { this.shape = v; this.changed(false); }
   rehearse = false; // development: answer from canned replies, no AI call (the Settings switch)
   setRehearse(on: boolean) { this.rehearse = on; this.changed(false); }
-  private changed(redraw = true) { this.version++; this.cached = undefined; if (redraw) this.drawn = undefined; this.listeners.forEach((fn) => fn()); }
+  protected changed(redraw = true) { this.version++; this.cached = undefined; if (redraw) this.drawn = undefined; this.listeners.forEach((fn) => fn()); }
 
   // everything to draw, in world units: one page frame per lesson page (pages run right, lessons run down)
   scene(): Scene {
@@ -147,7 +158,7 @@ export class Session {
 
   // where a new lesson may start: under every page and every shape on the board, the learner's drawings included,
   // so a lesson never lands on top of them
-  private below(): number | undefined {
+  protected below(): number | undefined {
     const { pages, els } = this.scene(), ends = [...pages.map((p) => p.y + p.h), ...els.map((e) => Math.max(e.y, e.y + e.h))];
     return ends.length ? Math.max(...ends) + GAP_Y : undefined;
   }
@@ -167,11 +178,14 @@ export class Session {
       scene.pages.push(page);
       scene.els.push(...fromShot(shot, `${d.key}p${p}-`).map((e) => move(e, x, y)));
       const f = this.focus?.key === d.key ? this.focus : undefined, pad = 36;
-      if (f && f.page === p) scene.focus = f.rect ? near(page, { x: x + f.rect.x - pad, y: y + f.rect.y - pad, w: f.rect.w + 2 * pad, h: f.rect.h + 2 * pad }) : page;
+      if (f && f.page === p) scene.focus = this.focusIn(page, f.rect, pad);
       return x + page.w + GAP_X;
     }, 0);
     return (this.drawn = scene);
   }
+
+  // where the camera looks on a page: the step's box (page units, `pad` around it), else the whole page
+  protected focusIn(page: Rect, rect?: Rect, pad = 36): Rect { return rect ? near(page, { x: page.x + rect.x - pad, y: page.y + rect.y - pad, w: rect.w + 2 * pad, h: rect.h + 2 * pad }) : page; }
 
   async load() {
     const { store, storeKey = "tutor" } = this.opts;
@@ -179,8 +193,7 @@ export class Session {
     this.memory = await loadMemory(store, `${storeKey}.memory`);
     try {
       const saved = obj(JSON.parse((await store.getItem(storeKey)) ?? "null"));
-      if (Array.isArray(saved.messages)) this.messages = saved.messages.filter((m: Msg) => m && typeof m.text === "string" && ["user", "tutor", "note"].includes(m.role) && !/^(Layout plan|Review:)/.test(m.text)) // old debug notes saved by earlier versions
-        .map((m: Msg) => (m.role === "tutor" && !m.text ? { ...m, text: "Interrupted. Please ask again.", error: true } : m)); // the page closed mid-answer
+      if (Array.isArray(saved.messages)) this.messages = readMessages(saved.messages);
       if (Array.isArray(saved.diagrams)) this.diagrams = saved.diagrams.map((s: Source) => build({ ...s, steps: Array.isArray(s.steps) ? s.steps : [], previous: Array.isArray(s.previous) ? s.previous : [] }));
       const e = obj(saved.edits);
       this.edits = { over: obj(e.over) as Edits["over"], added: Array.isArray(e.added) ? e.added : [], removed: Array.isArray(e.removed) ? e.removed : [], order: Array.isArray(e.order) ? e.order : [] };
@@ -190,11 +203,13 @@ export class Session {
     this.changed();
   }
 
-  private save() {
+  // pictures are not kept (too big for storage); the chat shows that one was sent
+  protected savedMessages() { return this.messages.slice(-60).map(({ image, file, ...m }) => (image ? { ...m, pic: true } : m)); }
+  // persist: everything to the host's store (CanvasSession keeps the document under its own keys)
+  protected save() {
     const { store, storeKey = "tutor" } = this.opts;
     if (!store) return;
-    // pictures are not kept (too big for storage); the chat shows that one was sent
-    void store.setItem(storeKey, JSON.stringify({ messages: this.messages.slice(-60).map(({ image, file, ...m }) => (image ? { ...m, pic: true } : m)), diagrams: this.diagrams.map(({ lesson, ...s }) => s), edits: this.edits }));
+    void store.setItem(storeKey, JSON.stringify({ messages: this.savedMessages(), diagrams: this.diagrams.map(({ lesson, ...s }) => s), edits: this.edits }));
     void store.setItem(`${storeKey}.memory`, JSON.stringify(this.memory));
   }
 
@@ -206,11 +221,11 @@ export class Session {
     this.paused = on; this.opts.pauseSpeech?.(on); this.changed(false);
   }
   // wait ms of time that is not paused, then on while paused. ponytail: polls every 100 ms, fine at reading pace
-  private async tick(ms: number, signal: AbortSignal) {
+  protected async tick(ms: number, signal: AbortSignal) {
     for (let left = ms; (left > 0 || this.paused) && !signal.aborted; ) { await wait(100, signal); if (!this.paused) left -= 100; }
   }
   // hold a step on screen until it has been read aloud (30 s at most) or for its reading time; a pause holds it longer
-  private async hold(say: string, signal: AbortSignal) {
+  protected async hold(say: string, signal: AbortSignal) {
     const spoken = this.opts.speak?.(say);
     if (!spoken) return this.tick(readTime(say), signal);
     const cap = new AbortController(), end = () => cap.abort(); // the 30 s cap is cleared as soon as speech ends
@@ -236,7 +251,7 @@ export class Session {
   // the lessons the learner picked for Play and export (keys); none picked: the latest
   picked: string[] = [];
   pick(keys: string[]) { this.picked = keys; this.changed(false); }
-  private chosen(keys = this.picked) { const c = this.diagrams.filter((d) => keys.includes(d.key)); return c.length ? c : this.diagrams.slice(-1); }
+  protected chosen(keys = this.picked) { const c = this.diagrams.filter((d) => keys.includes(d.key)); return c.length ? c : this.diagrams.slice(-1); }
   // a lesson as its saved steps, for a video (timeline.ts); the learner's later edits on the canvas are not part of it
   private film = (d: Diagram): FilmSource => ({ title: d.lesson.shots[0]?.title ?? "Lesson", header: d.header, steps: d.steps, previous: d.previous, ...(d.theme && { theme: d.theme }), ...(d.shape && { shape: d.shape }) });
   get latestLesson(): FilmSource | undefined { const d = this.busy ? undefined : this.diagrams.at(-1); return d && this.film(d); }
@@ -283,8 +298,9 @@ export class Session {
 
   // "export it as …": made here, in the app, from the picked lessons' saved steps (else the latest), one file each (no AI call)
   private lastExport?: ExportAsk; // settings of the last export, so "add subtitles" makes it again with that change
+  protected exportSources(): (FilmSource | DrawnLesson)[] { return this.pickedLessons; }
   private async exportLesson(text: string, ask: ExportAsk) {
-    const lessons = this.pickedLessons, abort = (this.abort = new AbortController());
+    const lessons = this.exportSources(), abort = (this.abort = new AbortController());
     const what = `${ask.kind.toUpperCase()}${ask.kind === "mp4" ? ` ${ask.width} × ${ask.height}, ${ask.fps} fps` : ""}`;
     this.messages.push({ role: "user", text });
     if (!lessons.length) {
@@ -319,21 +335,21 @@ export class Session {
   async ask(text: string, image?: string, source?: { name: string; text: string }) {
     text = text.trim();
     if ((!text && !image && !source?.text.trim()) || this.busy) return;
-    const wanted = !image && !source ? parseExport(text, this.chosen().at(-1)?.lesson.style === "creative") ?? (this.lastExport && refineExport(text, this.lastExport)) : undefined;
+    const wanted = !image && !source ? parseExport(text, this.pickedStyle() === "creative") ?? (this.lastExport && refineExport(text, this.lastExport)) : undefined;
     if (wanted && !this.opts.exporter) { // a host without export (Archloom V2 until UI-17): answered here, no AI call
       this.messages.push({ role: "user", text }, { role: "tutor", text: "Export is not available yet." });
       this.changed(false); return this.save();
     }
     if (wanted) return this.exportLesson(text, wanted);
-    const waiting = this.diagrams.findLast((d) => d.held);
+    const waiting = this.heldKey();
     if (waiting && !image && !source && DRAW_IT.test(text)) {
       this.messages.push({ role: "user", text }, { role: "tutor", text: "Here it is on the board." });
-      return this.draw(waiting.key);
+      return this.draw(waiting);
     }
     const abort = (this.abort = new AbortController()); this.broken = 0;
     this.paintAbort?.abort();
     this.busy = true;
-    const latest = this.diagrams.at(-1), reply: Msg = { role: "tutor", text: "" };
+    const latest = this.requestBase(), reply: Msg = { role: "tutor", text: "" };
     const asked = this.messages.filter((m) => m.role === "user" && m.text).map((m) => m.text).slice(-3);
     const doc = source && `📄 ${source.name} · ${source.text.trim().split(/\s+/).length} words`;
     this.messages.push({ role: "user", text, ...(image && { image }), ...(doc && { doc }) }, reply);
@@ -341,7 +357,7 @@ export class Session {
 
     const queue: Obj[] = [];
     let ended = false, problem = "", wake = () => {};
-    const reading = this.read({ question: text, image, history: asked, board: latest?.lesson.items ?? [], boardStyle: latest?.lesson.style, prefs: this.memory.prefs, notes: promptNotes(this.memory), design: this.memory.design, ...(source && { source: source.text }), ...(this.creative && { creative: true }), ...(this.rehearse && { rehearse: true }) },
+    const reading = this.read({ question: text, image, history: asked, board: latest?.items ?? [], boardStyle: latest?.style, prefs: this.memory.prefs, notes: promptNotes(this.memory), design: this.memory.design, ...(source && { source: source.text }), ...(this.creative && { creative: true }), ...(this.rehearse && { rehearse: true }) },
       abort.signal, (raw) => { queue.push(obj(raw)); wake(); })
       .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please ask again."; })
       .finally(() => { ended = true; wake(); });
@@ -353,11 +369,7 @@ export class Session {
     const show = async (say: string) => {
       if (!shown) { // the first step puts the lesson in the list (an edit replaces the one it changes)
         shown = true;
-        const i = this.diagrams.indexOf(latest!), edit = draft!.previous.length && i >= 0;
-        // the chat answers first: a new lesson is prepared out of sight and drawn when the learner asks (draw()); a
-        // change to a lesson already on the board redraws it there, a change to a held one stays held
-        draft!.held = edit ? latest!.held : true; reply.lesson = draft!.key;
-        if (edit) this.diagrams[i] = draft!; else this.diagrams.push(draft!);
+        this.stage(draft!, latest); reply.lesson = draft!.key;
       }
       // one paragraph per step, and a heading where a new page starts (the first page's title is the reply's title)
       const at = draft!.lesson.shots.length - 1, title = at > page ? draft!.lesson.shots[at]?.title : undefined; page = at;
@@ -384,10 +396,10 @@ export class Session {
         const keep = raw.keep ?? obj(raw.board).keep, edit = Array.isArray(keep) && latest;
         let header: Obj = raw.board ? raw : { board: { title: text || source?.name || "Your picture" } };
         if (this.creative && !edit) header = { ...header, board: { ...obj(header.board), style: "creative" } }; // the switch wins over the model's pick
-        const row = edit ? latest.row : this.diagrams.length ? Math.max(...this.diagrams.map((d) => d.row)) + 1 : 0;
+        const row = edit ? latest.row : this.nextRow();
         const theme = edit ? latest.theme : themeOf(this.memory.design); // a change keeps its lesson's look; a new lesson takes the latest design
         const y = edit ? latest.y : this.below(), shape = shapeAsked(text) ?? (edit ? latest.shape : this.shape); // "draw it in portrait" wins for this lesson
-        draft = build({ key: Date.now().toString(36), row, ...(y !== undefined && { y }), header, steps: [], previous: edit ? latest.lesson.items : [], ...(theme && { theme }), ...(shape && { shape }) });
+        draft = build({ key: Date.now().toString(36), row, ...(y !== undefined && { y }), header, steps: [], previous: edit ? latest.items : [], ...(theme && { theme }), ...(shape && { shape }) });
         reply.title = draft.lesson.shots[0]?.title;
         if (raw.board) { if (draft.lesson.steps) await show(String(raw.say)); continue; } // the first step came on the header line
       }
@@ -411,7 +423,7 @@ export class Session {
     // the layout brain: what goes where is planned and measured, and anything that collides is repaired in this lesson, before Play
     if (shown && draft && !abort.signal.aborted && draft.steps.length && !("motion" in STYLES[draft.lesson.style])) {
       const made = draft, planned = planLesson(made.steps as Record<string, unknown>[], (steps) => build({ ...made, steps }).lesson);
-      if (planned.fixes.length) { const fixed: Diagram = { ...made, steps: planned.steps, lesson: planned.lesson }; this.diagrams[this.diagrams.indexOf(made)] = fixed; draft = fixed; }
+      if (planned.fixes.length) { const fixed: Diagram = { ...made, steps: planned.steps, lesson: planned.lesson }; this.restage(made, fixed); draft = fixed; }
     }
 
     if (shown && draft) {
@@ -428,16 +440,35 @@ export class Session {
       reply.text = problem || "I could not draw that one. Try asking another way.";
       reply.error = true;
     }
+    const landed = shown && draft ? this.land(draft, reply, !abort.signal.aborted && !problem) : false; // CanvasSession compiles it into the document here
     this.busy = false;
     this.save();
     this.changed();
-    if (shown && draft && !abort.signal.aborted) void this.paint(draft.key); // the pictures are drawn while the learner reads the preview
+    if (shown && draft && !abort.signal.aborted && landed) void this.paint(draft.key); // the pictures are drawn while the learner reads the preview
   }
+
+  // ---- the points where a lesson is stored (V2.03C-U2 seams; CanvasSession overrides them) ----
+  // the latest lesson, read once when a request starts
+  protected requestBase(): Base | undefined { const d = this.diagrams.at(-1); return d && { key: d.key, items: d.lesson.items, style: d.lesson.style, held: d.held, row: d.row, y: d.y, theme: d.theme, shape: d.shape }; }
+  protected nextRow() { return this.diagrams.length ? Math.max(...this.diagrams.map((d) => d.row)) + 1 : 0; }
+  protected heldKey() { return this.diagrams.findLast((d) => d.held)?.key; }
+  protected pickedStyle(): string | undefined { return this.chosen().at(-1)?.lesson.style; }
+  // the first step of an answer shows its lesson: the chat answers first, so a new lesson is prepared out of sight and
+  // drawn when the learner asks (draw()); a change to a lesson already on the board redraws it there, a change to a
+  // held one stays held
+  protected stage(draft: Diagram, latest: Base | undefined) {
+    const i = latest ? this.diagrams.findIndex((d) => d.key === latest.key) : -1, edit = draft.previous.length && i >= 0;
+    draft.held = edit ? this.diagrams[i].held : true;
+    if (edit) this.diagrams[i] = draft; else this.diagrams.push(draft);
+  }
+  protected restage(made: Diagram, fixed: Diagram) { this.diagrams[this.diagrams.indexOf(made)] = fixed; }
+  // the answer is complete (or not): Session already shows the draft as the lesson. false: nothing landed, no pictures
+  protected land(draft: Diagram, reply: Msg, complete: boolean): boolean { return !!(draft && reply) || complete; }
 
   // The icon studio, in the time before Play: the lesson only said WHAT each card shows ("idea"); small batches of cards go to the
   // studio and each picture is put on its card as soon as it is drawn. A failed batch leaves its cards as they were (icon or motion).
   // The saved steps are patched in place, so a Play, a video or a reload shows the pictures too.
-  private async paint(key: string) {
+  protected async paint(key: string) {
     const lesson = () => this.diagrams.find((d) => d.key === key);
     const todo = () => [lesson()?.header, ...(lesson()?.steps ?? [])].flatMap((st) => (Array.isArray(obj(st).add) ? (obj(st).add as unknown[]) : [])).map(obj).filter((i) => i.type === "box" && typeof i.id === "string" && typeof i.idea === "string" && i.idea && !i.pic);
     const url = this.opts.icons ?? this.opts.endpoint.replace(/[^/]*$/, "icons"), signal = (this.paintAbort = new AbortController()).signal;
@@ -465,7 +496,7 @@ export class Session {
       this.save(); this.changed(); // redraw: the board is built again from the steps
     }
   }
-  private paintAbort?: AbortController;
+  protected paintAbort?: AbortController;
 
   // a design the learner likes (a picture, or frames of a video, as data URLs): read by a vision model, kept in memory,
   // and every new lesson is drawn in it

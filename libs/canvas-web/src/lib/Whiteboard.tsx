@@ -6,7 +6,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { DEFAULT, ENTER, after, fontWeight, fitPoints, isLine, move, newId, pick, resize, shiftEnds, tieAt, type El, type Font, type Kind, type Pen, type Pt } from "@nx-learning/canvas-core";
 import { canConnect, connection, drawPorts, isNode, placeNode, removeNodes, type Component, type NodeLook } from "@nx-learning/canvas-core";
-import type { Rect, Session } from "@nx-learning/canvas-core";
+import { CanvasSession, type Rect, type Session } from "@nx-learning/canvas-core";
 import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 import { fit, paint, seen, viewOf, type Cam, type World } from "./frame";
@@ -57,7 +57,8 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
   const [chosen, setChosen] = useState<string>(); // design: the component the node tool places (the last one added)
   const [notice, setNotice] = useState(""); // design: why a connection was not made
   const drag = useRef<Drag | undefined>(undefined);
-  const past = useRef<El[][]>([]), future = useRef<El[][]>([]);
+  const past = useRef<El[][]>([]), future = useRef<El[][]>([]); // legacy Session; a CanvasSession keeps one history for human and AI changes (U2)
+  const doc = session instanceof CanvasSession ? session : undefined;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
 
   const editable = !readOnly && !session.busy, els = session.scene().els;
@@ -105,7 +106,8 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
       v.dirty = false;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
 
-      paint(ctx, scene.pages, scene.els, c, w, h, dpr, pen, (e) => (e.id === ui.current.hidden ? undefined : born.get(e.id)), calm ? FROZEN : now, look); // the text box shows a shape while it is being written
+      const play = session instanceof CanvasSession ? session.playing?.born : undefined; // Play in place: the lesson's own shapes appear again on its film's timing
+      paint(ctx, scene.pages, scene.els, c, w, h, dpr, pen, (e) => (e.id === ui.current.hidden ? undefined : play?.get(e.id) ?? born.get(e.id)), calm ? FROZEN : now, look); // the text box shows a shape while it is being written
       // selection: a box around each picked shape, corner handles when there is one
       const picked = scene.els.filter((e) => ui.current.sel.includes(e.id)), pad = 4 / c.z;
       ctx.setLineDash([]); ctx.strokeStyle = look.select; ctx.lineWidth = 1 / c.z;
@@ -149,9 +151,9 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
   });
 
   // ---- editing ----
-  const remember = () => { past.current.push(all()); future.current = []; if (past.current.length > 100) past.current.shift(); };
-  const undo = () => { const prev = past.current.pop(); if (prev) { future.current.push(all()); session.edit(prev); setSel([]); } };
-  const redo = () => { const next = future.current.pop(); if (next) { past.current.push(all()); session.edit(next); setSel([]); } };
+  const remember = () => { if (doc) return doc.checkpoint(); past.current.push(all()); future.current = []; if (past.current.length > 100) past.current.shift(); };
+  const undo = () => { if (doc) { if (doc.undo()) setSel([]); return; } const prev = past.current.pop(); if (prev) { future.current.push(all()); session.edit(prev); setSel([]); } };
+  const redo = () => { if (doc) { if (doc.redo()) setSel([]); return; } const next = future.current.pop(); if (next) { past.current.push(all()); session.edit(next); setSel([]); } };
   const update = (fn: (e: El, list: El[]) => El | El[]) => { const list = all(); session.edit(list.flatMap((e) => fn(e, list))); };
   const withGroup = (e: El) => (e.group ? all().filter((o) => o.group === e.group).map((o) => o.id) : [e.id]);
   const corners = (e: El, z: number): Pt[] => { const b = box(e), p = 4 / z; return [[b.x1 - p, b.y1 - p], [b.x2 + p, b.y1 - p], [b.x2 + p, b.y2 + p], [b.x1 - p, b.y2 + p]]; };
@@ -267,7 +269,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
       const rest = all().filter((e) => e.id !== d.id), nodes = rest.filter(isNode), abs = drawn.points!.map(([px, py]) => [drawn.x + px, drawn.y + py] as Pt);
       const s = tieAt(nodes, abs[0]), t = tieAt(nodes, abs[abs.length - 1]), click = Math.hypot(abs[1][0] - abs[0][0], abs[1][1] - abs[0][1]) < 4;
       if (!click && s && t && canConnect(rest, s.id, t.id)) { const c = connection(s, t, design.id(), { ...NODE_STYLE, stroke: lookOf(ref.current!).node.accent }); session.edit([...rest, c]); setSel([c.id]); }
-      else { session.edit(rest); past.current.pop(); if (!click) setNotice(REJECT); } // nothing changed, so nothing to undo
+      else { session.edit(rest); if (doc) doc.discard(); else past.current.pop(); if (!click) setNotice(REJECT); } // nothing changed, so nothing to undo
       afterCreate(); return;
     }
     update((e, list) => {

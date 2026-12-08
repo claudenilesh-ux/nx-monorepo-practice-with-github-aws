@@ -2,7 +2,7 @@
 import type { ExportAsk, ExportFile } from "@nx-learning/canvas-core";
 import type { Font, Pen } from "@nx-learning/canvas-core";
 import { pdf } from "@nx-learning/canvas-core";
-import { bestFilm, film as makeFilm, type FilmSource } from "@nx-learning/canvas-core";
+import { bestFilm, film as makeFilm, type DrawnLesson, type Film, type FilmSource } from "@nx-learning/canvas-core";
 import { drawPage, pageSize, safeAspect } from "./frame";
 import { canExport, exportVideo, soundtrack, speakAll } from "./video";
 
@@ -20,11 +20,15 @@ export function webExporter(fonts: Record<Font, string>, speechUrl: string, send
   const paths = new Map<string, Path2D>();
   const pen: Pen = { fonts, path: (d) => { let p = paths.get(d); if (!p) paths.set(d, (p = new Path2D(d))); return p; } };
 
-  return async (source: FilmSource, ask: ExportAsk, progress: (share: number) => void, signal: AbortSignal): Promise<{ text: string; file: ExportFile }> => {
+  // source: a lesson's saved steps (Session), or a lesson as drawn on the canvas (CanvasSession, V2.03C-U2): its film
+  // as drawn, and "Fit to video" (a labelled re-layout) only when asked for and offered for an unedited lesson
+  return async (source: FilmSource | DrawnLesson, ask: ExportAsk, progress: (share: number) => void, signal: AbortSignal): Promise<{ text: string; file: ExportFile }> => {
+    const drawn = "film" in source ? source : undefined, fit = drawn ? (ask.fit ? drawn.fit : undefined) : (source as FilmSource);
+    const filmOf = (speech?: (s: string) => number | undefined): Film => (fit ? bestFilm(fit, safeAspect(ask.width, ask.height, ask.captions), speech) : (drawn as DrawnLesson).film(speech));
     await document.fonts.ready;
     const watermark = ask.watermark ? WATERMARK : (false as const), base = `${slug(source.title)}-`;
     if (ask.kind !== "mp4") { // the finished lesson: PNG or JPG (pages one under another) or PDF (a page each). No captions: nothing is said
-      const poster = makeFilm(source);
+      const poster = drawn ? drawn.film() : makeFilm(source as FilmSource);
       const pages = poster.pages.map((_, p) => { const c = document.createElement("canvas"), sz = pageSize(poster, p, STILL, ask.watermark); c.width = sz.w; c.height = sz.h; drawPage(c.getContext("2d")!, poster, p, STILL, { pen, watermark }); return c; });
       let blob: Blob;
       if (ask.kind === "pdf") {
@@ -46,14 +50,15 @@ export function webExporter(fonts: Record<Font, string>, speechUrl: string, send
     if (!(await canExport(ask.width, ask.height))) throw new Error(`this browser cannot make a ${ask.width} × ${ask.height} video. Try a smaller size.`);
     let clips: Map<string, AudioBuffer> | undefined, note = "";
     if (ask.voice) { // the voice is optional: without it the video is timed at reading pace
-      try { clips = await speakAll(speechUrl, makeFilm(source).clips.map((c) => c.text), ask.voice, signal, () => {}, send); }
+      try { clips = await speakAll(speechUrl, (drawn ? drawn.film() : makeFilm(source as FilmSource)).clips.map((c) => c.text), ask.voice, signal, () => {}, send); }
       catch (e) { if (signal.aborted) throw e; note = ` No voice-over: ${e instanceof Error ? e.message : "the voice is not available."}`; }
     }
-    // the page is laid out again for this frame's shape, so it fills a wide or tall video without cropping
-    const film = bestFilm(source, safeAspect(ask.width, ask.height, ask.captions), (s) => clips?.get(s)?.duration);
+    // Session: the page is laid out again for this frame's shape, so it fills a wide or tall video without cropping.
+    // CanvasSession: as drawn (fitted whole into the frame), unless Fit to video was asked for and offered
+    const film = filmOf((s) => clips?.get(s)?.duration);
     const blob = await exportVideo(film, { pen, captions: ask.captions, watermark, width: ask.width, height: ask.height, fps: ask.fps, quality: ask.quality, audio: clips && (await soundtrack(film, clips)) }, progress, signal);
     return { text: `Your video is ready. Ask for changes, like "add subtitles" or "make it 4K 60fps", and I will make it again.${note}`,
       file: file(blob, `${base}${ask.width}x${ask.height}-${ask.fps}fps-${stamp()}.mp4`, "mp4", [`${ask.width} × ${ask.height}`, `${ask.fps} fps`, clock(film.duration), mb(blob),
-        ask.captions ? "Subtitles" : "No subtitles", ask.watermark ? "Watermark" : "No watermark", clips ? `Voice: ${ask.voice}` : "No voice", `${{ standard: "Standard", high: "High", max: "Best" }[ask.quality]} quality`]) };
+        ...(drawn ? [fit ? "Fit to video (laid out again)" : "As drawn"] : []), ask.captions ? "Subtitles" : "No subtitles", ask.watermark ? "Watermark" : "No watermark", clips ? `Voice: ${ask.voice}` : "No voice", `${{ standard: "Standard", high: "High", max: "Best" }[ask.quality]} quality`]) };
   };
 }

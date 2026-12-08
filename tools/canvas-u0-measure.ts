@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { performance } from 'node:perf_hooks';
 import {
-  BEFORE_AFTER, KAFKA, MOTION, NODE_H, NODE_W, SAMPLES, Session, bestFilm, cleanPic, compileLesson, film, fromShot, move, parseCanvasDocument,
+  BEFORE_AFTER, CanvasSession, KAFKA, MOTION, NODE_H, NODE_W, SAMPLES, Session, bestFilm, cleanPic, compileLesson, film, fromShot, move, parseCanvasDocument, scriptOf, unedited,
   serializeCanvasDocument, slotsUsed, startBoard, type Board, type CanvasDocument, type El,
 } from '../libs/canvas-core/src/index';
 import { validateSharedBoard } from '../apps/diagram-service/src/board';
@@ -199,6 +199,19 @@ async function main() {
   console.log(`sequential, 30 runs: JSON.parse + parseCanvasDocument ${seqP(30, () => parseCanvasDocument(JSON.parse(realText)))}; serialize ${seqP(30, () => serializeCanvasDocument(real))}; service checkCanvasDocument ${seqP(30, () => checkCanvasDocument(JSON.parse(realText), Buffer.byteLength(realText)))}`);
   const dev = db.boards.flatMap((b) => b.document.diagrams).map((d, i) => compileLesson({ key: d.key, header: d.header, steps: d.steps ?? [], previous: (d.previous ?? []) as never, ...(d.theme && { theme: d.theme }), ...(d.shape && { shape: d.shape }) }, { x: 0, y: i * 1000 }));
   console.log(`dev lessons compiled: ${dev.length}; ${dev.map((c) => (c.ok ? `ok ${c.elements.length} elements, ${c.lesson.steps.length} steps, valid ${parseCanvasDocument({ format: 1, elements: c.elements, frames: c.frames, lessons: [c.lesson] }).ok}` : `refused ${(c as { reason: string }).reason}`)).join('; ')}`);
+
+  // ---- U2.B1: the U2 engine's load (CanvasSession: read, parse, upgrade, check) + scene, against today's Session on the same lessons ----
+  const docStore = (text: string) => ({ getItem: async (k: string) => (k.endsWith('.canvas') ? text : null), setItem: async () => undefined });
+  const canvasLoad = async (text: string) => { const s = new CanvasSession({ endpoint: 'http://u0.invalid/lesson', store: docStore(text) as never, storeKey: 'u2' }); await s.load(); if (s.loadError.canvas) throw new Error(s.loadError.canvas); return s.scene(); };
+  const seqA = async (runs: number, fn: () => Promise<unknown>) => { const t: number[] = []; for (let i = 0; i < runs; i++) { const a0 = performance.now(); await fn(); t.push(performance.now() - a0); } t.sort((x, y) => x - y); return `median ${t[Math.floor(runs / 2)].toFixed(1)} ms, p95 ${t[Math.ceil(runs * 0.95) - 1].toFixed(1)} ms`; };
+  const devDoc: CanvasDocument = { format: 1, elements: [], frames: [], lessons: [] };
+  for (const c of dev) if (c.ok) { devDoc.elements.push(...c.elements); devDoc.frames.push(...c.frames); devDoc.lessons.push(c.lesson); }
+  const devText = serializeCanvasDocument(devDoc);
+  console.log(`U2.11 dev lessons: scriptOf round trip ${devDoc.lessons.filter((l) => scriptOf(devDoc, l.key)).length}/${devDoc.lessons.length}, unedited ${devDoc.lessons.filter((l) => unedited(devDoc, l.key)).length}/${devDoc.lessons.length}`);
+  console.log(`\n## U2.B1 load + scene, sequential, 30 runs each (host load at start: ${(await import('node:os')).loadavg().map((n) => n.toFixed(2)).join(' ')})`);
+  console.log(`40 lessons (${real.elements.length} elements): CanvasSession ${await seqA(30, () => canvasLoad(realText))}; today's Session ${await seqA(30, async () => (await scene(forty)).scene())}`);
+  console.log(`dev lessons (${devDoc.lessons.length} lessons, ${devDoc.elements.length} elements): CanvasSession ${await seqA(30, () => canvasLoad(devText))}; today's Session ${await seqA(30, async () => (await scene(db.boards.flatMap((b) => b.document.diagrams))).scene())}`);
+  console.log(`host load at end: ${(await import('node:os')).loadavg().map((n) => n.toFixed(2)).join(' ')}`);
 
   // ---- undo memory: Whiteboard keeps 100 whole-scene snapshots (arrays of element references) ----
   const gc = (globalThis as { gc?: () => void }).gc;
