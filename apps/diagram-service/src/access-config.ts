@@ -3,6 +3,8 @@ import { KeyObject } from 'node:crypto';
 import { resolve } from 'node:path';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { RESOLVE_PATH, isKeyId, signingKey } from '../../../libs/diagram-access/src';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { assertLoopbackUrl, isPublishableKey } from '../../../libs/service-auth/src';
 
 export interface AccessConfig {
   clerk: { publishableKey: string; secretKey: string; origin: string };
@@ -10,15 +12,7 @@ export interface AccessConfig {
 }
 
 /** Plain HTTP is accepted only to loopback, and only for the exact internal resolve path. */
-export function assertAccessUrl(value: string): URL {
-  const url = new URL(value);
-  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.username || url.password ||
-      url.pathname !== RESOLVE_PATH || value.includes('?') || value.includes('#')) throw new Error('Invalid access endpoint');
-  return url;
-}
-
-// The same shape @clerk/shared's isPublishableKey accepts; its subpath has no types under this app's module resolution.
-const isPublishableKey = (value: string) => /^pk_(test|live)_[A-Za-z0-9+/=]+$/.test(value) && Buffer.from(value.slice(8), 'base64').toString().endsWith('$');
+export const assertAccessUrl = (value: string): URL => assertLoopbackUrl(value, RESOLVE_PATH);
 
 /**
  * Everything protected routes need, validated before any of them is enabled; there is no partial or unauthenticated mode.

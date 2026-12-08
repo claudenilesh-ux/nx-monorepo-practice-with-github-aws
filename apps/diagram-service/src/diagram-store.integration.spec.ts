@@ -80,6 +80,9 @@ describe('fixture write guard', () => {
         ARRAY(SELECT p FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']) p WHERE has_table_privilege(c.oid, p)) AS granted
       FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace ORDER BY 1`;
     expect(tables).toEqual([
+      // V2.03 unit 05: the board tables follow the diagram pattern (no DELETE on the document, receipts pruned).
+      { name: 'Board', owner: false, granted: ['SELECT', 'INSERT'] },
+      { name: 'BoardSaveOperation', owner: false, granted: ['SELECT', 'INSERT', 'DELETE'] },
       { name: 'Diagram', owner: false, granted: ['SELECT', 'INSERT'] },
       // 13.06: markers read-only, quarantine not at all, versions insert-only.
       { name: 'DiagramDeletionQuarantine', owner: false, granted: [] },
@@ -91,7 +94,10 @@ describe('fixture write guard', () => {
     const updatable = await one.prisma.$queryRaw<{ name: string }[]>`
       SELECT c.relname || '.' || a.attname AS name FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
       WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace AND a.attnum > 0 AND NOT a.attisdropped AND has_column_privilege(c.oid, a.attnum, 'UPDATE') ORDER BY 1`;
-    expect(updatable.map((row) => row.name).sort()).toEqual(['Diagram.revision', 'Diagram.schemaVersion', 'Diagram.snapshot', 'Diagram.updatedAt', 'Diagram.updatedBy']);
+    expect(updatable.map((row) => row.name).sort()).toEqual([
+      'Board.document', 'Board.revision', 'Board.schemaVersion', 'Board.updatedAt', 'Board.updatedBy',
+      'Diagram.revision', 'Diagram.schemaVersion', 'Diagram.snapshot', 'Diagram.updatedAt', 'Diagram.updatedBy',
+    ]);
   });
   it('enforces the database constraints', async () => {
     const insert = (snapshot: string, version: number, revision: number, by: string) => fixture(one.prisma, (tx) => tx.$executeRaw`INSERT INTO "Diagram" VALUES (${projectId}::uuid, ${snapshot}::jsonb, ${version}::int, ${revision}::int, now(), now(), ${by})`);

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UserButton, useAuth, useClerk } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
@@ -18,6 +18,9 @@ import { SAVED_FEEDBACK_MS, useDiagram } from './use-diagram';
 import VersionHistory, { historyIcon, outcomeText, transientOutcome } from './version-history';
 import ShareDialog from './share-dialog';
 import WorkspaceShell, { ACCOUNT_APPEARANCE } from '../ui-v2/workspace-shell';
+import TutorWorkspace, { pruneBoards } from '../ui-v2/tutor-workspace';
+import { BoardApi } from '../ui-v2/board-api';
+import type { BoardState } from '../ui-v2/board-sync';
 import './access-state.css';
 import './diagram-persistence.css';
 
@@ -123,6 +126,8 @@ export default function Editor({
   const [componentsFailed, setComponentsFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  // V2: the open AI panel's body, where the tutor chat is placed
+  const [tutorPanel, setTutorPanel] = useState<HTMLDivElement | null>(null);
   const [narrowWorkspace, setNarrowWorkspace] = useState(false);
   const copilotToggle = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -178,6 +183,8 @@ export default function Editor({
     return () => document.removeEventListener('keydown', dismiss);
   }, [copilotOpen]);
   // The V2 mobile panel view hides the actions until it has closed, so V2 focuses them on the next frame.
+  // W3: signing out removes the temporary boards kept in this browser
+  useEffect(() => { if (isLoaded && !isSignedIn) pruneBoards(); }, [isLoaded, isSignedIn]);
   const refocus = (toggle: React.RefObject<HTMLButtonElement | null>) => { if (ui) requestAnimationFrame(() => toggle.current?.focus()); else toggle.current?.focus(); };
   const closeCopilot = () => { setCopilotOpen(false); refocus(copilotToggle); };
   const closeHistory = () => { setHistoryOpen(false); refocus(historyToggle); };
@@ -213,7 +220,10 @@ export default function Editor({
   const access = useProjectAccess(ready && rejectedIdentity !== identity ? identity : '', projectId,
     (id, signal) => client().detail(id, signal), () => rejectSession(identity));
   const selected = access.project;
-  const persistence = diagramOrigin();
+  // V2.03 W2: the V2 route shows the Magic Canvas, which React Flow diagram persistence does not save (unit 05 will).
+  const persistence = ui ? null : diagramOrigin();
+  // V2.03 unit 05 (B8): the V2 board is saved to the project where diagram persistence is on, on the same service.
+  const boardOrigin = ui ? diagramOrigin() : null;
   const activeIdentity = ready && rejectedIdentity !== identity ? identity : "";
   const [discard, setDiscard] = useState<Discard | null>(null);
   const diagram = useDiagram({
@@ -251,10 +261,16 @@ export default function Editor({
     return () => clearTimeout(timer);
   }, [diagram.historyOutcome]);
   const latestDiagram = useRef(diagram); latestDiagram.current = diagram;
+  const [boardState, setBoardState] = useState<BoardState | null>(null);
+  const boardUnsafe = useRef(false); boardUnsafe.current = !!boardState?.unsafe;
+  const boards = useMemo(() => boardOrigin && identity ? new BoardApi(boardOrigin, async () => {
+    const token = await getToken({ skipCache: true });
+    return currentIdentity.current === identity ? token : null;
+  }) : null, [boardOrigin, identity]);
   /** Runs an application navigation now, or after confirmation when it would lose edits or an unresolved save. */
   const leave = (proceed: () => void) => {
     const { unsafe, lifecycle } = latestDiagram.current;
-    if (unsafe) setDiscard({ lifecycle, proceed });
+    if (unsafe || boardUnsafe.current) setDiscard({ lifecycle, proceed });
     else proceed();
   };
   /** Like leave, for a navigation away from this workspace, which it gives up until the workspace is opened again. */
@@ -275,7 +291,7 @@ export default function Editor({
       if (event.navigationType !== "traverse") return;
       const key = event.destination.key;
       if (confirmedTraversal.current === key) { confirmedTraversal.current = null; return; }
-      if (!event.cancelable || !latestDiagram.current.unsafe || new URL(event.destination.url).pathname === window.location.pathname) return;
+      if (!event.cancelable || !(latestDiagram.current.unsafe || boardUnsafe.current) || new URL(event.destination.url).pathname === window.location.pathname) return;
       event.preventDefault();
       departRef.current((undo) => {
         confirmedTraversal.current = key;
@@ -592,6 +608,7 @@ export default function Editor({
   // 13.06: History only exists with persistence; every role that can read the project sees it.
   const showHistory = !!persistence && !!projectId && !!selected && access.status === "loaded" && diagram.phase === "ready";
   const panelOpen = copilotOpen || (historyOpen && showHistory);
+  const tutorOn = !!ui && !!projectId && !!selected;
   const toggleHistory = () => {
     if (historyOpen) { closeHistory(); return; }
     setCopilotOpen(false);
@@ -632,7 +649,10 @@ export default function Editor({
   const openCopilot = () => { if (narrowWorkspace) setSidebarOpen(false); setHistoryOpen(false); setCopilotOpen(true); };
   const titled = !!selected || !projectId;
   const projectName = selected?.name ?? 'Archloom';
-  const saveStatus = showSave && <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : pendingHistory?.state === "sending" ? (pendingHistory.kind === "create" ? "Creating version…" : "Restoring version…") : transientOutcome(diagram.historyOutcome) && diagram.historyOutcome ? <><Icon name="check" size="sm" aria-hidden="true" />{outcomeText[diagram.historyOutcome]}</> : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>;
+  // A1.7: a board that is not on the server says so until it is
+  const boardStatus = boardState?.status === "saving" ? "Saving…" : boardState?.status === "saved" ? <><Icon name="check" size="sm" aria-hidden="true" />Saved automatically</>
+    : boardState && ["error", "conflict", "rejected"].includes(boardState.status) ? "Not saved" : null;
+  const saveStatus = !showSave ? boardState && <span className="save-feedback" role="status">{boardStatus}</span> : <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : pendingHistory?.state === "sending" ? (pendingHistory.kind === "create" ? "Creating version…" : "Restoring version…") : transientOutcome(diagram.historyOutcome) && diagram.historyOutcome ? <><Icon name="check" size="sm" aria-hidden="true" />{outcomeText[diagram.historyOutcome]}</> : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>;
   const actions = <>
     {showHistory && <button ref={historyToggle} type="button" title="History" className="history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggleHistory}>{historyIcon} {navLabel("History")}</button>}
     {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence || ui ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>}
@@ -653,7 +673,7 @@ export default function Editor({
         maxWidth: "none",
       }}
     >
-      {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel" aria-label="AI Copilot" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></aside></>}
+      {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className={`copilot-panel${tutorOn ? ' v2-tutor-panel' : ''}`} aria-label={tutorOn ? 'AI tutor' : 'AI Copilot'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}>{tutorOn ? <><header><div><strong>AI tutor</strong><span>Ask, and it draws on the board</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI tutor" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></> : <><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></>}</aside></>}
       {historyOpen && showHistory && <VersionHistory diagram={diagram} writer={selected?.accessRole === "OWNER" || selected?.accessRole === "EDITOR"} onClose={closeHistory}
         onCreate={() => openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'create', name: '' })}
         onRestore={version => openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version })} />}
@@ -729,7 +749,13 @@ export default function Editor({
           style={{ height: "100%", display: "grid", placeItems: "center" }}
         >
           {projectId && selected && (access.status === 'loaded' || access.status === 'loading') ? (
-            persistence ? (
+            tutorOn && userId ? (
+              // V2.03: the Magic Canvas; one tutor session per user, project and role class (writer or viewer)
+              <div className="project-canvas-wrap v2-tutor-stage">
+                <TutorWorkspace key={`${identity}:${selected.id}`} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
+                  onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} boards={boards} onBoardState={setBoardState} />
+              </div>
+            ) : persistence ? (
               // A preview is separately loaded, read-only content: its canvas never reports a graph to the draft.
               <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}:${diagram.epoch}${preview ? `:${preview.versionId}:${preview.phase}` : ''}`} sidebarOpen={sidebarOpen} copilotOpen={panelOpen} blocked={copilotOpen && narrowWorkspace} editable={!preview && diagram.editable} appearance={ui} snapshot={preview?.version?.snapshot ?? diagram.draft} onGraph={preview ? undefined : (nodes, edges) => diagram.edit(diagram.epoch, nodes, edges)}>
                 {preview && <section className="preview-banner" aria-live="polite">
@@ -793,7 +819,7 @@ export default function Editor({
         }}
         onproject-submit={submit}
       />
-      {persistence && <Modal className="discard-dialog" project-dialog="" open={!!discarding} heading={discarding?.proceed === null ? "Discard and reload?" : "Leave without saving?"} onuic-close={() => setDiscard(null)}>
+      {(persistence || boardOrigin) && <Modal className="discard-dialog" project-dialog="" open={!!discarding} heading={discarding?.proceed === null ? "Discard and reload?" : "Leave without saving?"} onuic-close={() => setDiscard(null)}>
         <p slot="description">{discarding?.proceed === null
           ? "Your local draft will be replaced by the latest server version. The draft is kept until that version has loaded. If a save is still pending, reloading does not guarantee it is cancelled."
           : "Your unsaved changes will be discarded. If a save is still pending, leaving does not guarantee it is cancelled."}</p>

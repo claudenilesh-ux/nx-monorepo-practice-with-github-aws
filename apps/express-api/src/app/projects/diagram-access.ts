@@ -10,10 +10,13 @@ import { parseServicePublicKeys } from './notification-access-runtime';
 import { getAccessibleProject, ProjectError } from './projects.service';
 
 type Key = string | Buffer | KeyObject;
-type Options = { keys: Record<string, Key>; resolveRole: (userId: string, projectId: string) => Promise<string>; projectExists: (projectId: string) => Promise<boolean> };
+type Options = { keys: Record<string, Key>; resolveRole: (userId: string, projectId: string) => Promise<string>; projectExists?: (projectId: string) => Promise<boolean>; verify?: (token: string, keys: Record<string, Key>) => AccessRequest | null };
 
-/** Mounted at /internal/v1/diagram-access. Authenticates the Diagram Service before reading the body or any permission. */
-export function diagramAccessRouter({ keys, resolveRole, projectExists }: Options) {
+/**
+ * Mounted at /internal/v1/diagram-access. Authenticates the Diagram Service before reading the body or any permission.
+ * V2.03: also mounted at /internal/v1/tutor-access with the tutor-service's verifier and no /exists route.
+ */
+export function diagramAccessRouter({ keys, resolveRole, projectExists, verify = verifyDiagramToken }: Options) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -22,7 +25,7 @@ export function diagramAccessRouter({ keys, resolveRole, projectExists }: Option
     if (!encrypted && !(loopback(req.socket.localAddress) && loopback(req.socket.remoteAddress))) { res.sendStatus(403); return; }
     const auth = /^Bearer ([A-Za-z0-9_.-]+)$/i.exec(req.get('Authorization') || '');
     // Each path accepts only tokens of its own scope.
-    const bound = auth && (req.path === '/exists' ? verifyExistenceToken : verifyDiagramToken)(auth[1], keys);
+    const bound = auth && (req.path === '/exists' && projectExists ? verifyExistenceToken : verify)(auth[1], keys);
     if (!bound) { res.sendStatus(401); return; }
     res.locals.bound = bound;
     next();
@@ -44,7 +47,7 @@ export function diagramAccessRouter({ keys, resolveRole, projectExists }: Option
     res.json({ ...request, role, allowed: true });
   });
   /** 13.06 A5: whether the project exists at all, for the Diagram Service's reconciliation dry-run. No user, no role. */
-  router.post('/exists', async (req, res) => {
+  if (projectExists) router.post('/exists', async (req, res) => {
     let request: ExistenceRequest;
     try { request = validateExistenceRequest(req.body); } catch { res.sendStatus(400); return; }
     if ((res.locals.bound as ExistenceRequest).projectId !== request.projectId) { res.sendStatus(401); return; }
@@ -84,10 +87,11 @@ function assertKeysMatchProfile(keyIds: string[], env: NodeJS.ProcessEnv): 'isol
   return 'local';
 }
 
+export const fingerprint = (key: string) => verificationKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
+
 /** Diagram keys come from their own variable and may never repeat a Notification Service key. Empty means every call is rejected. */
 export function diagramPublicKeys(env: NodeJS.ProcessEnv): Record<string, string> {
   const keys = parseServicePublicKeys(env.DIAGRAM_SERVICE_PUBLIC_KEYS);
-  const fingerprint = (key: string) => verificationKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
   const notification = new Set(Object.values(parseServicePublicKeys(env.NOTIFICATION_SERVICE_PUBLIC_KEYS)).map(fingerprint));
   if (Object.values(keys).some((key) => notification.has(fingerprint(key)))) throw new Error('Diagram and Notification service keys must differ');
   assertKeysMatchProfile(Object.keys(keys), env);

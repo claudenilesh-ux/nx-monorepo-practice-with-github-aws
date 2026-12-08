@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "../../dist/out-tsc", "moduleResolution": "bundler", "types": ["jest", "node"] },
+  "include": ["jest.config.cts", "src/**/*.spec.ts", "src/**/*.d.ts"]
+}

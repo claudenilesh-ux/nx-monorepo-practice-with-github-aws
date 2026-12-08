@@ -1,0 +1,49 @@
+import { config } from 'dotenv';
+import { KeyObject } from 'node:crypto';
+import { resolve } from 'node:path';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { TUTOR_RESOLVE_PATH, isIsolatedKeyId, isKeyId, isLocalDevelopmentKeyId, signingKey } from '../../../libs/diagram-access/src';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { ClerkConfig, assertLoopbackUrl, isPublishableKey } from '../../../libs/service-auth/src';
+import { PROVIDERS, provider } from './ai/key';
+
+export interface TutorConfig {
+  host: string;
+  port: number;
+  clerk: ClerkConfig;
+  project: { url: string; key: KeyObject; keyId: string };
+}
+
+/**
+ * Everything the service needs, validated before it listens; there is no partial or unauthenticated mode. G2: local
+ * development only, Groq or Gemini (G2-A). Errors name the variable, never its value. Process variables win over .env.local.
+ * LLM_API_KEY may be missing: the AI routes then answer that the AI is not connected (rehearsal still works).
+ */
+export function loadTutorConfig(env: NodeJS.ProcessEnv = process.env, directory = resolve(process.cwd(), 'apps/tutor-service')): TutorConfig {
+  config({ path: resolve(directory, '.env.local'), processEnv: env, quiet: true });
+  if (env.NODE_ENV === 'production') throw new Error('tutor-service runs in local development only (NODE_ENV=production)');
+  // G2-A: Groq or Gemini, each at its one fixed URL; a key is never sent to the other company
+  if (env.LLM_PROVIDER && !Object.hasOwn(PROVIDERS, env.LLM_PROVIDER)) throw new Error('Invalid LLM_PROVIDER: groq or gemini');
+  const ai = provider(env), llmKey = env.LLM_API_KEY?.trim();
+  if (env.LLM_BASE_URL && env.LLM_BASE_URL !== PROVIDERS[ai]) throw new Error(`Invalid LLM_BASE_URL: only the ${ai} URL is allowed (G2)`);
+  if (llmKey && (ai === 'groq') !== llmKey.startsWith('gsk_')) throw new Error(`Invalid LLM_API_KEY: not a ${ai} key for LLM_PROVIDER=${ai}`);
+  if (ai === 'gemini' && !env.LLM_MODEL?.trim()) throw new Error('Missing LLM_MODEL: required with LLM_PROVIDER=gemini');
+  const required = (name: string) => {
+    const value = env[name];
+    if (!value?.trim()) throw new Error(`Missing ${name}`);
+    return value;
+  };
+  const checked = <T>(name: string, parse: (value: string) => T): T => {
+    const value = required(name);
+    try { return parse(value); } catch { throw new Error(`Invalid ${name}`); }
+  };
+  const must = (ok: boolean) => { if (!ok) throw new Error(); };
+  const publishableKey = checked('TUTOR_CLERK_PUBLISHABLE_KEY', (v) => { must(isPublishableKey(v)); return v; });
+  const secretKey = checked('TUTOR_CLERK_SECRET_KEY', (v) => { must(/^sk_(test|live)_\S+$/.test(v) && v.split('_')[1] === publishableKey.split('_')[1]); return v; });
+  const origin = checked('TUTOR_CORS_ORIGIN', (v) => { const u = new URL(v); must(['http:', 'https:'].includes(u.protocol) && u.origin === v); return v; });
+  const url = checked('TUTOR_ACCESS_URL', (v) => { assertLoopbackUrl(v, TUTOR_RESOLVE_PATH); return v; });
+  const keyId = checked('TUTOR_SIGNING_KEY_ID', (v) => { must(isKeyId(v) && !isIsolatedKeyId(v) && !isLocalDevelopmentKeyId(v)); return v; });
+  const key = checked('TUTOR_SIGNING_KEY', signingKey);
+  const port = env.PORT ? checked('PORT', (v) => { const n = Number(v); must(Number.isInteger(n) && n > 0 && n < 65536); return n; }) : 3004;
+  return { host: '127.0.0.1', port, clerk: { publishableKey, secretKey, origin }, project: { url, key, keyId } };
+}

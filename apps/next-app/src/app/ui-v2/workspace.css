@@ -164,3 +164,23 @@
   /* F5: History Retry and Dismiss keep the mobile touch target. */
   .v2-workspace .history-alert button { min-height: var(--touch-target); min-width: var(--touch-target); }
 }
+
+/* V2.03 unit 04: the Magic Canvas board fills the canvas card; the tutor chat fills the AI panel below its header. */
+.v2-workspace .v2-tutor-stage .tutor-board { border: 0; border-radius: 0; }
+/* The drawing tools start below the title and action cards, like the diagram edit controls. */
+.v2-workspace .v2-tutor-stage .tutor-dock { top: var(--edit-top); }
+/* The lib puts the properties card 52px below its dock (46px button + 6px gap); keep that under the moved dock (unit 06 V6). */
+.v2-workspace .v2-tutor-stage .tutor-props { top: calc(var(--edit-top) + 52px); max-height: calc(100% - var(--edit-top) - 128px); }
+/* The board notice is a small card at the bottom right, one row above the zoom bar, clear of lesson titles (top left) and the tools
+   (unit 06 V2; same specificity as the .diagram-notice rule it overrides). */
+.v2-workspace .v2-tutor-stage .v2-tutor-notice { top: auto; left: auto; right: var(--inset); bottom: calc(var(--inset) + var(--card) + var(--shell-gap)); max-width: min(50%, 320px); text-align: left;
+  background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2); }
+.v2-workspace .v2-tutor-panel { overflow: hidden; }
+.v2-workspace .v2-tutor-slot { flex: 1; min-height: 0; display: flex; }
+/* V2.03 unit 05: board save notices (conflict, refused) and the browser-board offer reuse the 13.05 card and overlay. */
+.v2-workspace .v2-board-card { z-index: 2; }
+.v2-workspace .v2-board-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.v2-workspace .v2-board-action { min-height: var(--control-height); padding: 0 var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: inherit; cursor: pointer; }
+.v2-workspace .v2-board-action:hover { background: var(--bg-hover); }
+.v2-workspace .v2-board-action.primary { background: var(--accent-primary); border-color: transparent; color: var(--text-on-accent); }
+.v2-workspace .v2-board-action.primary:hover { background: var(--accent-hover); }
