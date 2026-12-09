@@ -42,3 +42,7 @@ it('rewords auth-chain refusals for the canvas and reports them; passes the AI\'
   expect(await (await reply(502, { error: 'The AI is busy.' })).json()).toEqual({ error: 'The AI is busy.' });
   expect(seen).toEqual([[429, 'RATE_LIMITED'], [403, 'FORBIDDEN']]);
 });
+
+it('C1 Q5: a 504 from the tutor says the AI took too long and nothing changed', () => {
+  expect(refusalText(504)).toBe('The AI took too long to answer. Nothing was changed. Try again.');
+});

@@ -46,3 +46,18 @@ node /tmp/c1-harness/server.mjs   # then open http://127.0.0.1:8766/?fixture=emp
 
 Integrated, authenticated evidence and the real-shell visual screenshots are in `integrated/` (added by the integrated
 acceptance run).
+
+## `integrated-unauth/` — real production build, no signed-in user (2026-12-09)
+
+Production build of `next-app`, `tutor-service`, `diagram-service`, `express-api` (6 Nx tasks, exit 0). `next start` on
+3000 with the preview flags on, then off; `tutor-service` from `dist` with no provider key (no AI call possible). Isolated
+Compose project `archloom-c1acc` (own containers, volumes `archloom-c1acc-*`, ports 55440/56379/59092; override in
+`compose.c1acc.override.yaml`, which also renames the volumes that `compose.yaml` pins by name) started healthy; the shared
+`nx-learning-*` containers and volumes were not touched.
+
+- `unauth-flag-on.txt`, `unauth-flag-off.txt`: `/`, `/editor`, `/editor/<id>`, `/ui-v2/editor` → 307 to `/sign-in` in
+  both flag states; `/sign-in` 200. Every tutor route (`lesson`, `answer`, `reference`, `speech`), with no token and with
+  a forged bearer token → 401 `UNAUTHORIZED`; `ai_usage` lines 0.
+
+Not covered here (needs a signed-in user in the isolated Chrome DevTools MCP browser, which did not connect): the
+authenticated F1–F13 run, role checks, R16 in the real shell and the real-shell screenshots.

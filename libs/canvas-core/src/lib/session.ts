@@ -82,8 +82,10 @@ const PREVIEW_STEP = 300; // a new story is built as a quick silent preview; Pla
 // the style and an explicit picture. Never the chat history, tutor memory (prefs, notes, design) or any board.
 export type StoryRequest = { brief: string; source?: string; style?: string; shape?: PageShape; image?: string };
 export const MAX_STORY_SOURCE = 4000;
+/** The chat line a story request leaves; Retry/Edit on it would ask the chat, so the UI offers neither. */
+export const STORY_LABEL = "Create visual story: ";
 export const storyBody = (r: StoryRequest, rehearse = false) => {
-  const style = r.style && r.style in STYLES ? r.style : undefined, source = r.source?.trim().slice(0, MAX_STORY_SOURCE);
+  const style = r.style && Object.hasOwn(STYLES, r.style) ? r.style : undefined, source = r.source?.trim().slice(0, MAX_STORY_SOURCE);
   return { purpose: "story" as const, question: r.brief.trim(), ...(source && { source }), ...(r.image && { image: r.image }),
     ...(style === "creative" ? { creative: true } : style && { style }), ...(rehearse && { rehearse: true }) };
 };
@@ -380,7 +382,7 @@ export class Session {
     this.busy = true; this.creative = r.style === "creative";
     this.requestBase(); // CanvasSession: the document this story is based on (G2); its contents are not sent
     const reply: Msg = { role: "tutor", text: "" };
-    this.messages.push({ role: "user", text: `Create visual story: ${brief || (r.image ? "from my picture" : "from the answer")}`, ...(r.image && { image: r.image }) }, reply);
+    this.messages.push({ role: "user", text: `${STORY_LABEL}${brief || (r.image ? "from my picture" : "from the answer")}`, ...(r.image && { image: r.image }) }, reply);
     this.changed();
 
     const queue: Obj[] = [];

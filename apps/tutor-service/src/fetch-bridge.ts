@@ -50,7 +50,7 @@ export function bridge(handler: Handler, { limit, tooLarge, deadline, timedOut, 
     const pending = operation.run(op, () => handler(new Request(`http://tutor-service${req.originalUrl}`, {
       method: 'POST', body: Buffer.concat(chunks), signal: abort.signal, headers: type ? { 'content-type': type } : {},
     })));
-    const response = await Promise.race([pending, expired]).catch((error) => { clearTimeout(timer); throw error; });
+    const response = await Promise.race([pending, expired]).catch((error) => { finish('error', 500); throw error; });
     if (response === TIMEOUT) {
       void pending.then((late) => late.body?.cancel(), () => undefined); // the late result is never sent
       finish('timeout', 504); timedOut(res); return;

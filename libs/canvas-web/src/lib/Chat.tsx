@@ -4,7 +4,7 @@
 // shows exactly what is sent. A picture can start a story there, or (ticked) be read as a design reference; a video is
 // always a design reference, sent as a few still frames.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { STYLES, answerSource, blocks, type PageShape, type Session, type StoryRequest } from "@nx-learning/canvas-core";
+import { STORY_LABEL, STYLES, answerSource, blocks, type PageShape, type Session, type StoryRequest } from "@nx-learning/canvas-core";
 import { Steps } from "./Waiting";
 import Parts from "./Parts";
 import { readDoc, recordVoice, shrinkImage, stopSpeaking, transcribe, videoFrames } from "./platform";
@@ -117,7 +117,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             <div className="tutor-msg-acts">
               <button type="button" aria-label="Copy" title={copied === i ? "Copied" : "Copy"} onClick={() => void navigator.clipboard?.writeText(m.text).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1500); })}>
                 {copied === i ? <Icon d="M5 12.5l4.5 4.5L19 7" /> : <Icon d={COPY} />}</button>
-              {!disabled && <> {/* both ask again, so a learner who cannot ask gets Copy only */}
+              {!disabled && !m.text.startsWith(STORY_LABEL) && <> {/* both ask again (not on a story request: that would ask the chat), so a learner who cannot ask gets Copy only */}
                 <button type="button" aria-label="Edit" title="Edit" disabled={busy} onClick={() => { setText(m.text); input.current?.focus(); }}><Icon d={EDIT} /></button>
                 <button type="button" aria-label="Retry" title="Ask again" disabled={busy} onClick={() => void session.ask(m.text, m.image)}><Icon d={RETRY} /></button>
               </>}
