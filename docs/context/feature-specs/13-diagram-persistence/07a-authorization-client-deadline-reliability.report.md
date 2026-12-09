@@ -5,10 +5,10 @@
 - Spec path: `docs/context/feature-specs/13-diagram-persistence/07a-authorization-client-deadline-reliability.spec.md`
 - Approved spec commit SHA / approval reference: `fcb8f293fecea8c7461788ebe17cc4cdd058b792` (blob `da2338d07704b6b05421ec8e9ed2d2d42ad640ca`), PR #54 merged `a7e59d6f938f447b9ac59b95e888b1553dca8f00`
 - Integration branch and base SHA: originally `dev` at `e15fb63c2fc41e5ab5c9883bbfae44af02b2dd4e` (PR #53 merged); ported 2026-12-09 to `dev` at `2a07844e1c825bb49a1fcd283da28d873f64ef61` (PR #56 merged, which moved the client to `libs/service-auth` in `900caea`)
-- Feature branch / PR: `fix/service-auth-access-deadline` (fresh from `origin/dev` `2a07844`), local commit only; no push or PR. The original uncommitted tree on `fix/diagram-access-deadline` (worktree `nx-learning-1307a`, base `e15fb63`) is superseded and left untouched
+- Feature branch / PR: `fix/service-auth-access-deadline` (fresh from `origin/dev` `2a07844`), implementation `6a70547`; pushed with developer approval 2026-12-09, PR #57 against `dev`. The original uncommitted tree on `fix/diagram-access-deadline` (worktree `nx-learning-1307a`, base `e15fb63`) is superseded and left untouched
 - Tested implementation SHA (or exact tested tree/diff before commit): base `2a07844` plus the ported tree, committed unchanged; `libs/service-auth/src/access-client.ts` blob `31337dcbb98def46367e55140028c7932ee18642`, `apps/diagram-service/src/access-client.spec.ts` blob `2b5a1bd6b6365781ad46605b103a07c2b7db6706` (identical to the original); verified 2026-12-09 with worktree-local dependencies (`npm ci`, lockfile unchanged). Original verification: base `e15fb63`, `access-client.ts` blob `02c17aac7149b0d456043f69fd9aa959ec674c49`, 2026-12-07
 - Report-only commit, if applicable: none
-- Implementation status: COMPLETE locally (D15 isolated-database suites PASS on a disposable PostgreSQL instance, 2026-12-09); hosted CI and independent STRICT review pending publication approval
+- Implementation status: COMPLETE locally (D15 isolated-database suites PASS on a disposable PostgreSQL instance, 2026-12-09); hosted CI PASS on PR #57 (run 48268964395: Quality checks, Secret scan, Archloom CI gate; CodeRabbit skipped, non-default base); independent STRICT review pending
 - Acceptance: PENDING
 
 ## Port to `libs/service-auth` (2026-12-09)
@@ -83,7 +83,7 @@ Inferred, not proven: the transport's abort handling does not reliably tear down
 | D14 | PASS (audit) | See below. One additional defect confirmed (reconciliation); separate approval required |
 | D15 | PASS | 2026-12-09 on the port: typecheck, lint, build and unit tests PASS for diagram-service, tutor-service, service-auth and next-app; database profile 21/21 suites, 489/489 tests on a disposable PostgreSQL instance matching this source's migrations (see Port section). History: 2026-12-07 database suites not run. 2026-12-08: Docker 29.9.3 healthy; API-role identity and privileges verified read-only; `archloom_diagrams_test` also holds the approved Magic Canvas V2.03 migration `20261207120000_board_persistence` (checksum confirmed), so it does not match this source's schema and its privilege inventory test would fail. A disposable instance matching this revision is proposed and awaits approval |
 | D16 | PASS | No ordinary infrastructure, credential, grant, migration or email action; loopback fixtures only |
-| D17 | PARTIAL | Local: scoped diff, `git diff --check`, gitleaks v8.30.0 (the CI version) on every changed and new file (2026-12-07) and on the full branch snapshot (2026-12-09), policy tests. Hosted CI and independent STRICT review NOT RUN (publication not authorized) |
+| D17 | PARTIAL | Hosted CI PASS on PR #57 (run 48268964395). Independent STRICT review NOT RUN. Local: scoped diff, `git diff --check`, gitleaks v8.30.0 (the CI version) on every changed and new file (2026-12-07) and on the full branch snapshot (2026-12-09), policy tests. Hosted CI and independent STRICT review NOT RUN (publication not authorized) |
 | D18 | PASS (pending review) | This report, architecture, tracker, index |
 
 ## Verification
@@ -191,13 +191,14 @@ The 5 s failure was NOT reproduced (also not in 10 consecutive runs of the Jest 
 - RESOLVED 2026-12-09: isolated-database suites PASS on a disposable instance. Earlier (2026-12-08): The shared `archloom_diagrams_test` carries the Magic Canvas Board schema and is preserved unchanged. Needs approval for a disposable PostgreSQL instance with this source's two migrations and test grants. The copied cleanup-role test credential is stale (`28P01`). No database tests run; no database writes.
 - RESOLVED 2026-12-09: the client moved to `libs/service-auth` (`900caea`, in `dev`); the fix is ported there on `fix/service-auth-access-deadline`.
 - `reconciliation.ts` has the same stalled-body defect; proposed as 13.07b, needs specification approval.
-- D17: hosted CI and STRICT independent review pending.
+- D17: hosted CI PASS (PR #57); STRICT independent review pending.
 - Timing assertions are load sensitive, and one earlier delayed closure is unexplained (see load sensitivity).
 - Root cause inferred only; GC-dependent transport behavior is specific to Node 22.23.2 / undici 6.28.0 as tested.
 
 ## Documentation and handoff
 
 - Tracker rows updated: section 3Q
-- Next proposed unit: authorize publication (push, PR, hosted CI) and STRICT review of 13.07a; 13.07b (approved specification) is implemented locally on a branch stacked on this one; then the 13A.02 corrective continuation
+- Integration rehearsal (2026-12-09): `6a70547` and the stacked 13.07b `7563e79` merge cleanly into the U5 checkpoint `034bf62`; on that merged tree the full diagram-service suite with the database profile on a disposable instance passed 562 of 563 (the one failure is the new, previously unrun U6.B1 large-board timing test, unrelated to this change).
+- Next proposed unit: STRICT review and merge of PR #57; 13.07b (approved specification) is implemented locally on a branch stacked on this one; then the 13A.02 corrective continuation
 - Ready for technical review: YES (after publication authorization)
 - Developer acceptance / merge authorization: PENDING
