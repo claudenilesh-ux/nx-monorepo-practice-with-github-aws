@@ -4,9 +4,9 @@
 - Filename: `07b-reconciliation-client-deadline-reliability.report.md`
 - Spec path: `docs/context/feature-specs/13-diagram-persistence/07b-reconciliation-client-deadline-reliability.spec.md` (approved, PR #55)
 - Integration branch and base SHA: implemented on `dev` `2a07844` stacked on the 13.07a commit `6a70547`; after 13.07a merged (PR #57, `2c4cd1a`, 2026-12-09) rebased onto `dev` `2c4cd1a79b728ba2a8f24cdd1e130f6f691f46b8`. The rebase changed documentation only: every non-doc file of the branch is byte-equal to the verified `7563e79`, and `dev`'s `libs/service-auth` and `apps/diagram-service/src` equal `6a70547`'s, so the code tested here is the code on the new base
-- Feature branch / PR: `fix/reconciliation-client-deadline` (the spec's proposed name), local commit only; no push or PR
-- Tested implementation: the committed tree of this branch; blobs listed in `07b-evidence/existence-measurements.txt`; verified 2026-12-09 with worktree-local dependencies (`npm ci`, lockfile unchanged), Node v22.23.2
-- Implementation status: COMPLETE locally; hosted CI, independent STRICT review and the spec's prerequisite gate (13.07a accepted and merged) are open
+- Feature branch / PR: `fix/reconciliation-client-deadline` (the spec's proposed name), PR #58 to `dev`
+- Tested implementation: the committed tree of this branch. The probe matrix in `07b-evidence/existence-measurements.txt` ran on `libs/service-auth/src/access-client.ts` blob `02946ff`; the corrective commit `12606f0` changed it to `d00c4ed` (fallback on a synchronous throw), which is covered by the Jest suites and the STRICT re-review mutations only, not by a probe rerun; verified 2026-12-09 with worktree-local dependencies (`npm ci`, lockfile unchanged), Node v22.23.2
+- Implementation status: COMPLETE; prerequisite 13.07a merged (`2c4cd1a`); hosted CI passed on `12606f0`; independent STRICT re-review of `12606f0`: PASS WITH NITS (these two report lines), fixed here
 - Acceptance: PENDING
 
 ## Objective and actual result
