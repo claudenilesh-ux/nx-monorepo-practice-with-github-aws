@@ -212,6 +212,8 @@ interface StoreOptions {
   onChange: (state: BoardState) => void;
   onUnauthorized: () => void;
   onAccessLost: () => void;
+  /** F10: a write was refused as read only (LEGACY: the project is edited on the canvas now); nothing more is sent. */
+  onReadOnly?: (state?: string) => void;
   /** A1.6: a unit 04 browser board to save to the project (its text); both documents start from it. */
   upload?: string;
   /** A1.6: called once both documents of the upload are confirmed by the server. */
@@ -243,7 +245,7 @@ export class SessionStore implements Store {
       saved: upload === undefined && loaded.document ? canonical(loaded.document) : null,
       onChange: () => options.onChange(this.state),
       onCommitted: () => { this.committed.add(name); if (this.committed.size === 2) options.onUploaded?.(); },
-      onUnauthorized: options.onUnauthorized, onAccessLost: options.onAccessLost,
+      onUnauthorized: options.onUnauthorized, onAccessLost: options.onAccessLost, onReadOnly: options.onReadOnly,
     });
     this.board = doc('board', board, options.writer);
     // Everyone who can open the project keeps their own conversation.
