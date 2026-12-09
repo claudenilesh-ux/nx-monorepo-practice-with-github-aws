@@ -13,7 +13,7 @@
 
 ## Port to `libs/service-auth` (2026-12-09)
 
-`900caea` (V2.03 unit 03, T1) extracted the client into `libs/service-auth/src/access-client.ts` as `resolveServiceAccess(request, { url, sign, timeoutMs })`; the Diagram Service keeps `resolveDiagramAccess` as a one-line wrapper and tutor-service uses the same function. The fix was applied to the library unchanged in substance: `url()` and `sign()` replace the former inline `assertAccessUrl` and `signDiagramToken` calls inside the owned deadline. The 68-test `access-client.spec.ts` was copied byte for byte (same blob) and exercises the library through the wrapper.
+`900caea` (V2.03 unit 03, T1) extracted the client into `libs/service-auth/src/access-client.ts` as `resolveServiceAccess(request, { url, sign, timeoutMs })`; the Diagram Service keeps `resolveDiagramAccess` as a one-line wrapper and tutor-service uses the same function. The developer approved the port into the shared library as decision D5 (2026-12-09); it therefore changes tutor-service's access check too (same function, same outcomes). The fix was applied to the library unchanged in substance: `url()` and `sign()` replace the former inline `assertAccessUrl` and `signDiagramToken` calls inside the owned deadline. The 68-test `access-client.spec.ts` was copied byte for byte (same blob) and exercises the library through the wrapper.
 
 | Check (2026-12-09, Node v22.23.2) | Result |
 |---|---|
@@ -30,11 +30,11 @@ Disposable D15 instance: container `archloom-1307a-d15` (`postgres:17`, data on 
 
 A stalled response body kept `resolveDiagramAccess` pending past its 2 s deadline and left the request open. The fix is in `access-client.ts`: an owned timer and `AbortController` replace `AbortSignal.timeout()`, the caller is released at the deadline, and the body reader is cancelled (not awaited) before the controller aborts. Authorization contracts, outcome types, the 1,024-byte limit and the single-attempt, no-cache behavior are unchanged.
 
-Not done: no change to `reconciliation.ts` or `app-origin.ts` (see audit; reconciliation shows the same defect, correction proposed as 13.07b and awaiting specification approval); isolated-database integration tests blocked.
+Not done here: no change to `reconciliation.ts` or `app-origin.ts` (see audit). Reconciliation's existence check has the same defect and is corrected separately as 13.07b. Isolated-database suites: PASS on a disposable instance (D15, port section above).
 
 ## Files created, modified or deleted
 
-- `apps/diagram-service/src/access-client.ts` (since the port: `libs/service-auth/src/access-client.ts`) — owned deadline timer and controllers, observed late settlement, body cancelled first, reader lock released on every exit, an aborted body rejected even if its bytes parse, `readJson(response, signal?)` (optional signal; existing callers unaffected), non-awaited body discard for unexpected statuses.
+- `libs/service-auth/src/access-client.ts` (before the port the same change was in `apps/diagram-service/src/access-client.ts`, which this PR does not change; it is now a one-line wrapper) — owned deadline timer and controllers, observed late settlement, body cancelled first, reader lock released on every exit, an aborted body rejected even if its bytes parse, `readJson(response, signal?)` (optional signal; existing callers unaffected), non-awaited body discard for unexpected statuses.
 - `apps/diagram-service/src/access-client.spec.ts` — added 24 tests (44 existing untouched, 68 total): stalled and dripping bodies under forced GC with server-side closure; no-headers, unexpected-status and mid-body-reset closure; 20 concurrent stalled calls plus a healthy follow-up; late complete reply; never-ending oversize body; deadline timer cleared on four exit paths; `readJson` abort, pending and rejecting source cancellation, reader-lock release on seven exits, rejection of an aborted body whose bytes parse, and UTF-8 byte accounting.
 - `docs/context/architecture.md`, `docs/context/progress-tracker.md` (section 3Q), `docs/context/feature-specs/README.md` — status and findings.
 - `docs/context/feature-specs/13-diagram-persistence/07a-evidence/` — sanitized probes (`probe.cjs`, `recprobe.cjs`, `originprobe.cjs`, `sameorigin.cjs`, `timing.cjs`, `entry.ts`), `access-client-measurements.txt`, `adjacent-audit.txt`.
@@ -67,7 +67,7 @@ Inferred, not proven: the transport's abort handling does not reliably tear down
 
 | ID | Status | Evidence |
 |---|---|---|
-| D1 | PASS | Spec blob `da2338d`, base `e15fb63` (0 ahead/behind), PRs #53 and #54 merged, PR #52 head still `1d3625f`; task policy: path floor FAST_TRACK, risk HIGH → STRICT (`task-policy.mjs`) |
+| D1 | PASS | Spec blob `da2338d`; original base `e15fb63` (0 ahead/behind), port base `origin/dev` `2a07844` (2026-12-09), PRs #53 and #54 merged, PR #52 head still `1d3625f`; task policy: path floor FAST_TRACK, risk HIGH → STRICT (`task-policy.mjs`) |
 | D2 | PASS | Reproduced on unchanged code: 1/10 and 10/10 pending, 0/10 server closures; on 2026-12-06, 4 of the then-new Jest tests also failed on the unchanged client (tests added 2026-12-07 were not run against it). 301 s tail not reproduced (limit documented) |
 | D3 | PASS | Existing signing test (400 ms signing in a 600 ms budget → UNAVAILABLE in 580–900 ms) and 2 s default tests pass; timer starts at entry |
 | D4 | PASS | Existing test "sends nothing when the deadline passed" (0 requests) |
@@ -79,14 +79,17 @@ Inferred, not proven: the transport's abort handling does not reliably tear down
 | D10 | PASS | Existing "never caches" test; exactly one request per call in every scenario |
 | D11 | PASS (finite) | 10 sequential and 20 concurrent stalled calls: no unhandled rejections; after the settle window the only active resources were the probe's own listener and timers. Not an unlimited-load claim |
 | D12 | PASS (finite) | Server saw closures equal to requests in the final matrix; sequential timing: close within 0-9 ms of caller completion, 0 open after the 30 s window; 10/10 healthy same-origin follow-ups and 30/30 healthy calls alongside cancelled ones ALLOWED. One earlier >5 s closure remains unexplained (below) |
-| D13 | PASS (unit level) | Full diagram-service Jest run includes the route authorization tests: 392 passed, 55 skipped; route and response contracts unchanged. No browser run (backend-only change) |
+| D13 | PASS (unit level) | Full diagram-service Jest run includes the route authorization tests: after the port 426 passed, 63 skipped without the DB profile, 489/489 with it (before the port, 2026-12-07: 392 passed, 55 skipped); route and response contracts unchanged. No browser run (backend-only change) |
 | D14 | PASS (audit) | See below. One additional defect confirmed (reconciliation); separate approval required |
 | D15 | PASS | 2026-12-09 on the port: typecheck, lint, build and unit tests PASS for diagram-service, tutor-service, service-auth and next-app; database profile 21/21 suites, 489/489 tests on a disposable PostgreSQL instance matching this source's migrations (see Port section). History: 2026-12-07 database suites not run. 2026-12-08: Docker 29.9.3 healthy; API-role identity and privileges verified read-only; `archloom_diagrams_test` also holds the approved Magic Canvas V2.03 migration `20261207120000_board_persistence` (checksum confirmed), so it does not match this source's schema and its privilege inventory test would fail. A disposable instance matching this revision is proposed and awaits approval |
 | D16 | PASS | No ordinary infrastructure, credential, grant, migration or email action; loopback fixtures only |
-| D17 | PARTIAL | Hosted CI PASS on PR #57 (run 48268964395). Independent STRICT review NOT RUN. Local: scoped diff, `git diff --check`, gitleaks v8.30.0 (the CI version) on every changed and new file (2026-12-07) and on the full branch snapshot (2026-12-09), policy tests. Hosted CI and independent STRICT review NOT RUN (publication not authorized) |
+| D17 | PASS | Hosted CI PASS on PR #57 (run 48268964395: Quality checks, Secret scan, CI gate). Independent STRICT review of exact revision `62ed1b1` against `origin/dev` `2a07844` (2026-12-09): **PASS WITH NITS**, no blocking defect; reviewer reran the suite (68/68; 18 fail on the base library) and three mutations (see review history). Local: scoped diff, `git diff --check`, gitleaks v8.30.0 on every changed and new file (2026-12-07) and on the full branch snapshot (2026-12-09), policy tests |
 | D18 | PASS (pending review) | This report, architecture, tracker, index |
 
 ## Verification
+
+Original run, 2026-12-07, before the port (base `e15fb63`); the post-port results are in the port section above.
+
 
 | Check | Command | Result |
 |---|---|---|
@@ -184,6 +187,7 @@ The 5 s failure was NOT reproduced (also not in 10 consecutive runs of the Jest 
 
 - PR #54 (this specification): merged 2026-12-06 09:20:40 UTC, hosted CI passed, no native independent review before merge; the developer accepted this publication exception without reverting. The original review is not marked PASS. The 13.07a STRICT implementation review must cover both the specification and the implementation.
 - PR #53 (13A.02 transport amendment A1): merged 2026-12-06 09:42:31 UTC as `e15fb63`; CI run `47634543033` completed successfully, gate passed 09:46:29 UTC after the merge; no native independent review; developer accepted the exception. The 13A.02 STRICT corrective review must cover both amendment and implementation.
+- 13.07a STRICT implementation review (2026-12-09): independent reviewer, exact revision `62ed1b1`, own detached worktree (removed afterwards). Verdict PASS WITH NITS. Mutation checks: removing the post-loop `signal?.aborted` check fails 1 test; `readJson` without a signal fails the 3 GC stall tests; swapping the abort order still passes (finding 1). Read checks: timer set before `ask()`; nothing awaits after the second `assertInTime`, so no late ALLOWED/FORBIDDEN/NOT_FOUND; every error path swallowed (never throws, no unhandled rejection); `url()`/`sign()` throws give UNAVAILABLE; lock released after reads settle; byte count unchanged; fail-closed behaviour unchanged; callers' signatures unchanged. No secrets or private data in diff or evidence. This review also covers the specification (PR #54 exception above).
 - Neither exception changes repository review policy. PR #52 (`1d3625f`, BLOCKED / ARCHITECTURE_DECISION_REQUIRED) was not touched; its correction budget remains 0 of 3 and its D18 is not marked passed.
 
 ## Remaining issues
@@ -191,7 +195,7 @@ The 5 s failure was NOT reproduced (also not in 10 consecutive runs of the Jest 
 - RESOLVED 2026-12-09: isolated-database suites PASS on a disposable instance. Earlier (2026-12-08): The shared `archloom_diagrams_test` carries the Magic Canvas Board schema and is preserved unchanged. Needs approval for a disposable PostgreSQL instance with this source's two migrations and test grants. The copied cleanup-role test credential is stale (`28P01`). No database tests run; no database writes.
 - RESOLVED 2026-12-09: the client moved to `libs/service-auth` (`900caea`, in `dev`); the fix is ported there on `fix/service-auth-access-deadline`.
 - `reconciliation.ts` has the same stalled-body defect; proposed as 13.07b, needs specification approval.
-- D17: hosted CI PASS (PR #57); STRICT independent review pending.
+- D17: hosted CI PASS (PR #57); STRICT independent review PASS WITH NITS (2026-12-09). Tracked, non-blocking: (1) the body-before-controller abort order (L60-63) is not guarded by a test: the swapped order still passes 68/68, so the 1-in-20 concurrent improvement recorded on 2026-12-07 rests on the probe only; (2) no tutor-service test calls `resolveServiceAccess` itself (only the type is imported); (3) the timing assertions are load sensitive by design and may flake on a busy CI runner (one re-run allowed); (4) five tests also pass on the base code (late reply, no headers, unexpected status with endless body, mid-body reset, oversize endless body): regression guards, not proof of the fix; (5) an invalid `timeoutMs` (NaN, negative, above 2^31-1) now gives a ~1 ms timer (UNAVAILABLE) instead of a TypeError; still fail closed, no caller passes one.
 - Timing assertions are load sensitive, and one earlier delayed closure is unexplained (see load sensitivity).
 - Root cause inferred only; GC-dependent transport behavior is specific to Node 22.23.2 / undici 6.28.0 as tested.
 
