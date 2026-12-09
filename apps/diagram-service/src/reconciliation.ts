@@ -6,7 +6,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { EXISTS_PATH, isProjectId, signExistenceToken } from '../../../libs/diagram-access/src';
-import { readJson } from './access-client';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { discard, readJson, withDeadline } from '../../../libs/service-auth/src';
 import { AccessConfig, assertAccessUrl } from './access-config';
 import { LOCK_NAMESPACE, guardedTransaction } from './diagram-store';
 import { PrismaClient } from './generated/client';
@@ -15,20 +16,28 @@ import { Identity } from './probe';
 export type Existence = 'EXISTS' | 'MISSING' | 'UNCERTAIN';
 export type ExistenceCheck = (projectId: string) => Promise<Existence>;
 
-/** Never throws; anything but an exact { projectId, exists: boolean } for this project within the deadline is UNCERTAIN. */
+/**
+ * Never throws; anything but an exact { projectId, exists: boolean } for this project, validated within the deadline, is
+ * UNCERTAIN. 13.07b: one deadline from entry (default 2,000 ms) covers validation, signing, transport, body and response
+ * validation, with the 13.07a owned timer and body/transport cancellation (`withDeadline`), so a stalled body cannot keep
+ * the caller or the request open and a late answer, negative or positive, is never accepted.
+ */
 export async function projectExistence(projectId: string, options: AccessConfig['project'] & { timeoutMs?: number }): Promise<Existence> {
-  try {
+  return withDeadline<Existence>(options.timeoutMs ?? 2000, 'UNCERTAIN', async ({ transport, body, assertInTime }) => {
     const url = new URL(EXISTS_PATH, assertAccessUrl(options.url));
+    const token = signExistenceToken({ projectId }, options.key, options.keyId);
+    assertInTime();
     const response = await fetch(url, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(options.timeoutMs ?? 2000),
-      headers: { authorization: `Bearer ${signExistenceToken({ projectId }, options.key, options.keyId)}`, 'content-type': 'application/json' },
+      method: 'POST', redirect: 'error', signal: transport,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ projectId }),
     });
-    if (response.status !== 200) { await response.body?.cancel(); return 'UNCERTAIN'; }
-    const data = await readJson(response);
+    if (response.status !== 200) { discard(response.body); return 'UNCERTAIN'; }
+    const data = await readJson(response, body);
+    assertInTime();
     if (Object.keys(data).length !== 2 || data.projectId !== projectId || typeof data.exists !== 'boolean') return 'UNCERTAIN';
     return data.exists ? 'EXISTS' : 'MISSING';
-  } catch { return 'UNCERTAIN'; }
+  });
 }
 
 export interface DryRun { checked: number; exists: number; missing: string[]; uncertain: string[] }
