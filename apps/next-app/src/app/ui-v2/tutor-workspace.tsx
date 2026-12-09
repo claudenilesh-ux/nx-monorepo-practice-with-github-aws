@@ -17,12 +17,13 @@ import { SessionStore, type BoardState, type Loaded } from './board-sync';
 export const BOARD_PREFIX = 'archloom.v2.board:';
 export const boardKey = (userId: string, projectId: string) => `${BOARD_PREFIX}${userId}:${projectId}`;
 
-/** Removes every saved board in this browser except the given user's (all of them when no user is given). */
+/** U5: the canvas route's tutor memory and unsaved drafts (canvas-workspace CANVAS_PREFIX, canvas-sync DRAFT_PREFIX; literals, as canvas-workspace imports this module). */
+const PRUNED = [BOARD_PREFIX, 'archloom.v2.canvas:', 'archloom.v2.canvas-draft:'];
+/** Removes every saved board, canvas memory and canvas draft in this browser except the given user's (all of them when no user is given). */
 export function pruneBoards(keepUserId?: string) {
   try {
-    const keep = keepUserId ? `${BOARD_PREFIX}${keepUserId}:` : null;
     const stale = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '')
-      .filter((key) => key.startsWith(BOARD_PREFIX) && !(keep && key.startsWith(keep)));
+      .filter((key) => PRUNED.some((prefix) => key.startsWith(prefix) && !(keepUserId && key.startsWith(`${prefix}${keepUserId}:`))));
     for (const key of stale) localStorage.removeItem(key);
   } catch { /* storage blocked: nothing was saved either */ }
 }

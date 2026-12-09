@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ShareDialog from '../src/app/editor/share-dialog';
 import { ProjectsApiError } from '../src/app/editor/projects-api';
 
@@ -70,4 +70,38 @@ it('copies the project URL without granting access and reports success or failur
   expect(api.grant).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Copy link'));
   expect(await screen.findByText('Unable to copy link.')).toBeTruthy();
+});
+
+describe('V2.03C-U5 F9', () => {
+  const api = () => ({ collaborators: jest.fn().mockResolvedValue([]), grant: jest.fn(), changeRole: jest.fn(), revoke: jest.fn() });
+  const visibility = (state: DocumentVisibilityState) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state }); document.dispatchEvent(new Event('visibilitychange')); };
+  afterEach(() => { delete (document as { visibilityState?: unknown }).visibilityState; });
+
+  it('the canvas route says members see the canvas and the chat stays private; the legacy route keeps its note', async () => {
+    const view = render(<ShareDialog projectId="project" projectName="Project" api={api()} canvas onClose={() => undefined} onUnauthorized={() => undefined} onAccessLost={() => undefined} />);
+    expect(screen.getByText('Members see the canvas; your chat stays private.')).toBeTruthy();
+    expect(screen.queryByText(/not synchronized/)).toBeNull();
+    view.unmount();
+    render(<ShareDialog projectId="project" projectName="Project" api={api()} onClose={() => undefined} onUnauthorized={() => undefined} onAccessLost={() => undefined} />);
+    expect(screen.getByText('Project access is shared. Diagram content is not synchronized yet.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Loading collaborators…')).toBeNull());
+  });
+
+  it('a revalidation while the tab is hidden keeps the last state (no "Checking access…" lock); actions still wait for access', async () => {
+    const shareApi = api();
+    const props = { projectId: 'project', projectName: 'Project', api: shareApi, onClose: () => undefined, onUnauthorized: () => undefined, onAccessLost: () => undefined };
+    const { container, rerender } = render(<ShareDialog {...props} />);
+    await waitFor(() => expect(shareApi.collaborators).toHaveBeenCalled());
+    visibility('hidden');
+    rerender(<ShareDialog {...props} suspended />);
+    expect(screen.queryByText('Checking access…')).toBeNull();
+    expect((screen.getByText('Grant access') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.change(container.querySelector('input[type=email]') as HTMLInputElement, { target: { value: 'a@example.com' } });
+    fireEvent.submit(container.querySelector('form') as HTMLFormElement);
+    expect(shareApi.grant).not.toHaveBeenCalled();
+    act(() => visibility('visible'));
+    expect(screen.getByText('Checking access…')).toBeTruthy();
+    rerender(<ShareDialog {...props} />);
+    expect(screen.queryByText('Checking access…')).toBeNull();
+  });
 });

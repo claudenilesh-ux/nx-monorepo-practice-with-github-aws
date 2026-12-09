@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type RefObject } from 'react';
+import { useEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type RefObject } from 'react';
 import type { El } from '@nx-learning/canvas-core';
 import type { BoardApi } from '@nx-learning/canvas-web';
 import { componentCatalog } from '../editor/component-catalog';
@@ -43,6 +43,9 @@ export function CanvasTools({ board, els }: { board: RefObject<BoardApi | null>;
   const [target, setTarget] = useState('');
   const [refused, setRefused] = useState(false);
   const connectToggle = useRef<HTMLElement>(null);
+  const connectPanel = useRef<HTMLDivElement>(null);
+  // U5 F6: the open Connect panel must not cover the selected node
+  useEffect(() => { if (connectOpen && connectPanel.current) board.current?.keepClear(connectPanel.current.getBoundingClientRect()); }, [connectOpen, board]);
   const names = nodeNames(els), nodes = els.filter((e) => e.type === 'node');
   const valid = connectable(els, source, target);
   const closeConnect = () => {
@@ -58,7 +61,7 @@ export function CanvasTools({ board, els }: { board: RefObject<BoardApi | null>;
     </div>
     {libraryOpen && <Library className="component-panel" role="complementary" aria-label="Components" entries={componentCatalog}
       {...{ 'oncomponent-library-close': () => setLibraryOpen(false), 'oncomponent-library-activate': (event: CustomEvent<{ id: string }>) => { setLibraryOpen(false); board.current?.addNode(event.detail.id); } }} />}
-    {connectOpen && <div className="connect-panel" role="region" aria-labelledby="connect-panel-title" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeConnect(); } }}>
+    {connectOpen && <div ref={connectPanel} className="connect-panel" role="region" aria-labelledby="connect-panel-title" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeConnect(); } }}>
       <header className="connect-header"><span className="connect-icon"><Icon name="link" aria-hidden="true" /></span><div><h2 id="connect-panel-title">Connect nodes</h2><p>Create a directional connection.</p></div><IconButton icon="x" label="Close connect panel" title="Close connect panel" onClick={closeConnect} /></header>
       <label>Source node <span className="connect-select"><select value={source} onChange={(event) => { setSource(event.target.value); setRefused(false); }}><option value="">Select source</option>{nodes.map((n) => <option key={n.id} value={n.id}>{names.get(n.id)}</option>)}</select><Icon name="chevron-down" aria-hidden="true" /></span></label>
       <span className="connect-direction" aria-hidden="true">↓</span>
