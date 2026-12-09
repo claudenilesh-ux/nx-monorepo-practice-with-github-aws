@@ -331,12 +331,15 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
   };
 
   useEffect(() => {
-    if (!editable) return;
     const key = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement;
       if (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.tagName === "SELECT" || t.isContentEditable) return; // typing in the chat
       if (ref.current?.closest("[hidden]")) return; // a board the host has hidden (the other workspace mode) does not act on keys
       const mod = ev.metaKey || ev.ctrlKey, k = ev.key.toLowerCase();
+      // R5 (V1 parity): with nothing selected, arrow keys pan the view 20px, for viewers too
+      const arrow = ({ arrowleft: [-20, 0], arrowright: [20, 0], arrowup: [0, -20], arrowdown: [0, 20] } as Record<string, [number, number]>)[k];
+      if (arrow && !sel.length && !mod && !ev.altKey) { ev.preventDefault(); pan(...arrow); return; }
+      if (!editable) return;
       if (mod && k === "z") { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
       if (mod && k === "y") { ev.preventDefault(); redo(); return; }
       if (mod && k === "a") { ev.preventDefault(); setSel(all().map((e) => e.id)); return; }

@@ -109,6 +109,18 @@ describe('V2.03C-U5 polish', () => {
     expect(b.nodes().map((e) => [e.x + e.w / 2, e.y + e.h / 2])).toEqual([[450, 340], [480, 370], [510, 400], [540, 430], [570, 460], [450, 340], [750, 340]]);
   });
 
+  it('R5: with nothing selected the arrow keys pan the view 20px (V1 parity); with a selection they do not', async () => {
+    const b = setup(true, true);
+    for (const k of ['ArrowRight', 'ArrowRight', 'ArrowDown']) await b.key(k); // view content moves right 40, down 20
+    await act(async () => { b.api.current?.addNode('aws-lambda'); }); // placed at the view centre
+    // 40 and 20 screen px at zoom 0.8 are 50 and 25 world units
+    expect(b.nodes().map((e) => [e.x + e.w / 2, e.y + e.h / 2])).toEqual([[400, 315]]);
+    await b.drag(screen(400, 315), screen(400, 315)); // select it
+    await b.key('ArrowLeft');
+    await act(async () => { b.api.current?.addNode('aws-lambda'); });
+    expect(b.nodes()[1].x + b.nodes()[1].w / 2).toBe(430); // second cascade step from the same centre: no pan happened
+  });
+
   it('F6: on the unified canvas a picked drawing tool does not open the properties card; a drawn (selected) shape does', async () => {
     const b = setup(true, true);
     await b.tool('Show tools'); await b.tool('Rectangle');
