@@ -1,0 +1,42 @@
+13.07b measurements, Node v22.23.2 (bundled undici), loopback HTTP, synthetic RS256 key and project id, 2,000 ms default deadline,
+harness observation limit 5,000 ms (a harness limit, not the client's), forced GC every 100 ms where 'gc', 4 s settle window before
+the server counters are read. Probe: node --expose-gc existence-probe.cjs <esbuild bundle of projectExistence> <scenario> <n> <gc|nogc> [concurrent].
+Follow-ups: one healthy EXISTS and one healthy MISSING call after each scenario. 1-min load about 7-12 on 12 cores.
+
+UNCHANGED client (post-13.07a baseline 6a70547, reconciliation.ts blob b7e3ed5), 2026-12-09:
+healthy nogc sequential n=3      outcomes={"EXISTS":3} caller_ms=4..36 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+missing nogc sequential n=3      outcomes={"MISSING":3} caller_ms=5..36 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+noheaders gc sequential n=3      outcomes={"UNCERTAIN":3} caller_ms=2001..2002 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+stalled nogc sequential n=10     outcomes={"UNCERTAIN":9,"STILL PENDING":1} caller_ms=2000..5002 server_requests=10 server_closed=9 unhandled=0 followups=EXISTS,MISSING
+stalled gc sequential n=10       outcomes={"STILL PENDING":10} caller_ms=5002..5010 server_requests=10 server_closed=0 unhandled=0 followups=EXISTS,MISSING
+drip gc sequential n=5           outcomes={"STILL PENDING":5} caller_ms=5002..5011 server_requests=5 server_closed=0 unhandled=0 followups=EXISTS,MISSING
+latefalse gc sequential n=3      outcomes={"UNCERTAIN":3} caller_ms=2001..2003 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+latetrue gc sequential n=3       outcomes={"UNCERTAIN":3} caller_ms=2001..2002 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+oversize gc sequential n=3       outcomes={"UNCERTAIN":3} caller_ms=5..38 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+malformed gc sequential n=3      outcomes={"UNCERTAIN":3} caller_ms=5..40 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+stalled gc concurrent n=20       outcomes={"STILL PENDING":20} caller_ms=5001..5010 server_requests=20 server_closed=0 unhandled=0 followups=EXISTS,MISSING
+mixed gc concurrent n=20         outcomes={"EXISTS":10,"STILL PENDING":10} caller_ms=60..5007 server_requests=20 server_closed=10 unhandled=0 followups=EXISTS,MISSING
+
+CORRECTED client (reconciliation.ts blob f89edf60d5842524c4a15e6d7bcc83302faa8497, libs/service-auth/src/access-client.ts blob 02946ff5807c747fcdc174d188aa889216347854), 2026-12-09:
+healthy nogc sequential n=3      outcomes={"EXISTS":3} caller_ms=6..42 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+missing nogc sequential n=3      outcomes={"MISSING":3} caller_ms=5..42 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+noheaders gc sequential n=10     outcomes={"UNCERTAIN":10} caller_ms=2001..2003 server_requests=10 server_closed=10 unhandled=0 followups=EXISTS,MISSING
+stalled nogc sequential n=10     outcomes={"UNCERTAIN":10} caller_ms=2000..2008 server_requests=10 server_closed=10 unhandled=0 followups=EXISTS,MISSING
+stalled gc sequential n=10       outcomes={"UNCERTAIN":10} caller_ms=2000..2008 server_requests=10 server_closed=10 unhandled=0 followups=EXISTS,MISSING
+drip gc sequential n=10          outcomes={"UNCERTAIN":10} caller_ms=2000..2009 server_requests=10 server_closed=10 unhandled=0 followups=EXISTS,MISSING
+latefalse gc sequential n=3      outcomes={"UNCERTAIN":3} caller_ms=2002..2003 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+latetrue gc sequential n=3       outcomes={"UNCERTAIN":3} caller_ms=2001..2003 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+oversize gc sequential n=10      outcomes={"UNCERTAIN":10} caller_ms=4..41 server_requests=10 server_closed=10 unhandled=0 followups=EXISTS,MISSING
+malformed gc sequential n=3      outcomes={"UNCERTAIN":3} caller_ms=6..42 server_requests=3 server_closed=3 unhandled=0 followups=EXISTS,MISSING
+stalled gc concurrent n=20       outcomes={"UNCERTAIN":20} caller_ms=2000..2010 server_requests=20 server_closed=20 unhandled=0 followups=EXISTS,MISSING
+mixed gc concurrent n=20         outcomes={"EXISTS":10,"UNCERTAIN":10} caller_ms=60..2006 server_requests=20 server_closed=20 unhandled=0 followups=EXISTS,MISSING
+
+13.07a authorization regression on the shared helper (07a-evidence/probe.cjs, same bundle recipe), 2026-12-09:
+healthy nogc sequential n=3      outcomes=["ALLOWED"] caller_ms=5..37 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+noheaders gc sequential n=10     outcomes=["UNAVAILABLE"] caller_ms=2001..2004 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled nogc sequential n=10     outcomes=["UNAVAILABLE"] caller_ms=2000..2005 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled gc sequential n=10       outcomes=["UNAVAILABLE"] caller_ms=2001..2005 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+drip gc sequential n=10          outcomes=["UNAVAILABLE"] caller_ms=2001..2007 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+oversize gc sequential n=10      outcomes=["UNAVAILABLE"] caller_ms=4..34 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+late gc sequential n=3           outcomes=["UNAVAILABLE"] caller_ms=2003..2004 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+stalled gc concurrent n=20       outcomes=["UNAVAILABLE"] caller_ms=2000..2004 server_requests=20 server_closed=20 unhandled=0 followup=ALLOWED

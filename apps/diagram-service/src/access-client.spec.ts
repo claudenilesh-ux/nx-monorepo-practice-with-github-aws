@@ -1,9 +1,11 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { IncomingMessage, ServerResponse, createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { RESOLVE_PATH, verifyDiagramToken } from '../../../libs/diagram-access/src';
-import { resolveDiagramAccess } from './access-client';
+import { readJson, resolveDiagramAccess } from './access-client';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const request = { userId: 'user_abc123', projectId: '345f7565-345f-41aa-8d02-452243fd1c00', action: 'WRITE' as const };
@@ -12,18 +14,19 @@ const notFound = { error: { code: 'PROJECT_NOT_FOUND', message: 'Project not fou
 
 let handler: (req: IncomingMessage, res: ServerResponse) => void;
 let calls = 0;
+let closed = 0;
 let server: Server;
 let url: string;
 const reply = (status: number, body: unknown) => (_req: IncomingMessage, res: ServerResponse) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
 const resolve = (override: Partial<{ url: string; timeoutMs: number }> = {}) => resolveDiagramAccess(request, { url, key: privateKey, keyId: 'active', ...override });
 
 beforeAll(async () => {
-  server = createServer((req, res) => { calls++; handler(req, res); });
+  server = createServer((req, res) => { calls++; res.on('close', () => closed++); handler(req, res); });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${RESOLVE_PATH}`;
 });
 afterAll(() => { server.closeAllConnections(); server.close(); });
-beforeEach(() => { calls = 0; });
+beforeEach(() => { calls = 0; closed = 0; });
 
 describe('authorization client against a fake Project Service', () => {
   it('sends exactly the bound request with a verifiable token', async () => {
@@ -147,5 +150,153 @@ describe('authorization client against a fake Project Service', () => {
     expect(await resolve({ url: url.replace('/diagram-access/', '/other/') })).toEqual({ outcome: 'UNAVAILABLE' });
     expect(await resolveDiagramAccess(request, { url, key: publicKey, keyId: 'active' })).toEqual({ outcome: 'UNAVAILABLE' });
     expect(calls).toBe(0);
+  });
+
+  it.each<[string, (req: IncomingMessage, res: ServerResponse) => void, string]>([
+    ['an allowed answer', reply(200, allowed), 'ALLOWED'],
+    ['an unexpected status', reply(500, 'x'), 'UNAVAILABLE'],
+    ['a malformed body', reply(200, '{'), 'UNAVAILABLE'],
+    ['an expired deadline', () => undefined, 'UNAVAILABLE'],
+  ])('clears its deadline timer after %s', async (_name, respond, outcome) => {
+    handler = respond;
+    const set = jest.spyOn(global, 'setTimeout');
+    const clear = jest.spyOn(global, 'clearTimeout');
+    try {
+      expect((await resolve({ timeoutMs: 777 })).outcome).toBe(outcome);
+      const ours = set.mock.calls.findIndex(([, ms]) => ms === 777);
+      expect(ours).toBeGreaterThanOrEqual(0);
+      expect(clear).toHaveBeenCalledWith(set.mock.results[ours].value);
+    } finally { set.mockRestore(); clear.mockRestore(); }
+  });
+
+  // 13.07a: the unchanged client stayed pending on a body that never ends once the garbage collector ran, and never closed the request.
+  describe('stalled bodies on the real transport, with forced garbage collection', () => {
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    let collector: NodeJS.Timeout;
+    // Responses this test's own handler has seen and not yet seen closed (the shared counters also catch earlier tests' late closes).
+    let live = new Set<ServerResponse>();
+    let seen = 0;
+    const track = (stall: (req: IncomingMessage, res: ServerResponse) => void) => (req: IncomingMessage, res: ServerResponse) => {
+      seen++; live.add(res); res.on('close', () => live.delete(res)); stall(req, res);
+    };
+    beforeEach(() => { live = new Set(); seen = 0; collector = setInterval(gc, 250); });
+    afterEach(() => clearInterval(collector));
+    const until = async (done: () => boolean, ms: number) => { for (const end = Date.now() + ms; !done() && Date.now() < end;) await new Promise((r) => setTimeout(r, 25)); };
+
+    it.each([
+      ['an incomplete body', (_req: IncomingMessage, res: ServerResponse) => { res.writeHead(200); res.write('{'); }],
+      ['a body dripping below the size limit', (_req: IncomingMessage, res: ServerResponse) => {
+        res.writeHead(200); res.write('{');
+        const timer = setInterval(() => res.write(' '), 100);
+        res.on('close', () => clearInterval(timer));
+      }],
+    ])('returns UNAVAILABLE at the deadline and closes the request for %s', async (_name, stall) => {
+      handler = track(stall);
+      const started = Date.now();
+      expect(await resolve()).toEqual({ outcome: 'UNAVAILABLE' });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(1900);
+      expect(Date.now() - started).toBeLessThan(3000);
+      await until(() => live.size === 0, 2000);
+      expect([seen, live.size]).toEqual([1, 0]);
+    }, 10000);
+
+    it('releases twenty concurrent stalled calls together, closes every request, and still serves a healthy call', async () => {
+      handler = track((_req, res) => { res.writeHead(200); res.write('{'); });
+      const started = Date.now();
+      const outcomes = await Promise.all(Array.from({ length: 20 }, () => resolve()));
+      expect(outcomes).toEqual(Array.from({ length: 20 }, () => ({ outcome: 'UNAVAILABLE' })));
+      expect(Date.now() - started).toBeLessThan(3500);
+      await until(() => live.size === 0, 5000);
+      expect(live.size).toBe(0);
+      handler = reply(200, allowed);
+      // Checks that the connection pool still works, not timing (that is asserted above): a loaded machine can exceed 2 s.
+      expect(await resolve({ timeoutMs: 10000 })).toEqual({ outcome: 'ALLOWED', role: 'EDITOR' });
+    }, 20000);
+
+    it('never turns a complete reply that arrives after the deadline into an answer', async () => {
+      handler = track((_req, res) => { setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(allowed)); }, 600); });
+      expect(await resolve({ timeoutMs: 300 })).toEqual({ outcome: 'UNAVAILABLE' });
+      // Jest fails this test on any unhandled rejection raised while the late reply arrives.
+      await new Promise((r) => setTimeout(r, 800));
+      expect(seen).toBe(1);
+    });
+
+    it.each<[string, number, (req: IncomingMessage, res: ServerResponse) => void]>([
+      ['no response headers (cancelled before headers)', 1900, () => undefined],
+      ['an unexpected status whose body never ends', 0, (_req, res) => { res.writeHead(503); res.write('x'); }],
+      ['a connection reset in the middle of the body', 0, (_req, res) => { res.writeHead(200); res.write('{'); setTimeout(() => res.destroy(), 50); }],
+    ])('fails closed and leaves no open request for %s', async (_name, atLeastMs, stall) => {
+      handler = track(stall);
+      const started = Date.now();
+      expect(await resolve()).toEqual({ outcome: 'UNAVAILABLE' });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(atLeastMs);
+      expect(Date.now() - started).toBeLessThan(atLeastMs + 1100);
+      await until(() => live.size === 0, 2000);
+      expect([seen, live.size]).toEqual([1, 0]);
+    }, 10000);
+
+    it('stops reading a body that grows past the limit without ending', async () => {
+      handler = track((_req, res) => { res.writeHead(200); res.write(' '.repeat(600)); res.write(' '.repeat(600)); });
+      const started = Date.now();
+      expect(await resolve()).toEqual({ outcome: 'UNAVAILABLE' });
+      expect(Date.now() - started).toBeLessThan(1000);
+      await until(() => live.size === 0, 2000);
+      expect([seen, live.size]).toEqual([1, 0]);
+    });
+  });
+});
+
+describe('readJson', () => {
+  it('stops reading when its signal aborts, even if the stream never yields', async () => {
+    const stalled = new Response(new ReadableStream({ pull: () => new Promise<void>(() => undefined) }));
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 50);
+    await expect(readJson(stalled, controller.signal)).rejects.toThrow();
+  });
+
+  // Cancelling the reader ends the pending read as if the body were complete, so the abort itself must reject.
+  it('rejects an aborted body even when the bytes received so far parse', async () => {
+    const unterminated = new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('{"exists":false}')), pull: () => new Promise<void>(() => undefined) }));
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 20);
+    await expect(readJson(unterminated, controller.signal)).rejects.toThrow('Response aborted');
+  });
+
+  // A source whose cancellation never settles, or rejects, must neither hold the caller nor raise an unhandled rejection.
+  it.each<[string, () => Promise<void>]>([
+    ['never settles', () => new Promise<void>(() => undefined)],
+    ['rejects', () => Promise.reject(new Error('cancel failed'))],
+  ])('does not wait on a cancellation that %s', async (_name, cancel) => {
+    const cancelled = jest.fn(cancel);
+    const oversized = new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(1025)), cancel: cancelled }));
+    await expect(readJson(oversized)).rejects.toThrow('Response too large');
+    const stalled = new Response(new ReadableStream({ pull: () => new Promise<void>(() => undefined), cancel: cancelled }));
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 20);
+    await expect(readJson(stalled, controller.signal)).rejects.toThrow();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(cancelled).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, () => Response, boolean]>([
+    ['a complete body', () => new Response('{"v":1}'), false],
+    ['an oversized body', () => new Response(' '.repeat(1025)), false],
+    ['a cancellation that never settles', () => new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(1025)), cancel: () => new Promise<void>(() => undefined) })), false],
+    ['a stalled body that is aborted', () => new Response(new ReadableStream({ pull: () => new Promise<void>(() => undefined) })), true],
+    ['a malformed body', () => new Response('{'), false],
+    ['a cancellation that rejects', () => new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(1025)), cancel: () => Promise.reject(new Error('cancel failed')) })), false],
+    ['a stream that fails mid-body', () => new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(1)), pull: (c) => c.error(new Error('reset')) })), false],
+  ])('releases the reader lock after %s', async (_name, make, abort) => {
+    const response = make();
+    const controller = new AbortController();
+    if (abort) setTimeout(() => controller.abort(), 20);
+    await readJson(response, controller.signal).catch(() => undefined);
+    expect(response.body?.locked).toBe(false);
+  });
+
+  it('counts UTF-8 bytes, not characters', async () => {
+    await expect(readJson(new Response(JSON.stringify({ v: 'é'.repeat(600) })))).rejects.toThrow('Response too large');
+    expect(await readJson(new Response('{"v":1}'))).toEqual({ v: 1 });
   });
 });
