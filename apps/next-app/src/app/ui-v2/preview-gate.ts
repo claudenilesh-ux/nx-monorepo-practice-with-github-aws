@@ -8,8 +8,11 @@ import { notFound } from 'next/navigation';
  */
 export async function requireV2Preview(): Promise<void> {
   await auth.protect();
-  if (process.env.ARCHLOOM_UI_V2_PREVIEW !== 'enabled') notFound();
+  if (!v2Preview()) notFound();
 }
+
+/** ARCHLOOM_UI_V2_PREVIEW, exact value `enabled`: the V2 routes are on (and `/` opens them, C1 D-9). */
+export const v2Preview = () => process.env.ARCHLOOM_UI_V2_PREVIEW === 'enabled';
 
 /**
  * V2.03C-U5: the one Magic Canvas on the project's CanvasDocument (u5-canvas-workspace.spec.md §2.1). Server-only, exact
@@ -17,3 +20,9 @@ export async function requireV2Preview(): Promise<void> {
  * switches both.
  */
 export const canvasDocument = () => process.env.ARCHLOOM_CANVAS_DOCUMENT === '1';
+
+/**
+ * C1 Q4: the internal authoring tools (components, connections, free drawing, move, resize, delete, layer order) on the
+ * creator Studio. Server-only, exact value `enabled`; absent: the creator set (select, restyle, edit text, pan/zoom, undo).
+ */
+export const authoringTools = () => process.env.ARCHLOOM_AUTHORING_TOOLS === 'enabled';

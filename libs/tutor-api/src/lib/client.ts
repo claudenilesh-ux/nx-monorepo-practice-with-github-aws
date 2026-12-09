@@ -6,7 +6,7 @@ export type TutorOp = (typeof TUTOR_OPS)[number];
 /** Every refusal from tutor-service (and the auth chain in front of it) has this shape. */
 export type TutorError = {
   error: {
-    code: 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'ACCESS_UNAVAILABLE' | 'PAYLOAD_TOO_LARGE' | 'RATE_LIMITED' | 'INTERNAL' | string;
+    code: 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'ACCESS_UNAVAILABLE' | 'PAYLOAD_TOO_LARGE' | 'RATE_LIMITED' | 'PROVIDER_TIMEOUT' | 'INTERNAL' | string;
     message: string;
   };
 };
@@ -29,6 +29,7 @@ export function refusalText(status: number, retryAfter?: string | null): string 
   if (status === 413) return 'That is too large to send.';
   if (status === 429) return `Too many requests. Try again in ${Number(retryAfter) > 0 ? `${Number(retryAfter)} seconds` : 'a moment'}.`;
   if (status === 503) return "The tutor can't check your access right now. Try again shortly.";
+  if (status === 504) return 'The AI took too long to answer. Nothing was changed. Try again.';
   return 'The tutor had a problem. Try again.';
 }
 

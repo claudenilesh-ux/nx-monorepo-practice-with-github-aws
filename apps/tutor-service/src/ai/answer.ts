@@ -2,6 +2,7 @@
 // streamed as JSON Lines of parts while the board is prepared by /lesson. Same request shape as /lesson; a standard
 // Request -> Response function, mounted next to it. Each line is checked by cleanPart (core/answer.ts) on the client.
 import { NO_KEY, errorOf, extras, llm, refusal } from "./key";
+import { provider } from "./usage";
 import { ANSWER, rehearsing } from "./rehearsal";
 
 const MAX_TOKENS = 6000;
@@ -49,7 +50,7 @@ export async function handleAnswer(req: Request): Promise<Response> {
   if (!ai.key) return Response.json({ error: NO_KEY }, { status: 503 });
   const abort = new AbortController();
   req.signal.addEventListener("abort", () => abort.abort());
-  const ask = (messages: unknown[]) => fetch(`${ai.base}/chat/completions`, {
+  const ask = (messages: unknown[]) => provider(ai, `${ai.base}/chat/completions`, {
     method: "POST",
     headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
     body: JSON.stringify({ model: ai.model, stream: true, [ai.tokens]: MAX_TOKENS, ...extras(ai), messages }),

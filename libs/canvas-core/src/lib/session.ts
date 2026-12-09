@@ -1,17 +1,17 @@
-// One chat with the tutor, and the canvas it draws on. Platform-free: the web app and a React Native app both create a
-// Session, render `messages` and `scene()`, and call ask(). The AI picks every drawing tool (style, slots, items,
-// arrows) itself; the learner only talks. After each diagram the review notes and stated preferences are remembered,
-// and sent with the next question.
+// One private AI chat, and the canvas its stories are drawn on. Platform-free: the web app and a React Native app both
+// create a Session, render `messages` and `scene()`, and call ask() (answers only) or createStory() (the only way a
+// story is drawn, C1). The AI picks every drawing tool (style, slots, items, arrows) itself. Review notes and stated
+// preferences stay in this device's memory; a story request never carries them.
 import { STYLES, asStep, shapeAsked, slotsUsed, startBoard, type BoardPage, type Item, type PageShape } from "./board";
 import { fromShot, move, type El } from "./elements";
 import { cleanDesign, themeOf, type Theme } from "./design";
-import { EMPTY, learn, loadMemory, promptNotes, recallIcon, remember, rememberIcon, type Memory, type Store } from "./memory";
+import { EMPTY, learn, loadMemory, recallIcon, rememberIcon, type Memory, type Store } from "./memory";
 import { planLesson } from "./plan";
 import { offSource, reviewLesson } from "./review";
 import { H, W } from "./shapes";
 import { readSeconds, type Film, type FilmSource } from "./timeline";
 import { parseExport, refineExport, type ExportAsk, type ExportFile } from "./exportAsk";
-import { cleanPart, type Part } from "./answer";
+import { cleanPart, partsText, type Part } from "./answer";
 
 // file: an export ready to download (not saved). ready: a lesson built as a preview, waiting for Play; asks: changes to offer
 // a reply's text as blocks to show: steps are paragraphs (a blank line apart), "## " starts a heading (a new page)
@@ -76,12 +76,21 @@ const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((done) => { const t = setTimeout(done, ms); signal.addEventListener("abort", () => { clearTimeout(t); done(); }); });
 // how long a step stays before the next one when it is not read aloud: a teacher's pace, not the network's
 export const readTime = (text: string) => Math.min(40000, readSeconds(text) * 1000); // the video's slow pace; a long step is not cut short
-// the learner asking for the prepared drawing in words ("draw it", "show me the visuals on the board"): drawn here, no AI call
-export const DRAW_IT = /^(please |ok(ay)?,? |yes,? )?(draw|show|visuali[sz]e)( it| that| this| me| (the |those )?(visuals?|drawings?|diagrams?|lesson|pictures?))*( on the (board|canvas))?( please)?[.!]*$/i;
-const PREVIEW_STEP = 300; // a new lesson is built as a quick silent preview; Play tells it at reading pace
-// changes to offer once a preview is ready: the review's findings first, then the usual ones
-const ASKS: Partial<Record<string, string>> = { "sparse-page": "Fill the empty slots", "text-cut": "Make the card text shorter", "text-spills": "Make the card text shorter", "no-motion": "Animate every card", "still-scene": "Make every scene move", "scene-repeats": "Vary the scenes" };
-const askFor = (kinds: string[]) => [...new Set([...kinds.flatMap((k) => ASKS[k] ?? []), "Add an everyday example", "Try a different style"])].slice(0, 3);
+const PREVIEW_STEP = 300; // a new story is built as a quick silent preview; Play tells it at reading pace
+
+// C1 (S2, Q6): what "Create visual story" may send, and nothing else: the brief, the source text exactly as previewed,
+// the style and an explicit picture. Never the chat history, tutor memory (prefs, notes, design) or any board.
+export type StoryRequest = { brief: string; source?: string; style?: string; shape?: PageShape; image?: string };
+export const MAX_STORY_SOURCE = 4000;
+export const storyBody = (r: StoryRequest, rehearse = false) => {
+  const style = r.style && r.style in STYLES ? r.style : undefined, source = r.source?.trim().slice(0, MAX_STORY_SOURCE);
+  return { purpose: "story" as const, question: r.brief.trim(), ...(source && { source }), ...(r.image && { image: r.image }),
+    ...(style === "creative" ? { creative: true } : style && { style }), ...(rehearse && { rehearse: true }) };
+};
+// the source a story takes from a chat answer: its parts as plain text, as the create dialog previews it
+export const answerSource = (m: Msg) => (m.parts?.length ? partsText(m.parts) : m.text).trim().slice(0, MAX_STORY_SOURCE);
+// Q2: the chat does not take pictures; a picture can start a story, explicitly, in the create dialog
+export const PICTURE_NOTE = "Pictures can start a visual story. Use Create visual story to make one from this picture.";
 
 // a narrator's sentence as a key-idea line of at most `max` characters: whole if it fits, else its longest leading clause
 // that does (cut at , ; : — or before "and/but/so/which/because"), else whole words with no dangling joiner. Never "…":
@@ -113,7 +122,7 @@ export class Session {
   memory: Memory = EMPTY;
   busy = false;
   private broken = 0; // lines of the last lesson that came broken (repaired or lost): the review tells the next prompt
-  creative = false; // Creative mode (the chat's switch): new lessons are motion-graphics storyboards
+  creative = false; // the story being made is a motion-graphics storyboard (for the waiting steps)
   private diagrams: Diagram[] = [];
   protected focus?: { key: string; page: number; rect?: Rect };
   private cached?: Scene;
@@ -130,7 +139,6 @@ export class Session {
   // change feed (fits React's useSyncExternalStore)
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getVersion = () => this.version;
-  setCreative(on: boolean) { this.creative = on; this.changed(false); }
   shape: PageShape = "square"; // the page shape new lessons are drawn on (Settings); a follow-up edit keeps its lesson's
   setShape(v: PageShape) { this.shape = v; this.changed(false); }
   rehearse = false; // development: answer from canned replies, no AI call (the Settings switch)
@@ -329,9 +337,8 @@ export class Session {
     this.busy = false; this.save(); this.changed(false);
   }
 
-  // ask by text, voice (already turned into text) or picture: lines stream in, and each step is drawn, then held for
-  // reading time (or until it has been read aloud) so the diagram builds like a teacher at a board
-  // source: the learner's own material (pasted text, a PDF's text), built into the lesson in its own words
+  // C1 (D-6, S3): a chat question is answered in the chat, privately (/answer). It never calls /lesson, never stages or
+  // holds a drawing and never writes to the shared canvas. source: the learner's own material, answered in its words
   async ask(text: string, image?: string, source?: { name: string; text: string }) {
     text = text.trim();
     if ((!text && !image && !source?.text.trim()) || this.busy) return;
@@ -341,78 +348,79 @@ export class Session {
       this.changed(false); return this.save();
     }
     if (wanted) return this.exportLesson(text, wanted);
-    const waiting = this.heldKey();
-    if (waiting && !image && !source && DRAW_IT.test(text)) {
-      this.messages.push({ role: "user", text }, { role: "tutor", text: "Here it is on the board." });
-      return this.draw(waiting);
+    if (image || !this.opts.answer) { // Q2: a picture is never sent from the chat; with no answer route nothing is sent
+      this.messages.push({ role: "user", text: text || "Picture", ...(image && { image }) }, { role: "note", text: image ? PICTURE_NOTE : "Chat is not available here." });
+      this.changed(false); return this.save();
     }
+    const abort = (this.abort = new AbortController());
+    this.busy = true;
+    const reply: Msg = { role: "tutor", text: "" }, asked = this.messages.filter((m) => m.role === "user" && m.text).map((m) => m.text).slice(-3);
+    const doc = source && `📄 ${source.name} · ${source.text.trim().split(/\s+/).length} words`;
+    this.messages.push({ role: "user", text, ...(doc && { doc }) }, reply);
+    this.changed();
+    let problem = "";
+    await this.read({ question: text || "Teach me this material, in its own words.", history: asked, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
+      (raw) => { const r = obj(raw); if (typeof r.error === "string") { problem ||= r.error; return; } const part = cleanPart(raw); if (part) { (reply.parts ??= []).push(part); this.changed(false); } }, this.opts.answer)
+      .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please ask again."; });
+    if (!reply.parts?.length) { reply.text = problem || "I could not answer that. Try asking another way."; reply.error = true; }
+    else if (problem) this.messages.push({ role: "note", text: problem, error: true });
+    this.busy = false;
+    this.save();
+    this.changed();
+  }
+
+  // C1 (S2): Create visual story, the only way a story is made. Lines stream in and each step is drawn as a quick
+  // preview; the whole story lands once (CanvasSession: one history entry, one save) or not at all. A new story never
+  // edits another (story edits return as typed operations in C3)
+  async createStory(r: StoryRequest) {
+    const brief = r.brief.trim(), source = r.source?.trim();
+    if ((!brief && !r.image && !source) || brief.length > 500 || this.busy) return;
     const abort = (this.abort = new AbortController()); this.broken = 0;
     this.paintAbort?.abort();
-    this.busy = true;
-    const latest = this.requestBase(), reply: Msg = { role: "tutor", text: "" };
-    const asked = this.messages.filter((m) => m.role === "user" && m.text).map((m) => m.text).slice(-3);
-    const doc = source && `📄 ${source.name} · ${source.text.trim().split(/\s+/).length} words`;
-    this.messages.push({ role: "user", text, ...(image && { image }), ...(doc && { doc }) }, reply);
+    this.busy = true; this.creative = r.style === "creative";
+    this.requestBase(); // CanvasSession: the document this story is based on (G2); its contents are not sent
+    const reply: Msg = { role: "tutor", text: "" };
+    this.messages.push({ role: "user", text: `Create visual story: ${brief || (r.image ? "from my picture" : "from the answer")}`, ...(r.image && { image: r.image }) }, reply);
     this.changed();
 
     const queue: Obj[] = [];
     let ended = false, problem = "", wake = () => {};
-    const reading = this.read({ question: text, image, history: asked, board: latest?.items ?? [], boardStyle: latest?.style, prefs: this.memory.prefs, notes: promptNotes(this.memory), design: this.memory.design, ...(source && { source: source.text }), ...(this.creative && { creative: true }), ...(this.rehearse && { rehearse: true }) },
-      abort.signal, (raw) => { queue.push(obj(raw)); wake(); })
-      .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please ask again."; })
+    const reading = this.read(storyBody(r, this.rehearse), abort.signal, (raw) => { queue.push(obj(raw)); wake(); })
+      .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please try again."; })
       .finally(() => { ended = true; wake(); });
-    // the chat's own answer (sections, tables, a diagram, a simulator), written beside the board; a picture is taught from the board only
-    const answering = this.opts.answer && !image ? this.read({ question: text, history: asked, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
-      (raw) => { const part = cleanPart(raw); if (part) { (reply.parts ??= []).push(part); this.changed(false); } }, this.opts.answer).catch(() => {}) : undefined;
 
     let draft: Diagram | undefined, shown = false, page = 0;
     const show = async (say: string) => {
-      if (!shown) { // the first step puts the lesson in the list (an edit replaces the one it changes)
-        shown = true;
-        this.stage(draft!, latest); reply.lesson = draft!.key;
-      }
+      if (!shown) { shown = true; this.stage(draft!, undefined); reply.lesson = draft!.key; } // the first step puts the story on the board
       // one paragraph per step, and a heading where a new page starts (the first page's title is the reply's title)
       const at = draft!.lesson.shots.length - 1, title = at > page ? draft!.lesson.shots[at]?.title : undefined; page = at;
       reply.text = [reply.text, title && `## ${title}`, say.trim()].filter(Boolean).join("\n\n");
-      if (draft!.held) { this.changed(); return; } // nothing drawn yet: no camera, no pause
       this.focus = { key: draft!.key, page: draft!.lesson.shots.length - 1, rect: draft!.lesson.focus }; // the camera glides to what this step drew
       this.changed();
-      await wait(PREVIEW_STEP, abort.signal); // silent: the words are said when the learner presses Play
+      await wait(PREVIEW_STEP, abort.signal); // silent: the words are said when the creator presses Play
     };
     while (!abort.signal.aborted) {
       if (!queue.length) { if (ended) break; await new Promise<void>((r) => (wake = r)); continue; }
       const raw = queue.shift()!;
       if (typeof raw.error === "string") { problem = raw.error; continue; }
-      const pref = raw.remember ?? obj(raw.board).remember; // models sometimes nest it inside board
-      if (typeof pref === "string" && pref.trim()) {
-        const known = new Set(this.memory.prefs.map((p) => p.toLowerCase()));
-        this.memory = remember(this.memory, pref);
-        const p = this.memory.prefs.at(-1)!;
-        if (!known.has(p.toLowerCase())) this.messages.splice(this.messages.indexOf(reply), 0, { role: "note", text: `Noted for next time: ${p}` }); // a restated preference is not news
-        this.save(); this.changed();
-      }
       if (!draft && (raw.board || typeof raw.say === "string")) {
-        // a step with no header line first (seen from picture models): start a plain board titled by the question
-        const keep = raw.keep ?? obj(raw.board).keep, edit = Array.isArray(keep) && latest;
-        let header: Obj = raw.board ? raw : { board: { title: text || source?.name || "Your picture" } };
-        if (this.creative && !edit) header = { ...header, board: { ...obj(header.board), style: "creative" } }; // the switch wins over the model's pick
-        const row = edit ? latest.row : this.nextRow();
-        const theme = edit ? latest.theme : themeOf(this.memory.design); // a change keeps its lesson's look; a new lesson takes the latest design
-        const y = edit ? latest.y : this.below(), shape = shapeAsked(text) ?? (edit ? latest.shape : this.shape); // "draw it in portrait" wins for this lesson
-        draft = build({ key: Date.now().toString(36), row, ...(y !== undefined && { y }), header, steps: [], previous: edit ? latest.items : [], ...(theme && { theme }), ...(shape && { shape }) });
+        // a step with no header line first (seen from picture models): start a plain board titled by the brief
+        let header: Obj = raw.board ? raw : { board: { title: brief || "Your picture" } };
+        if (this.creative) header = { ...header, board: { ...obj(header.board), style: "creative" } }; // the chosen style wins over the model's pick
+        const theme = themeOf(this.memory.design), y = this.below(), shape = r.shape ?? shapeAsked(brief) ?? this.shape;
+        draft = build({ key: Date.now().toString(36), row: this.nextRow(), ...(y !== undefined && { y }), header, steps: [], previous: [], ...(theme && { theme }), ...(shape && { shape }) });
         reply.title = draft.lesson.shots[0]?.title;
         if (raw.board) { if (draft.lesson.steps) await show(String(raw.say)); continue; } // the first step came on the header line
       }
       const step = asStep(raw), narrated = typeof raw.say === "string"; // a bare item line becomes a step of its own
       if (draft && !raw.board && draft.lesson.add(step)) {
-        draft.steps.push(narrated ? step : { ...step, bare: true }); // bare: its words are the item's, not a sentence the tutor said
+        draft.steps.push(narrated ? step : { ...step, bare: true }); // bare: its words are the item's, not a sentence the narrator said
         await show(String(step.say ?? ""));
       }
     }
     await reading;
-    await answering;
 
-    // every lesson ends on its key idea: when the model leaves the footer out, its recap sentence becomes the footer
+    // every story ends on its key idea: when the model leaves the footer out, its recap sentence becomes the footer
     if (draft && !abort.signal.aborted && draft.steps.length && !draft.steps.some((s) => { const a = obj(s).add; return Array.isArray(a) && a.some((i) => obj(i).type === "footer"); })) {
       const said = String(obj(draft.steps.findLast((x) => !obj(x).bare && typeof obj(x).say === "string")).say ?? "").split(/(?<=[.!?])\s+/), lead = /^(recap|key idea|in short|so)\b\s*[:,—-]?\s*/i;
       const key = keyLine((said.find((x) => lead.test(x)) ?? said.at(-1) ?? "").replace(lead, ""));
@@ -420,45 +428,39 @@ export class Session {
       if (key && draft.lesson.add(step)) draft.steps.push(step);
     }
 
-    // the layout brain: what goes where is planned and measured, and anything that collides is repaired in this lesson, before Play
+    // the layout brain: what goes where is planned and measured, and anything that collides is repaired before Play
     if (shown && draft && !abort.signal.aborted && draft.steps.length && !("motion" in STYLES[draft.lesson.style])) {
       const made = draft, planned = planLesson(made.steps as Record<string, unknown>[], (steps) => build({ ...made, steps }).lesson);
       if (planned.fixes.length) { const fixed: Diagram = { ...made, steps: planned.steps, lesson: planned.lesson }; this.restage(made, fixed); draft = fixed; }
     }
 
     if (shown && draft) {
-      // the lesson is told: hand it over on its first page, whole and large (all pages at once read too small, 15% on a
-      // nine-card lesson); the learner zooms out or swipes on from there
-      if (!draft.held) this.focus = { key: draft.key, page: 0 };
-      const name = STYLES[draft.lesson.style].name, findings = [...reviewLesson(draft.lesson, draft.steps, name), ...(source ? offSource(draft.lesson, source.text, name) : []), ...(this.broken ? [{ kind: "broken-line" as const, where: name, detail: `${this.broken} lines repaired or lost` }] : [])], kinds = [...new Set(findings.map((f) => f.kind))];
+      this.focus = { key: draft.key, page: 0 }; // handed over on its first page, whole and large
+      const name = STYLES[draft.lesson.style].name, findings = [...reviewLesson(draft.lesson, draft.steps, name), ...(source ? offSource(draft.lesson, source, name) : []), ...(this.broken ? [{ kind: "broken-line" as const, where: name, detail: `${this.broken} lines repaired or lost` }] : [])];
       this.memory = learn(this.memory, findings, STYLES[draft.lesson.style].name);
-      if (!abort.signal.aborted) { reply.ready = true; reply.asks = askFor(kinds).filter((x) => x !== text); } // the preview is ready: Play it, or ask for a change
+      if (!abort.signal.aborted) reply.ready = true; // the preview is ready: Play it
       if (problem) this.messages.push({ role: "note", text: problem, error: true });
-    } else if (reply.parts?.length) { // the answer came, the drawing did not
-      this.messages.push({ role: "note", text: problem || "I could not draw this one on the board. Ask again for the drawing.", error: true });
     } else {
-      reply.text = problem || "I could not draw that one. Try asking another way.";
+      reply.text = problem || "I could not make that story. Try another brief.";
       reply.error = true;
     }
     const landed = shown && draft ? this.land(draft, reply, !abort.signal.aborted && !problem) : false; // CanvasSession compiles it into the document here
-    this.busy = false;
+    this.busy = false; this.creative = false;
     this.save();
     this.changed();
-    if (shown && draft && !abort.signal.aborted && landed) void this.paint(draft.key); // the pictures are drawn while the learner reads the preview
+    if (shown && draft && !abort.signal.aborted && landed) void this.paint(draft.key); // the pictures are drawn while the creator reads the preview
   }
 
   // ---- the points where a lesson is stored (V2.03C-U2 seams; CanvasSession overrides them) ----
   // the latest lesson, read once when a request starts
   protected requestBase(): Base | undefined { const d = this.diagrams.at(-1); return d && { key: d.key, items: d.lesson.items, style: d.lesson.style, held: d.held, row: d.row, y: d.y, theme: d.theme, shape: d.shape }; }
   protected nextRow() { return this.diagrams.length ? Math.max(...this.diagrams.map((d) => d.row)) + 1 : 0; }
-  protected heldKey() { return this.diagrams.findLast((d) => d.held)?.key; }
   protected pickedStyle(): string | undefined { return this.chosen().at(-1)?.lesson.style; }
-  // the first step of an answer shows its lesson: the chat answers first, so a new lesson is prepared out of sight and
-  // drawn when the learner asks (draw()); a change to a lesson already on the board redraws it there, a change to a
-  // held one stays held
+  // the first step of a story shows it: asked for explicitly (Create visual story), so it is drawn at once, never held.
+  // (A lesson held by an older version stays held until drawn.) An edit of a lesson on the board redraws it there
   protected stage(draft: Diagram, latest: Base | undefined) {
     const i = latest ? this.diagrams.findIndex((d) => d.key === latest.key) : -1, edit = draft.previous.length && i >= 0;
-    draft.held = edit ? this.diagrams[i].held : true;
+    draft.held = edit ? this.diagrams[i].held : false;
     if (edit) this.diagrams[i] = draft; else this.diagrams.push(draft);
   }
   protected restage(made: Diagram, fixed: Diagram) { this.diagrams[this.diagrams.indexOf(made)] = fixed; }

@@ -41,7 +41,7 @@ export const CANVAS_TEXT = {
   maintenance: 'This canvas is under maintenance. It is view only for now.',
   viewer: 'View only.',
   saved: 'Saved to this project. Members can view it. Your chat is private to you.',
-  chatReadOnly: 'The tutor cannot draw on a view-only canvas.',
+  chatReadOnly: 'View only: you can watch and play stories.',
   accessLost: 'Your access to this project changed. Nothing more is saved.',
 };
 
@@ -49,6 +49,8 @@ type Local = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 interface Props {
   /** ARCHLOOM_CANVAS_DOCUMENT=1 (server flag, U5.0 D2-A). Off: today's workspace, unchanged. */
   enabled: boolean;
+  /** C1 Q4, ARCHLOOM_AUTHORING_TOOLS=enabled: components, Connect and every drawing tool; off: the creator Studio set. */
+  authoring?: boolean;
   userId: string;
   projectId: string;
   role: Role;
@@ -251,7 +253,7 @@ const chatNow = (store: CanvasStore): Loaded => {
 const UNIFIED: Design & { unified?: boolean } = { components: COMPONENTS, id: () => crypto.randomUUID(), unified: true };
 const refuse = (async () => { throw new Error('A preview has no tutor'); }) as unknown as typeof fetch;
 
-function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, onSession, historyOpen, onHistory, children }: Props & {
+function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, onSession, historyOpen, onHistory, authoring = false, children }: Props & {
   store?: CanvasStore; writable: boolean; preview: CanvasDocument | null; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; children?: ReactNode;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
@@ -277,10 +279,10 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     <TutorStyles />
     <div className="v2-canvas-main" hidden={!!preview}>
       <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-board">
-        <Whiteboard session={session} fonts={fonts} readOnly={!writable} design={UNIFIED} ref={board} />
+        <Whiteboard session={session} fonts={fonts} readOnly={!writable} design={authoring ? UNIFIED : undefined} authoring={authoring} ref={board} />
         {children}
       </TutorFrame>
-      {writable && <CanvasTools board={board} els={session.scene().els} />}
+      {writable && authoring && <CanvasTools board={board} els={session.scene().els} />}
     </div>
     {preview && <PreviewBoard document={preview} fonts={fonts} />}
     <button type="button" className="history-toggle v2-canvas-history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>History</button>

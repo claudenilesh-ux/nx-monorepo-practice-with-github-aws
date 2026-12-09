@@ -8,7 +8,7 @@ import { canExport, exportVideo, soundtrack, speakAll } from "./video";
 
 export const WATERMARK = "Made with Archloom";
 const STILL = 2; // pixels per world unit in a picture (a 900-wide page becomes 1800 px)
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "lesson";
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "archloom-story";
 const stamp = () => { const d = new Date(), p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }; // a new name each time: never over an earlier file
 const mb = (b: Blob) => `${(b.size / 1e6).toFixed(1)} MB`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;

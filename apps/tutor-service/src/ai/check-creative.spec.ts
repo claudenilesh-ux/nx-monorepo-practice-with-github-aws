@@ -53,15 +53,15 @@ test('creative checks', async () => {
   const prompts: string[] = [];
   process.env.LLM_API_KEY = "test";
   globalThis.fetch = (async (_u: unknown, o: { body: string }) => { prompts.push(JSON.parse(o.body).messages[0].content); return new Response("data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } }); }) as typeof fetch;
-  for (const creative of [false, true]) await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ question: "bees", creative }) }))).text();
+  for (const creative of [false, true]) await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ purpose: "story", question: "bees", creative }) }))).text();
   assert.ok(!prompts[0].includes("CREATIVE MODE") && !prompts[0].includes('"style":"creative"') && prompts[1].includes(CREATIVE), "Creative prompt only with the switch");
   assert.ok(prompts[1].length < prompts[0].length * 0.6 && prompts[1].length < 11000, `the Creative prompt stays small (${prompts[1].length} chars): no other style's items or examples`);
   assert.ok(prompts[1].includes('"kind":"stack"') && prompts[1].includes('"type":"footer"') && !prompts[1].includes("EXAMPLES: one per style"), "Creative keeps the motion recipes and footer, drops the style examples");
   // rehearsal (no AI): canned replies play through the real route, and cost no tokens
   prompts.length = 0;
-  const played = await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ question: "instagram", creative: true, rehearse: true }) }))).text();
+  const played = await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ purpose: "story", question: "instagram", creative: true, rehearse: true }) }))).text();
   assert.equal(prompts.length, 0, "rehearsal never calls the AI");
-  await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ question: "instagram" }) }))).text();
+  await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ purpose: "story", question: "instagram" }) }))).text();
   assert.equal(prompts.length, 1, "without the switch the question goes to the AI");
   const rehearsed = startBoard({ board: { style: "creative", title: "t" } });
   for (const l of played.trim().split("\n").slice(1)) rehearsed.add(JSON.parse(l));

@@ -11,7 +11,7 @@ import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 import { fit, paint, seen, viewOf, type Cam, type World } from "./frame";
 import { stopSpeaking } from "./platform";
-import { DESIGN_TOOLS, Properties, SHAPES, TextBox, TOOLS, Toolbar, UNIFIED_TOOLS, type Look, type Tool } from "./Tools";
+import { CREATOR_TOOLS, DESIGN_TOOLS, Properties, SHAPES, TextBox, TOOLS, Toolbar, UNIFIED_TOOLS, type Look, type Tool } from "./Tools";
 
 type Drag =
   | { kind: "pan" }
@@ -48,10 +48,12 @@ const NODE_STYLE = { ...DEFAULT, rough: 0 as const };
 const REJECT = "Choose different nodes without an existing connection."; // V1's words
 
 // readOnly (an Archloom Viewer): look around and watch lessons play; no tool, edit, undo or text entry
-export default function Whiteboard({ session, fonts, readOnly = false, design, ref: api }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean; design?: Design; ref?: React.Ref<BoardApi> }) {
+// authoring false (C1 Q4, the creator Studio): select, restyle (font, colours, fill, stroke, opacity), edit an object's
+// text, pan/zoom, undo/redo; no new shapes, move, resize, delete, duplicate or layer order (the internal flag restores them)
+export default function Whiteboard({ session, fonts, readOnly = false, design, authoring = true, ref: api }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean; design?: Design; authoring?: boolean; ref?: React.Ref<BoardApi> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef({ cam: { x: 450, y: 340, z: 0.8 } as Cam, follow: true, dirty: true });
-  const ui = useRef<{ sel: string[]; marquee?: [Pt, Pt]; hidden?: string; ports?: boolean }>({ sel: [] }); // what the render loop draws on top
+  const ui = useRef<{ sel: string[]; marquee?: [Pt, Pt]; hidden?: string; ports?: boolean; handles?: boolean }>({ sel: [] }); // what the render loop draws on top
   const [zoom, setZoom] = useState(80);
   const [tool, setTool] = useState<Tool>("select");
   const [locked, setLocked] = useState(false);
@@ -73,6 +75,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
   ui.current.sel = sel;
   ui.current.hidden = editing && !editing.cell ? editing.id : undefined;
   ui.current.ports = !!design && tool === "arrow"; // connecting: every node shows its ports
+  ui.current.handles = authoring; // resize handles only where resizing is allowed
   useEffect(() => { view.current.dirty = true; }, [sel, editing, tool]);
   useEffect(() => { if (!editable) { setSel([]); setEditing(undefined); drag.current = undefined; } }, [editable]); // the tutor took the pen
 
@@ -120,7 +123,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
       ctx.setLineDash([]); ctx.strokeStyle = look.select; ctx.lineWidth = 1 / c.z;
       for (const e of picked) { const b = box(e); ctx.strokeRect(b.x1 - pad, b.y1 - pad, b.x2 - b.x1 + 2 * pad, b.y2 - b.y1 + 2 * pad); }
       for (const e of scene.els) if (isNode(e) && (ui.current.ports || ui.current.sel.includes(e.id))) drawPorts(ctx, e, look.node, c.z);
-      if (picked.length === 1 && !isNode(picked[0])) for (const [hx, hy] of corners(picked[0], c.z)) { ctx.fillStyle = look.handle; ctx.fillRect(hx - pad, hy - pad, 2 * pad, 2 * pad); ctx.strokeRect(hx - pad, hy - pad, 2 * pad, 2 * pad); }
+      if (ui.current.handles && picked.length === 1 && !isNode(picked[0])) for (const [hx, hy] of corners(picked[0], c.z)) { ctx.fillStyle = look.handle; ctx.fillRect(hx - pad, hy - pad, 2 * pad, 2 * pad); ctx.strokeRect(hx - pad, hy - pad, 2 * pad, 2 * pad); }
       const m = ui.current.marquee;
       if (m) { const [[ax, ay], [bx, by]] = m; ctx.fillStyle = look.select; ctx.globalAlpha = 0.08; ctx.fillRect(ax, ay, bx - ax, by - ay); ctx.globalAlpha = 1; ctx.strokeRect(ax, ay, bx - ax, by - ay); }
       setZoom(Math.round(c.z * 100));
@@ -177,7 +180,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
     update((e) => {
       if (e.id !== id) return e;
       if (cell) return { ...e, cells: e.cells!.map((row, r) => row.map((v, c) => (r === cell[0] && c === cell[1] ? draft : v))) };
-      if (e.type === "text") return draft.trim() ? measure({ ...e, text: draft }) : []; // empty text disappears
+      if (e.type === "text") return draft.trim() ? measure({ ...e, text: draft }) : authoring ? [] : e; // empty text disappears (creator: nothing is deleted)
       return { ...e, text: draft };
     });
     setEditing(undefined);
@@ -210,19 +213,21 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
     ref.current!.setPointerCapture(ev.pointerId);
     pointers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pointers.current.size > 1) { drag.current = undefined; ui.current.marquee = undefined; return; } // second finger: pinch
-    if (!editable || tool === "hand" || ev.button === 1) { drag.current = { kind: "pan" }; return; }
+    if (!editable || tool === "hand" || ev.button === 1 || (!authoring && tool !== "select")) { drag.current = { kind: "pan" }; return; }
     if (editing) finishEditing();
     setNotice("");
     const p = toWorld(ev.nativeEvent.offsetX, ev.nativeEvent.offsetY), z = view.current.cam.z, list = all();
     if (tool === "eraser") { remember(); drag.current = { kind: "erase" }; erase(p); return; }
     if (tool === "select") {
       const picked = list.filter((e) => sel.includes(e.id)), one = picked.length === 1 ? picked[0] : undefined;
-      const corner = one && !isNode(one) ? corners(one, z).findIndex(([hx, hy]) => Math.abs(hx - p[0]) < 8 / z && Math.abs(hy - p[1]) < 8 / z) : -1;
+      const corner = authoring && one && !isNode(one) ? corners(one, z).findIndex(([hx, hy]) => Math.abs(hx - p[0]) < 8 / z && Math.abs(hy - p[1]) < 8 / z) : -1;
       if (one && corner >= 0) { remember(); drag.current = { kind: "resize", corner, orig: one }; return; }
       const under = pick(list, p, 6 / z);
       if (!under) { if (!ev.shiftKey) setSel([]); drag.current = { kind: "marquee", start: p, now: p }; return; }
       const ids = withGroup(under), next = ev.shiftKey ? (sel.includes(under.id) ? sel.filter((i) => !ids.includes(i)) : [...sel, ...ids]) : sel.includes(under.id) ? sel : ids;
-      setSel(next); remember();
+      setSel(next);
+      if (!authoring) return; // creator: a click selects, nothing moves
+      remember();
       drag.current = { kind: "move", start: p, orig: list.filter((e) => next.includes(e.id)), tied: list.filter((e) => !next.includes(e.id) && ((e.start && next.includes(e.start)) || (e.end && next.includes(e.end)))) };
       return;
     }
@@ -312,7 +317,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
   function doubleClick(ev: React.MouseEvent) {
     if (!editable) return;
     const p = toWorld(ev.nativeEvent.offsetX, ev.nativeEvent.offsetY), e = pick(all(), p, 6 / view.current.cam.z);
-    if (!e && design && !design.unified) return; // no free text on a diagram
+    if (!e && ((design && !design.unified) || !authoring)) return; // no free text on a diagram or in the creator Studio
     if (!e) { const t: El = { ...look, id: newId(), type: "text", x: p[0], y: p[1] - look.size * 0.6, w: 10, h: look.size * 1.2, text: "", seed: 1 }; remember(); session.edit([...all(), t]); startEditing(t); return; }
     if (e.type === "table") { const r = Math.min(e.cells!.length - 1, Math.floor(((p[1] - e.y) / e.h) * e.cells!.length)), c = Math.min(e.cells![0].length - 1, Math.floor(((p[0] - e.x) / e.w) * e.cells![0].length)); remember(); startEditing(e, [r, c]); return; }
     if (["text", "note", "rect", "diamond", "ellipse"].includes(e.type)) { remember(); startEditing(e); }
@@ -343,6 +348,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
       if (mod && k === "z") { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
       if (mod && k === "y") { ev.preventDefault(); redo(); return; }
       if (mod && k === "a") { ev.preventDefault(); setSel(all().map((e) => e.id)); return; }
+      if (!authoring && (k === "delete" || k === "backspace" || (mod && k === "d"))) return; // creator: nothing is deleted or copied
       if (mod && k === "d" && sel.length) { ev.preventDefault(); remember(); const copies = all().filter((e) => sel.includes(e.id) && (!design || isNode(e) || (!!design.unified && e.type !== "arrow"))).map((e) => ({ ...move(e, 20, 20), id: design ? design.id() : newId(), group: e.group && `${e.group}c` })); session.edit([...all(), ...copies]); setSel(copies.map((c) => c.id)); return; } // design: nodes only (a copied connection would be tied to the originals)
       if ((k === "delete" || k === "backspace") && sel.length) { remember(); session.edit(design ? removeNodes(all(), sel) : all().filter((e) => !sel.includes(e.id))); setSel([]); return; } // design: a node takes its connections
       if (k === "escape") { setSel([]); setTool("select"); return; }
@@ -350,7 +356,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
       if (k === "enter" && only && ["text", "note", "rect", "diamond", "ellipse"].includes(only.type)) { ev.preventDefault(); remember(); startEditing(only); return; } // Enter: type in the selected shape
       if (mod) return;
       if (k === "q") { setLocked((l) => !l); return; }
-      const found = (design?.unified ? UNIFIED_TOOLS : design ? DESIGN_TOOLS : TOOLS).find((x) => x.key === k); if (found) { setTool(found.id); setOpen(true); } // a shortcut opens the tools
+      const found = (!authoring ? CREATOR_TOOLS : design?.unified ? UNIFIED_TOOLS : design ? DESIGN_TOOLS : TOOLS).find((x) => x.key === k); if (found) { setTool(found.id); setOpen(true); } // a shortcut opens the tools
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -372,20 +378,20 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
         onDragOver={(ev) => { if (design && editable && ev.dataTransfer.types.includes(NODE_MIME)) ev.preventDefault(); }}
         onDrop={(ev) => { if (!design || !editable) return; ev.preventDefault(); const r = ref.current!.getBoundingClientRect(); place(ev.dataTransfer.getData(NODE_MIME), toWorld(ev.clientX - r.left, ev.clientY - r.top)); }} />
       <div className="tutor-dock">
-        <button onClick={() => { setOpen((o) => !o); setTool("select"); }} aria-expanded={open} aria-label={open ? "Hide tools" : "Show tools"} title={open ? "Hide tools" : "Drawing and view tools"}>
+        <button onClick={() => { setOpen((o) => !o); setTool("select"); }} aria-expanded={open} aria-label={open ? "Hide tools" : "Show tools"} title={open ? "Hide tools" : authoring ? "Drawing and view tools" : "Select and view tools"}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d={open ? "M6 6l12 12 M18 6L6 18" : "M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3 M14 20h6"} /></svg>
         </button>
         {open && !(readOnly && !session.busy) && (editable
-          ? <Toolbar tool={tool} locked={locked} onTool={setTool} onLock={() => setLocked((l) => !l)} tools={design?.unified ? UNIFIED_TOOLS : design ? DESIGN_TOOLS : TOOLS} />
+          ? <Toolbar tool={tool} locked={locked} onTool={setTool} onLock={authoring ? () => setLocked((l) => !l) : undefined} tools={!authoring ? CREATOR_TOOLS : design?.unified ? UNIFIED_TOOLS : design ? DESIGN_TOOLS : TOOLS} />
           : <div className="tutor-drawing" role="status">
-              <span>{session.paused ? "Paused" : "Tutor is drawing… tools come back when it is done"}</span>
+              <span>{session.paused ? "Paused" : "Creating your story… tools come back when it is done"}</span>
               <button onClick={() => session.pause()} aria-label={session.paused ? "Resume" : "Pause"} title={session.paused ? "Resume" : "Pause"}>{session.paused ? "▶" : "❚❚"}</button>
               <button onClick={() => { session.stop(); stopSpeaking(); }} aria-label="Stop" title="Stop">■</button>
             </div>)}
         {notice && <div className="tutor-drawing" role="status"><span>{notice}</span></div>}
       </div>
-      {open && editable && (!design || design.unified) && kinds.size > 0 && <Properties kinds={kinds} current={current} selected={sel.length} fonts={fonts} onStyle={restyle} onLayer={layer} />}
+      {open && editable && (!design || design.unified) && kinds.size > 0 && <Properties kinds={kinds} current={current} selected={sel.length} fonts={fonts} onStyle={restyle} onLayer={authoring ? layer : undefined} />}
       {editingEl && <TextBox el={editingEl} cell={editing!.cell} z={view.current.cam.z} at={toScreen} fonts={fonts} value={draft} onChange={setDraft} onDone={finishEditing} />}
       {open && <div className="tutor-zoom" role="toolbar" aria-label="View">
         <button onClick={() => zoomAt(1 / 1.2)} aria-label="Zoom out" title="Zoom out">−</button>

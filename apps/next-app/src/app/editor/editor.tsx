@@ -106,12 +106,15 @@ export default function Editor({
   projectId = null,
   ui,
   canvas,
+  authoring = false,
 }: {
   projectId?: string | null;
   /** Presentation only: the V2 workspace around the same editor, under /ui-v2/editor. */
   ui?: "v2";
   /** V2.03C-U5 (`ARCHLOOM_CANVAS_DOCUMENT`): the one canvas on the project's CanvasDocument. */
   canvas?: boolean;
+  /** C1 Q4 (`ARCHLOOM_AUTHORING_TOOLS`): the internal authoring tools on the V2 canvas; off: the creator Studio set. */
+  authoring?: boolean;
 }) {
   const base = ui ? "/ui-v2/editor" : "/editor";
   const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
@@ -685,7 +688,7 @@ export default function Editor({
         maxWidth: "none",
       }}
     >
-      {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className={`copilot-panel${tutorOn ? ' v2-tutor-panel' : ''}`} aria-label={tutorOn ? 'AI tutor' : 'AI Copilot'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}>{tutorOn ? <><header><div><strong>AI tutor</strong><span>Ask, and it draws on the board</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI tutor" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></> : <><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></>}</aside></>}
+      {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className={`copilot-panel${tutorOn ? ' v2-tutor-panel' : ''}`} aria-label={tutorOn ? 'AI Chat' : 'AI Copilot'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}>{tutorOn ? <><header><div><strong>AI Chat</strong><span>Ask anything. Create a visual story when you are ready.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></> : <><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></>}</aside></>}
       {historyOpen && showHistory && <VersionHistory diagram={diagram} writer={selected?.accessRole === "OWNER" || selected?.accessRole === "EDITOR"} onClose={closeHistory}
         onCreate={() => openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'create', name: '' })}
         onRestore={version => openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version })} />}
@@ -765,9 +768,9 @@ export default function Editor({
               // V2.03: the Magic Canvas; one tutor session per user, project and role class (writer or viewer)
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03C-U5: flag off or no canvas API, CanvasWorkspace renders exactly today's TutorWorkspace */}
-                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
+                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState}
-                  legacy={(readOnly) => <TutorWorkspace key={`${identity}:${selected.id}:${readOnly}`} userId={userId} projectId={selected.id} role={readOnly ? 'VIEWER' : selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
+                  legacy={(readOnly) => <TutorWorkspace key={`${identity}:${selected.id}:${readOnly}`} authoring={authoring} userId={userId} projectId={selected.id} role={readOnly ? 'VIEWER' : selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
                     onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} boards={boards} onBoardState={setBoardState} />} />
               </div>
             ) : persistence ? (
@@ -801,7 +804,7 @@ export default function Editor({
             <div className="project-canvas-wrap editor-home-surface">
               <div className="editor-home-copy">
                 <span className="editor-home-icon" aria-hidden="true"><Icon name="network" /></span>
-                <EmptyState heading="Your architecture workspace" description="Create or select a project to get started.">
+                <EmptyState heading={ui ? "Your stories" : "Your architecture workspace"} description="Create or select a project to get started.">
                   <Button slot="action" onClick={() => openDialog("create")}>
                     <Icon name="plus" size="sm" />
                     Create Project

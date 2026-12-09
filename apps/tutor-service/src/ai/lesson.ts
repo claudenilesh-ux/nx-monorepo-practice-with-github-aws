@@ -3,11 +3,10 @@
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { ANIM_GUIDE } from "../../../../libs/canvas-core/src";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { ICON_NAMES, STYLES, cleanItems, liner, styleOf, type Item, type StyleId } from "../../../../libs/canvas-core/src";
-// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { cleanDesign } from "../../../../libs/canvas-core/src";
+import { ICON_NAMES, STYLES, liner, styleOf, type StyleId } from "../../../../libs/canvas-core/src";
 import { rehearsal } from "./rehearsal";
 import { NO_KEY, errorOf, extras, llm, refusal, type Llm } from "./key";
+import { provider } from "./usage";
 
 // any OpenAI-compatible service works; the default is Groq, which has a free tier
 const retries = () => (process.env.LLM_RETRY_MS ?? "2000,5000").split(",").map(Number); // ms to wait before each retry of an overloaded provider
@@ -119,14 +118,6 @@ ${ANIM_GUIDE}`;
 const EXAMPLE_GUIDE = `EXAMPLES: one per style, a typical question, then its line 1 and first step. Pick the style by the kind of question; copy how little is written on the cards, never the words. Their "say" is cut short here: a real step says 4 or 5 sentences, 50 to 80 words.
 ${EXAMPLES.filter((e) => e !== CREATIVE_EXAMPLE).map(([q, head, step]) => `"${q}"\n${JSON.stringify(head)}\n${JSON.stringify(step)}`).join("\n")}`;
 
-const REMEMBER = `MEMORY: when the question states how the learner likes to be taught or shown (for example "I prefer short lessons", "use mind maps", "explain like I am 10", "less text", "I like this layout"), add "remember" to line 1: {"board":{...},"remember":"<= 90 chars, the preference in plain words"}. Then follow that preference and write the whole lesson as usual. Remember only such preferences, never personal details.`;
-
-const EDIT = `If the message includes "Current board" and the question asks to change or extend it, keep the same style and add "keep" to line 1:
-{"board":{"style":"...","title":"...","subtitle":"..."},"keep":["<id>","<id>"]}   ids of current items that stay unchanged in their slots
-Then 1 to 4 steps that add only the new or changed items; always write at least one step. A changed item reuses its id and is left out of keep.
-Every new item needs a free slot. When "Free slots" is too short, leave the least important items (notes, analogies) out of keep and use their slots.
-If the question is about something else, ignore the current board and draw a new one without "keep".`;
-
 // the learner's own material (pasted text, a PDF's text, or the words on a picture): the lesson is built from it, in its words
 export const MAX_SOURCE = 12000;
 const SOURCE = `MATERIAL: the learner gave their own material (in the message between <material> tags). Build the lesson FROM it; this overrides the teaching tips above:
@@ -141,7 +132,7 @@ const PICTURE = `The learner attached a picture; its text and layout are in the 
 // the picture in words: every label, box, arrow, group and how they are laid out
 async function describe(ai: Llm, image: string, question: string, signal: AbortSignal): Promise<string> {
   if (!ai.key) return "";
-  const res = await fetch(`${ai.base}/chat/completions`, {
+  const res = await provider(ai, `${ai.base}/chat/completions`, {
     method: "POST", signal,
     headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
     body: JSON.stringify({ model: ai.model, [ai.tokens]: 1800, ...extras(ai), messages: [{ role: "user", content: [
@@ -164,30 +155,38 @@ export function emptySlots(text: string): number[] {
   return gaps.length > 1 ? gaps : [];
 }
 
-const free = (items: Item[], style: StyleId) => STYLES[style].slots.map((_, i) => i).filter((i) => !items.some((it) => "at" in it && it.at === i));
-const strings = (v: unknown, count: number, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(-count).map((x) => x.replace(/\s+/g, " ").slice(0, max)) : []);
 const IMAGE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 const NOT_CONNECTED = NO_KEY;
 
+// C1 (S2, Q6): a story request carries exactly these fields, each of its type. Anything else is refused before any AI
+// call: the private chat, tutor memory and boards (PRIVATE_FIELD), and any field this contract does not name.
+export const STORY_FIELDS: Record<string, "string" | "boolean"> = { purpose: "string", question: "string", source: "string", image: "string", creative: "boolean", style: "string", rehearse: "boolean" };
+export const PRIVATE_FIELDS = ["history", "prefs", "notes", "design", "board", "boardStyle", "keep", "messages", "memory"];
+const refuse = (code: string, error: string) => Response.json({ error, code }, { status: 400 });
+// the contract check alone: undefined when the body is a valid story request
+export function storyRefusal(body: unknown): Response | undefined {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return refuse("VALIDATION_ERROR", "Send a story request.");
+  const b = body as Record<string, unknown>, keys = Object.keys(b);
+  if (b.purpose !== "story") return refuse("PURPOSE_REQUIRED", "Stories are made with Create visual story.");
+  if (keys.some((k) => PRIVATE_FIELDS.includes(k))) return refuse("PRIVATE_FIELD", "A story request cannot carry your private chat, memory or board.");
+  if (keys.some((k) => !(k in STORY_FIELDS))) return refuse("UNKNOWN_FIELD", "A story request can only carry a brief, a source, a picture and a style.");
+  if (keys.some((k) => typeof b[k] !== STORY_FIELDS[k]) || (b.style !== undefined && !styleOf(b.style))) return refuse("VALIDATION_ERROR", "That story request is not valid.");
+  return undefined;
+}
+
 export async function handleLesson(req: Request): Promise<Response> {
-  const body = await req.json().catch(() => null);
+  const body = await req.json().catch(() => null), refused = storyRefusal(body);
+  if (refused) return refused;
   // client data: every field is checked and clipped before it reaches the prompt
   const image = typeof body?.image === "string" && body.image.length <= 4_000_000 && IMAGE.test(body.image) ? body.image : undefined;
   if (body?.image && !image) return Response.json({ error: "That picture could not be read. Try a PNG or JPEG under 3 MB." }, { status: 400 });
   const source = typeof body?.source === "string" ? body.source.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").replace(/<\/?material>/gi, "").trim().slice(0, MAX_SOURCE) : "";
   const question = (typeof body?.question === "string" ? body.question.trim() : "") || (image ? "Teach me what this picture shows." : source ? "Make a lesson from my material, in my words." : "");
   if (!question || question.length > 500) return Response.json({ error: "Ask a question of up to 500 characters." }, { status: 400 });
-  const history = strings(body.history, 3, 300), prefs = strings(body.prefs, 8, 100), notes = strings(body.notes, 6, 160);
-  const boardStyle: StyleId = styleOf(body.boardStyle) ?? "whiteboard", design = cleanDesign(body.design);
-  const current = cleanItems(body.board).map((i) => ("pic" in i ? { ...i, pic: undefined } : i)); // a drawing is long and not needed to plan an edit
-  const content = [history.length && `Earlier questions: ${history.join(" | ")}`,
-    current.length && `Current board (style ${boardStyle}): ${JSON.stringify(current)}\nFree slots: ${JSON.stringify(free(current, boardStyle))}`,
-    `Question now: ${question}`, source && `<material>\n${source}\n</material>`].filter(Boolean).join("\n");
-  const creative = body.creative === true;
-  const system = [TEACH, SCRIPT, REMEMBER, creative ? CREATIVE_FORMAT : FORMAT, !creative && EXAMPLE_GUIDE, !creative && DRAW, creative && CREATIVE, current.length && EDIT, (source || image) && SOURCE, image && PICTURE,
-    prefs.length && `The learner's preferences (follow them):\n${prefs.map((p) => `- ${p}`).join("\n")}`,
-    notes.length && `Design notes from reviewing your earlier boards (follow them):\n${notes.map((n) => `- ${n}`).join("\n")}`,
-    design && `The learner showed a design they like: ${design.summary}${design.style ? `\nUse the ${design.style} style when it can teach this question; pick another style only when the topic clearly needs it.` : ""} Its colours and look are applied for you.`].filter(Boolean).join("\n\n");
+  const content = [`Question now: ${question}`, source && `<material>\n${source}\n</material>`].filter(Boolean).join("\n");
+  const creative = body.creative === true || body.style === "creative", style: StyleId | undefined = creative ? undefined : styleOf(body.style);
+  const system = [TEACH, SCRIPT, creative ? CREATIVE_FORMAT : FORMAT, !creative && EXAMPLE_GUIDE, !creative && DRAW, creative && CREATIVE, (source || image) && SOURCE, image && PICTURE,
+    style && `The creator chose the ${style} style: line 1 uses "style":"${style}".`].filter(Boolean).join("\n\n");
 
   const encoder = new TextEncoder();
   const abort = new AbortController();
@@ -199,7 +198,7 @@ export async function handleLesson(req: Request): Promise<Response> {
       const close = () => { if (!abort.signal.aborted) controller.close(); };
       const fail = (error: string) => { send(`\n${JSON.stringify({ error })}\n`); close(); };
       try {
-        const canned = rehearsal(question, body.creative === true, body.rehearse === true); // development rehearsal (Settings switch): no AI call
+        const canned = rehearsal(question, creative, body.rehearse === true); // development rehearsal (Settings switch): no AI call
         if (canned) { for (const line of canned) { if (abort.signal.aborted) break; send(`${line}\n`); await new Promise((r) => setTimeout(r, 250)); } return close(); }
         const ai = llm(), { key, model } = ai;
         if (!key) return fail(NOT_CONNECTED);
@@ -209,7 +208,7 @@ export async function handleLesson(req: Request): Promise<Response> {
           let res: Response;
           const wait = retries();
           for (let tries = 0; ; tries++) {
-            res = await fetch(`${ai.base}/chat/completions`, {
+            res = await provider(ai, `${ai.base}/chat/completions`, {
               method: "POST",
               headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
               body: JSON.stringify({ model, stream: true, [ai.tokens]: MAX_TOKENS, ...extras(ai), messages }),

@@ -32,12 +32,12 @@ export const NOTICE = {
   writer: 'This board is kept in this browser only — not saved to your account or shared.', viewer: 'View only. Boards are not shared yet.',
   savedWriter: 'Saved to this project. Members can view it. Your chat is private to you.', savedViewer: 'View only.',
 };
-export const DISABLED = { viewer: "Viewers can't ask the tutor.", offline: 'The AI tutor is not running. Start the stack with --tutor.' };
+export const DISABLED = { viewer: 'View only: you can watch and play stories.', offline: 'AI Chat is not running. Start the stack with --tutor.' };
 export const BOARD_TEXT = {
   offer: "Save this browser's board to the project?",
   discard: "Discard this browser's board? This cannot be undone.",
   conflict: 'This board was changed elsewhere.',
-  tooLarge: 'This board is too large to save. Start a new project for new lessons.',
+  tooLarge: 'This board is too large to save. Start a new project for new stories.',
   invalid: 'This board cannot be saved',
   loadError: 'Unable to load the board.',
   unsupported: 'This board was saved by a newer version of Archloom. Update this page to open it.',
@@ -60,6 +60,8 @@ interface Props {
   boards?: BoardApi | null;
   /** Unit 05: save status for the title and the leave guard; null when there is none. */
   onBoardState?: (state: BoardState | null) => void;
+  /** C1 Q4: the internal authoring tools; off (default): the creator Studio set. */
+  authoring?: boolean;
 }
 
 export default function TutorWorkspace(props: Props) {
@@ -193,7 +195,7 @@ function SavedBoard(props: Props & { boards: BoardApi }) {
     onSession={(s) => { session.current = s; }}>{notice}</TutorBoard>;
 }
 
-function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, onAccessLost, store, notice, onSession, children }: Props & {
+function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, onAccessLost, store, notice, onSession, authoring, children }: Props & {
   store?: Store; notice?: string; onSession?: (session: Session) => void; children?: React.ReactNode;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
@@ -215,7 +217,7 @@ function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, 
   return <>
     <TutorStyles />
     <TutorFrame fonts={fonts} className="v2-tutor-board">
-      <Whiteboard session={session} fonts={fonts} readOnly={!writer} />
+      <Whiteboard session={session} fonts={fonts} readOnly={!writer} authoring={!!authoring} />
       {children}
       <p className="diagram-notice v2-tutor-notice">{notice ?? (writer ? NOTICE.writer : NOTICE.viewer)}</p>
     </TutorFrame>

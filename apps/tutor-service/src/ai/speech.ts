@@ -1,6 +1,7 @@
 // Spoken lessons for video export: one sentence (up to 200 characters, the voice model's limit) becomes a WAV clip via
 // an OpenAI-compatible text-to-speech endpoint (Groq Orpheus by default, same key as lessons).
 import { NO_KEY, NO_VOICE, errorOf, llm, refusal } from "./key";
+import { provider } from "./usage";
 export const VOICES = ["hannah", "diana", "autumn", "austin", "daniel", "troy"] as const;
 export const MAX_SPEECH = 200;
 
@@ -12,7 +13,7 @@ export async function handleSpeech(req: Request): Promise<Response> {
   const voice = VOICES.includes(body?.voice) ? body.voice : VOICES[0];
   if (!text || text.length > MAX_SPEECH) return Response.json({ error: `Send text of 1 to ${MAX_SPEECH} characters.` }, { status: 400 });
   // ponytail: no login or rate limit, fine on localhost; add both before anyone else can reach this route (every call costs money)
-  const res = await fetch(`${ai.base}/audio/speech`, {
+  const res = await provider(ai, `${ai.base}/audio/speech`, {
     method: "POST", signal: req.signal, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
     body: JSON.stringify({ model: ai.model, voice, input: text, response_format: "wav" }),
   }).catch(() => null);

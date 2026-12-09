@@ -104,12 +104,12 @@ it('shows the Magic Canvas in the V2 shell, not React Flow, and makes no diagram
   expect(requests()).toEqual([...before.filter((r) => !r.includes('/diagram')), `GET ${boardUrl}`, `GET ${chatUrl}`].sort());
 });
 
-it('places the tutor chat in the AI panel and sends tutor requests to tutor-service with the session token', async () => {
+it('places the AI Chat in the AI panel and sends tutor requests to tutor-service with the session token', async () => {
   const view = await open('v2');
   expect(view.queryByLabelText('Chat with the tutor')).toBeNull();
   await openPanel(view);
   const panel = view.container.querySelector('#ai-copilot');
-  expect(panel?.getAttribute('aria-label')).toBe('AI tutor');
+  expect(panel?.getAttribute('aria-label')).toBe('AI Chat'); // C1: the panel is the private AI Chat
   expect(panel?.querySelector('[aria-label="Chat with the tutor"]')).toBeTruthy();
   expect(mockChat).toMatchObject({ exports: false, disabled: undefined });
   await mockTutor.fetch('/api/lesson', { method: 'POST', body: '{"question":"q"}', headers: { 'content-type': 'application/json' } });

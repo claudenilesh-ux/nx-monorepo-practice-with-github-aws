@@ -27,18 +27,21 @@ const by = (id: Tool) => TOOLS.find((t) => t.id === id)!;
 export const DESIGN_TOOLS = [by("hand"), by("select"), { id: "node" as Tool, key: "c", title: "Component", d: "M5 7h14v10H5z M12 3.5V7 M12 17v3.5" }, by("arrow"), by("eraser")];
 // V2.03C-U5 unified canvas: every drawing tool plus the component tool, on one canvas (Whiteboard design.unified)
 export const UNIFIED_TOOLS = [by("hand"), by("select"), DESIGN_TOOLS[2], ...TOOLS.filter((t) => t.id !== "hand" && t.id !== "select")];
+// C1 Q4 creator Studio: look around and pick objects to restyle; creating, moving, resizing, deleting and layering stay
+// behind the internal authoring flag (the engine keeps every capability)
+export const CREATOR_TOOLS = [by("hand"), by("select")];
 export const SHAPES = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "draw", "text", "table", "note"]);
 const WORDS = new Set(["text", "note", "rect", "diamond", "ellipse", "table"]);
 
 const Icon = ({ d, w = 1.8 }: { d: string; w?: number }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 
-export function Toolbar({ tool, locked, onTool, onLock, tools = TOOLS }: { tool: Tool; locked: boolean; onTool: (t: Tool) => void; onLock: () => void; tools?: typeof TOOLS }) {
+export function Toolbar({ tool, locked, onTool, onLock, tools = TOOLS }: { tool: Tool; locked: boolean; onTool: (t: Tool) => void; onLock?: () => void; tools?: typeof TOOLS }) {
   return (
-    <div className="tutor-tools" role="toolbar" aria-label="Drawing tools">
-      <button title={`Keep tool after drawing: ${locked ? "on" : "off"} (Q)`} aria-label="Keep tool after drawing" aria-pressed={locked} onClick={onLock}>
+    <div className="tutor-tools" role="toolbar" aria-label={onLock ? "Drawing tools" : "View tools"}>
+      {onLock && <><button title={`Keep tool after drawing: ${locked ? "on" : "off"} (Q)`} aria-label="Keep tool after drawing" aria-pressed={locked} onClick={onLock}>
         <Icon d={locked ? "M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v10H5z M12 15v2" : "M7 11V8a5 5 0 0 1 9.6-2 M5 11h14v10H5z M12 15v2"} />
       </button>
-      <span className="tutor-sep" />
+      <span className="tutor-sep" /></>}
       {tools.map((t) => (
         <button key={t.id} title={`${t.title}${t.key ? ` (${t.key.toUpperCase()})` : ""}`} aria-label={t.title} aria-pressed={tool === t.id} onClick={() => onTool(t.id)}>
           <Icon d={t.d} />{t.key && t.key !== "h" && <small>{t.key.toUpperCase()}</small>}
@@ -48,7 +51,7 @@ export function Toolbar({ tool, locked, onTool, onLock, tools = TOOLS }: { tool:
   );
 }
 
-type PanelProps = { kinds: Set<string>; current: Look; selected: number; fonts: Record<Font, string>; onStyle: (p: Partial<Look>) => void; onLayer: (how: "back" | "down" | "up" | "front") => void };
+type PanelProps = { kinds: Set<string>; current: Look; selected: number; fonts: Record<Font, string>; onStyle: (p: Partial<Look>) => void; onLayer?: (how: "back" | "down" | "up" | "front") => void }; // onLayer: none, no Layers section
 
 // what applies to the selection, or to the tool about to draw
 export function Properties({ kinds, current, selected, fonts, onStyle, onLayer }: PanelProps) {
@@ -70,7 +73,7 @@ export function Properties({ kinds, current, selected, fonts, onStyle, onLayer }
       <Section title="Opacity">
         <input type="range" min={0} max={100} value={current.opacity} onChange={(e) => onStyle({ opacity: Number(e.target.value) })} aria-label="Opacity" />
       </Section>
-      {selected > 0 && <Section title="Layers"><div className="tutor-row">
+      {selected > 0 && onLayer && <Section title="Layers"><div className="tutor-row">
         <button title="Send to back" aria-label="Send to back" onClick={() => onLayer("back")}><Icon d="M12 4v10 M8 10l4 4 4-4 M6 19h12" /></button>
         <button title="Send backward" aria-label="Send backward" onClick={() => onLayer("down")}><Icon d="M12 5v14 M7 14l5 5 5-5" /></button>
         <button title="Bring forward" aria-label="Bring forward" onClick={() => onLayer("up")}><Icon d="M12 19V5 M7 10l5-5 5 5" /></button>

@@ -260,6 +260,22 @@ const state = (work: Promise<unknown>) => work.then(() => 'OK', (error) => sqlSt
     }
   });
 
+  it('R16 (C1 option B): a stored canvas that fails validation fails closed: load refused, the row untouched; the database refuses a future format', async () => {
+    expect(await save(0, lessonDoc())).toMatchObject({ outcome: 'SAVED', revision: 1 });
+    const raw = async () => (await owner.$queryRaw<{ text: string; revision: number; schemaVersion: number; updatedAt: Date }[]>`
+      SELECT "document"::text AS text, "revision", "schemaVersion", "updatedAt" FROM "CanvasDocument" WHERE "projectId" = ${projectId}::uuid`)[0];
+    const bad = '{"format":1,"elements":[{"id":"x"}],"frames":[],"lessons":[]}'; // valid JSON, not a valid canvas
+    expect(await state(owner.$executeRaw`UPDATE "CanvasDocument" SET "document" = ${bad}::jsonb WHERE "projectId" = ${projectId}::uuid`)).toBe('OK');
+    const before = await raw();
+    await expect(store.load(projectId)).rejects.toThrow('Invalid stored canvas'); // the route answers 503 CANVAS_UNAVAILABLE
+    await expect(store2.load(projectId)).rejects.toThrow('Invalid stored canvas');
+    expect(await raw()).toEqual(before);
+    for (const [doc, version] of [['{"format":2,"elements":[],"frames":[],"lessons":[]}', 1], [bad, 2]] as const) {
+      expect(await state(owner.$executeRaw`UPDATE "CanvasDocument" SET "document" = ${doc}::jsonb, "schemaVersion" = ${version}::int WHERE "projectId" = ${projectId}::uuid`)).toBe('23514');
+    }
+    expect(await raw()).toEqual(before);
+  });
+
   it('U3.W1, U3.W3: transitions only through the owner function, with their preconditions; the API role cannot change authority', async () => {
     // API role: no EXECUTE on the transition, no write on the table
     expect(await state(transition('LEGACY', 'FROZEN', api))).toBe('42501');

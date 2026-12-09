@@ -1,5 +1,7 @@
-// V2.03C-U2: CanvasSession on the canonical document, with fake streamed AI answers (no AI call): landing, AI edits,
-// late answers, pictures, editing rules, one history, identities, AI context, clear, persistence (G1), Play and export.
+// V2.03C-U2: CanvasSession on the canonical document, with fake streamed AI answers (no AI call): landing, late answers,
+// pictures, editing rules, one history, identities, the story request, clear, persistence (G1), Play and export.
+// C1 (D-6, Q3): stories are made only by createStory() and a new story never edits another; whole-lesson AI edits left
+// the creator path (typed edits return in C3), so the U2.3 AI-edit checks are now "a new story never touches another".
 import assert from "node:assert/strict";
 import { CanvasSession } from "./canvas-session";
 import { Session, type DrawnLesson } from "./session";
@@ -21,6 +23,13 @@ const KAFKA = [
   { say: "The broker stores.", add: [{ id: "broker", type: "box", at: 1, title: "Broker", idea: "a mailbox full of letters" }, { type: "link", from: "producer", to: "broker", label: "publish" }] },
   { say: "That is the key idea.", add: [{ type: "footer", text: "Storage and reading are apart." }] },
 ];
+const QUEUE = [
+  { board: { style: "whiteboard", title: "Queues" } },
+  { say: "A consumer reads.", add: [{ id: "consumer", type: "box", at: 0, title: "Consumer", idea: "a reader" }] },
+  { say: "That is the key idea.", add: [{ type: "footer", text: "Readers pull at their pace." }] },
+];
+// C1 (Q6): the only fields a story request may carry (the tutor service refuses any other)
+const STORY_KEYS = ["purpose", "question", "source", "image", "creative", "style", "rehearse"];
 const EDIT = [
   { board: { style: "whiteboard", title: "Kafka", subtitle: "A post office" }, keep: ["producer", "broker"] },
   { say: "The producer writes.", add: [{ id: "producer", type: "box", at: 0, title: "Producer", idea: "a pen writing a letter" }] },
@@ -64,13 +73,14 @@ const NO_LEGACY = { diagrams: 0, edits: json({ over: {}, added: [], removed: [],
 const mine = (over: Partial<El> & Pick<El, "type">): El => ({ ...DEFAULT, id: `m${Math.random().toString(36).slice(2, 9)}`, seed: 1, x: 0, y: -600, w: 60, h: 40, ...over });
 const owned = (s: CanvasSession, owner: string) => s.doc.elements.filter((e) => e.of?.[1] === owner);
 const settle = async (s: CanvasSession) => { for (let i = 0; i < 50 && (s.busy || (s as unknown as { script?: unknown }).script); i++) await tick(20); };
-async function lesson(h = harness()) { h.replies.push(lines(...KAFKA)); await h.s.ask("What is Kafka?"); await settle(h.s); h.s.draw(); return h; }
+const story = (s: Session, brief: string) => s.createStory({ brief });
+async function lesson(h = harness()) { h.replies.push(lines(...KAFKA)); await story(h.s, "What is Kafka?"); await settle(h.s); return h; }
 
 test("U2.2 a streamed lesson lands once; the preview and a stopped or broken stream never reach the document", async () => {
   const h = harness(), { s, saved } = h;
   const g = gate();
   h.replies.push({ first: lines(KAFKA[0], KAFKA[1]), rest: lines(...KAFKA.slice(2)), gate: g });
-  const asking = s.ask("What is Kafka?");
+  const asking = story(s, "What is Kafka?");
   await tick(30);
   assert.equal(s.doc.elements.length, 0, "streaming: nothing in the document yet");
   g.open(); await asking;
@@ -79,10 +89,8 @@ test("U2.2 a streamed lesson lands once; the preview and a stopped or broken str
   assert.equal(s.doc.lessons.length, 1);
   assert.ok(s.doc.elements.every((e) => new RegExp(`^${l.key}:\\d+$`).test(e.id)), "ids <key>:<n>");
   assert.equal(s.history.entries, 1, "one history entry");
-  assert.ok(l.held && s.scene().pages.length === 0, "prepared out of sight, as today");
+  assert.ok(!l.held && s.scene().pages.length === 1, "C1: asked for explicitly, so drawn at once (never held)");
   assert.equal(s.messages.at(-1)?.lesson, l.key);
-  s.draw();
-  assert.equal(s.scene().pages.length, 1, "drawn when asked");
   assert.deepEqual(legacy(s), NO_LEGACY, "Q5: legacy diagrams/edits never maintained");
   await tick(450);
   assert.ok(saved.has("t.canvas") && saved.has("t.chat") && !saved.has("t"), "own keys; the legacy format is never written");
@@ -90,74 +98,70 @@ test("U2.2 a streamed lesson lands once; the preview and a stopped or broken str
   const before = s.doc, entries = s.history.entries;
   const g2 = gate();
   h.replies.push({ first: lines({ board: { title: "Trees" } }, { say: "A root.", add: [{ id: "root", type: "box", at: 0, title: "Root" }] }), rest: lines({ say: "Leaves.", add: [] }), gate: g2 });
-  const stopped = s.ask("What is a tree?");
+  const stopped = story(s, "What is a tree?");
   await tick(30); s.stop(); g2.open(); await stopped;
   assert.equal(s.doc, before, "Stop: the document is untouched");
   assert.equal(s.history.entries, entries);
   h.replies.push(lines({ board: { title: "Trees" } }, { say: "A root.", add: [{ id: "root", type: "box", at: 0, title: "Root" }] }, { error: "The tutor is busy." }));
-  await s.ask("What is a tree?");
+  await story(s, "What is a tree?");
   assert.equal(s.doc, before, "a broken stream lands nothing");
 });
 
-test("U2.3 an AI edit recompiles only the owners that changed; learner content and untargeted owners stay byte-identical", async () => {
+test("U2.3 / D-6 a new story never edits another: other lessons and learner content stay byte-identical", async () => {
   const h = await lesson(), { s } = h;
   const note = mine({ type: "note", text: "my words" });
   const prod = owned(s, "producer")[0], moved = move(prod, 30, 0);
   s.checkpoint(); s.edit([...s.scene().els.map((e) => (e === prod ? moved : e)), note]);
-  const keep = (o: string) => json(owned(s, o)), broker = keep("broker"), link = keep("link:producer>broker"), noteJson = json(s.doc.elements.find((e) => e.id === note.id));
-  const key = s.doc.lessons[0].key;
-  h.replies.push(lines(...EDIT));
-  await s.ask("Add a consumer");
+  const key = s.doc.lessons[0].key, kafka = json(s.doc.elements.filter((e) => e.of?.[0] === key)), lessonJson = json(s.doc.lessons[0]), noteJson = json(s.doc.elements.find((e) => e.id === note.id));
+  h.replies.push(lines(...EDIT)); // even a reply that names the old lesson's items as kept is a new story
+  await story(s, "Add a consumer");
   valid(s.doc);
-  assert.equal(s.doc.lessons.length, 1); assert.equal(s.doc.lessons[0].key, key, "the lesson keeps its key");
-  assert.ok(owned(s, "consumer").length > 0, "the new card landed");
-  assert.equal(keep("broker"), broker, "untargeted card unchanged");
-  assert.equal(keep("link:producer>broker"), link, "untargeted link unchanged");
+  assert.equal(s.doc.lessons.length, 2, "a second story, never an edit of the first");
+  assert.notEqual(s.doc.lessons[1].key, key);
+  assert.equal(json(s.doc.elements.filter((e) => e.of?.[0] === key)), kafka, "the first story's shapes are byte-identical");
+  assert.equal(json(s.doc.lessons[0]), lessonJson, "the first story's script is unchanged");
   assert.equal(json(s.doc.elements.find((e) => e.id === note.id)), noteJson, "learner element unchanged");
-  assert.equal(s.doc.elements.find((e) => e.id === moved.id)?.x, moved.x, "the learner's move on an untargeted card stays");
+  assert.equal(s.doc.elements.find((e) => e.id === moved.id)?.x, moved.x, "the learner's move stays");
+  assert.ok(!s.messages.some((m) => /replaced your changes/.test(m.text)), "nothing was replaced");
   assert.deepEqual(legacy(s), NO_LEGACY);
-  // a paired element the learner changed is replaced when its owner is targeted, and that is said
-  const b = owned(s, "broker").find((e) => e.type === "rect" && e.group) as CanvasElement; // the card's body: paired by content, then restyled
-  s.checkpoint(); s.edit(s.scene().els.map((e) => (e.id === b.id ? { ...e, stroke: "#ff0000" } : e)));
-  // a kept item is drawn as it was (the builder's `keep`): a renamed card is sent again, not kept
-  h.replies.push(lines({ ...EDIT[0], keep: ["producer"] }, ...EDIT.slice(1).map((x) => ({ ...x, add: x.add?.map((i) => ((i as { id?: string }).id === "broker" ? { ...i, title: "Kafka broker" } : i)) }))));
-  await s.ask("Rename the broker");
-  assert.ok(s.doc.elements.some((e) => e.of?.[1] === "broker" && e.text === "Kafka broker"), "renamed");
-  assert.ok(s.messages.some((m) => m.role === "note" && /replaced your changes/.test(m.text)), "the learner is told");
 });
 
-test("U2.4 / G2 a late answer never overwrites newer state: edit, undo, ABA, removal, load", async () => {
+test("U2.4 / G2 a late story never overwrites newer state: edit and ABA stay, undo, clear and load refuse it", async () => {
   for (const meddle of ["edit", "undo", "aba", "clear", "load"] as const) {
     const h = await lesson(), { s } = h;
     s.checkpoint(); s.edit([...s.scene().els, mine({ type: "rect" })]); // something to undo
     const g = gate();
-    h.replies.push({ first: lines(EDIT[0], EDIT[1]), rest: lines(...EDIT.slice(2)), gate: g });
-    const asking = s.ask("Add a consumer");
+    h.replies.push({ first: lines(QUEUE[0], QUEUE[1]), rest: lines(...QUEUE.slice(2)), gate: g });
+    const asking = story(s, "What is a queue?");
     await tick(30);
-    const els = s.scene().els.filter((e) => !e.id.includes("p0-")), card = s.doc.elements.find((e) => e.of?.[1] === "producer") as CanvasElement;
+    const card = s.doc.elements.find((e) => e.of?.[1] === "producer") as CanvasElement;
     if (meddle === "edit") s.edit(s.doc.elements.map((e) => (e === card ? move(e, 5, 0) : e)));
     if (meddle === "undo") s.undo();
     if (meddle === "aba") { s.edit(s.doc.elements.map((e) => (e === card ? move(e, 5, 0) : e))); s.edit(s.doc.elements.map((e) => (e.id === card.id ? { ...card } : e))); }
     if (meddle === "clear") s.clear(); // stops the answer, removes the lessons
     if (meddle === "load") await s.load();
-    void els;
     const now = s.doc;
     g.open(); await asking;
+    if (meddle === "edit" || meddle === "aba") { // a new story only adds: it lands beside the learner's change, which stays
+      assert.equal(owned(s, "consumer").length > 0, true, `${meddle}: the story landed`);
+      assert.equal(json(now.elements), json(s.doc.elements.slice(0, now.elements.length)), `${meddle}: everything there before is untouched`);
+      continue;
+    }
     assert.equal(s.doc, now, `${meddle}: nothing landed`);
     if (meddle !== "clear") assert.ok(s.messages.some((m) => m.role === "note" && /changed while I was answering/.test(m.text)), `${meddle}: the chat says so`);
     assert.ok(owned(s, "consumer").length === 0);
   }
 });
 
-test("U2.4 / G2 removing the lesson an answer is changing: stopped, removed at once, undoable, the late answer never lands", async () => {
+test("U2.4 / G2 removing a lesson while a story streams: stopped, removed at once, undoable, the late story never lands", async () => {
   for (const deaf of [false, true]) { // a stream that stops when asked, and one that ignores cancellation
     for (const undo of [false, true]) {
       const h = await lesson(), { s } = h, g = gate();
       const key = s.doc.lessons[0].key, note = mine({ type: "note", text: "mine" });
       s.checkpoint(); s.edit([...s.scene().els, note]);
       const withLesson = s.doc;
-      h.replies.push({ first: lines(EDIT[0], EDIT[1]), rest: lines(...EDIT.slice(2)), gate: g, deaf });
-      const asking = s.ask("Add a consumer");
+      h.replies.push({ first: lines(QUEUE[0], QUEUE[1]), rest: lines(...QUEUE.slice(2)), gate: g, deaf });
+      const asking = story(s, "What is a queue?");
       await tick(30);
       assert.ok(s.busy, "answering");
       const abort = (s as unknown as { abort: AbortController }).abort;
@@ -180,7 +184,7 @@ test("U2.4 / G2 removing the lesson an answer is changing: stopped, removed at o
   const PIC = [{ s: "circle", x: 50, y: 40, r: 30, color: "#fc575b", fill: "#fc575b" }, { s: "rect", x: 20, y: 72, w: 60, h: 20, r: 4, color: "#172454", fill: "#172454" }], pg = gate(), h = harness({ pics: { consumer: PIC }, picGate: pg });
   await lesson(h); const { s } = h, first = s.doc.lessons[0].key;
   h.replies.push(lines({ board: { style: "whiteboard", title: "Queues" } }, { say: "A consumer reads.", add: [{ id: "consumer", type: "box", at: 0, title: "Consumer", idea: "a reader" }] }));
-  await s.ask("What is a queue?"); s.draw(); await tick(30);
+  await story(s, "What is a queue?"); await tick(30);
   const second = s.doc.lessons.find((l) => l.key !== first)?.key as string;
   assert.ok(second && (s as unknown as { script?: unknown }).script, "the picture run is waiting");
   const firstEls = json(s.doc.elements.filter((e) => e.of?.[0] === first));
@@ -195,7 +199,7 @@ test("U2.5 / G2 / G3 pictures land card by card, skip a card changed meanwhile, 
   const PIC = [{ s: "circle", x: 50, y: 40, r: 30, color: "#fc575b", fill: "#fc575b" }, { s: "rect", x: 20, y: 72, w: 60, h: 20, r: 4, color: "#172454", fill: "#172454" }]; // as check-identity's
   const picGate = gate(), h = harness({ pics: { producer: PIC, broker: PIC }, picGate }), { s } = h;
   h.replies.push(lines(...KAFKA));
-  await s.ask("What is Kafka?"); s.draw();
+  await story(s, "What is Kafka?");
   await tick(20);
   const entries = s.history.entries, broker = s.doc.elements.find((e) => e.of?.[1] === "broker") as CanvasElement;
   s.checkpoint(); s.edit(s.doc.elements.map((e) => (e === broker ? move(e, 0, 12) : e))); // the learner drags the broker while its picture is drawn
@@ -212,7 +216,7 @@ test("U2.5 / G2 / G3 pictures land card by card, skip a card changed meanwhile, 
   assert.deepEqual(s.doc.lessons[0].pictures, [], "a picture is an ordinary undo");
   // G2 + G3: undo during a picture run stops it; Stop drops the script too
   const g2 = gate(), h2 = harness({ pics: { producer: PIC, broker: PIC }, picGate: g2 });
-  h2.replies.push(lines(...KAFKA)); await h2.s.ask("What is Kafka?"); h2.s.draw(); await tick(20);
+  h2.replies.push(lines(...KAFKA)); await story(h2.s, "What is Kafka?"); await tick(20);
   h2.s.checkpoint(); h2.s.edit([...h2.s.scene().els, mine({ type: "rect" })]); h2.s.undo();
   g2.open(); await settle(h2.s);
   assert.deepEqual(h2.s.doc.lessons[0].pictures, [], "a picture after undo is refused");
@@ -260,46 +264,46 @@ test("U2.7 / G4 one history across human and AI changes; a drag is one entry; co
   for (let i = 1; i <= 5; i++) s.edit(s.doc.elements.map((e) => (e.id === card.id ? move(card, i * 3, 0) : e)));
   assert.equal(s.history.entries, 2, "landing + drag");
   const dragged = s.doc;
-  h.replies.push(lines(...EDIT)); await s.ask("Add a consumer"); await settle(s);
-  const edited = s.doc, issued = new Set(s.doc.elements.map((e) => e.id));
-  s.removeLessons([s.doc.lessons[0].key]);
-  assert.equal(s.doc.lessons.length, 0);
-  s.undo(); assert.equal(json(s.doc), json(edited), "undo remove lesson");
-  s.undo(); assert.equal(json(s.doc.elements), json(dragged.elements), "undo AI edit");
+  h.replies.push(lines(...QUEUE)); await story(s, "What is a queue?"); await settle(s);
+  const second = s.doc, issued = new Set(s.doc.elements.map((e) => e.id)), queueKey = s.doc.lessons[1].key;
+  s.removeLessons([queueKey]);
+  assert.equal(s.doc.lessons.length, 1);
+  s.undo(); assert.equal(json(s.doc), json(second), "undo remove lesson");
+  s.undo(); assert.equal(json(s.doc.elements), json(dragged.elements), "undo the second story");
   s.undo(); assert.equal(json(s.doc.elements), json(landed.elements), "undo drag");
-  assert.ok(s.doc.lessons[0].next >= edited.lessons[0].next, "G4: the counter does not go back on undo");
-  s.redo(); s.redo(); assert.equal(json(s.doc.elements), json(edited.elements), "redo");
-  // a regeneration after undo never reissues an id
+  s.redo(); s.redo(); assert.equal(json(s.doc.elements), json(second.elements), "redo");
+  // a story made after undo never reissues an id or a key, even when the clock gives the undone story's key
   s.undo();
-  h.replies.push(lines(...EDIT.map((x) => ({ ...x, add: (x as { add?: { id?: string }[] }).add?.map((i) => (i.id === "consumer" ? { ...i, title: "Reader" } : i)) }))));
-  await s.ask("Add a reader"); await settle(s);
+  const now = Date.now;
+  Date.now = () => parseInt(queueKey, 36);
+  try { h.replies.push(lines(...QUEUE)); await story(s, "Queues again"); await settle(s); } finally { Date.now = now; }
   const fresh = s.doc.elements.map((e) => e.id).filter((id) => !dragged.elements.some((e) => e.id === id));
   assert.ok(fresh.length && fresh.every((id) => !issued.has(id)), `no id issued twice: ${fresh.join(",")}`);
-  // a lesson key is never used twice, even when the clock gives the same one
-  const k = s.doc.lessons[0].key, now = Date.now;
-  s.removeLessons([k]);
-  Date.now = () => parseInt(k, 36);
-  try { h.replies.push(lines(...KAFKA)); await s.ask("Kafka again"); } finally { Date.now = now; }
-  assert.ok(s.doc.lessons.length === 1 && s.doc.lessons[0].key !== k, "a removed key is not reused");
+  assert.ok(s.doc.lessons.length === 2 && s.doc.lessons[1].key !== queueKey, "an undone key is not reused");
   // discard(): a refused connection leaves no entry
   const n = s.history.entries;
   s.checkpoint(); s.edit([...s.scene().els, mine({ type: "arrow", points: [[0, 0], [9, 9]] })]); s.edit(s.scene().els.slice(0, -1)); s.discard();
   assert.equal(s.history.entries, n);
 });
 
-test("U2.12 AI context: items whose elements are all gone are left out; the request format is unchanged", async () => {
+test("U2.12 / C1 Q6 a story request carries only the brief and its options: no board, chat, memory or learner text", async () => {
   const h = await lesson(), { s } = h;
-  s.edit(s.scene().els.filter((e) => (e as CanvasElement).of?.[1] !== "broker" && (e as CanvasElement).of?.[1] !== "link:producer>broker"));
   s.edit([...s.scene().els, mine({ type: "note", text: "private note" })]);
-  h.replies.push(lines(...EDIT)); await s.ask("Add a consumer");
+  s.messages.push({ role: "user", text: "my private question" });
+  h.replies.push(lines(...QUEUE)); await s.createStory({ brief: "What is a queue?", style: "whiteboard", source: "  my pasted text  " });
   const body = h.sent.filter((x) => x.url === "/api/lesson").at(-1)?.body as Record<string, unknown>;
-  assert.deepEqual((body.board as { id?: string; type: string }[]).map((i) => i.id ?? i.type), ["producer"], "deleted items are not sent");
-  assert.ok(!JSON.stringify(body).includes("private note"), "no learner text");
-  // the same keys a legacy Session sends
+  assert.deepEqual(body, { purpose: "story", question: "What is a queue?", source: "my pasted text", style: "whiteboard" }, "exactly the previewed source, trimmed");
+  assert.ok(Object.keys(body).every((k) => STORY_KEYS.includes(k)));
+  assert.ok(!/private note|my private question/.test(JSON.stringify(body)), "no learner text, no chat");
+  // a legacy Session sends the same contract
   const legacySent: Record<string, unknown>[] = [];
   const old = new Session({ endpoint: "/api/lesson", fetch: (async (u: string, i: { body: string }) => { if (u === "/api/lesson") legacySent.push(JSON.parse(i.body)); return new Response(u === "/api/lesson" ? lines(...KAFKA) : "{}"); }) as unknown as typeof fetch, speak: () => Promise.resolve() });
-  await old.ask("What is Kafka?"); old.draw(); await old.ask("Add a consumer");
-  assert.deepEqual(Object.keys(body).sort(), Object.keys(legacySent[1]).sort());
+  await old.createStory({ brief: "What is Kafka?", style: "creative" });
+  assert.deepEqual(legacySent, [{ purpose: "story", question: "What is Kafka?", creative: true }]);
+  // the chat never reaches /lesson: with no answer route a question is answered locally and nothing is sent
+  const sent = h.sent.length;
+  await s.ask("What is Kafka?");
+  assert.equal(h.sent.length, sent, "D-6: a chat question never calls the story route");
 });
 
 test("U2.13 clear keeps learner drawings and architecture; Clear canvas is undoable", async () => {
@@ -328,7 +332,7 @@ test("U2.14 / G1 persistence: round trip; absent, invalid, too new or unreadable
     await x.s.load();
     assert.ok(x.s.loadError.canvas && x.s.saveBlocked, `${name}: error state`);
     if (name === "unknown format") assert.match(x.s.loadError.canvas ?? "", /FORMAT_TOO_NEW/);
-    x.s.edit([mine({ type: "rect" })]); x.replies.push(lines(...KAFKA)); await x.s.ask("What is Kafka?");
+    x.s.edit([mine({ type: "rect" })]); x.replies.push(lines(...KAFKA)); await story(x.s, "What is Kafka?");
     await tick(450);
     assert.equal(store.get("t.canvas"), text, `${name}: the saved canvas is untouched by autosave`);
     assert.ok(JSON.parse(store.get("t.chat") as string).messages.length > 1, `${name}: the chat is saved on its own`);

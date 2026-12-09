@@ -2,6 +2,7 @@
 // like; a vision model reads its layout, look and colours, mapped onto our own styles. The answer is checked by
 // cleanDesign, saved by the client, and every later lesson is drawn in that design. Standard Request -> Response.
 import { NO_KEY, errorOf, extras, llm, refusal } from "./key";
+import { provider } from "./usage";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { cleanDesign } from "../../../../libs/canvas-core/src";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
@@ -27,7 +28,7 @@ export async function handleReference(req: Request): Promise<Response> {
   const ai = llm("vision"), { key } = ai;
   if (!key) return Response.json({ error: NO_KEY }, { status: 503 });
   // ponytail: no login or rate limit, fine on localhost; add both with the lesson route's before going public
-  const res = await fetch(`${ai.base}/chat/completions`, {
+  const res = await provider(ai, `${ai.base}/chat/completions`, {
     method: "POST", signal: req.signal,
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
     body: JSON.stringify({ model: ai.model, [ai.tokens]: 600, ...extras(ai), messages: [{ role: "user", content: [

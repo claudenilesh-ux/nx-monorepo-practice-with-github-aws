@@ -142,12 +142,17 @@ describe('U5.1 one canvas, viewer', () => {
     await click(view, 'History');
     expect(view.getByText('v1')).toBeTruthy();
   });
-  it('a writer gets one Whiteboard with components and drawing on it, the component library, and the project\'s document', async () => {
+  it('a writer gets one Whiteboard and the project\'s document; C1 Q4: the creator Studio by default, components only with the internal authoring flag', async () => {
     const view = await open('EDITOR');
     expect(view.getAllByLabelText('Whiteboard')).toHaveLength(1);
     expect(board(view).dataset.readonly).toBe('false');
-    expect(mockBoards[0].design).toMatchObject({ unified: true });
-    expect(view.getByLabelText('Component library')).toBeTruthy();
+    expect(mockBoards[0].design).toBeUndefined(); // creator Studio: no architecture authoring
+    expect(view.queryByLabelText('Component library')).toBeNull();
+    view.unmount();
+    let internal!: RenderResult;
+    await act(async () => { internal = render(<CanvasWorkspace {...props('EDITOR')} authoring />); });
+    expect(mockBoards.at(-1)?.design).toMatchObject({ unified: true });
+    expect(internal.getByLabelText('Component library')).toBeTruthy();
     expect(mockTutor.storeKey).toBe(KEY);
     expect(mockTutor.store.getItem(`${KEY}.canvas`)).toBe(text('a'));
     expect(view.getByText(CANVAS_TEXT.saved)).toBeTruthy();

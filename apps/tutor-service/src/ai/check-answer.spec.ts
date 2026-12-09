@@ -37,16 +37,17 @@ test('answer checks', async () => {
   assert.equal(new Set(rehearsed.map((p) => p!.kind)).size, 10, "the sample uses every kind of part but code");
   assert.equal((await handleAnswer(new Request("http://x/api/answer", { method: "POST", body: JSON.stringify({ question: "" }) }))).status, 400);
 
-  // the session: board lines from /lesson, parts from /answer, both on one reply
+  // the session (C1 D-6): a chat question calls /answer only; nothing is drawn or prepared
   const lines = (...o: unknown[]) => o.map((x) => JSON.stringify(x)).join("\n");
-  const fake = (async (url: string) => new Response(url.endsWith("answer")
+  const urls: string[] = [];
+  const fake = (async (url: string) => (urls.push(url), new Response(url.endsWith("answer")
     ? lines({ h: "Lesson — Kafka" }, { p: "Kafka moves **messages**." }, { junk: true }, { list: ["one", "two"] })
-    : lines({ board: { style: "whiteboard", title: "Kafka" } }, { say: "The producer writes.", add: [{ id: "p", type: "box", at: 0, title: "Producer" }] }))) as unknown as typeof fetch;
+    : lines({ board: { style: "whiteboard", title: "Kafka" } }, { say: "The producer writes.", add: [{ id: "p", type: "box", at: 0, title: "Producer" }] })))) as unknown as typeof fetch;
   const s = new Session({ endpoint: "/api/lesson", answer: "/api/answer", fetch: fake, speak: () => undefined });
   await s.ask("What is Kafka?");
   const reply = s.messages.find((m) => m.role === "tutor")!;
   assert.deepEqual(reply.parts?.map((p) => p.kind), ["h", "p", "list"], "parts in order, junk dropped");
-  assert.ok(reply.text.startsWith("The producer writes."), "the narration is kept for Play");
-  assert.ok(reply.ready && s.held(reply.lesson), "the board is still prepared and held");
+  assert.deepEqual(urls, ["/api/answer"], "no /lesson call");
+  assert.ok(!reply.ready && !reply.lesson && !s.scene().els.length, "nothing is drawn or prepared");
   console.log("answer parts: ok");
 });

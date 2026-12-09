@@ -9,7 +9,7 @@ import { canonical, LESSON_KEY, parseCanvasDocument, serializeCanvasDocument, up
 import { fromShot, move, type El } from "./elements";
 import { History } from "./history";
 import { loadMemory, recallIcon, rememberIcon } from "./memory";
-import { readMessages, Session, type Base, type Diagram, type DrawnLesson, type Msg, type Options, type Scene } from "./session";
+import { readMessages, Session, type Base, type Diagram, type DrawnLesson, type Msg, type Options, type Scene, type StoryRequest } from "./session";
 import { H, W } from "./shapes";
 import { filmOf, lessonScope, type FilmSource } from "./timeline";
 
@@ -178,11 +178,10 @@ export class CanvasSession extends Session {
     return { key: l.key, items: this.lessonItems(l.key), style: this.styleOf(l), held: l.held, row: 0, y: this.framesOf(l.key)[0]?.y, ...(l.theme && { theme: l.theme }), ...(l.shape && { shape: l.shape }) };
   }
   protected nextRow() { return 0; }
-  protected heldKey() { return this.doc.lessons.findLast((l) => l.held)?.key; }
   protected pickedStyle() { const l = this.lesson(this.chosenKeys().at(-1)); return l && this.styleOf(l); }
   protected stage(draft: Diagram, latest: Base | undefined) {
     const edit = !!(draft.previous.length && latest && this.lesson(latest.key));
-    draft.held = edit ? this.lesson(latest?.key)?.held : true;
+    draft.held = edit ? this.lesson(latest?.key)?.held : false; // C1: a story is asked for explicitly, so never held
     this.preview = draft; this.previewOf = edit ? latest?.key : undefined;
   }
   protected restage(made: Diagram, fixed: Diagram) { if (this.preview === made) this.preview = fixed; }
@@ -278,7 +277,7 @@ export class CanvasSession extends Session {
     if (!keys.some((k) => this.lesson(k)?.held)) return;
     this.replace({ ...this.doc, lessons: this.doc.lessons.map((l) => (keys.includes(l.key) && l.held ? { ...l, held: false } : l)) });
   }
-  draw(key = this.heldKey()) {
+  draw(key = this.doc.lessons.findLast((l) => l.held)?.key) {
     const l = this.lesson(key);
     if (!l?.held) return;
     this.unhold([l.key]);
@@ -316,8 +315,8 @@ export class CanvasSession extends Session {
     this.focus = { key, page: 0 }; this.changed();
     await this.tick(1500, signal);
   }
-  async ask(text: string, image?: string, source?: { name: string; text: string }) {
-    try { await super.ask(text, image, source); } finally { this.generating = false; }
+  async createStory(r: StoryRequest) {
+    try { await super.createStory(r); } finally { this.generating = false; }
   }
   // removal at once, also while an answer streams: the answer is stopped (Stop's abort) and can never land, since the
   // epoch moves on (G2); a Play or an export finishes first. Undo brings the lesson back, never the stopped answer

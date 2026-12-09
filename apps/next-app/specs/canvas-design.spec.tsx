@@ -143,11 +143,11 @@ describe('V2.03C-U5 polish', () => {
     expect((a.x + a.w - (c.x + c.w / 2)) * 0.8 + 16).toBeCloseTo(0);
   });
 
-  it('F7: the Rehearse switch path: a session with rehearse on asks the tutor with rehearse: true', async () => {
+  it('F7: the Rehearse switch path: a story made with rehearse on is asked with rehearse: true (C1: stories only via Create visual story)', async () => {
     const bodies: Record<string, unknown>[] = [];
     const s = new Session({ endpoint: '/api/lesson', fetch: (async (_url: string, init?: RequestInit) => { bodies.push(JSON.parse(String(init?.body))); throw new Error('no AI in this test'); }) as unknown as typeof fetch });
     s.setRehearse(true);
-    await s.ask('What is a queue?');
-    expect(bodies[0]).toMatchObject({ question: 'What is a queue?', rehearse: true });
+    await s.createStory({ brief: 'What is a queue?' });
+    expect(bodies[0]).toEqual({ purpose: 'story', question: 'What is a queue?', rehearse: true });
   });
 });

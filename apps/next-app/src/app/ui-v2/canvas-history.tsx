@@ -21,7 +21,7 @@ export const MAX_CANVAS_VERSIONS = 50;
 export const HISTORY_TEXT = {
   legacyLabel: 'Architecture only, before migration',
   legacyConfirm: 'Restore the architecture from this version?',
-  legacyDetail: 'Components and connections are replaced by this version. Lessons, drawings and notes on the canvas are kept.',
+  legacyDetail: 'Components and connections are replaced by this version. Stories, scenes and notes on the canvas are kept.',
   unsafe: 'Save your changes before creating or restoring a version.',
   created: 'Version created', restored: 'Version restored',
   limit: `Version limit reached. A project keeps at most ${MAX_CANVAS_VERSIONS} versions.`,

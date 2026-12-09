@@ -4,6 +4,7 @@
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { cleanPic, liner, type PicPart } from "../../../../libs/canvas-core/src";
 import { NO_KEY, errorOf, extras, llm, type Llm } from "./key";
+import { provider } from "./usage";
 
 export type Card = { id: string; title: string; sub?: string; idea: string };
 
@@ -60,7 +61,7 @@ const MAX_WAIT = 65_000; // longest we wait out a per-minute limit: the pictures
 
 async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal: AbortSignal, again = true, small = false): Promise<Map<string, PicPart[]>> {
   const found = new Map<string, PicPart[]>(), model = small ? SMALL : studioModel(ai);
-  const res = await fetch(`${ai.base}/chat/completions`, {
+  const res = await provider({ ...ai, model }, `${ai.base}/chat/completions`, {
     method: "POST", signal,
     headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
     body: JSON.stringify({ model, [ai.tokens]: Math.min(4800, 1200 * cards.length + 1200), ...extras({ ...ai, model }), ...(model.includes("gpt-oss") && { reasoning_effort: "low" }), messages: [
