@@ -49,7 +49,8 @@ export type Deadline = { transport: AbortSignal; body: AbortSignal; assertInTime
  * 13.07a report): at the deadline the caller gets `fallback` and the body is cancelled before the transport aborts,
  * because the transport's own abort handling can error a stalled body without closing its socket, which would make a
  * later cancel a no-op. The work promise is observed, so a late settlement cannot change the returned value or raise an
- * unhandled rejection. Every exit clears the timer and aborts both. Never throws; any error is `fallback`.
+ * unhandled rejection. Every exit clears the timer and aborts both. Never throws; any error is `fallback`, including a
+ * synchronous throw from `work` (it is started inside a promise).
  */
 export async function withDeadline<T>(timeoutMs: number, fallback: T, work: (deadline: Deadline) => Promise<T>): Promise<T> {
   const started = performance.now();
@@ -60,9 +61,12 @@ export async function withDeadline<T>(timeoutMs: number, fallback: T, work: (dea
   const expired = new Promise<T>((done) => { timer = setTimeout(() => { abort(); done(fallback); }, timeoutMs); });
   // Synchronous work can delay the timer, so callers also check the clock before sending and after parsing.
   const assertInTime = () => { if (performance.now() - started >= timeoutMs) throw new Error('Deadline exceeded'); };
-  try { return await Promise.race([work({ transport: transport.signal, body: body.signal, assertInTime }).catch(() => fallback), expired]); }
+  try { return await Promise.race([Promise.resolve().then(() => work({ transport: transport.signal, body: body.signal, assertInTime })).catch(() => fallback), expired]); }
   finally { clearTimeout(timer); abort(); }
 }
+
+/** `url` checks the endpoint (throws when it is not allowed); `sign` makes this service's request-bound token. */
+export type ResolveOptions = { url: () => URL; sign: (request: AccessRequest) => string; timeoutMs?: number };
 
 /**
  * Asks the Project Service on every call: nothing is cached or retried. One deadline, counted from entry, covers
@@ -70,9 +74,6 @@ export async function withDeadline<T>(timeoutMs: number, fallback: T, work: (dea
  * Only an exact, request-bound answer allows or denies; everything else is UNAVAILABLE. Never throws.
  * The deadline is `withDeadline` (13.07a).
  */
-/** `url` checks the endpoint (throws when it is not allowed); `sign` makes this service's request-bound token. */
-export type ResolveOptions = { url: () => URL; sign: (request: AccessRequest) => string; timeoutMs?: number };
-
 export async function resolveServiceAccess(request: AccessRequest, options: ResolveOptions): Promise<AccessOutcome> {
   const UNAVAILABLE: AccessOutcome = { outcome: 'UNAVAILABLE' };
   return withDeadline(options.timeoutMs ?? 2000, UNAVAILABLE, async ({ transport, body, assertInTime }) => {

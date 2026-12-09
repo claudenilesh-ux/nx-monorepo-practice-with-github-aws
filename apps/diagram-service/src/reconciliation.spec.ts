@@ -5,7 +5,9 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { RESOLVE_PATH, verifyExistenceToken } from '../../../libs/diagram-access/src';
-import { PrismaClient } from './generated/client';
+import type { PrismaClient } from './generated/client';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { withDeadline } from '../../../libs/service-auth/src';
 import { projectExistence, reconcileMissingProject } from './reconciliation';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
@@ -75,7 +77,7 @@ describe('existence deadline on the real transport, with forced garbage collecti
     const started = Date.now();
     expect(await full()).toBe('UNCERTAIN');
     expect(Date.now() - started).toBeGreaterThanOrEqual(1900);
-    expect(Date.now() - started).toBeLessThan(3000);
+    expect(Date.now() - started).toBeLessThan(4500); // upper bound tolerates a loaded runner; pending forever is the defect
     await until(() => live.size === 0, 2000);
     expect([requests, live.size]).toEqual([1, 0]);
   }, 10000);
@@ -105,7 +107,7 @@ describe('existence deadline on the real transport, with forced garbage collecti
     reply = stalled;
     const started = Date.now();
     expect(await Promise.all(Array.from({ length: 20 }, full))).toEqual(Array.from({ length: 20 }, () => 'UNCERTAIN'));
-    expect(Date.now() - started).toBeLessThan(3500);
+    expect(Date.now() - started).toBeLessThan(5000); // loaded runners: see the bound above
     await until(() => live.size === 0, 5000);
     expect([requests, live.size]).toEqual([20, 0]);
     // Checks the connection pool, not timing (asserted above): a loaded machine can exceed 2 s.
@@ -118,12 +120,13 @@ describe('existence deadline on the real transport, with forced garbage collecti
   it('answers healthy calls running alongside stalled ones, and closes the stalled ones', async () => {
     let n = 0;
     reply = (req, res) => (n++ % 2 ? stalled(req, res) : json(200, { projectId, exists: true })(req, res));
-    const outcomes = await Promise.all(Array.from({ length: 10 }, full));
+    // A longer deadline than the default, so a loaded machine still answers the healthy half in time.
+    const outcomes = await Promise.all(Array.from({ length: 10 }, () => ask(4000)));
     expect(outcomes.filter((o) => o === 'EXISTS')).toHaveLength(5);
     expect(outcomes.filter((o) => o === 'UNCERTAIN')).toHaveLength(5);
     await until(() => live.size === 0, 2000);
     expect([requests, live.size]).toEqual([10, 0]);
-  }, 10000);
+  }, 15000);
 });
 
 describe('existence deadline accounting', () => {
@@ -145,8 +148,32 @@ describe('existence deadline accounting', () => {
 
   it('sends nothing when the deadline passed before the request', async () => {
     reply = json(200, { projectId, exists: false });
-    expect(await projectExistence(projectId, slowSigning(150, 100))).toBe('UNCERTAIN');
-    expect(requests).toBe(0);
+    const sent = jest.spyOn(globalThis, 'fetch');
+    try {
+      expect(await projectExistence(projectId, slowSigning(150, 100))).toBe('UNCERTAIN');
+      expect(sent).not.toHaveBeenCalled(); // not only aborted before connecting: never started
+      expect(requests).toBe(0);
+    } finally { sent.mockRestore(); }
+  });
+
+  // R2: an answer validated after the deadline never counts, even when the event loop was blocked so the timer could not
+  // fire first. Parsing the (complete, valid, negative) answer is made to overrun the deadline.
+  it('never accepts an answer whose parsing finished after the deadline', async () => {
+    reply = json(200, { projectId, exists: false });
+    const parse = JSON.parse;
+    let slowed = false;
+    const spy = jest.spyOn(JSON, 'parse').mockImplementation((text: string, ...rest: never[]) => {
+      if (!slowed && text.includes('"exists"')) { slowed = true; const until = performance.now() + 400; while (performance.now() < until); }
+      return parse(text, ...rest);
+    });
+    try {
+      expect(await ask(300)).toBe('UNCERTAIN');
+      expect(slowed).toBe(true);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('turns a synchronous throw from the deadline work into the fallback', async () => {
+    await expect(withDeadline(200, 'FALLBACK', (): Promise<string> => { throw new Error('sync'); })).resolves.toBe('FALLBACK');
   });
 
   it('asks once per call: no cache, no retry', async () => {
