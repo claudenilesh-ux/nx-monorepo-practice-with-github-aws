@@ -21,9 +21,9 @@ const design = { components: COMPONENTS, id: () => `abcdef00-0000-4000-8000-${(+
 const screen = (wx: number, wy: number) => [(wx - 450) * 0.8, (wy - 340) * 0.8] as const;
 const centre = (e: El) => screen(e.x + e.w / 2, e.y + e.h / 2);
 
-function setup(withDesign: boolean) {
+function setup(withDesign: boolean, unified = false) {
   const s = session(), api = createRef<BoardApi>();
-  const view = render(<Whiteboard session={s} fonts={fonts} design={withDesign ? design : undefined} ref={api} />);
+  const view = render(<Whiteboard session={s} fonts={fonts} design={withDesign ? { ...design, unified } : undefined} ref={api} />);
   const canvas = view.container.querySelector('canvas') as HTMLCanvasElement;
   const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', [x, y]: readonly [number, number]) => {
     const ev = createEvent[type](canvas);
@@ -98,4 +98,44 @@ it('N6 N10 design: add, connect, reject, move, delete, undo', async () => {
   await b.key('z', true);
   expect([b.nodes().length, b.arrows().length]).toEqual([3, 2]);
   expect(b.view.queryByText(/Tutor is drawing/)).toBeNull();
+});
+
+describe('V2.03C-U5 polish', () => {
+  it('F5: click placements step 24px down-right from the view centre and wrap after five; drag-place is unchanged', async () => {
+    const b = setup(true);
+    for (let i = 0; i < 6; i++) await act(async () => { b.api.current?.addNode('aws-lambda'); });
+    await b.drop('postgresql', [240, 0]);
+    // 24 screen px at zoom 0.8 is 30 world units
+    expect(b.nodes().map((e) => [e.x + e.w / 2, e.y + e.h / 2])).toEqual([[450, 340], [480, 370], [510, 400], [540, 430], [570, 460], [450, 340], [750, 340]]);
+  });
+
+  it('F6: on the unified canvas a picked drawing tool does not open the properties card; a drawn (selected) shape does', async () => {
+    const b = setup(true, true);
+    await b.tool('Show tools'); await b.tool('Rectangle');
+    expect(b.view.queryByLabelText('Shape properties')).toBeNull();
+    await b.drag([0, 0], [80, 60]);
+    expect(b.els().map((e) => e.type)).toEqual(['rect']);
+    expect(b.view.getByLabelText('Shape properties')).toBeTruthy();
+  });
+
+  it('F6: a panel over the selected node pans the view so the node is left of it; a panel elsewhere changes nothing', async () => {
+    const b = setup(true);
+    await act(async () => { b.api.current?.addNode('aws-lambda'); }); // selected; jsdom: the 0 x 0 canvas sits at client (0, 0)
+    await act(async () => { b.api.current?.keepClear({ left: 0, right: 300, top: 200, bottom: 400 }); });
+    await b.drop('postgresql', [0, 0]);
+    expect(centre(b.nodes()[1])).toEqual([0, 0]); // not moved
+    await act(async () => { b.api.current?.keepClear({ left: 0, right: 300, top: -100, bottom: 100 }); });
+    // a drop at client (0, 0) lands at the new view centre: the node's right edge plus a 16px gap now ends at the panel's left edge
+    await b.drop('postgresql', [0, 0]);
+    const [a, , c] = b.nodes();
+    expect((a.x + a.w - (c.x + c.w / 2)) * 0.8 + 16).toBeCloseTo(0);
+  });
+
+  it('F7: the Rehearse switch path: a session with rehearse on asks the tutor with rehearse: true', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const s = new Session({ endpoint: '/api/lesson', fetch: (async (_url: string, init?: RequestInit) => { bodies.push(JSON.parse(String(init?.body))); throw new Error('no AI in this test'); }) as unknown as typeof fetch });
+    s.setRehearse(true);
+    await s.ask('What is a queue?');
+    expect(bodies[0]).toMatchObject({ question: 'What is a queue?', rehearse: true });
+  });
 });

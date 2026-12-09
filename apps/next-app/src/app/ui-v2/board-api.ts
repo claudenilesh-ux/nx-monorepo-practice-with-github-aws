@@ -39,6 +39,8 @@ function contractError(status: number, body: unknown): BoardApiError {
   if (status === 401) return new BoardApiError('UNAUTHORIZED');
   const error = exactRecord(body, ['error'])?.error as Record<string, unknown> | undefined;
   const code = error?.code;
+  // V2.03C-U5 F10: the project moved to the canvas, so its legacy board refuses every write; that is definitive, not "unknown".
+  if (code === 'LEGACY_READ_ONLY' && status === 409) return new BoardApiError('READ_ONLY', undefined, 'LEGACY');
   if (typeof code !== 'string' || STATUSES[code] !== status) return new BoardApiError('UNAVAILABLE');
   if (code === 'REVISION_CONFLICT') return isRevision(error?.currentRevision) ? new BoardApiError(code, error.currentRevision) : new BoardApiError('UNAVAILABLE');
   return new BoardApiError(code as BoardErrorCode, undefined, typeof error?.reason === 'string' ? error.reason : undefined);

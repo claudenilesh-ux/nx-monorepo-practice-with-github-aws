@@ -10,7 +10,7 @@ import type { CanvasApi, LoadedCanvas } from './canvas-api';
 import CanvasHistory from './canvas-history';
 import { CanvasTools } from './canvas-tools';
 import { CanvasStore, draftKey, readDraft, route, writeDraft, type Draft, type Role } from './canvas-sync';
-import { DISABLED } from './tutor-workspace';
+import { DISABLED, pruneBoards } from './tutor-workspace';
 import './canvas-workspace.css';
 
 /**
@@ -265,6 +265,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
   const session = tutor as CanvasSession;
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   useEffect(() => { onSession(session); }, [session]);
+  useEffect(() => pruneBoards(userId), [userId]); // U5: another account's boards, canvas memory and drafts leave this browser
   const lesson = useRef(onLesson); lesson.current = onLesson;
   useEffect(() => { let was = session.busy; return session.subscribe(() => { if (session.busy && !was) lesson.current?.(); was = session.busy; }); }, [session]);
   // G5: not writable (Viewer, closed authority, lost access, a restore being committed): nothing more is drawn.
@@ -283,6 +284,9 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     </div>
     {preview && <PreviewBoard document={preview} fonts={fonts} />}
     <button type="button" className="history-toggle v2-canvas-history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>History</button>
+    {/* U5 F7: development only, the tutor answers from canned replies (no AI call); the tutor-service accepts it only outside production */}
+    {process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
+      <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
     {panel && createPortal(<TutorFrame fonts={fonts} className="v2-tutor-chat">
       <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} />
     </TutorFrame>, panel)}

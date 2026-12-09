@@ -17,12 +17,13 @@ import { SessionStore, type BoardState, type Loaded } from './board-sync';
 export const BOARD_PREFIX = 'archloom.v2.board:';
 export const boardKey = (userId: string, projectId: string) => `${BOARD_PREFIX}${userId}:${projectId}`;
 
-/** Removes every saved board in this browser except the given user's (all of them when no user is given). */
+/** U5: the canvas route's tutor memory and unsaved drafts (canvas-workspace CANVAS_PREFIX, canvas-sync DRAFT_PREFIX; literals, as canvas-workspace imports this module). */
+const PRUNED = [BOARD_PREFIX, 'archloom.v2.canvas:', 'archloom.v2.canvas-draft:'];
+/** Removes every saved board, canvas memory and canvas draft in this browser except the given user's (all of them when no user is given). */
 export function pruneBoards(keepUserId?: string) {
   try {
-    const keep = keepUserId ? `${BOARD_PREFIX}${keepUserId}:` : null;
     const stale = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '')
-      .filter((key) => key.startsWith(BOARD_PREFIX) && !(keep && key.startsWith(keep)));
+      .filter((key) => PRUNED.some((prefix) => key.startsWith(prefix) && !(keepUserId && key.startsWith(`${prefix}${keepUserId}:`))));
     for (const key of stale) localStorage.removeItem(key);
   } catch { /* storage blocked: nothing was saved either */ }
 }
@@ -40,6 +41,8 @@ export const BOARD_TEXT = {
   invalid: 'This board cannot be saved',
   loadError: 'Unable to load the board.',
   unsupported: 'This board was saved by a newer version of Archloom. Update this page to open it.',
+  moved: 'This project is edited on the canvas now',
+  movedText: 'Changes made here were not saved. Open the project with the canvas turned on to edit it.',
 };
 
 interface Props {
@@ -67,7 +70,7 @@ const readLocal = (key: string) => { try { return localStorage.getItem(key); } c
 const removeLocal = (key: string) => { try { localStorage.removeItem(key); } catch { /* storage blocked */ } };
 
 type Phase =
-  | { kind: 'loading' } | { kind: 'error'; unsupported: boolean }
+  | { kind: 'loading' } | { kind: 'error'; unsupported: boolean } | { kind: 'moved' }
   | { kind: 'offer'; local: string; confirmDiscard: boolean; board: Loaded; chat: Loaded }
   | { kind: 'ready'; generation: number; board: Loaded; chat: Loaded; upload?: string };
 const IDLE: BoardState = { status: 'idle', unsafe: false };
@@ -119,6 +122,8 @@ function SavedBoard(props: Props & { boards: BoardApi }) {
       onUploaded: () => removeLocal(key),
       onUnauthorized: () => callbacks.current.onUnauthorized(),
       onAccessLost: () => callbacks.current.onAccessLost(),
+      // F10: with the canvas flag off, a project already on the canvas refuses legacy writes; say so instead of "Not saved".
+      onReadOnly: () => setPhase({ kind: 'moved' }),
     });
     setCurrent({ store: made, generation: phase.generation });
     setState(made.state);
@@ -154,6 +159,7 @@ function SavedBoard(props: Props & { boards: BoardApi }) {
 
   const overlay = (children: React.ReactNode) => <div className="diagram-overlay">{children}</div>;
   if (phase.kind === 'loading' || (phase.kind === 'ready' && current?.generation !== phase.generation)) return overlay(<p role="status">Loading board…</p>);
+  if (phase.kind === 'moved') return overlay(<section className="access-card" role="alert"><h1>{BOARD_TEXT.moved}</h1><p>{BOARD_TEXT.movedText}</p></section>);
   if (phase.kind === 'error') return overlay(<section className="access-card" role="alert">
     <h1>{phase.unsupported ? BOARD_TEXT.unsupported : BOARD_TEXT.loadError}</h1>{!phase.unsupported && <p>Check your connection and try again.</p>}
     <button type="button" className="v2-board-action" onClick={() => void load()}>Retry load</button>

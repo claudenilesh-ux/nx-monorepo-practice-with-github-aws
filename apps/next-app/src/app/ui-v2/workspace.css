@@ -179,6 +179,8 @@
 .v2-workspace .v2-tutor-slot { flex: 1; min-height: 0; display: flex; }
 /* V2.03 unit 05: board save notices (conflict, refused) and the browser-board offer reuse the 13.05 card and overlay. */
 .v2-workspace .v2-board-card { z-index: 2; }
+/* U5 F6: on the board they start below the drawing dock (46px button + 6px gap), not over it. */
+.v2-workspace .v2-tutor-stage .v2-board-card { top: calc(var(--edit-top) + 52px); }
 .v2-workspace .v2-board-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .v2-workspace .v2-board-action { min-height: var(--control-height); padding: 0 var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: inherit; cursor: pointer; }
 .v2-workspace .v2-board-action:hover { background: var(--bg-hover); }

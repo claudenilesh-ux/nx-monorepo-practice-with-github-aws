@@ -1,5 +1,5 @@
 // Painting the board: the live canvas and the video export draw with these, so a video looks exactly like the app.
-import { drawEl, enterSeconds, drawFlow, easeOut, type El, type Pen } from "@nx-learning/canvas-core";
+import { STROKES, drawEl, enterSeconds, drawFlow, easeOut, type El, type Pen } from "@nx-learning/canvas-core";
 import { APPEAR, clipAt, lookAt, sceneAt, type Film, type Rect } from "@nx-learning/canvas-core";
 import { REEL } from "@nx-learning/canvas-core";
 import { isDark } from "@nx-learning/canvas-core";
@@ -36,7 +36,10 @@ export function paint(ctx: CanvasRenderingContext2D, pages: (Rect & { paper?: st
     if (p.glow || p.wash) { ctx.save(); ctx.clip(); backdrop(ctx, p, p.paper ?? "#fff", (p.glow ?? p.wash)!, i, now, !!p.wash && !p.glow); ctx.restore(); } // a wash: the same moving light, calm (no doodles)
     ctx.strokeStyle = world.edge; ctx.lineWidth = 1 / c.z; ctx.stroke();
   });
-  shapes(ctx, els.filter((e) => seen(view, e.x, e.y, e.w, e.h)), pen, bornAt, now);
+  // U5 F6: on a dark desk the default dark ink is drawn light, so free drawing stays readable; on a lesson page (its own paper) it is kept
+  const dark = isDark(world.canvas), inside = (e: El) => pages.some((p) => Math.min(e.x, e.x + e.w) >= p.x && Math.max(e.x, e.x + e.w) <= p.x + p.w && Math.min(e.y, e.y + e.h) >= p.y && Math.max(e.y, e.y + e.h) <= p.y + p.h);
+  const ink = (e: El) => (dark && e.stroke === STROKES[0] && e.type !== "node" && !inside(e) ? { ...e, stroke: tokens.color.dark.textPrimary } : e);
+  shapes(ctx, els.filter((e) => seen(view, e.x, e.y, e.w, e.h)).map(ink), pen, bornAt, now);
 }
 
 // a stage for one-idea-at-a-time pages (Spotlight), from the theme's accent. Modern, not 90s: no hard shapes, only

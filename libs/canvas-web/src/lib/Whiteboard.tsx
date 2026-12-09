@@ -38,8 +38,11 @@ const box = (e: El) => ({ x1: Math.min(e.x, e.x + e.w), y1: Math.min(e.y, e.y + 
 // unified (V2.03C-U5, default off): components and connections on the full drawing canvas: every tool, free text and
 // shapes; an arrow from node to node is a connection (V1's rule), any other arrow is a drawing
 export type Design = { components: readonly Component[]; id: () => string; unified?: boolean };
-// addNode: keyboard placement, the node lands in the view centre. connect: a keyboard connection (V1's Connect panel); false when refused
-export type BoardApi = { addNode: (component: string) => void; connect: (source: string, target: string) => boolean };
+// addNode: keyboard placement, the node lands in the view centre (each next one 24px further down-right, so they do not stack).
+// connect: a keyboard connection (V1's Connect panel); false when refused. keepClear: a panel now covers this screen rect
+// (client pixels): the view pans so the selection is left of it
+export type Panel = { left: number; right: number; top: number; bottom: number };
+export type BoardApi = { addNode: (component: string) => void; connect: (source: string, target: string) => boolean; keepClear: (panel: Panel) => void };
 export const NODE_MIME = "application/x-archloom-component"; // V1's drag data: a component id
 const NODE_STYLE = { ...DEFAULT, rough: 0 as const };
 const REJECT = "Choose different nodes without an existing connection."; // V1's words
@@ -63,6 +66,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
   const past = useRef<El[][]>([]), future = useRef<El[][]>([]); // legacy Session; a CanvasSession keeps one history for human and AI changes (U2)
   const doc = session instanceof CanvasSession ? session : undefined;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const cascade = useRef(0); // U5 F5: click placements step down-right from the view centre, wrapping after 5
 
   const editable = !readOnly && !session.busy, els = session.scene().els;
   const all = () => session.scene().els;
@@ -185,12 +189,20 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
     remember(); const e = placeNode(component, p, design.id(), NODE_STYLE); session.edit([...all(), e]); setSel([e.id]); setChosen(component);
   };
   useImperativeHandle(api, () => ({
-    addNode: (component) => { if (editable) place(component, [view.current.cam.x, view.current.cam.y]); },
+    addNode: (component) => { if (!editable) return; const c = view.current.cam, d = ((cascade.current++ % 5) * 24) / c.z; place(component, [c.x + d, c.y + d]); },
     connect: (source, target) => {
       const list = all(), s = list.find((e) => e.id === source), t = list.find((e) => e.id === target);
       const canvas = ref.current;
       if (!design || !editable || !canvas || !s || !t || !canConnect(list, source, target)) return false;
       remember(); const c = connection(s, t, design.id(), { ...NODE_STYLE, stroke: lookOf(canvas).node.accent }); session.edit([...list, c]); setSel([c.id]); return true;
+    },
+    keepClear: (panel) => { // U5 F6: the Connect panel must not hide the selected node
+      const canvas = ref.current, b = all().filter((e) => sel.includes(e.id)).map(box);
+      if (!canvas || !b.length) return;
+      const r = canvas.getBoundingClientRect();
+      const [x1, y1] = toScreen(Math.min(...b.map((q) => q.x1)), Math.min(...b.map((q) => q.y1))), [x2, y2] = toScreen(Math.max(...b.map((q) => q.x2)), Math.max(...b.map((q) => q.y2)));
+      const over = r.left + x2 + 16 - panel.left;
+      if (over > 0 && r.left + x1 < panel.right && r.top + y1 < panel.bottom && r.top + y2 > panel.top) pan(-over, 0);
     },
   }));
 
@@ -343,7 +355,8 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, r
   useEffect(() => { if (tool !== "select") setSel([]); }, [tool]);
 
   const selected = els.filter((e) => sel.includes(e.id)), word = selected.find((e) => e.type === "text") ?? selected[0];
-  const kinds = new Set<string>(selected.length ? selected.map((e) => e.type) : SHAPES.has(tool) ? [tool] : []);
+  // U5 F6: on the unified canvas a picked tool alone does not open the properties card over the board's left edge
+  const kinds = new Set<string>(selected.length ? selected.map((e) => e.type) : SHAPES.has(tool) && !design?.unified ? [tool] : []);
   const current: Look = word ? { ...word, font: word.font ?? "hand", size: word.size ?? 22 } : look;
   const editingEl = editing && els.find((e) => e.id === editing.id);
   const titles = session.scene().pages.map((p) => p.title).filter((x, i, a) => a.indexOf(x) === i);

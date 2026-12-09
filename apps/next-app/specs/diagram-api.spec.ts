@@ -80,6 +80,8 @@ it('accepts only the exact receipt of the submitted operation', async () => {
 });
 it.each([
   [400, 'VALIDATION_ERROR'], [401, 'UNAUTHORIZED'], [403, 'FORBIDDEN'], [404, 'PROJECT_NOT_FOUND'], [409, 'IDEMPOTENCY_KEY_REUSED'], [413, 'PAYLOAD_TOO_LARGE'], [503, 'ACCESS_UNAVAILABLE'], [503, 'DIAGRAM_UNAVAILABLE'],
+  // V2.03C: a project edited on the canvas now refuses every legacy write; definitive, never an unknown outcome
+  [409, 'LEGACY_READ_ONLY'],
 ])('maps %i %s', async (status, code) => {
   answer(status, { error: { code, message: 'private detail' } });
   await expect(api().save(projectId, request, live())).rejects.toMatchObject({ code, message: code });

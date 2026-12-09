@@ -1,5 +1,5 @@
 import { Session } from '@nx-learning/canvas-core';
-import { BoardApiError, type BoardDoc, type DocumentSave } from '../src/app/ui-v2/board-api';
+import { BoardApi, BoardApiError, type BoardDoc, type DocumentSave } from '../src/app/ui-v2/board-api';
 import { AUTOSAVE_MS, BACKOFF_MS, SessionStore, canonical, splitSession, type BoardState } from '../src/app/ui-v2/board-sync';
 
 // V2.03 unit 05 (A1.4-A1.7): U05-D7 autosave, D8 conflict, D9 save failures, D11 personal content, the client half of D2.
@@ -123,6 +123,31 @@ describe('U05-D7 autosave', () => {
     store.setItem(KEY, saved('two'));
     await tick(10 * BACKOFF_MS.at(-1)!);
     expect(calls.length).toBe(sent);
+  });
+});
+
+describe('V2.03C-U5 F10: a project already on the canvas, opened with the flag off', () => {
+  it('the legacy board API reads 409 LEGACY_READ_ONLY as a definitive READ_ONLY, not an unknown outcome', async () => {
+    const normal = global.fetch;
+    global.fetch = jest.fn(async () => ({ status: 409, json: async () => ({ error: { code: 'LEGACY_READ_ONLY', message: 'This project is edited on the canvas now' } }) })) as unknown as typeof fetch;
+    try {
+      const error = await new BoardApi('http://127.0.0.1:1', async () => 'token').save('p1', 'board', { operationId: 'o', expectedRevision: 0, document: '{}' }).catch((e) => e);
+      expect(error).toBeInstanceOf(BoardApiError);
+      expect([error.code, error.reason]).toEqual(['READ_ONLY', 'LEGACY']);
+    } finally { global.fetch = normal; }
+  });
+
+  it('stops saving and reports read only once; never retries the refused board', async () => {
+    const readOnly: (string | undefined)[] = [];
+    answer = async (call) => { if (call.doc === 'board') throw new BoardApiError('READ_ONLY', undefined, 'LEGACY'); return ok(call); };
+    const store = make({ onReadOnly: (state) => readOnly.push(state) });
+    store.setItem(KEY, saved('one'));
+    await tick(AUTOSAVE_MS);
+    const sent = docs('board').length;
+    await tick(10 * (BACKOFF_MS.at(-1) as number));
+    expect(docs('board').length).toBe(sent);
+    expect(readOnly).toEqual(['LEGACY']);
+    expect(signals.accessLost).toBe(0);
   });
 });
 

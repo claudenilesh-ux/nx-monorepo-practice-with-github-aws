@@ -8,6 +8,7 @@ import type { LoadedCanvas, VersionMeta } from '../src/app/ui-v2/canvas-api';
 import { HISTORY_TEXT } from '../src/app/ui-v2/canvas-history';
 import { draftKey, readDraft, writeDraft, type Role } from '../src/app/ui-v2/canvas-sync';
 import CanvasWorkspace, { CANVAS_TEXT, canvasStoreKey } from '../src/app/ui-v2/canvas-workspace';
+import { pruneBoards } from '../src/app/ui-v2/tutor-workspace';
 
 // V2.03C-U5: the workspace around the one canvas: G2 routing and load failures, the viewer, G1 drafts and Keep mine,
 // G5 role downgrade, G3 history/restore through the U3 API. The engine draws on a 2D canvas jsdom lacks, so the
@@ -19,8 +20,9 @@ let mockTutor: MockTutor;
 let mockBoards: { readOnly: boolean; design?: unknown }[];
 let mockChat: { disabled?: string };
 const mockStop = jest.fn();
+const mockRehearse = jest.fn();
 jest.mock('@nx-learning/canvas-web', () => {
-  const session = { stop: () => mockStop(), busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }) };
+  const session = { stop: () => mockStop(), rehearse: false, setRehearse: (on: boolean) => mockRehearse(on), busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }) };
   return {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,
@@ -324,5 +326,30 @@ describe('G3 version history', () => {
     await act(async () => { fireEvent.click(view.getByText('v1')); });
     expect(view.getByText(/Preview\. Close it in History/)).toBeTruthy();
     expect(mockBoards.at(-1)?.readOnly).toBe(true);
+  });
+});
+
+describe('V2.03C-U5 polish', () => {
+  it('F7: a development build offers a writer the Rehearse switch; it turns on the session\'s rehearsal (rehearse: true on tutor requests)', async () => {
+    const view = await open('EDITOR');
+    await act(async () => { fireEvent.click(view.getByLabelText('Rehearse')); });
+    expect(mockRehearse).toHaveBeenCalledWith(true);
+  });
+  it('F7: no Rehearse switch for a Viewer', async () => {
+    expect((await open('VIEWER')).queryByLabelText('Rehearse')).toBeNull();
+  });
+  it('F7: no Rehearse switch in a production build', async () => {
+    const env = process.env as Record<string, string | undefined>, was = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try { expect((await open('OWNER')).queryByLabelText('Rehearse')).toBeNull(); } finally { env.NODE_ENV = was; }
+  });
+  it('browser privacy: another account\'s canvas memory and drafts are removed when the canvas opens, and all of them on sign-out', async () => {
+    const theirs = [`${canvasStoreKey('user_b', PROJECT)}.memory`, draftKey('user_b', PROJECT)], mine = [`${KEY}.memory`, DRAFT];
+    for (const key of [...theirs, ...mine, 'unrelated']) localStorage.setItem(key, '{}');
+    await open();
+    expect([...theirs, ...mine, 'unrelated'].map((key) => localStorage.getItem(key) !== null)).toEqual([false, false, true, true, true]);
+    pruneBoards(); // sign-out (editor.tsx)
+    expect([...mine, 'unrelated'].map((key) => localStorage.getItem(key) !== null)).toEqual([false, false, true]);
+    localStorage.clear();
   });
 });

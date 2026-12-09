@@ -141,6 +141,17 @@ it('keeps the draft after a conflict until a confirmed reload succeeds', async (
   expect(calls('GET')).toHaveLength(2);
   expect(mockGraph.snapshot).toEqual({ nodes: [], edges: [] });
 });
+it('V2.03C: a project edited on the canvas now (409 LEGACY_READ_ONLY) opens read only with that message, not "Save outcome unknown"', async () => {
+  const view = await open();
+  edit();
+  put = () => json({ error: { code: 'LEGACY_READ_ONLY', message: 'This project is edited on the canvas now' } }, 409);
+  fireEvent.click(view.getByText('Save'));
+  await view.findByText('This project is edited on the canvas now');
+  expect(view.queryByText('Save outcome unknown')).toBeNull();
+  expect(mockGraph).toMatchObject({ editable: false, snapshot: { nodes: [], edges: [] } });
+  expect(isDisabled(button(view, 'Save'))).toBe(true);
+  expect(calls('PUT')).toHaveLength(1);
+});
 it('retries an uncertain save with the identical body', async () => {
   const view = await open();
   edit();

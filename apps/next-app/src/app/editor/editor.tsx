@@ -637,6 +637,8 @@ export default function Editor({
     ? pendingHistory.kind === "restore"
       ? { title: "Restore outcome unknown", text: `We could not confirm whether version V${pendingHistory.versionNumber} was restored. Your current diagram is unchanged here.`, action: "Retry restore", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Reload latest", reconcile: () => { void diagram.reconcileRestore().then(keepFocus); } }
       : { title: "Version creation outcome unknown", text: `We could not confirm whether "${pendingHistory.name}" was created. History does not prove it was not.`, action: "Retry create version", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Check history", reconcile: () => { setHistoryOpen(true); diagram.reconcileHistory(); } }
+    : diagram.status === "moved"
+      ? { title: "This project is edited on the canvas now", text: "Changes made here were not saved. Open the project with the canvas turned on to edit it.", action: null, run: undefined, other: null, reconcile: undefined }
     : diagram.status === "stale"
       ? { title: "Version restored", text: "The restored diagram could not be loaded. Reload to continue editing.", action: "Reload latest", run: () => void latestDiagram.current.load().then(keepFocus), other: null, reconcile: undefined }
     : diagram.status === "unknown"
@@ -853,7 +855,7 @@ export default function Editor({
         <Button slot="footer" disabled={historyConfirm?.kind === "restore" ? !diagram.canRestore : !diagram.canMutateHistory || !versionName(historyConfirm?.kind === "create" ? historyConfirm.name : "")} onClick={submitHistory}>{historyConfirm?.kind === "restore" ? "Restore version" : "Create version"}</Button>
       </Modal>}
       {(access.status === 'loaded' || access.status === 'loading') && selected?.accessRole === 'OWNER' && shareKey === currentShareKey && !!shareKey &&
-        <ShareDialog key={shareKey} projectId={selected.id} projectName={selected.name} api={client()} suspended={access.status !== 'loaded'} onClose={() => { setShareKey(''); queueMicrotask(() => shareButton.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus()); }} onUnauthorized={() => rejectSession(identity)} onAccessLost={() => { setShareKey(''); access.revalidate(); }} />}
+        <ShareDialog key={shareKey} projectId={selected.id} projectName={selected.name} api={client()} suspended={access.status !== 'loaded'} canvas={canvasOn} onClose={() => { setShareKey(''); queueMicrotask(() => shareButton.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus()); }} onUnauthorized={() => rejectSession(identity)} onAccessLost={() => { setShareKey(''); access.revalidate(); }} />}
     </main>
   );
   if (ui)

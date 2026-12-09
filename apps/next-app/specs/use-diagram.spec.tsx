@@ -669,3 +669,14 @@ describe('autosave (13.05)', () => {
     expect(saves).toHaveLength(0);
   });
 });
+
+it('V2.03C: 409 LEGACY_READ_ONLY (the project is edited on the canvas now) makes the editor read only and sends nothing more', async () => {
+  jest.useFakeTimers();
+  const hook = await saving();
+  await fail(0, 'LEGACY_READ_ONLY');
+  expect(hook.result.current).toMatchObject({ status: 'moved', editable: false, canSave: false, unsafe: false, draft: graph(1), canMutateHistory: false, canRestore: false });
+  edit(hook, graph(1, 3)); act(() => hook.result.current.save()); act(() => hook.result.current.retrySave());
+  await act(async () => { await jest.advanceTimersByTimeAsync(10 * AUTOSAVE_DELAY_MS); });
+  expect(saves).toHaveLength(1);
+  expect(revalidateAccess).not.toHaveBeenCalled();
+});
