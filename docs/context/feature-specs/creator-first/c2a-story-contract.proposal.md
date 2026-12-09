@@ -1,9 +1,20 @@
 # C2a — Story and scene contract proposal (extension of CanvasDocument)
 
-- Status: **PROPOSAL, for developer review.** Nothing is implemented. No format 2 exists, and no migration has been written or applied.
+- Status: **AMENDED 2026-12-09, awaiting contract approval.** Nothing is implemented. No format 2 exists, and no migration has been written or applied. Format-2 implementation and the DB CHECK migration both remain **unapproved**.
 - Parent: `c0-alignment-assessment.md` (D-3, approved in principle 2026-12-09, with the clarification that a scene is not assumed to be one `LessonStep`).
-- Base: `feature/magic-canvas-integration` @ `d938b3a`. Paths are repository-relative.
+- Base: `feature/magic-canvas-integration` @ `23994f6` (first draft at `d938b3a`; code facts re-verified at `23994f6`). Paths are repository-relative.
 - Rule: no second authoritative document and no new persistence model. `CanvasDocument` stays the single authority per project.
+
+## 0. Approved direction (developer, 2026-12-09) and what is still open
+
+| Item | State |
+|---|---|
+| Frame-anchored scenes (option A, §4) | **Approved** |
+| Existing `Lesson` is the story (no new story entity) | **Approved** |
+| One authoritative `CanvasDocument` per project (no parallel `StoryDocument`) | **Approved** |
+| Amendments A1–A8 (§10) | Written here; part of the contract to approve |
+| Format-2 implementation (canvas-core, diagram-service, client) | **Not approved** — waits for contract approval |
+| DB migration widening the format/schemaVersion CHECKs | **Not approved** — separate approval, test DB first |
 
 ## 1. Requirements (developer, 2026-12-09)
 
@@ -211,3 +222,121 @@ Not reserved now. A 3D scene arrives as format 3 with a typed `visual` on `Frame
 - Every compiler path (`build`, `recompileLesson`, `pairOwner`, `pictureOf`, `scriptOf`, `unedited`) and `migrate.ts`/`restore.ts` that emits or reads `page<n>` (`grep "page\${"`).
 - That the frame-counter change keeps the U4 migration's `verifyMigration` equality. Migrated documents are format 1 and upgrade on read, so the stored legacy hash is untouched.
 - That client-side `canvas-sync` drafts saved as format 1 in browser storage upgrade on load and never PUT as 1 over a 2.
+
+## 10. Amendments (developer review 2026-12-09) — A1–A8
+
+These amend §5–§9. Where they differ, §10 wins.
+
+### A1. Scene identity semantics
+
+Scene ID = `Frame.id` (§5.1). What every operation does to it:
+
+| Operation | Scene ID rule | Element ownership |
+|---|---|---|
+| Recompile / AI regenerate of the same story, same page count | Existing frames are paired **by position** and keep their IDs | `of = [key, "scene:<id>"]` unchanged |
+| Preservation (edit inside one scene) | ID unchanged; other frames untouched (byte-identical, §5.5) | unchanged |
+| Insertion | New frame gets a fresh counter ID `<key>:<n>` (`n = Lesson.next++`); never a positional ID | new elements own `scene:<new id>` |
+| Removal | ID retired; never reissued (counter only moves up). Elements owned by it are removed with it; manual elements are not moved | — |
+| Reorder | IDs move with their frames; only `frames[]` order (and geometry) changes | unchanged, because ownership names the ID, not the position |
+| Page-count change on recompile | Pair by position up to `min(old, new)`; extra old frames = removal; extra new = insertion | as above |
+
+- Today frames are positional `` `${key}:frame${p}` `` (`libs/canvas-core/src/lib/compile.ts:49`) and a recompile splices in a fresh set (`compile.ts:176-177`); ownership is positional `page<n>` (`timeline.ts:89-91`). Format 2 stops minting `frame<p>` IDs.
+- Legacy `<key>:frame<p>` IDs found in a format-1 document are **kept verbatim** by the 1→2 upgrade (they are valid scene IDs). Only the `of` owners are rewritten (`page<n>` → `scene:<frame id>`).
+- Element and frame IDs share one namespace per lesson. `checkIdentity` today checks element kind only (`identity.ts:39-47`); format 2 adds: an ID may not move between `frames[]` and `elements[]` (`IDENTITY_CONFLICT`).
+
+### A2. Identity floor: scene IDs, legacy frame IDs, undo, restore
+
+| Case | Rule | Mechanism (existing unless marked) |
+|---|---|---|
+| New scene IDs | Drawn from `Lesson.next`, so the existing floor (`IdentityFloor {v:1, lessons:[key,next,seen]}`, `identity.ts:14-15`) already prevents reissue | `checkIdentity` `next >= floor` (`identity.ts:41`) |
+| Legacy `frame<p>` IDs | Not counter IDs; never generated again in format 2, so no reissue path exists | upgrade keeps them; compiler no longer mints them |
+| Client undo/redo | Snapshot restore raises counters to the highest seen this session (`canvas-session.ts:85-89,100-103`) | unchanged |
+| Version restore (server) | `raiseToFloor` before write (`apps/diagram-service/src/canvas-store.ts:221`); floor advanced with retained version keys (`:224`) | unchanged |
+| Restore of a format-1 version into a format-2 project | Upgrade in memory (A7), then `raiseToFloor`, then write format 2 | NEW: upgrade step before `raiseToFloor` |
+| Frame/element ID cross-use | Refused `IDENTITY_CONFLICT` | NEW check (A1) |
+
+Floor stays `v:1`; no floor migration. Known limit (unchanged, `identity.ts:9-11`): a full-document save cannot prove that a reused absent ID names the same object; avoiding reuse remains the engine's rule.
+
+### A3. Requested vs effective duration
+
+| Term | Definition | Stored? |
+|---|---|---|
+| Derived time | What `filmOf` computes today: `LEAD`, reveals (`STAGGER`, `APPEAR`), narration (`readSeconds` 0.43 s/word or the spoken clip), `GAP`, `TAIL` (`timeline.ts:21-25,79-121`) | no |
+| Requested duration | `Frame.durationMs`, the user's or AI's ask; integer 1000..120000 | yes (format 2) |
+| Effective duration | `max(derived, requested)`; the remainder holds the scene's last state | no — computed by `filmOf` |
+
+- Requested is never a compression: reveals and narration are never cut (§5.2).
+- The Studio shows both when they differ ("requested 6 s, plays 9 s: narration is longer").
+- Export (`exportVideo`) and Studio preview use the same `filmOf` result, so effective duration is identical in both.
+- Narration-backed timing depends on clip lengths; a film built without speech and one with speech can differ. Determinism (A6) is per input `(document, speech lengths)`.
+
+### A4. Explicit vs inherited style
+
+| Level | Field | Explicit when | Inherited from |
+|---|---|---|---|
+| Story | `Lesson.theme` (hex6, `document.ts:186-189`) + preset `header.board.style` | field present | preset defaults |
+| Scene | `Frame.theme` (NEW, format 2) and existing `paper`/`glow`/`wash` | key present on the frame | `Lesson.theme` |
+| Element | element `Style` fields | always explicit (elements store resolved values today) | — |
+
+- An absent key means "inherit"; there is no `null`/"inherit" sentinel. The validator stays `exact()`.
+- A story-wide restyle writes `Lesson.theme` and does **not** touch frames that have an explicit `Frame.theme`, unless the user picks "replace overrides".
+- Element `Style` is resolved at compile time today (no per-element inheritance at render). Format 2 keeps that: a restyle that should reach elements recompiles or rewrites them, scoped (A5). No render-time cascade is introduced.
+
+### A5. Semantic grouping and shared-object scope
+
+- `obj` (optional, `[a-z0-9-]{1,40}`, unique per frame) names "the same object" across scenes (§5.3). Only AI-compiled elements get it; manual elements may get it only by an explicit user action.
+- Scope of an operation = an explicit set of `(frame ids)` × `(element ids | obj keys)`. Default scope = the selected scene only.
+- A story-wide edit of a shared object must name the scope "all scenes with obj=`queue`"; it never widens implicitly.
+- Acceptance (§5.5): canonical bytes of every out-of-scope frame and element are identical before and after.
+- Manual (non-AI) content keeps today's membership by geometry (`lessonScope`, `timeline.ts:69-75`) and is out of scope of AI scene edits unless selected.
+
+### A6. Deterministic playback for format-1 documents
+
+| Case | Today (verified) | Format-2 requirement |
+|---|---|---|
+| Plain format-1 lesson | `filmOf(doc, key, speech)` is a pure function of the document and clip lengths (`timeline.ts:79-121`) | Upgrade 1→2 must give a film identical in `pages`, `born`, `clips`, `shots`, `duration` (test fixture) |
+| Held lesson | `held` hides its frames/elements on the live board (`canvas-session.ts:115-117`); Play/export unholds first (`canvas-session.ts:277-285`); `filmOf` ignores `held` | `held` carried unchanged; film identical |
+| Manual content in a lesson's frames | Born at t=0 for the whole film (`timeline.ts:93`) | unchanged; manual elements get no `of` and no scene owner |
+| Code Reel caption keys | Rebuilt from the source script (`timeline.ts:84-86`) | unchanged |
+| Legacy (LEGACY_ARCHITECTURE) versions | Restored through `restoreArchitecture` (`canvas-store.ts:216-218`) then floor-raised | upgrade after `restoreArchitecture`, then A2 |
+| Live Play | Wall clock with pause (`session.ts` `tick`) | Studio seek uses `film(t)`; not a contract change |
+
+### A7. Mixed-version deployment
+
+| Actor | Risk | Rule |
+|---|---|---|
+| Old writer (format-1 tab) over a format-2 row | Drops scene fields | PUT refused `409 FORMAT_DOWNGRADE`; nothing written; the tab keeps its local draft |
+| Old reader of a format-2 row | — | Existing `FORMAT_TOO_NEW` → 503 → read-only "update" notice (`canvas-document.ts:21`; `canvas-session.ts:368`) |
+| Cached local drafts (`archloom.v2.canvas-draft:<user>:<project>`, `apps/next-app/src/app/ui-v2/canvas-sync.ts:33-34`) | A format-1 draft resumed after the row became 2 | Draft parsed through `upgradeCanvasDocument` on load; saved as 2; never PUT as 1 over 2 |
+| Idempotency receipts | Request hash includes `CANVAS_SCHEMA_VERSION` (`canvas-document.ts:53`) and the envelope must equal it (`:44`). A retry of a pre-deploy operation would be refused or reported `IDEMPOTENCY_KEY_REUSED` | Server accepts envelope `schemaVersion` 1 or 2 and hashes with the **request's** version, so a committed retry still gets its original answer (24 h window, `canvas-store.ts:104-111`) |
+| Version list/preview | Stored versions keep their format | Upgrade in memory for preview; never rewrite stored rows |
+| Version restore | Restoring a format-1 version | A2 row: upgrade → `raiseToFloor` → write 2 |
+| Old server, new client | Format-2 PUT | Refused by server validator and DB CHECK (`migration.sql:24-32,78-84`); client keeps its draft |
+
+Deploy order: migration → server (reads 1 and 2, still **writes 1** until a flag flips) → client → flip server write format to 2. The extra flag step makes the server rollback-safe before any format-2 row exists.
+
+### A8. No speculative 3D fields; typed extension point
+
+- No 3D, camera-rig, depth or mesh fields in format 2.
+- Extension point: a future format N may add one typed, discriminated `visual?: { kind: "<renderer>", ... }` on `Frame`. Each `kind` gets its own exact validator. An unknown `kind` or field fails closed (`UNKNOWN_FIELD` / `FORMAT_TOO_NEW`) through the existing ladder (`document.ts:262-288`).
+- Nothing is reserved in format 2 (no empty `visual` key, no `extensions: {}` bag), so the strict validator keeps refusing unknown fields.
+
+### Revised decisions (supersede §8 where they differ)
+
+| ID | Decision | State |
+|---|---|---|
+| C2a-1 | Frame-anchored scenes | **Approved** |
+| C2a-2 | Scene ID = `Frame.id`; counter IDs for new frames; legacy `frame<p>` kept; ownership `scene:<id>`; A1 table | For approval |
+| C2a-3 | Requested `durationMs` floor vs computed effective duration (A3) | For approval |
+| C2a-4 | `obj` key now, optional; explicit scope only (A5) | For approval |
+| C2a-5 | Explicit-by-presence style, no sentinel, no render-time cascade (A4) | For approval |
+| C2a-6 | DB CHECK widening to formats 1–2 | Strategy for approval; **execution separately approved** |
+| C2a-7 | Lazy upgrade on read, `FORMAT_DOWNGRADE`, request-version hashing, write-format flag (A7) | For approval |
+| C2a-8 | Typed `visual` extension in a later format; nothing reserved now (A8) | For approval |
+| C2a-9 | Frame/element ID cross-use refused (A1, A2) | For approval |
+
+### Extra tests (added to §7)
+- Insertion, removal, reorder and page-count change keep or retire IDs per A1; no ID reissued after undo, redo and version restore (A2).
+- A format-1 retry of a committed save after the server switches to 2 returns the original answer (A7).
+- A format-1 draft resumed over a format-2 row upgrades and saves as 2 (A7).
+- Held lesson, manual content, Code Reel and LEGACY_ARCHITECTURE restore: film identical before and after upgrade (A6).
