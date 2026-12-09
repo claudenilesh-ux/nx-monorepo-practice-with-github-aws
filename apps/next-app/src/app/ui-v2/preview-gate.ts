@@ -10,3 +10,10 @@ export async function requireV2Preview(): Promise<void> {
   await auth.protect();
   if (process.env.ARCHLOOM_UI_V2_PREVIEW !== 'enabled') notFound();
 }
+
+/**
+ * V2.03C-U5: the one Magic Canvas on the project's CanvasDocument (u5-canvas-workspace.spec.md §2.1). Server-only, exact
+ * value `1`: the same variable and value the Diagram Service mounts its /canvas routes with (U5.0 D2-A), so one setting
+ * switches both.
+ */
+export const canvasDocument = () => process.env.ARCHLOOM_CANVAS_DOCUMENT === '1';

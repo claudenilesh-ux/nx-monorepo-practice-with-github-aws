@@ -20,6 +20,8 @@ import ShareDialog from './share-dialog';
 import WorkspaceShell, { ACCOUNT_APPEARANCE } from '../ui-v2/workspace-shell';
 import TutorWorkspace, { pruneBoards } from '../ui-v2/tutor-workspace';
 import { BoardApi } from '../ui-v2/board-api';
+import { CanvasApi } from '../ui-v2/canvas-api';
+import CanvasWorkspace from '../ui-v2/canvas-workspace';
 import type { BoardState } from '../ui-v2/board-sync';
 import './access-state.css';
 import './diagram-persistence.css';
@@ -103,10 +105,13 @@ const keepFocus = () => requestAnimationFrame(() => {
 export default function Editor({
   projectId = null,
   ui,
+  canvas,
 }: {
   projectId?: string | null;
   /** Presentation only: the V2 workspace around the same editor, under /ui-v2/editor. */
   ui?: "v2";
+  /** V2.03C-U5 (`ARCHLOOM_CANVAS_DOCUMENT`): the one canvas on the project's CanvasDocument. */
+  canvas?: boolean;
 }) {
   const base = ui ? "/ui-v2/editor" : "/editor";
   const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
@@ -222,6 +227,7 @@ export default function Editor({
   const selected = access.project;
   // V2.03 W2: the V2 route shows the Magic Canvas, which React Flow diagram persistence does not save (unit 05 will).
   const persistence = ui ? null : diagramOrigin();
+  const canvasOn = !!ui && !!canvas && !!diagramOrigin();
   // V2.03 unit 05 (B8): the V2 board is saved to the project where diagram persistence is on, on the same service.
   const boardOrigin = ui ? diagramOrigin() : null;
   const activeIdentity = ready && rejectedIdentity !== identity ? identity : "";
@@ -267,6 +273,10 @@ export default function Editor({
     const token = await getToken({ skipCache: true });
     return currentIdentity.current === identity ? token : null;
   }) : null, [boardOrigin, identity]);
+  const canvasApi = useMemo(() => canvasOn && boardOrigin && identity ? new CanvasApi(boardOrigin, async () => {
+    const token = await getToken({ skipCache: true });
+    return currentIdentity.current === identity ? token : null;
+  }) : null, [canvasOn, boardOrigin, identity]);
   /** Runs an application navigation now, or after confirmation when it would lose edits or an unresolved save. */
   const leave = (proceed: () => void) => {
     const { unsafe, lifecycle } = latestDiagram.current;
@@ -752,8 +762,11 @@ export default function Editor({
             tutorOn && userId ? (
               // V2.03: the Magic Canvas; one tutor session per user, project and role class (writer or viewer)
               <div className="project-canvas-wrap v2-tutor-stage">
-                <TutorWorkspace key={`${identity}:${selected.id}`} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
-                  onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} boards={boards} onBoardState={setBoardState} />
+                {/* V2.03C-U5: flag off or no canvas API, CanvasWorkspace renders exactly today's TutorWorkspace */}
+                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
+                  canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState}
+                  legacy={(readOnly) => <TutorWorkspace key={`${identity}:${selected.id}:${readOnly}`} userId={userId} projectId={selected.id} role={readOnly ? 'VIEWER' : selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
+                    onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} boards={boards} onBoardState={setBoardState} />} />
               </div>
             ) : persistence ? (
               // A preview is separately loaded, read-only content: its canvas never reports a graph to the draft.

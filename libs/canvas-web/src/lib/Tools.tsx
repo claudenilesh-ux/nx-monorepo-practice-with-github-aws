@@ -25,6 +25,8 @@ export const TOOLS: { id: Tool; key?: string; title: string; d: string }[] = [
 // Design mode (architecture diagrams): only what a V1 diagram can hold, so no free shapes
 const by = (id: Tool) => TOOLS.find((t) => t.id === id)!;
 export const DESIGN_TOOLS = [by("hand"), by("select"), { id: "node" as Tool, key: "c", title: "Component", d: "M5 7h14v10H5z M12 3.5V7 M12 17v3.5" }, by("arrow"), by("eraser")];
+// V2.03C-U5 unified canvas: every drawing tool plus the component tool, on one canvas (Whiteboard design.unified)
+export const UNIFIED_TOOLS = [by("hand"), by("select"), DESIGN_TOOLS[2], ...TOOLS.filter((t) => t.id !== "hand" && t.id !== "select")];
 export const SHAPES = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "draw", "text", "table", "note"]);
 const WORDS = new Set(["text", "note", "rect", "diamond", "ellipse", "table"]);
 

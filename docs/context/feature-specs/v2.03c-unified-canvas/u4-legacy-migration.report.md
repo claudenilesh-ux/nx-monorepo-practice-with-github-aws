@@ -8,8 +8,8 @@ Report date: 2026-12-09. Uncommitted (no commit, push or merge approved).
 | Level | Status | Meaning |
 |---|---|---|
 | Local implementation | COMPLETE | Conversion in canvas-core, store side and CLI in the Diagram Service |
-| Local functional acceptance (test database) | PASS, awaiting developer acceptance | `archloom_diagrams_test`, synthetic projects only (approved 2026-12-09: "Yes, test DB only") |
-| Rehearsal on a copy of development data (U4.8) | NOT RUN | Needs its own approval: read-only `pg_dump` of `archloom_diagrams` into `archloom_diagrams_rehearsal` (U4-Q6) |
+| Local functional acceptance (test database) | ACCEPTED 2026-12-09 (U4 accepted for local completion) | `archloom_diagrams_test`, synthetic projects only (approved 2026-12-09: "Yes, test DB only") |
+| Rehearsal on a copy of development data (U4.8) | ACCEPTED 2026-12-09 | Approved and run 2026-12-09 on `archloom_diagrams_rehearsal_20261209`; `u4-8-migration-rehearsal.report.md` |
 | Development database apply | NOT RUN, out of U4 scope | Separate approval after U4.8 |
 | Cutover (`FROZEN → CANVAS`) | OUT OF SCOPE | U6 |
 
@@ -54,9 +54,9 @@ Not touched: migration SQL, grants, legacy stores and routes, chat, tutor-servic
 | U4.5 | Apply only in FROZEN; legacy and chat rows byte-equal; read-back; FROZEN after; rerun UNCHANGED; never replaced; `SOURCE_CHANGED` and `UC006` | DB integration | `NOT_FROZEN` before freeze; legacy+chat row hash equal; sha256 equal to the dry-run's; `updatedBy = migration`, `migratedFrom {2, 1, offset, tool 1}`; second apply `UNCHANGED`, verify `VERIFIED`; after abort + legacy save + freeze: `SOURCE_CHANGED` in apply, dry-run and verify, stored row unchanged, `FROZEN → CANVAS` `UC006` | PASS |
 | U4.6 | Authority, roles, tombstone, concurrent deletion | DB integration, two API clients + owner + cleanup | Legacy writes in FROZEN `UC001` from both API clients; chat save still works; API role: freeze/apply `NOT_OWNER`, `canvas_set_authority` `42501`, migrated-row insert `42501`; tombstoned project `DELETED` in all 5 modes; apply racing a deletion: deletion waits, then 0 canvas rows and no authority row | PASS |
 | U4.7 | Version history on real rows; numbering continues | DB integration | 2 `LEGACY_ARCHITECTURE` rows, same number, name, author, time, source revision, 5 elements each; after cutover of a test project a `CANVAS` version is number 3; restore of version 1 keeps every lesson element and the learner arrow tied to an AI card | PASS |
-| U4.8 | Rehearsal on a copy of development data | Rehearsal log | — | NOT RUN (approval needed) |
+| U4.8 | Rehearsal on a copy of development data | Rehearsal log | `u4-8-migration-rehearsal.report.md`: 2/2 dev projects MIGRATED, VERIFIED, rerun UNCHANGED; interruption (3 kinds) leaves 0 rows; SOURCE_CHANGED, UNSUPPORTED, ID_COLLISION refused; dev database unchanged | PASS |
 | U4.9 | Existing suites, typecheck, lint, gitleaks; files only from §11 | Nx/Jest/eslint | See verification; deviations 1-2 above; gitleaks v8.30.0 `dir` scan of all 12 changed files: 0 findings (staged scan repeats at commit) | PASS |
-| U4.B1 | Per-project timing | CLI on the test database | Dry-run of 1,561 test-database projects: median 17.0 ms, p95 27.3 ms (verify: 16.5 / 27.4 ms) | PASS on test data; rehearsal numbers pending U4.8 |
+| U4.B1 | Per-project timing | CLI on the test database | Dry-run of 1,561 test-database projects: median 17.0 ms, p95 27.3 ms (verify: 16.5 / 27.4 ms) | PASS on test data; rehearsal: apply 197 / 38 ms, verify 665 / 44 ms per project (2 dev projects) |
 
 ## Verification results
 
@@ -79,9 +79,9 @@ Not touched: migration SQL, grants, legacy stores and routes, chat, tutor-servic
 
 ## Remaining limitations
 
-- U4.8 rehearsal and U4.B1 on real development data: not run (approval).
+- U4.8 rehearsal: PASS (separate report). Development database apply: not approved.
 - Owner credentials for the CLI come from `CANVAS_OWNER_URL` (environment or the git-ignored `.env.migration.local`).
 - The CLI's `--confirm` refusal sets exit code 2; a shell pipeline reports the last command's status.
 - Apply runs inside the existing 3 s transaction bound; a project that does not fit is reported `TIMEOUT`. The
-  rehearsal will show whether real boards fit.
+  rehearsal: real development boards fit (apply 197 ms max); verify of large boards to be measured before U6 (rehearsal F3).
 - next-app still uses its own `fromSnapshot` copy until P3 is committed (decision 1).

@@ -1,0 +1,11 @@
+/* V2.03C-U5: the one canvas fills its stage; the version preview takes its place; History floats over the board. */
+.v2-canvas-main, .v2-canvas-preview { position: absolute; inset: 0; }
+.v2-canvas-main > .v2-canvas-board { height: 100%; }
+.v2-canvas-history-toggle {
+  position: absolute; z-index: 2; left: 50%; bottom: var(--space-3); transform: translateX(-50%);
+  min-height: 36px; padding: 0 var(--space-3); align-items: center;
+  background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--font-size-sm);
+  border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); cursor: pointer;
+}
+.v2-canvas-history-toggle:hover { background: var(--bg-subtle, var(--bg-surface)); }
+.v2-canvas-history-toggle:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }

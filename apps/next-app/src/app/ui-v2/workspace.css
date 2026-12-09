@@ -184,3 +184,6 @@
 .v2-workspace .v2-board-action:hover { background: var(--bg-hover); }
 .v2-workspace .v2-board-action.primary { background: var(--accent-primary); border-color: transparent; color: var(--text-on-accent); }
 .v2-workspace .v2-board-action.primary:hover { background: var(--accent-hover); }
+
+/* V1's Connect panel, placed as the V2 component library: under the edit controls, top right (V2.03C, used by the U5 canvas tools) */
+.v2-workspace .project-canvas-wrap .connect-panel { top: calc(var(--edit-top) + var(--card) + var(--shell-gap)); right: var(--inset); bottom: auto; max-height: calc(100% - var(--edit-top) - var(--card) - var(--shell-gap) - var(--inset)); overflow: auto; border-radius: var(--radius-lg); }

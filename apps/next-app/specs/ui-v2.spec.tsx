@@ -1,5 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react';
-import { requireV2Preview } from '../src/app/ui-v2/preview-gate';
+import { canvasDocument, requireV2Preview } from '../src/app/ui-v2/preview-gate';
 import { readTheme } from '../src/app/ui-v2/theme-cookie';
 import { V2Theme } from '../src/app/ui-v2/theme';
 import Gallery from '../src/app/ui-v2/gallery/gallery';
@@ -20,6 +20,19 @@ it.each([undefined, '', 'true', '1', 'Enabled', ' enabled'])('keeps V2 off for t
   else process.env.ARCHLOOM_UI_V2_PREVIEW = value;
   await expect(requireV2Preview()).rejects.toThrow('NOT_FOUND');
   expect(mockProtect).toHaveBeenCalledTimes(1);
+});
+
+// V2.03C-U5.0 D2-A: the canvas workspace uses the Diagram Service's own value, so one setting switches both.
+it('turns the canvas workspace on only for ARCHLOOM_CANVAS_DOCUMENT=1', () => {
+  const saved = process.env.ARCHLOOM_CANVAS_DOCUMENT;
+  try {
+    for (const value of [undefined, '', '0', 'enabled', 'true', ' 1']) {
+      if (value === undefined) delete process.env.ARCHLOOM_CANVAS_DOCUMENT; else process.env.ARCHLOOM_CANVAS_DOCUMENT = value;
+      expect(canvasDocument()).toBe(false);
+    }
+    process.env.ARCHLOOM_CANVAS_DOCUMENT = '1';
+    expect(canvasDocument()).toBe(true);
+  } finally { if (saved === undefined) delete process.env.ARCHLOOM_CANVAS_DOCUMENT; else process.env.ARCHLOOM_CANVAS_DOCUMENT = saved; }
 });
 
 it('allows V2 only for an authenticated request with the exact flag value', async () => {

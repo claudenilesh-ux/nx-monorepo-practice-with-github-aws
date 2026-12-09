@@ -1,5 +1,5 @@
 import type { Store } from '@nx-learning/canvas-core';
-import { BOARD_FORMAT, BoardApiError, type BoardApi, type BoardDoc } from './board-api';
+import { BOARD_FORMAT, BoardApiError, type BoardApi, type BoardDoc, type DocumentSave } from './board-api';
 
 /**
  * V2.03 unit 05 (A1.4-A1.7): saving the tutor session to the project. Framework-free, so it is tested with timers.
@@ -7,6 +7,7 @@ import { BOARD_FORMAT, BoardApiError, type BoardApi, type BoardDoc } from './boa
  *   conversation, and keeps the `.memory` key (the tutor's notes on this learner) in this browser.
  * - `DocumentSync` saves one document: 1,500 ms trailing autosave, never while the tutor draws, one save in flight with
  *   the newest queued, a save of unknown outcome resent unchanged before anything newer, backoff 10 s / 30 s / 60 s.
+ *   Generic over the document (V2.03C-U5, U5-Q3): the caller supplies `send`; the board, the chat and the canvas use it.
  */
 export const AUTOSAVE_MS = 1500;
 export const BACKOFF_MS = [10_000, 30_000, 60_000];
@@ -20,10 +21,11 @@ const sortKeys = (value: unknown): unknown => Array.isArray(value) ? value.map(s
 /** One spelling per document: keys sorted, as PostgreSQL JSONB returns them, so "unchanged" is a string comparison. */
 export const canonical = (value: unknown) => JSON.stringify(sortKeys(value));
 
-interface SyncOptions {
-  api: Pick<BoardApi, 'save'>;
-  projectId: string;
-  doc: BoardDoc;
+export type Send = (request: DocumentSave) => Promise<{ revision: number }>;
+
+export interface SyncOptions {
+  /** Saves one request; throws BoardApiError (anything else counts as UNAVAILABLE: outcome unknown). */
+  send: Send;
   /** The server revision `saved` came from (0: none yet). */
   revision: number;
   /** The canonical text the server holds; null when it holds nothing this page knows of. */
@@ -36,10 +38,16 @@ interface SyncOptions {
   onCommitted?: () => void;
   onUnauthorized: () => void;
   onAccessLost: () => void;
+  /** U5 G2: the server refused because the project is not writable now (FROZEN, MAINTENANCE). Default: onAccessLost. */
+  onReadOnly?: (state?: string) => void;
+  /** U5 G1: the text not yet confirmed by the server (null once it is), so the host can keep a local draft. */
+  onDraft?: (text: string | null) => void;
 }
 
 export class DocumentSync {
   revision: number;
+  /** U5 G1: the revision of the last text the server confirmed; a conflict does not move it (local drafts record it). */
+  base: number;
   private saved: string | null;
   private pending: string | null = null;
   /** A1.5: a save whose outcome is unknown, resent as is (same operation ID) before anything newer, so a commit replays. */
@@ -49,10 +57,15 @@ export class DocumentSync {
   private failures = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private stopped = false;
+  /** U5 G3: raised by rebase(); an answer to a request sent before it is ignored (a stale response). */
+  private epoch = 0;
+  /** U5 G3: while held (a restore is being committed), nothing is sent. */
+  private held = false;
+  private idleWaiters: (() => void)[] = [];
   state: BoardState = { status: 'idle', unsafe: false };
 
   constructor(private readonly options: SyncOptions) {
-    this.revision = options.revision;
+    this.revision = this.base = options.revision;
     this.saved = options.saved;
   }
 
@@ -62,11 +75,13 @@ export class DocumentSync {
       // Back to what the server has: nothing to send.
       clearTimeout(this.timer);
       this.pending = null;
+      this.options.onDraft?.(null);
       if (this.state.unsafe) this.set({ status: 'saved', unsafe: false });
       return;
     }
     if (text === this.pending) return;
     this.pending = text;
+    this.options.onDraft?.(text);
     if (this.state.status === 'conflict' || this.state.status === 'error' || text === this.rejected) { this.set({ ...this.state, unsafe: true }); return; }
     this.set({ status: this.flying ? 'saving' : 'idle', unsafe: true });
     this.arm(AUTOSAVE_MS);
@@ -80,32 +95,72 @@ export class DocumentSync {
     void this.flush();
   }
 
-  dispose(): void { this.stopped = true; clearTimeout(this.timer); }
+  dispose(): void { this.stopped = true; clearTimeout(this.timer); this.wake(); }
+
+  get stoppedForGood(): boolean { return this.stopped; }
+  /** The text the server holds as far as this page knows (null: none yet). */
+  get savedText(): string | null { return this.saved; }
+
+  /**
+   * U5 G3: stop sending and wait until no save is in flight, so a restore can be committed against a settled revision.
+   * A save of unknown outcome stays in doubt; the restore's own expectedRevision then decides (409 if it committed).
+   */
+  async hold(): Promise<void> {
+    this.held = true;
+    clearTimeout(this.timer);
+    if (this.flying) await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
+  }
+
+  /** U5 G3: after a committed restore: the server now holds `text` at `revision`; local edits made before it are dropped. */
+  rebase(revision: number, text: string): void {
+    this.epoch++;
+    this.revision = this.base = revision;
+    this.saved = text;
+    this.pending = null;
+    this.inDoubt = null;
+    this.rejected = null;
+    this.failures = 0;
+    this.held = false;
+    this.options.onDraft?.(null);
+    this.set({ status: 'saved', unsafe: false });
+  }
+
+  /** U5 G3: the restore did not happen: sending resumes with whatever is pending. */
+  release(): void {
+    this.held = false;
+    if (this.pending !== null || this.inDoubt) this.arm(AUTOSAVE_MS);
+  }
 
   private set(state: BoardState) { this.state = state; this.options.onChange(); }
 
-  private arm(ms: number) { clearTimeout(this.timer); this.timer = setTimeout(() => void this.flush(), ms); }
+  private arm(ms: number) { clearTimeout(this.timer); if (!this.held) this.timer = setTimeout(() => void this.flush(), ms); }
+
+  private wake() { const waiters = this.idleWaiters; this.idleWaiters = []; for (const resolve of waiters) resolve(); }
 
   private async flush(): Promise<void> {
-    if (this.stopped || this.flying) return;
+    if (this.stopped || this.flying || this.held) return;
     if (this.options.busy()) { this.arm(AUTOSAVE_MS); return; }
     const request = this.inDoubt ?? (this.pending === null ? null : { operationId: crypto.randomUUID(), expectedRevision: this.revision, document: this.pending });
     if (!request) return;
     if (request.document === this.pending) this.pending = null;
     this.inDoubt = request;
     this.flying = true;
+    const epoch = this.epoch;
     this.set({ status: 'saving', unsafe: true });
     try {
-      const receipt = await this.options.api.save(this.options.projectId, this.options.doc, request);
+      const receipt = await this.options.send(request);
+      if (epoch !== this.epoch) { this.flying = false; this.wake(); return; } // stale: answered after a restore
       this.inDoubt = null;
       this.failures = 0;
-      this.revision = receipt.revision;
+      this.revision = this.base = receipt.revision;
       this.saved = request.document;
     } catch (error) {
+      if (epoch !== this.epoch) { this.flying = false; this.wake(); return; }
       const code = error instanceof BoardApiError ? error.code : 'UNAVAILABLE';
       if (code !== 'UNAVAILABLE') this.inDoubt = null; // a definitive answer: nothing was committed
       this.pending ??= request.document;
       this.flying = false;
+      this.wake();
       if (this.stopped) return;
       if (code === 'REVISION_CONFLICT') {
         this.revision = (error as BoardApiError).currentRevision ?? this.revision;
@@ -117,6 +172,7 @@ export class DocumentSync {
         if (this.pending !== request.document) this.arm(AUTOSAVE_MS);
       } else if (code === 'UNAUTHORIZED') { this.stop(); this.options.onUnauthorized(); }
       else if (code === 'FORBIDDEN' || code === 'PROJECT_NOT_FOUND') { this.stop(); this.options.onAccessLost(); }
+      else if (code === 'READ_ONLY') { this.stop(); (this.options.onReadOnly ?? this.options.onAccessLost)((error as BoardApiError).reason); }
       else {
         // A1.7: "Not saved"; the same request again after 10 s, 30 s, then every 60 s.
         this.set({ status: 'error', unsafe: true });
@@ -125,10 +181,12 @@ export class DocumentSync {
       return;
     }
     this.flying = false;
+    this.wake();
     if (this.stopped) return;
     this.options.onCommitted?.();
+    // G1: the answer is for the text that was sent; a newer edit keeps the page unsafe until it is answered too.
     if (this.pending !== null && this.pending !== this.saved) { this.set({ status: 'saving', unsafe: true }); this.arm(AUTOSAVE_MS); }
-    else { this.pending = null; this.set({ status: 'saved', unsafe: false }); }
+    else { this.pending = null; this.options.onDraft?.(null); this.set({ status: 'saved', unsafe: false }); }
   }
 
   /** A1.7: access or session lost. Nothing more is sent, and nothing is retried for the old role. */
@@ -180,7 +238,7 @@ export class SessionStore implements Store {
   constructor(private readonly options: StoreOptions) {
     const { board, chat, upload } = options;
     const doc = (name: BoardDoc, loaded: Loaded, writer: boolean) => new DocumentSync({
-      api: options.api, projectId: options.projectId, doc: name, revision: loaded.revision, writer, busy: options.busy,
+      send: (request) => options.api.save(options.projectId, name, request), revision: loaded.revision, writer, busy: options.busy,
       // An upload starts from nothing on the server, so its first save is sent even when it matches.
       saved: upload === undefined && loaded.document ? canonical(loaded.document) : null,
       onChange: () => options.onChange(this.state),
