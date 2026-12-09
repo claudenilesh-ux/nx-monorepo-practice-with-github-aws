@@ -134,6 +134,7 @@ export default function Editor({
   const [componentsFailed, setComponentsFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [storyPending, setStoryPending] = useState(false); // C1: header New story, opened in the AI Chat panel
   // V2: the open AI panel's body, where the tutor chat is placed
   const [tutorPanel, setTutorPanel] = useState<HTMLDivElement | null>(null);
   const [narrowWorkspace, setNarrowWorkspace] = useState(false);
@@ -621,6 +622,7 @@ export default function Editor({
   // 13.06: History only exists with persistence; every role that can read the project sees it.
   const showHistory = !!persistence && !!projectId && !!selected && access.status === "loaded" && diagram.phase === "ready";
   const panelOpen = copilotOpen || (historyOpen && showHistory);
+  const newStory = { pending: storyPending, done: () => setStoryPending(false) }; // not a hook: this follows early returns
   const tutorOn = !!ui && !!projectId && !!selected;
   const toggleHistory = () => {
     if (historyOpen) { closeHistory(); return; }
@@ -671,6 +673,7 @@ export default function Editor({
   const actions = <>
     {showHistory && <button ref={historyToggle} type="button" title="History" className="history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggleHistory}>{historyIcon} {navLabel("History")}</button>}
     {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence || ui ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>}
+    {tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" onClick={() => { openCopilot(); setStoryPending(true); }}><Icon name="plus" /> {navLabel("New story")}</button>}
     <button ref={copilotToggle} type="button" title={persistence || ui ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>
   </>;
   const saveButton = showSave && <Button className="save-button" title="Save" variant="secondary" disabled={!diagram.canSave} onClick={diagram.save}><Icon name="save" aria-hidden="true" /> {navLabel("Save")}</Button>;
@@ -768,9 +771,9 @@ export default function Editor({
               // V2.03: the Magic Canvas; one tutor session per user, project and role class (writer or viewer)
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03C-U5: flag off or no canvas API, CanvasWorkspace renders exactly today's TutorWorkspace */}
-                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
+                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState}
-                  legacy={(readOnly) => <TutorWorkspace key={`${identity}:${selected.id}:${readOnly}`} authoring={authoring} userId={userId} projectId={selected.id} role={readOnly ? 'VIEWER' : selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
+                  legacy={(readOnly) => <TutorWorkspace key={`${identity}:${selected.id}:${readOnly}`} authoring={authoring} userId={userId} projectId={selected.id} role={readOnly ? 'VIEWER' : selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
                     onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} boards={boards} onBoardState={setBoardState} />} />
               </div>
             ) : persistence ? (

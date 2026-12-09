@@ -62,6 +62,8 @@ interface Props {
   onBoardState?: (state: BoardState | null) => void;
   /** C1 Q4: the internal authoring tools; off (default): the creator Studio set. */
   authoring?: boolean;
+  /** C1: New story from the workspace header; pending opens the story dialog once. */
+  newStory?: { pending: boolean; done: () => void };
 }
 
 export default function TutorWorkspace(props: Props) {
@@ -195,7 +197,7 @@ function SavedBoard(props: Props & { boards: BoardApi }) {
     onSession={(s) => { session.current = s; }}>{notice}</TutorBoard>;
 }
 
-function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, onAccessLost, store, notice, onSession, authoring, children }: Props & {
+function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, onAccessLost, store, notice, onSession, authoring, newStory, children }: Props & {
   store?: Store; notice?: string; onSession?: (session: Session) => void; children?: React.ReactNode;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
@@ -222,7 +224,7 @@ function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, 
       <p className="diagram-notice v2-tutor-notice">{notice ?? (writer ? NOTICE.writer : NOTICE.viewer)}</p>
     </TutorFrame>
     {panel && createPortal(<TutorFrame fonts={fonts} className="v2-tutor-chat">
-      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports={false} disabled={disabled} />
+      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports={false} disabled={disabled} newStory={newStory} />
     </TutorFrame>, panel)}
   </>;
 }

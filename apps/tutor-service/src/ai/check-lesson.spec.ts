@@ -67,11 +67,17 @@ test('lesson checks', async () => {
   assert.deepEqual(await story({ purpose: "story", question: "q", creative: "yes" }), { status: 400, code: "VALIDATION_ERROR" }, "wrong type");
   assert.deepEqual(await story({ purpose: "story", question: "q", style: "nope" }), { status: 400, code: "VALIDATION_ERROR" }, "unknown style");
   assert.deepEqual(await story([]), { status: 400, code: "VALIDATION_ERROR" });
+  assert.deepEqual(await story({ purpose: "story", question: "q", length: "long" }), { status: 400, code: "VALIDATION_ERROR" }, "unknown length");
+  assert.deepEqual(await story({ purpose: "story", question: "q", length: "toString" }), { status: 400, code: "VALIDATION_ERROR" }, "no prototype key");
   assert.equal(asked.length, 0, "a refused request never calls the AI");
-  assert.deepEqual(Object.keys(STORY_FIELDS).sort(), ["creative", "image", "purpose", "question", "rehearse", "source", "style"], "the allowlist");
+  assert.deepEqual(Object.keys(STORY_FIELDS).sort(), ["creative", "image", "length", "purpose", "question", "rehearse", "source", "style"], "the allowlist");
   replies.push([head, card(0), card(1), card(2), card(3), card(4), card(5)].join("\n"));
   await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ purpose: "story", question: "Explain queues", style: "pipeline" }) }))).text();
   assert.match(asked[0].messages[0].content, /The creator chose the pipeline style/, "a chosen style reaches the prompt");
+  assert.doesNotMatch(asked[0].messages[0].content, /LENGTH:/, "no length chosen: no length hint");
+  asked.length = 0; replies.push([head, card(0), card(1), card(2), card(3), card(4), card(5)].join("\n"));
+  await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ purpose: "story", question: "Explain queues", style: "pipeline", length: "short" }) }))).text();
+  assert.match(asked[0].messages[0].content, /LENGTH: the creator chose a short story\. Use about 4 steps/, "Short reaches the prompt as a hint");
   assert.doesNotMatch(asked[0].messages.at(-1)!.content, /Earlier questions|Current board/, "no chat history or board in the prompt");
   console.log("lesson checks passed");
 });

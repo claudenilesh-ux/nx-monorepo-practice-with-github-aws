@@ -29,7 +29,7 @@ const QUEUE = [
   { say: "That is the key idea.", add: [{ type: "footer", text: "Readers pull at their pace." }] },
 ];
 // C1 (Q6): the only fields a story request may carry (the tutor service refuses any other)
-const STORY_KEYS = ["purpose", "question", "source", "image", "creative", "style", "rehearse"];
+const STORY_KEYS = ["purpose", "question", "source", "image", "creative", "style", "rehearse", "length"];
 const EDIT = [
   { board: { style: "whiteboard", title: "Kafka", subtitle: "A post office" }, keep: ["producer", "broker"] },
   { say: "The producer writes.", add: [{ id: "producer", type: "box", at: 0, title: "Producer", idea: "a pen writing a letter" }] },
@@ -290,9 +290,9 @@ test("U2.12 / C1 Q6 a story request carries only the brief and its options: no b
   const h = await lesson(), { s } = h;
   s.edit([...s.scene().els, mine({ type: "note", text: "private note" })]);
   s.messages.push({ role: "user", text: "my private question" });
-  h.replies.push(lines(...QUEUE)); await s.createStory({ brief: "What is a queue?", style: "whiteboard", source: "  my pasted text  " });
+  h.replies.push(lines(...QUEUE)); await s.createStory({ brief: "What is a queue?", style: "whiteboard", source: "  my pasted text  ", length: "short" });
   const body = h.sent.filter((x) => x.url === "/api/lesson").at(-1)?.body as Record<string, unknown>;
-  assert.deepEqual(body, { purpose: "story", question: "What is a queue?", source: "my pasted text", style: "whiteboard" }, "exactly the previewed source, trimmed");
+  assert.deepEqual(body, { purpose: "story", question: "What is a queue?", source: "my pasted text", style: "whiteboard", length: "short" }, "exactly the previewed source, trimmed, and the Length hint");
   assert.ok(Object.keys(body).every((k) => STORY_KEYS.includes(k)));
   assert.ok(!/private note|my private question/.test(JSON.stringify(body)), "no learner text, no chat");
   // a legacy Session sends the same contract

@@ -61,21 +61,24 @@ export function bridge(handler: Handler, { limit, tooLarge, deadline, timedOut, 
     res.set('Cache-Control', 'no-store');
     if (!response.body) { finish(outcomeOf(response.status), response.status); res.end(); return; }
     const reader = response.body.getReader();
+    // The deadline or a client that leaves aborts the operation; that cancels the reader once, which ends a pending
+    // read. Nothing is raced per chunk, so no listener or reaction piles up while a long reply streams (review 1 N5).
+    const stop = () => void reader.cancel().catch(() => undefined);
+    abort.signal.addEventListener('abort', stop, { once: true });
+    if (abort.signal.aborted) stop(); // the client left before the reply's head was handled
+    let failed = false;
     try {
       for (;;) {
-        const next = await Promise.race([reader.read(), expired]);
-        if (next === TIMEOUT) {
-          void reader.cancel().catch(() => undefined);
-          finish('timeout', response.status);
-          // a JSON Lines reply ends on an error line the canvas reads (nothing lands); any other body is cut off
-          if (contentType.includes('ndjson')) res.end(`\n${JSON.stringify(TIMEOUT_LINE)}\n`); else res.destroy();
-          return;
-        }
-        if (next.done) break;
-        if (!res.write(next.value)) await Promise.race([once(res, 'drain'), expired]);
+        const next = await reader.read();
+        if (next.done || abort.signal.aborted) break;
+        if (!res.write(next.value)) await once(res, 'drain', { signal: abort.signal });
       }
-      finish(outcomeOf(response.status), response.status);
-      res.end();
-    } catch { finish(abort.signal.aborted ? 'aborted' : 'error', response.status); res.destroy(); } // the client left mid-stream
+    } catch { failed = true; } finally { abort.signal.removeEventListener('abort', stop); }
+    if (op.expired) {
+      stop(); finish('timeout', response.status);
+      // a JSON Lines reply ends on an error line the canvas reads (nothing lands); any other body is cut off
+      if (contentType.includes('ndjson')) res.end(`\n${JSON.stringify(TIMEOUT_LINE)}\n`); else res.destroy();
+    } else if (failed || abort.signal.aborted) { finish(abort.signal.aborted ? 'aborted' : 'error', response.status); res.destroy(); } // the client left mid-stream
+    else { finish(outcomeOf(response.status), response.status); res.end(); }
   };
 }

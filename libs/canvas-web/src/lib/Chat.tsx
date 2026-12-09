@@ -4,7 +4,7 @@
 // shows exactly what is sent. A picture can start a story there, or (ticked) be read as a design reference; a video is
 // always a design reference, sent as a few still frames.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { STORY_LABEL, STYLES, answerSource, blocks, type PageShape, type Session, type StoryRequest } from "@nx-learning/canvas-core";
+import { STORY_LABEL, STYLES, answerSource, blocks, type PageShape, type Session, type StoryLength, type StoryRequest } from "@nx-learning/canvas-core";
 import { Steps } from "./Waiting";
 import Parts from "./Parts";
 import { readDoc, recordVoice, shrinkImage, stopSpeaking, transcribe, videoFrames } from "./platform";
@@ -17,11 +17,12 @@ const STOP = "M7 7h10v10H7z";
 const COPY = "M9 9h11v11H9z M5 15H4V4h11v1", EDIT = "M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3", RETRY = "M4 12a8 8 0 1 0 2.4-5.7 M4 4v4h4";
 
 // exports: offer the export commands in the hint. disabled: why the learner cannot ask (no composer; history stays)
-type Props = { session: Session; transcribeUrl: string; fetch?: typeof fetch; exports?: boolean; disabled?: string };
+// newStory: the workspace header owns New story (C1); pending opens the dialog once, done() acknowledges it
+type Props = { session: Session; transcribeUrl: string; fetch?: typeof fetch; exports?: boolean; disabled?: string; newStory?: { pending: boolean; done: () => void } };
 
 const LONG = 500; // characters: a longer message is lesson material
 
-export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled }: Props) {
+export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled, newStory }: Props) {
   const [text, setText] = useState("");
   // pics: one picture, or frames of a video; design: read it as a design to copy, not a picture to teach
   // doc: the learner's own material (a PDF's or text file's words), built into a lesson in its own words
@@ -31,6 +32,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   const list = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null), input = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(-1);
   const [story, setStory] = useState<{ brief: string; source?: string; image?: string }>(); // the create dialog, open
+  useEffect(() => { if (newStory?.pending) { if (!disabled && !session.busy) setStory({ brief: "" }); newStory.done(); } }, [newStory?.pending]);
   const { messages, busy } = session;
 
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [messages.length, messages.at(-1)?.text, messages.at(-1)?.parts?.length]);
@@ -150,7 +152,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             ? <button type="button" onClick={() => { session.stop(); stopSpeaking(); }} aria-label="Stop" className="primary"><Icon d={STOP} /></button>
             : <button type="submit" aria-label="Send" className="primary" disabled={!text.trim() && !att}><Icon d={SEND} /></button>}
         </div>
-        <button type="button" className="tutor-new-story" onClick={() => setStory({ brief: "" })} disabled={busy}>New story</button>
+        {!newStory && <button type="button" className="tutor-new-story" onClick={() => setStory({ brief: "" })} disabled={busy}>New story</button>}
       </form>}
       {story && !disabled && <StoryDialog init={story} shape={session.shape} busy={busy} onClose={() => setStory(undefined)} onCreate={(r) => { setStory(undefined); void session.createStory(r); }} />}
     </section>
@@ -162,13 +164,13 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
 const OWN = ["whiteboard", "creative"];
 function StoryDialog({ init, shape, busy, onClose, onCreate }: { init: { brief: string; source?: string; image?: string }; shape: PageShape; busy: boolean; onClose: () => void; onCreate: (r: StoryRequest) => void }) {
   const ref = useRef<HTMLDialogElement>(null), file = useRef<HTMLInputElement>(null);
-  const [brief, setBrief] = useState(init.brief), [use, setUse] = useState(!!init.source), [style, setStyle] = useState(""), [aspect, setAspect] = useState<PageShape>(shape);
+  const [brief, setBrief] = useState(init.brief), [use, setUse] = useState(!!init.source), [style, setStyle] = useState(""), [aspect, setAspect] = useState<PageShape>(shape), [length, setLength] = useState<StoryLength>("standard");
   const [image, setImage] = useState(init.image), [note, setNote] = useState("");
   useEffect(() => { const d = ref.current; if (d && !d.open) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); } }, []); // modal: focus stays inside, Escape closes
   const source = use ? init.source : undefined, ok = !!(brief.trim() || image || source) && !busy;
   return (
     <dialog ref={ref} className="tutor-story" aria-labelledby="tutor-story-title" onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); if (ok) onCreate({ brief, ...(source && { source }), ...(style && { style }), shape: aspect, ...(image && { image }) }); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (ok) onCreate({ brief, ...(source && { source }), ...(style && { style }), shape: aspect, length, ...(image && { image }) }); }}>
         <h2 id="tutor-story-title">Create visual story</h2>
         <label>Brief<textarea rows={3} maxLength={500} value={brief} placeholder="What should the story show?" onChange={(e) => setBrief(e.target.value)} /></label>
         {init.source && <fieldset>
@@ -185,7 +187,11 @@ function StoryDialog({ init, shape, busy, onClose, onCreate }: { init: { brief: 
           <label>Aspect<select value={aspect} onChange={(e) => setAspect(e.target.value as PageShape)}>
             <option value="landscape">16:9</option><option value="portrait">9:16</option><option value="square">1:1</option>
           </select></label>
+          <label>Length<select value={length} onChange={(e) => setLength(e.target.value as StoryLength)} aria-describedby="tutor-story-length">
+            <option value="short">Short</option><option value="standard">Standard</option>
+          </select></label>
         </div>
+        <small id="tutor-story-length" className="tutor-muted">Short is about 4 scenes, Standard about 6. A guide for the story, not an exact video length.</small>
         <div className="tutor-story-pic">
           {image ? <><img src={image} alt="Picture for the story" /><button type="button" onClick={() => setImage(undefined)}>Remove picture</button></>
             : <button type="button" onClick={() => file.current?.click()}>Add a picture</button>}

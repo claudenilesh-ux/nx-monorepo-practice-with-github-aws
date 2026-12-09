@@ -56,6 +56,8 @@ interface Props {
   role: Role;
   getToken: () => Promise<string | null>;
   panel: HTMLElement | null;
+  /** C1: New story from the workspace header; pending opens the story dialog once. */
+  newStory?: { pending: boolean; done: () => void };
   /** Null when diagram persistence is off: the canvas needs the Diagram Service, so today's workspace is used. */
   canvasApi: Pick<CanvasApi, 'load' | 'save' | 'versions' | 'version' | 'createVersion' | 'restore'> | null;
   boards: Pick<BoardApi, 'load' | 'save'> | null;
@@ -253,7 +255,7 @@ const chatNow = (store: CanvasStore): Loaded => {
 const UNIFIED: Design & { unified?: boolean } = { components: COMPONENTS, id: () => crypto.randomUUID(), unified: true };
 const refuse = (async () => { throw new Error('A preview has no tutor'); }) as unknown as typeof fetch;
 
-function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, onSession, historyOpen, onHistory, authoring = false, children }: Props & {
+function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, onSession, historyOpen, onHistory, authoring = false, newStory, children }: Props & {
   store?: CanvasStore; writable: boolean; preview: CanvasDocument | null; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; children?: ReactNode;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
@@ -290,7 +292,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     {process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
       <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
     {panel && createPortal(<TutorFrame fonts={fonts} className="v2-tutor-chat">
-      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} />
+      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} newStory={newStory} />
     </TutorFrame>, panel)}
   </>;
 }

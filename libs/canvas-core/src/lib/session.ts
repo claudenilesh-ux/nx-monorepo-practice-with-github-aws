@@ -80,14 +80,16 @@ const PREVIEW_STEP = 300; // a new story is built as a quick silent preview; Pla
 
 // C1 (S2, Q6): what "Create visual story" may send, and nothing else: the brief, the source text exactly as previewed,
 // the style and an explicit picture. Never the chat history, tutor memory (prefs, notes, design) or any board.
-export type StoryRequest = { brief: string; source?: string; style?: string; shape?: PageShape; image?: string };
+export type StoryLength = "short" | "standard";
+export type StoryRequest = { brief: string; source?: string; style?: string; shape?: PageShape; image?: string; length?: StoryLength };
 export const MAX_STORY_SOURCE = 4000;
 /** The chat line a story request leaves; Retry/Edit on it would ask the chat, so the UI offers neither. */
 export const STORY_LABEL = "Create visual story: ";
 export const storyBody = (r: StoryRequest, rehearse = false) => {
   const style = r.style && Object.hasOwn(STYLES, r.style) ? r.style : undefined, source = r.source?.trim().slice(0, MAX_STORY_SOURCE);
   return { purpose: "story" as const, question: r.brief.trim(), ...(source && { source }), ...(r.image && { image: r.image }),
-    ...(style === "creative" ? { creative: true } : style && { style }), ...(rehearse && { rehearse: true }) };
+    ...(style === "creative" ? { creative: true } : style && { style }), ...((r.length === "short" || r.length === "standard") && { length: r.length }),
+    ...(rehearse && { rehearse: true }) };
 };
 // the source a story takes from a chat answer: its parts as plain text, as the create dialog previews it
 export const answerSource = (m: Msg) => (m.parts?.length ? partsText(m.parts) : m.text).trim().slice(0, MAX_STORY_SOURCE);

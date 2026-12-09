@@ -160,7 +160,9 @@ const NOT_CONNECTED = NO_KEY;
 
 // C1 (S2, Q6): a story request carries exactly these fields, each of its type. Anything else is refused before any AI
 // call: the private chat, tutor memory and boards (PRIVATE_FIELD), and any field this contract does not name.
-export const STORY_FIELDS: Record<string, "string" | "boolean"> = { purpose: "string", question: "string", source: "string", image: "string", creative: "boolean", style: "string", rehearse: "boolean" };
+export const STORY_FIELDS: Record<string, "string" | "boolean"> = { purpose: "string", question: "string", source: "string", image: "string", creative: "boolean", style: "string", rehearse: "boolean", length: "string" };
+// C1 Length: a size hint for the model (about this many steps, one scene each), never a promised video duration
+export const STORY_LENGTHS: Record<string, number> = { short: 4, standard: 6 };
 export const PRIVATE_FIELDS = ["history", "prefs", "notes", "design", "board", "boardStyle", "keep", "messages", "memory"];
 const refuse = (code: string, error: string) => Response.json({ error, code }, { status: 400 });
 // the contract check alone: undefined when the body is a valid story request
@@ -170,7 +172,7 @@ export function storyRefusal(body: unknown): Response | undefined {
   if (b.purpose !== "story") return refuse("PURPOSE_REQUIRED", "Stories are made with Create visual story.");
   if (keys.some((k) => PRIVATE_FIELDS.includes(k))) return refuse("PRIVATE_FIELD", "A story request cannot carry your private chat, memory or board.");
   if (keys.some((k) => !(k in STORY_FIELDS))) return refuse("UNKNOWN_FIELD", "A story request can only carry a brief, a source, a picture and a style.");
-  if (keys.some((k) => typeof b[k] !== STORY_FIELDS[k]) || (b.style !== undefined && !styleOf(b.style))) return refuse("VALIDATION_ERROR", "That story request is not valid.");
+  if (keys.some((k) => typeof b[k] !== STORY_FIELDS[k]) || (b.style !== undefined && !styleOf(b.style)) || (b.length !== undefined && !Object.hasOwn(STORY_LENGTHS, b.length as string))) return refuse("VALIDATION_ERROR", "That story request is not valid.");
   return undefined;
 }
 
@@ -186,7 +188,8 @@ export async function handleLesson(req: Request): Promise<Response> {
   const content = [`Question now: ${question}`, source && `<material>\n${source}\n</material>`].filter(Boolean).join("\n");
   const creative = body.creative === true || body.style === "creative", style: StyleId | undefined = creative ? undefined : styleOf(body.style);
   const system = [TEACH, SCRIPT, creative ? CREATIVE_FORMAT : FORMAT, !creative && EXAMPLE_GUIDE, !creative && DRAW, creative && CREATIVE, (source || image) && SOURCE, image && PICTURE,
-    style && `The creator chose the ${style} style: line 1 uses "style":"${style}".`].filter(Boolean).join("\n\n");
+    style && `The creator chose the ${style} style: line 1 uses "style":"${style}".`,
+    typeof body.length === "string" && `LENGTH: the creator chose a ${body.length} story. Use about ${STORY_LENGTHS[body.length]} steps${creative ? " (one scene each)" : ""}, about ${STORY_LENGTHS[body.length] * 65} words in all; this overrides the step and word counts above.`].filter(Boolean).join("\n\n");
 
   const encoder = new TextEncoder();
   const abort = new AbortController();
