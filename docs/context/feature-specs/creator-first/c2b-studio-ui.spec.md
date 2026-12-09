@@ -1,0 +1,115 @@
+# C2b — Creator Studio shell: scene strip, seekable preview, inspector, export
+
+- Status: **DRAFT, for developer assessment.** Implementation is not authorised. It needs: (1) approval of this spec, (2) an approved visual mock and contract **UI-15 V01** (`docs/context/ui-design/visual-workflow-rules.md`), (3) C1 accepted.
+- Parent: `c0-alignment-assessment.md` §8 (C2b row: scene strip, `drawFilm` seek preview, play/pause, inspector on the selection, export button wired to `webExporter`; acceptance C-A2, C-A8, C-A10, C-A11).
+- Base: `feature/magic-canvas-integration` @ `269bbd9` (C1 spec fixes). Paths are repository-relative.
+- Size: M–L. Expected 600–900 changed lines plus tests. **No new dependency, no schema change, no migration, no format 2, no provider call.** Acceptance uses Rehearse mode and the provider-free MP4 smoke (`c1-evidence/mp4-smoke/`).
+- Workflow: STANDARD (UI over existing, accepted engines). STRICT only for the export path, which reads the document and must write nothing.
+
+## 1. Objective
+
+The workspace becomes a creator Studio around **one story at a time**:
+
+- **Scene strip.** The selected story's scenes in order, with a thumbnail, a number and a duration. Selecting a scene seeks the preview to it.
+- **Seekable preview.** A canvas renders the story's film at any time `t`. Play, pause, a scrubber and the current/total time.
+- **Inspector.** Shows the selected object's existing restyle controls (C1 Q4 set: stroke, fill, font, size, style, opacity, text), next to the preview instead of floating.
+- **Export.** One button opens the existing export choices (MP4 / PNG / PDF, aspect, captions, watermark) and runs `webExporter`. The chat phrases ("export as MP4") keep working.
+
+Chat stays as C1 left it: answers only, stories only through Create visual story (now also in the header).
+
+## 2. Constraint: C2b runs on format 1
+
+C2a (scene identity, `durationMs`, format 2) is **not approved**, and its migration is not authorised. So C2b must work on today's `CanvasDocument` format 1. Everything it needs is derivable at runtime:
+
+| Need | Format-1 source (no contract change) |
+|---|---|
+| Scene list of a story | `filmOf(doc, key)` → `Film.pages` (one page per scene in creative mode; whiteboard pages otherwise); `isScene(page)` |
+| Scene start/end times | `Film.shots[i].at`, the next shot's `at`, `Film.duration` |
+| Scene at time `t` | `sceneAt(f, t)`, `lookAt(f, t)`, `clipAt(f, t)` for the caption |
+| Frame at time `t` | `drawFilm(ctx, f, t, w, h, { pen, captions, watermark })` (pure, already used by MP4 export) |
+| Scene thumbnail | `drawPage(ctx, f, p, scale, …)` or `drawFilm` at the scene's mid time |
+| Selected object → story | `element.of[0]` is the lesson key; `lessonScope(doc, key)` |
+
+Scene identity is **positional** (index in `Film.pages`), so a selection or a scroll position is not stable across a recompile. That is acceptable for C2b, which edits nothing structurally. Stable scene IDs (C2a A1) arrive with format 2.
+
+## 3. Reusable components (verified at `269bbd9`)
+
+| Component / API | File | Reuse in C2b |
+|---|---|---|
+| `film`, `filmOf`, `lessonScope`, `sceneAt`, `lookAt`, `clipAt`, `isScene`, timing constants | `libs/canvas-core/src/lib/timeline.ts` | scene list, seek, captions; **unchanged** |
+| `drawFilm`, `drawPage`, `pageSize`, `paint`, `fit`, `viewOf`, `FrameOptions` | `libs/canvas-web/src/lib/frame.ts` | preview canvas and thumbnails; **unchanged** (it is what the MP4 encoder draws, so preview = export by construction) |
+| `webExporter(fonts, speechUrl, send)` | `libs/canvas-web/src/lib/exporter.ts` | Export button; `DrawnLesson` source for "as drawn", `fit` for "Fit to video" |
+| `exportVideo`, `canExport`, `speakAll`, `soundtrack` | `libs/canvas-web/src/lib/video.ts` | via `webExporter` only; `canExport` decides whether MP4 is offered |
+| `parseExport`, `ExportAsk` | `libs/canvas-core/src/lib/exportAsk.ts` | the dialog builds an `ExportAsk` instead of parsing a phrase |
+| `CanvasSession.replay`, `playing`, `pause`, `stop`, `canReplay`, `framesOf` | `libs/canvas-core/src/lib/canvas-session.ts` | "Play on canvas" stays; the Studio preview uses its own clock (below) |
+| `Whiteboard` (`authoring=false`), `Properties`, `TextBox` | `libs/canvas-web/src/lib/Whiteboard.tsx`, `Tools.tsx` | the canvas and the inspector controls; `Properties` moves into the inspector panel |
+| `PreviewBoard` pattern (read-only `CanvasSession.recover` + `Whiteboard readOnly`) | `apps/next-app/src/app/ui-v2/canvas-workspace.tsx` | the History preview stays; same pattern for a read-only Studio preview |
+| `TutorFrame`, `TutorStyles`, `useTutor` | `libs/canvas-web/src/lib/Tutor.tsx` | fonts and styles for the new panels |
+| Header actions (History, Share, New story, AI) | `apps/next-app/src/app/editor/editor.tsx`, `ui-v2/workspace.css` | Export joins the header actions |
+| MP4 smoke fixture | `docs/context/feature-specs/creator-first/c1-evidence/mp4-smoke/` | C-A8 provider-free check, extended to Studio export |
+
+New code (estimate): `StudioPreview` (canvas + clock + scrubber, ~150 lines), `SceneStrip` (~100), `Inspector` wrapper (~60), `ExportDialog` (~120), workspace layout and CSS (~150), tests.
+
+## 4. Behaviour
+
+### 4.1 Layout (subject to UI-15 V01)
+- Desktop 1440×900: header; left scene strip (vertical); centre preview/canvas; right inspector; AI Chat as today (header AI toggle, side panel).
+- Tablet 768×1024: scene strip becomes a horizontal row under the header; inspector is a collapsible sheet.
+- Mobile 390×844: preview first; scene strip horizontal and scrollable; inspector and chat are bottom sheets; header actions follow the existing four-slot rule.
+- With no story yet: an empty state with **New story** (header action) and a one-line hint.
+
+### 4.2 Story selection
+- The current story is the last one created, or the one the user picks from a story menu in the strip header. Each story is a `lessons[]` entry.
+- Selecting an object on the canvas whose `of[0]` is another story switches the strip to that story.
+
+### 4.3 Preview and playback
+- Two views, one toggle: **Canvas** (today's editable board) and **Preview** (the film at time `t`).
+- The preview clock is `requestAnimationFrame` time while playing; paused, `t` is set by the scrubber or a scene click. `drawFilm` is pure, so seeking is a redraw (C2a Q-2: export uses `film(t)`, live play uses the wall clock).
+- Play/Pause (Space while the preview has focus), scrubber (arrow keys ±1 s, Home/End), current/total time, captions on/off.
+- Narration in the preview uses the existing browser speech (`speak`) only; no paid TTS (C4).
+- The preview never writes the document. Leaving Preview restores the Canvas view unchanged.
+
+### 4.4 Inspector
+- Shows the C1 creator set for the selection (restyle and text edit only). Move, resize, delete, layers and drawing stay behind `ARCHLOOM_AUTHORING_TOOLS` (C1 Q4).
+- One restyle = one undo entry and one logical save (C1 behaviour, unchanged).
+- Viewer: inspector is read-only (values shown, controls disabled), with the C1 read-only notice.
+
+### 4.5 Export
+- Header **Export** (writers and viewers: export reads the document and writes nothing).
+- Dialog: format (MP4 when `canExport`, else hidden with a reason; PNG; PDF), aspect (16:9 / 9:16 / 1:1), captions, watermark, "Fit to video" when offered. Progress, Cancel (abort → nothing downloaded, `AbortError` swallowed), done → download.
+- The file comes from the same `webExporter` as the chat phrase path; both paths stay covered by tests.
+
+## 5. Authorization, privacy and data integrity
+- No new routes, no server change. Writes go through the existing `CanvasSession` commit/save path with its revision checks.
+- Viewer: preview, play and export allowed; inspector, New story and chat composer disabled (C1).
+- Role downgrade or lost access while the Studio is open: as C1 (`writable` false → `session.stop()`, notice); an export already running finishes from the in-memory film and writes nothing.
+- R16 unchanged: an invalid or future-format document never opens the Studio; the existing "Unable to load" / "newer version" states show instead.
+
+## 6. Definition of Done (proposed)
+
+Functional (Jest + authenticated browser):
+
+| ID | Requirement |
+|---|---|
+| S1 | The strip lists the current story's scenes in `Film.pages` order, with times from `Film.shots`; clicking scene *n* seeks to its start |
+| S2 | Seek, play, pause and scrubbing render `drawFilm` at `t`; the frame at `t` equals the MP4 export's frame at `t` (pixel hash at 3 sample times) |
+| S3 | Reload restores the same story and scenes with no AI call (C-A2) |
+| S4 | Inspector restyle = one undo entry, one save; Delete/Backspace/drag/resize still refused in creator mode |
+| S5 | Export MP4/PNG/PDF from the dialog; Cancel leaves no download and no document change; chat phrases still export (C-A8) |
+| S6 | Viewer: preview/play/export work; no write control is enabled; forced writes 403 (existing) |
+| S7 | Role downgrade during playback or export: no write, notice shown |
+| S8 | Preview and strip never mutate the document (document hash before = after) |
+| S9 | R16: invalid / future-format stored document shows the existing states, no save |
+| S10 | Flag off (`ARCHLOOM_UI_V2_PREVIEW`, `ARCHLOOM_CANVAS_DOCUMENT`): today's workspace unchanged |
+| S11 | Performance: 60 s story, seek → frame within 50 ms p95 at 1440×900 (C-A10 2D budget) |
+
+Visual (UI-15 V01, C-A11): 1440×900, 768×1024, 390×844; light and dark; empty, playing, paused, inspector with selection, export dialog (idle, progress, done, cancelled, MP4 unavailable), viewer. Focus order header → strip → preview controls → inspector; no overflow; visible focus.
+
+## 7. Out of scope
+Format 2 and scene IDs (C2a); scene add/remove/reorder, per-scene duration and AI edit (C3); export jobs, pinned revisions, real TTS (C4); 3D (C6/C7); publishing.
+
+## 8. Open questions for the developer
+1. **Preview vs canvas:** one toggle (recommended, least layout risk) or a split view on desktop?
+2. **Story picker:** strip-header menu (recommended) or a separate story list panel?
+3. **Export visibility for Viewers:** allowed (recommended; export writes nothing) or Owner/Editor only?
+4. **UI-15 V01:** shall I prepare the mock and contract next for your visual approval?
