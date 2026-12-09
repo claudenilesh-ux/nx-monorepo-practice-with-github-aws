@@ -67,3 +67,10 @@ it('N5: a stream that fails is recorded once as an error', async () => {
   for (let i = 0; i < 40 && !outcomes().length; i++) await new Promise((r) => setTimeout(r, 10));
   expect(outcomes()).toEqual(['error']);
 });
+
+it('N5: a handler that rejects is answered by the error handler and recorded once as an error', async () => {
+  handler = async () => { throw new Error('handler failed'); };
+  const response = await fetch(`${base}/op`, { method: 'POST', body: '{}' });
+  expect(response.status).toBe(500);
+  expect(outcomes()).toEqual(['error']);
+});

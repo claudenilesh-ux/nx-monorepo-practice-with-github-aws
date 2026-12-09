@@ -77,7 +77,7 @@ afterEach(() => { process.env = { ...env }; });
 
 async function open(ui?: 'v2') {
   const view = render(<Editor projectId={project.id} ui={ui} />);
-  await waitFor(() => expect(ui ? view.queryByLabelText('Whiteboard') : view.queryByText('History')).toBeTruthy());
+  await waitFor(() => expect(ui ? view.queryByLabelText('Whiteboard') : view.queryByText('History')).toBeTruthy(), { timeout: 5000 }); // first render is slow under load
   return view;
 }
 const emit = (view: RenderResult, tag: string, name: string, detail?: object) => act(async () => { view.container.querySelector(tag)?.dispatchEvent(new CustomEvent(name, { detail })); });

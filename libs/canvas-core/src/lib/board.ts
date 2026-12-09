@@ -172,7 +172,7 @@ export type StyleId = keyof typeof STYLES;
 export const isStyle = (v: unknown): v is StyleId => typeof v === "string" && Object.hasOwn(STYLES, v);
 // styles that were merged into another that looked the same: lessons saved or written under the old name still open
 const MERGED: Record<string, StyleId> = { cheatsheet: "whiteboard", deepdive: "versus", roadmap: "pipeline" };
-export const styleOf = (v: unknown): StyleId | undefined => (isStyle(v) ? v : typeof v === "string" ? MERGED[v] : undefined);
+export const styleOf = (v: unknown): StyleId | undefined => (isStyle(v) ? v : typeof v === "string" && Object.hasOwn(MERGED, v) ? MERGED[v] : undefined);
 
 // ---- items ----
 export const ICON_NAMES = ["house", "server", "database", "user", "phone", "cloud", "lock", "globe", "mail", "clock", "document", "search", "gear", "code", "robot", "chart", ...MORE_ICONS] as const;

@@ -69,6 +69,8 @@ test('lesson checks', async () => {
   assert.deepEqual(await story([]), { status: 400, code: "VALIDATION_ERROR" });
   assert.deepEqual(await story({ purpose: "story", question: "q", length: "long" }), { status: 400, code: "VALIDATION_ERROR" }, "unknown length");
   assert.deepEqual(await story({ purpose: "story", question: "q", length: "toString" }), { status: 400, code: "VALIDATION_ERROR" }, "no prototype key");
+  for (const style of ["constructor", "toString", "__proto__"]) assert.deepEqual(await story({ purpose: "story", question: "q", style }), { status: 400, code: "VALIDATION_ERROR" }, `no prototype style ${style}`);
+  assert.deepEqual(await story({ purpose: "story", question: "q", toString: "x" }), { status: 400, code: "UNKNOWN_FIELD" }, "a prototype-named field is unknown");
   assert.equal(asked.length, 0, "a refused request never calls the AI");
   assert.deepEqual(Object.keys(STORY_FIELDS).sort(), ["creative", "image", "length", "purpose", "question", "rehearse", "source", "style"], "the allowlist");
   replies.push([head, card(0), card(1), card(2), card(3), card(4), card(5)].join("\n"));

@@ -195,7 +195,7 @@ export default function Editor({
   // W3: signing out removes the temporary boards kept in this browser
   useEffect(() => { if (isLoaded && !isSignedIn) pruneBoards(); }, [isLoaded, isSignedIn]);
   const refocus = (toggle: React.RefObject<HTMLButtonElement | null>) => { if (ui) requestAnimationFrame(() => toggle.current?.focus()); else toggle.current?.focus(); };
-  const closeCopilot = () => { setCopilotOpen(false); refocus(copilotToggle); };
+  const closeCopilot = () => { setCopilotOpen(false); setStoryPending(false); refocus(copilotToggle); }; // a New story not yet opened is dropped
   const closeHistory = () => { setHistoryOpen(false); refocus(historyToggle); };
   const clearProtected = () => {
     setStore(null);

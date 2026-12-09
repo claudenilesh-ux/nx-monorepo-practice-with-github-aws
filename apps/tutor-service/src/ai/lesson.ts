@@ -171,7 +171,7 @@ export function storyRefusal(body: unknown): Response | undefined {
   const b = body as Record<string, unknown>, keys = Object.keys(b);
   if (b.purpose !== "story") return refuse("PURPOSE_REQUIRED", "Stories are made with Create visual story.");
   if (keys.some((k) => PRIVATE_FIELDS.includes(k))) return refuse("PRIVATE_FIELD", "A story request cannot carry your private chat, memory or board.");
-  if (keys.some((k) => !(k in STORY_FIELDS))) return refuse("UNKNOWN_FIELD", "A story request can only carry a brief, a source, a picture and a style.");
+  if (keys.some((k) => !Object.hasOwn(STORY_FIELDS, k))) return refuse("UNKNOWN_FIELD", "A story request can only carry a brief, a source, a picture and a style.");
   if (keys.some((k) => typeof b[k] !== STORY_FIELDS[k]) || (b.style !== undefined && !styleOf(b.style)) || (b.length !== undefined && !Object.hasOwn(STORY_LENGTHS, b.length as string))) return refuse("VALIDATION_ERROR", "That story request is not valid.");
   return undefined;
 }
