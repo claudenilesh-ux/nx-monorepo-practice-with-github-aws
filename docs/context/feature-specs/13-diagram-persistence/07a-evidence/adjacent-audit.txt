@@ -1,0 +1,15 @@
+13.07a adjacent timeout-pattern audit, Node v22.23.2, loopback fixtures, synthetic keys, forced GC every 100 ms where 'gc'. No source modified.
+
+reconciliation.ts (projectExistence, AbortSignal.timeout(2000) + shared readJson), recprobe.cjs, observation deadline 5 s:
+  before the 13.07a change (baseline readJson):  stalled body, gc, 8 calls: 8 x STILL PENDING (5.0 s); server closed 0/8
+                                                 no headers, gc, 3 calls:  3 x UNCERTAIN 2.00 s; server closed 3/3
+                                                 complete exists:false, 2:  2 x MISSING
+  after the 13.07a change (readJson called without a signal): identical results (8/8 pending, 0/8 closed; 3/3 UNCERTAIN; 2/2 MISSING)
+  => defect REPRODUCED in reconciliation.ts, not caused or fixed by the shared-helper change. A timeout, incomplete or malformed reply was never returned as MISSING (the stalled calls never returned). Separate correction recommended; not authorized, reconciliation.ts unmodified, no reconciliation workflow run.
+
+app-origin.ts (verifyHttpsOrigin, real fetch over TLS to a local https server whose self-signed certificate is trusted through NODE_EXTRA_CA_CERTS; TLS verification stayed on), originprobe.cjs, observation deadline 8 s:
+  healthy 2 calls: OK 76 ms, 7 ms; server closed 2/2
+  headers sent, body never ends, gc, 5 calls: OK 2-70 ms (the verifier checks status and location, then cancels the body); server closed 5/5; unhandled 0
+  no response headers, gc, 3 calls: APP_ORIGIN_UNAVAILABLE at 5001-5004 ms; server closed 3/3; unhandled 0
+  unreachable port: APP_ORIGIN_UNAVAILABLE
+  => defect NOT reproduced. Limits: only status and redirect are read, so a stalled body is outside what it trusts; 5 s abort timer after headers was not exercised against a body it reads. No correction recommended.

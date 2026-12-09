@@ -1,0 +1,71 @@
+13.07a measurements, Node v22.23.2 (undici 6.28.0 bundled), loopback HTTP, synthetic RS256 key, 2000 ms default deadline,
+harness observation deadline 5000 ms (a harness limit, not the client's), forced GC every 100 ms where 'gc'.
+Probe: node --expose-gc probe.cjs <esbuild bundle of access-client.ts> <scenario> <trials> <gc|nogc> [concurrent]; settle window 1.5 s (4 s for the final matrix) before any fixture teardown.
+
+UNCHANGED client (baseline e15fb63), run 1:
+healthy   nogc sequential n=3  outcomes=['ALLOWED'] caller_ms=14..633 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+noheaders gc   sequential n=3  outcomes=['UNAVAILABLE'] caller_ms=2002..2016 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+stalled   nogc sequential n=10 outcomes=['STILL PENDING', 'UNAVAILABLE'] caller_ms=2001..5005 server_requests=10 server_closed=9 unhandled=0 followup=ALLOWED
+stalled   gc   sequential n=10 outcomes=['STILL PENDING'] caller_ms=5003..5393 server_requests=10 server_closed=0 unhandled=0 followup=ALLOWED
+
+CORRECTED client, final matrix (SETTLE=4 s):
+healthy   nogc sequential n=3  outcomes=['ALLOWED'] caller_ms=5..76 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+noheaders gc   sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=2001..2003 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled   nogc sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=2000..2003 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled   gc   sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=2000..2003 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+drip      gc   sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=2001..2003 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+oversize  gc   sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=3..72 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+late      gc   sequential n=3  outcomes=['UNAVAILABLE'] caller_ms=2002..2004 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+stalled   gc   concurrent n=20 outcomes=['UNAVAILABLE'] caller_ms=2000..2003 server_requests=20 server_closed=20 unhandled=0 followup=ALLOWED
+
+Notes: 'active' resources after settle were only the probe's own listener and 5 s observation timers; server_closed counts server-observed response closes.
+Original published evidence (PR #52 @1d3625f, 02-transport-measurements.txt G2): 1/10 pending without GC, 10/10 with GC, no-headers control 10/10 ~2 s, one 330 s observation returned UNAVAILABLE at 301.56 s.
+
+CORRECTED client with reader.releaseLock(), rerun 2026-12-07 (same probe, SETTLE=4 s, machine load average 56-85 on 12 cores):
+healthy   nogc sequential n=3  outcomes=['ALLOWED'] caller_ms=40..677 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+noheaders gc   sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=2002..2206 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled   nogc sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=2001..2009 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled   gc   sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=2000..2101 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+drip      gc   sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=2001..2043 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+oversize  gc   sequential n=10 outcomes=['UNAVAILABLE'] caller_ms=5..314 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+late      gc   sequential n=3  outcomes=['UNAVAILABLE'] caller_ms=2001..2008 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+stalled   gc   concurrent n=20 outcomes=['UNAVAILABLE'] caller_ms=2001..2009 server_requests=20 server_closed=20 unhandled=0 followup=ALLOWED
+
+Same origin (node --expose-gc sameorigin.cjs <bundle>): 10 rounds of 20 cancelled calls, each followed at once by a healthy call: 10/10 ALLOWED, max 23 ms.
+3 rounds of 20 interleaved calls: 30 healthy ALLOWED fast, 30 stalled UNAVAILABLE at the deadline, 0 unhandled.
+
+CORRECTED client after the aborted-body fix, 2026-12-07 evening (probe.cjs, SETTLE=4 s, 1-min load about 5-13 on 12 cores):
+healthy   nogc sequential n=3 outcomes=ALLOWED caller_ms=5..73 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+noheaders gc   sequential n=10 outcomes=UNAVAILABLE caller_ms=2001..2002 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled   nogc sequential n=10 outcomes=UNAVAILABLE caller_ms=2000..2002 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled   gc   sequential n=10 outcomes=UNAVAILABLE caller_ms=2001..2003 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+drip      gc   sequential n=10 outcomes=UNAVAILABLE caller_ms=2000..2003 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+oversize  gc   sequential n=10 outcomes=UNAVAILABLE caller_ms=2..66 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+late      gc   sequential n=3 outcomes=UNAVAILABLE caller_ms=2001..2005 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+stalled   gc   concurrent n=20 outcomes=UNAVAILABLE caller_ms=2001..2012 server_requests=20 server_closed=20 unhandled=0 followup=ALLOWED
+
+Sequential cleanup timing, same bundle (timing.cjs; 2,000 ms default deadline; 30 s window observes cleanup only). The "without releaseLock" runs use the same bundle with that one line removed.
+{"scenario":"stalled","gc":true,"rounds":30,"batch":1,"outcomes":{"UNAVAILABLE":30},"callerMs":"2000..2049","cancelStartMs":"1999..2049","serverCloseMs":"2001..2050","closeMinusCallerMs":"0..5","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":1,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":1},"unhandled":0,"teardownMs":0,"load1":[13.1,9.7]}
+{"scenario":"stalled","gc":false,"rounds":30,"batch":1,"outcomes":{"UNAVAILABLE":30},"callerMs":"2000..2007","cancelStartMs":"2000..2001","serverCloseMs":"2000..2015","closeMinusCallerMs":"0..9","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":1,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":1},"unhandled":0,"teardownMs":1,"load1":[9.7,5.9]}
+{"scenario":"drip","gc":true,"rounds":10,"batch":1,"outcomes":{"UNAVAILABLE":10},"callerMs":"2001..2002","cancelStartMs":"2000..2001","serverCloseMs":"2001..2004","closeMinusCallerMs":"0..2","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":1,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":1},"unhandled":0,"teardownMs":0,"load1":[5.9,5.1]}
+{"scenario":"drip","gc":false,"rounds":10,"batch":1,"outcomes":{"UNAVAILABLE":10},"callerMs":"2001..2004","cancelStartMs":"2000..2002","serverCloseMs":"2001..2005","closeMinusCallerMs":"0..2","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":1,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":1},"unhandled":0,"teardownMs":0,"load1":[5.1,4.6]}
+{"scenario":"noheaders","gc":true,"rounds":10,"batch":1,"outcomes":{"UNAVAILABLE":10},"callerMs":"2000..2003","cancelStartMs":"2000..2001","serverCloseMs":"2000..2004","closeMinusCallerMs":"0..2","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":1,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":1},"unhandled":0,"teardownMs":0,"load1":[4.6,4.5]}
+{"scenario":"noheaders","gc":false,"rounds":10,"batch":1,"outcomes":{"UNAVAILABLE":10},"callerMs":"2000..2003","cancelStartMs":"2000..2002","serverCloseMs":"2000..2005","closeMinusCallerMs":"0..2","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":1,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":1},"unhandled":0,"teardownMs":0,"load1":[4.5,4.8]}
+batch of 20 (single process)
+{"scenario":"stalled","gc":true,"rounds":10,"batch":20,"outcomes":{"UNAVAILABLE":200},"callerMs":"2001..2064","cancelStartMs":"2000..2001","serverCloseMs":"2001..2065","closeMinusCallerMs":"-59..1","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":20,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":20},"unhandled":0,"teardownMs":1,"load1":[4.8,5.7]}
+comparison without releaseLock
+{"scenario":"stalled","gc":true,"rounds":30,"batch":1,"outcomes":{"UNAVAILABLE":30},"callerMs":"2000..2003","cancelStartMs":"2000..2002","serverCloseMs":"2001..2005","closeMinusCallerMs":"0..2","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":1,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":1},"unhandled":0,"teardownMs":0,"load1":[5.7,8.3]}
+{"scenario":"stalled","gc":true,"rounds":10,"batch":20,"outcomes":{"UNAVAILABLE":200},"callerMs":"2001..2073","cancelStartMs":"2000..2002","serverCloseMs":"2001..2073","closeMinusCallerMs":"-66..1","openAfter30s":0,"neverReachedServer":0,"connectionsAfter":20,"activeAfter":{"TCPServerWrap":1,"TCPSocketWrap":20},"unhandled":0,"teardownMs":1,"load1":[8.3,6.9]}
+same origin
+{"followUps":10,"allowed":10,"maxFollowMs":5,"mixed60":{"UNAVAILABLE at-deadline":30,"ALLOWED fast":30},"unhandled":0}
+
+PORTED client (libs/service-auth/src/access-client.ts on origin/dev 2a07844, branch fix/service-auth-access-deadline), 2026-12-09, SETTLE=4 s, 1-min load about 11-13 on 12 cores.
+Bundle: esbuild of entry.ts (diagram-service access-client re-exports the lib); diagram-service wrapper unchanged.
+healthy nogc sequential n=3      outcomes=["ALLOWED"] caller_ms=4..35 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+noheaders gc sequential n=10     outcomes=["UNAVAILABLE"] caller_ms=2001..2003 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled nogc sequential n=10     outcomes=["UNAVAILABLE"] caller_ms=2000..2005 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+stalled gc sequential n=10       outcomes=["UNAVAILABLE"] caller_ms=2001..2003 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+drip gc sequential n=10          outcomes=["UNAVAILABLE"] caller_ms=2001..2004 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+oversize gc sequential n=10      outcomes=["UNAVAILABLE"] caller_ms=4..34 server_requests=10 server_closed=10 unhandled=0 followup=ALLOWED
+late gc sequential n=3           outcomes=["UNAVAILABLE"] caller_ms=2001..2003 server_requests=3 server_closed=3 unhandled=0 followup=ALLOWED
+stalled gc concurrent n=20       outcomes=["UNAVAILABLE"] caller_ms=1999..2004 server_requests=20 server_closed=20 unhandled=0 followup=ALLOWED
