@@ -169,7 +169,7 @@ function StoryDialog({ init, shape, busy, onClose, onCreate }: { init: { brief: 
   useEffect(() => { const d = ref.current; if (d && !d.open) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); } }, []); // modal: focus stays inside, Escape closes
   const source = use ? init.source : undefined, ok = !!(brief.trim() || image || source) && !busy;
   return (
-    <dialog ref={ref} className="tutor-story" aria-labelledby="tutor-story-title" onClose={onClose} onKeyDown={(e) => { if (e.key === "Escape") e.stopPropagation(); }}>{/* Escape closes the dialog, not the panel around it */}
+    <dialog ref={ref} className="tutor-story" aria-labelledby="tutor-story-title" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (ok) onCreate({ brief, ...(source && { source }), ...(style && { style }), shape: aspect, length, ...(image && { image }) }); }}>
         <h2 id="tutor-story-title">Create visual story</h2>
         <label>Brief<textarea rows={3} maxLength={500} value={brief} placeholder="What should the story show?" onChange={(e) => setBrief(e.target.value)} /></label>

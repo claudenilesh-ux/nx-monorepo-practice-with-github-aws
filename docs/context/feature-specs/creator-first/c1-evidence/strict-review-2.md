@@ -11,7 +11,7 @@ at the 1 s `waitFor` default in the parallel run, 23/23 alone).
 | ID | Finding | Resolution (follow-up commit) |
 |---|---|---|
 | NB1 | `styleOf` read `MERGED[v]` without an own-property check: the server accepted `style: "constructor"` and put it in the prompt | `Object.hasOwn(MERGED, v)`; `STORY_FIELDS` check also `Object.hasOwn`; refusal tests for `constructor`, `toString`, `__proto__` and a `toString` field |
-| NB2 | Escape in Create visual story reached the document listener and closed the whole AI Chat panel | the dialog stops Escape propagation; it closes itself only |
+| NB2 | Escape in Create visual story reached the document listener and closed the whole AI Chat panel | the dialog stops Escape propagation (**ineffective in the App Router: see `strict-review-3.md`, fixed in the editor's listener**) |
 | NB3 | a header New story pending while the chat was not mounted could open later, unasked | `closeCopilot` drops a pending New story |
 | NB4 | no test for the usage line when the handler rejects | `fetch-bridge.spec.ts`: 500 and exactly one `error` outcome |
 | Flake | `editor-v2.spec.tsx` `open()` 1 s `waitFor` under heavy load | timeout 5 s for the first render |

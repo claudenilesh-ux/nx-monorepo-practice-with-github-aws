@@ -185,9 +185,13 @@ export default function Editor({
     return () => window.removeEventListener('resize', update);
   }, []);
   useEffect(() => { if (narrowWorkspace && (copilotOpen || historyOpen)) setSidebarOpen(false); }, [narrowWorkspace, copilotOpen, historyOpen]);
+  useEffect(() => { if (!copilotOpen) setStoryPending(false); }, [copilotOpen]); // however the panel closes, a New story not yet opened is dropped
   useEffect(() => {
     if (!copilotOpen) return;
-    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } };
+    // An open dialog (Create visual story, Share) closes itself on Escape: the panel stays. React's root is `document`
+    // in the App Router, so a dialog cannot stop this listener; it has to look where the key came from. composedPath, not
+    // closest: Share's <dialog> sits in uic-modal's (open) shadow root, above the slotted fields.
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.composedPath().some(node => node instanceof HTMLDialogElement && node.open)) { event.stopPropagation(); closeCopilot(); } };
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
   }, [copilotOpen]);
@@ -195,7 +199,7 @@ export default function Editor({
   // W3: signing out removes the temporary boards kept in this browser
   useEffect(() => { if (isLoaded && !isSignedIn) pruneBoards(); }, [isLoaded, isSignedIn]);
   const refocus = (toggle: React.RefObject<HTMLButtonElement | null>) => { if (ui) requestAnimationFrame(() => toggle.current?.focus()); else toggle.current?.focus(); };
-  const closeCopilot = () => { setCopilotOpen(false); setStoryPending(false); refocus(copilotToggle); }; // a New story not yet opened is dropped
+  const closeCopilot = () => { setCopilotOpen(false); refocus(copilotToggle); };
   const closeHistory = () => { setHistoryOpen(false); refocus(historyToggle); };
   const clearProtected = () => {
     setStore(null);

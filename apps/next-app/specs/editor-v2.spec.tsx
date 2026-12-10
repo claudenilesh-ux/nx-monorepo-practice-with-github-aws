@@ -119,6 +119,30 @@ it('places the AI Chat in the AI panel and sends tutor requests to tutor-service
   expect(init?.body).toBe('{"question":"q"}');
 });
 
+it('review 3 NB2: Escape inside an open dialog closes only the dialog; elsewhere it closes the AI Chat panel', async () => {
+  const view = await open('v2');
+  await openPanel(view);
+  const dialog = document.createElement('dialog'), field = document.createElement('input');
+  dialog.setAttribute('open', ''); dialog.append(field); document.body.append(dialog); // as the portaled story dialog: outside the panel's React tree
+  await act(async () => { fireEvent.keyDown(field, { key: 'Escape' }); });
+  expect(view.container.querySelector('#ai-copilot')).toBeTruthy(); // the story dialog's Escape never reaches the panel
+  dialog.removeAttribute('open');
+  await act(async () => { fireEvent.keyDown(field, { key: 'Escape' }); });
+  expect(view.container.querySelector('#ai-copilot')).toBeNull();
+  dialog.remove();
+});
+
+it('review 3 NB2: Escape from a field slotted into a shadow-root dialog (Share, uic-modal) keeps the AI Chat panel', async () => {
+  const view = await open('v2');
+  await openPanel(view);
+  const host = document.createElement('div'), field = document.createElement('input'), dialog = document.createElement('dialog');
+  dialog.setAttribute('open', ''); dialog.append(document.createElement('slot'));
+  host.attachShadow({ mode: 'open' }).append(dialog); host.append(field); document.body.append(host);
+  await act(async () => { fireEvent.keyDown(field, { key: 'Escape' }); });
+  expect(view.container.querySelector('#ai-copilot')).toBeTruthy();
+  host.remove();
+});
+
 it('keeps the board mounted across theme, sidebar, panel and view changes', async () => {
   const view = await open('v2');
   const mounts = mockBoardMounts;
