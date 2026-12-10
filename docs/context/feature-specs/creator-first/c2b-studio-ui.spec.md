@@ -1,6 +1,6 @@
 # C2b — Creator Studio shell: scene strip, seekable preview, inspector, export
 
-- Status: **DRAFT, for developer assessment.** Implementation is not authorised. It needs: (1) approval of this spec, (2) an approved visual mock and contract **UI-15 V01** (`docs/context/ui-design/visual-workflow-rules.md`), (3) C1 accepted.
+- Status: **DRAFT, for developer assessment.** Implementation is not authorised. It needs: (1) approval of this spec, (2) approval of the visual mock and contract **UI-15 V01** (`docs/context/ui-design/contracts/UI-15.md`, DRAFT), (3) C1 accepted.
 - Parent: `c0-alignment-assessment.md` §8 (C2b row: scene strip, `drawFilm` seek preview, play/pause, inspector on the selection, export button wired to `webExporter`; acceptance C-A2, C-A8, C-A10, C-A11).
 - Base: `feature/magic-canvas-integration` @ `269bbd9` (C1 spec fixes). Paths are repository-relative.
 - Size: M–L. Expected 600–900 changed lines plus tests. **No new dependency, no schema change, no migration, no format 2, no provider call.** Acceptance uses Rehearse mode and the provider-free MP4 smoke (`c1-evidence/mp4-smoke/`).
@@ -32,6 +32,23 @@ C2a (scene identity, `durationMs`, format 2) is **not approved**, and its migrat
 
 Scene identity is **positional** (index in `Film.pages`), so a selection or a scroll position is not stable across a recompile. That is acceptable for C2b, which edits nothing structurally. Stable scene IDs (C2a A1) arrive with format 2.
 
+### 2.1 Which C2b features work on format 1, and which need C2a
+
+| Feature (UI-15 V01) | Format 1 (C2b now) | Needs C2a (format 2) |
+|---|---|---|
+| Story selection | Yes: `doc.lessons[]` (key, header title); current = last created | — |
+| Scene thumbnails / storyboard | Yes: `doc.frames` of the story (each has `title`), rendered with `drawPage` | Stable scene identity across a recompile (A1) |
+| Scene durations shown | Yes, **derived, read-only**: from `Film.shots` times | Editable requested duration vs effective duration (A3) |
+| Central preview, play / pause / seek | Yes: `drawFilm(t)`, wall clock while playing | — |
+| Timeline (scene segments, playhead, captions) | Yes, derived from `Film` | Per-scene duration handles (A3) |
+| Inspector on a selected object | Yes: C1 restyle and text set on existing elements | Explicit vs inherited style per scene, scene-level style (A4) |
+| Aspect ratio | Yes for **preview and export target** only (16:9 / 9:16 / 1:1; "Fit to video" re-layout at export, not saved). The story's own shape stays `lesson.shape`, set at creation | Persisting an aspect change of an existing story (a re-layout written to the document) |
+| Export | Yes: `webExporter`, unchanged | Pinned revision and export jobs (C4) |
+| AI scene editing | Reserved slot only, no controls | Scene IDs (A1), grouping (A5), `/edit` + ops (C3) |
+| Scene reorder / duplicate / delete | No | A1 + C3 operations |
+
+**No duplicate state, no temporary contract, little rework.** Everything above is *derived* from the saved `CanvasDocument` on each revision (memoised by revision): no new persisted field, no Studio-only copy of the story, no local cache that could disagree with the document. Studio UI state (selected story key, selected scene index, playhead time, preview aspect) is component state and never saved. All scene reads go through one adapter, `scenesOf(doc, key) → { index, title, start, end, frame }[]`; when C2a lands it adds `id` (and the requested duration) in that one place, so the strip, timeline and inspector do not change shape. Nothing built here becomes throw-away except the positional `index` used as a key today.
+
 ## 3. Reusable components (verified at `269bbd9`)
 
 | Component / API | File | Reuse in C2b |
@@ -52,11 +69,11 @@ New code (estimate): `StudioPreview` (canvas + clock + scrubber, ~150 lines), `S
 
 ## 4. Behaviour
 
-### 4.1 Layout (subject to UI-15 V01)
-- Desktop 1440×900: header; left scene strip (vertical); centre preview/canvas; right inspector; AI Chat as today (header AI toggle, side panel).
-- Tablet 768×1024: scene strip becomes a horizontal row under the header; inspector is a collapsible sheet.
-- Mobile 390×844: preview first; scene strip horizontal and scrollable; inspector and chat are bottom sheets; header actions follow the existing four-slot rule.
-- With no story yet: an empty state with **New story** (header action) and a one-line hint.
+### 4.1 Layout (UI-15 V01, `docs/context/ui-design/contracts/UI-15.md`, DRAFT)
+- Desktop 1440×900: header (story selector, save status; History, Share, New story, Export, AI); left storyboard; centre preview with Preview/Canvas toggle and aspect control; timeline under the preview; right inspector with the reserved (empty) AI scene-editing slot at its foot.
+- Tablet 768×1024: preview, timeline, then a horizontal storyboard; the inspector is a one-row sheet that opens over the page.
+- Mobile 390×844: icon-only header actions; preview; timeline; **Scenes** and **Inspector** drawers (bottom sheets).
+- With no story yet: an empty state with **New story** and a one-line hint; play disabled.
 
 ### 4.2 Story selection
 - The current story is the last one created, or the one the user picks from a story menu in the strip header. Each story is a `lessons[]` entry.
@@ -112,4 +129,4 @@ Format 2 and scene IDs (C2a); scene add/remove/reorder, per-scene duration and A
 1. **Preview vs canvas:** one toggle (recommended, least layout risk) or a split view on desktop?
 2. **Story picker:** strip-header menu (recommended) or a separate story list panel?
 3. **Export visibility for Viewers:** allowed (recommended; export writes nothing) or Owner/Editor only?
-4. **UI-15 V01:** shall I prepare the mock and contract next for your visual approval?
+4. **UI-15 V01:** the mock and contract are prepared (`contracts/UI-15.md`, DRAFT). Do you approve them, or which changes do you want?
