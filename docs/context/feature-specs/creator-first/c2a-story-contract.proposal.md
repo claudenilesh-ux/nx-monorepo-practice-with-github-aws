@@ -3,8 +3,10 @@
 - **Status: revision 3, normative contract (2026-12-14).** Revision 2 was accepted with D1–D6 and implemented as C2a.1
   (library only, uncommitted). Revision 3 applies the "C2a.1 Final Correction and Acceptance" decisions: U5 legacy
   upgrade safety (§6), explicit structural operations and full-story replacement (§7.2), and the recorded
-  implementation deviations (§4.1, §16). Revision 1 history is in §15, revision 2 → 3 in §16. Format 2 exists only in
-  canvas-core; nothing persists it; no migration has been written or applied.
+  implementation deviations (§4.1, §16). Revision 1 history is in §15, revision 2 → 3 in §16, implementation notes of
+  C2a.2–C2a.3 in §17. C2a.1 (canvas-core) and C2a.2 (migration, isolated test DB only) are committed; C2a.3 (Diagram
+  Service, reads 1 and 2, writes at `DIAGRAM_CANVAS_WRITE_FORMAT`, default 1) is implemented locally; no client writes
+  format 2 yet (C2a.4).
 - Review basis: "C2a Architecture Review Decision": approved in principle, with amendments M1–M5 and the accepted
   decisions R-1, R-2, R-3, C2a-3 (with limits), C2a-6 (strategy only) and C2a-8.
 - Code base: `feature/magic-canvas-integration` @ `6172140` (C2b committed). Paths are repository-relative.
@@ -506,7 +508,7 @@ No cell writes a format-1 document over a format-2 row, and no cell drops data.
 
 ## 11. Migration boundary, activation and rollback
 
-### 11.1 Migration (C2a-6; proposed text, **not created, not applied**)
+### 11.1 Migration (C2a-6; created in C2a.2 `59f43e0`, applied to the isolated test database only)
 
 ```sql
 -- prisma/migrations/20261214120000_canvas_format_2/migration.sql (created C2a.2; one explicit transaction)
@@ -547,12 +549,40 @@ COMMIT;
   `SELECT` for such rows first.
 - Unchanged: every other constraint (`revision`, `updatedBy`, `identity`, `kind`, names, hashes, keys), grants,
   triggers, indexes. No data rewrite. Down migration: the reverse pair, valid only while no format-2 row exists.
+- Revert (rehearsed in C2a.2; not a Prisma migration, run by the owner only with its own approval). It keeps the F26 fix
+  (`IS NOT DISTINCT FROM '1'::jsonb`: a missing format stays refused) and is refused by its own validation while any
+  format-2 row or version exists (23514), changing nothing:
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE "CanvasDocument"
+  DROP CONSTRAINT "CanvasDocument_schemaVersion_check",
+  ADD CONSTRAINT "CanvasDocument_schemaVersion_check" CHECK ("schemaVersion" = 1),
+  DROP CONSTRAINT "CanvasDocument_document_check",
+  ADD CONSTRAINT "CanvasDocument_document_check" CHECK (
+      jsonb_typeof("document") = 'object'
+      AND ("document" -> 'format') IS NOT DISTINCT FROM '1'::jsonb
+      AND jsonb_typeof("document" -> 'elements') IS NOT DISTINCT FROM 'array'
+      AND jsonb_typeof("document" -> 'frames') IS NOT DISTINCT FROM 'array'
+      AND jsonb_typeof("document" -> 'lessons') IS NOT DISTINCT FROM 'array');
+ALTER TABLE "CanvasVersion"
+  DROP CONSTRAINT "CanvasVersion_schemaVersion_check",
+  ADD CONSTRAINT "CanvasVersion_schemaVersion_check" CHECK ("schemaVersion" = 1),
+  DROP CONSTRAINT "CanvasVersion_document_check",
+  ADD CONSTRAINT "CanvasVersion_document_check" CHECK (
+      jsonb_typeof("document") = 'object'
+      AND ("document" -> 'format') IS NOT DISTINCT FROM '1'::jsonb
+      AND jsonb_typeof("document" -> 'elements') IS NOT DISTINCT FROM 'array');
+COMMIT;
+```
+- T-M4-SQL is versioned as `creator-first/c2a2-evidence/t-m4-sql.sql` (always rolled back).
 
 ### 11.2 Activation readiness and old-writer shutdown
 
 | Step | What | Ready when |
 |---|---|---|
-| A0 | Migration applied (separate approval; isolated test DB, then development) | `pg_get_constraintdef` of the four constraints equals §11.1; T-M4-SQL passes |
+| A0 | Migration applied (separate approval; isolated test DB, then development) | `pg_get_constraintdef` of the four constraints equals the normalized definitions recorded by the C2a.2 rehearsal (PostgreSQL normalizes the text, so §11.1 cannot match literally); T-M4-SQL passes |
 | A1 | Server C2a.3 deployed with `W = 1` | old client behaviour unchanged (golden hash and response tests); format-2 rows readable; startup refuses bad flag values |
 | A2 | Activation window: set `W = 2`, restart every diagram-service instance, deploy the C2a.4 client | — |
 | A3 | Old-writer shutdown | No push exists to old tabs. Each old tab's next save gets `CANVAS_READ_ONLY` (`FORMAT_OUTDATED`): it stops writing and keeps its draft; on reload it gets the new client, which offers the upgraded draft (§9.5). A committed retry still gets its receipt |
@@ -743,4 +773,14 @@ Revision 3 decisions ("C2a.1 Final Correction and Acceptance", decided):
 | §6 new content gate | **Made exact**: new content only; redraws and recompiles keep items the lesson already has |
 | S3/S4 pairing and reporting | **Added**: edited keys masked when pairing; unpairable edited elements, and edited elements of removed owners and furniture (review 2 N2), reported in `replaced` |
 | §7.5 shot matching | **Made exact**: format 2 matches shots to frames by ID (T-M1-9); format 1 keeps matching by place, unchanged |
+
+## 17. Implementation notes, C2a.2–C2a.3 (2026-12-14)
+
+| Item | Record |
+|---|---|
+| §11.1 transaction (C2a.2) | `BEGIN` / `SET LOCAL lock_timeout = '5s'` / `COMMIT` added in the implementing commit `59f43e0` (Prisma 7.10 does not wrap a migration in a transaction; rehearsed). Revert text and T-M4-SQL now recorded in §11.1; A0 restated against normalized definitions (independent STRICT migration review, PASS WITH NON-BLOCKING) |
+| §9.3 format refusals | `CANVAS_READ_ONLY` carries `state: "MAINTENANCE"` and `reason` (`FORMAT_OUTDATED`, `FORMAT_NOT_ENABLED`, `FORMAT_DOWNGRADE`, `UPGRADE_AMBIGUOUS`); the stored authority's own refusal carries no `reason`. The old client maps it to `READ_ONLY` by `state` (verified) |
+| §9.4 at `W = 1` | Restore is exactly as before C2a.3 (§10 "as today"): the format-2 reader and the identity rules G3–G4 apply to restores written at `W = 2` |
+| **Amendment A-17.1 (approved by the developer 2026-12-14)**: U5 row at `W = 2` | A format-1 row whose upgrade is `UPGRADE_AMBIGUOUS` cannot be returned at format `W` (§9.2). Implemented, fail-safe: GET returns it unchanged with `schemaVersion = 1` and `{state: "MAINTENANCE", writable: false}` (computed, stored authority unchanged); every save and restore over it at `W = 2` is `CANVAS_READ_ONLY` `UPGRADE_AMBIGUOUS` (enforced as reported), nothing written. Recovery: roll back to `W = 1` (writable as today) until an approved repair exists. §10 deviation: the old client at `W = 2` reads this one case as a read-only canvas instead of `UNAVAILABLE` (it still cannot write). A restore of an ambiguous **version** into a non-ambiguous project at `W = 2` is 422 `UPGRADE_AMBIGUOUS` at `version.…` |
+| §10 cell "W=1, row 1, restore of a format-2 version" | Not reachable through the service (a format-2 version needs a format-2 row, which never returns to format 1); its gate (`FORMAT_NOT_ENABLED`) is tested over a format-2 row |
 

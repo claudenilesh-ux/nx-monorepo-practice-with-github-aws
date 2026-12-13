@@ -55,3 +55,14 @@ export function canvasDocumentEnabled(env: NodeJS.ProcessEnv): boolean {
   if (value === '1') return true;
   throw new Error('Invalid ARCHLOOM_CANVAS_DOCUMENT');
 }
+
+/**
+ * C2a §9.1 (R-3): the canvas write format W, read once at startup. Unset: 1 (today). Exactly "1" or "2"; anything else
+ * (empty, " 2", "02", "3") stops startup before listening. Every instance of one environment must use the same value.
+ */
+export function canvasWriteFormat(env: NodeJS.ProcessEnv): 1 | 2 {
+  const value = env.DIAGRAM_CANVAS_WRITE_FORMAT;
+  if (value === undefined || value === '1') return 1;
+  if (value === '2') return 2;
+  throw new Error('Invalid DIAGRAM_CANVAS_WRITE_FORMAT');
+}

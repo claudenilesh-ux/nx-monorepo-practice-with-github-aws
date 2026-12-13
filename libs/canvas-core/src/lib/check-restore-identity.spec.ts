@@ -4,7 +4,7 @@ import { KAFKA } from "./board";
 import { DEFAULT, type El } from "./elements";
 import { connection, placeNode } from "./catalog";
 import { compileLesson, type Compiled } from "./compile";
-import { CANVAS_LIMITS, parseCanvasDocument, type CanvasDocument, type CanvasElement } from "./document";
+import { CANVAS_LIMITS, parseCanvasDocument, parseCanvasDocument2, upgradeToFormat2, type CanvasDocument, type CanvasDocument2, type CanvasElement } from "./document";
 import { architectureOf, restoreArchitecture } from "./restore";
 import { advanceFloor, checkIdentity, EMPTY_FLOOR, IDENTITY_LIMIT, parseFloor, raiseToFloor, type IdentityFloor } from "./identity";
 
@@ -57,6 +57,24 @@ test("U3.8 restoreArchitecture keeps lessons, AI content and drawings; replaces 
   // a mixed connection whose node survives is kept
   const kept = restoreArchitecture(doc, archOnly(a, b, c));
   assert.ok(kept.ok && kept.document.elements.some((e) => e.id === mixedArrow.id) && kept.removed.length === 2, "only the two connections go");
+});
+
+test("C2a.3 restoreArchitecture on a format-2 document: same result as format 1 upgraded, format 2 kept, checked by the format-2 reader", () => {
+  const { doc, a } = mixed(), d = node("aws-lambda", 1000);
+  const up = (x: CanvasDocument): CanvasDocument2 => { const u = upgradeToFormat2(x); assert.ok(u.ok, JSON.stringify(u)); return u.document; };
+  const version = archOnly({ ...a, x: a.x + 50 }, d, link(a, d));
+  const one = restoreArchitecture(doc, version), two = restoreArchitecture(up(doc), up(version));
+  assert.ok(one.ok && two.ok, JSON.stringify(two));
+  assert.equal(two.document.format, 2);
+  assert.ok(parseCanvasDocument2(two.document).ok);
+  assert.deepEqual(two.document, up(one.document), "restore then upgrade = upgrade then restore");
+  assert.deepEqual([two.removed, two.added], [one.removed, one.added]);
+  // a format-1 version restored into a format-2 document is read by the format-2 reader (its elements are format-2 valid)
+  const mixedFormats = restoreArchitecture(up(doc), version);
+  assert.ok(mixedFormats.ok && mixedFormats.document.format === 2);
+  // refusals keep their reasons on format 2 (atomic: nothing returned)
+  const note = up(doc).elements.find((e) => e.type === "note") as CanvasElement;
+  assert.equal((restoreArchitecture(up(doc), archOnly({ ...node("aws-ec2", 0), id: note.id })) as { reason: string }).reason, "ID_COLLISION");
 });
 
 test("U3.8 restoreArchitecture refuses atomically: lesson references, id collisions, non-architecture versions, limits", () => {

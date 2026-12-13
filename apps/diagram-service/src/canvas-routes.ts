@@ -60,7 +60,8 @@ function unavailable(response: Response, error: unknown) {
 function refuse(response: Response, result: { outcome: string; currentRevision?: number; state?: string; reason?: string; at?: string }) {
   if (result.outcome === 'DELETED') fail(response, 'PROJECT_NOT_FOUND');
   else if (result.outcome === 'REVISION_CONFLICT') fail(response, 'REVISION_CONFLICT', { currentRevision: result.currentRevision });
-  else if (result.outcome === 'READ_ONLY') fail(response, 'CANVAS_READ_ONLY', { state: result.state });
+  // C2a §9.3: a format refusal is CANVAS_READ_ONLY (every client stops writing and keeps its draft) with its reason
+  else if (result.outcome === 'READ_ONLY') fail(response, 'CANVAS_READ_ONLY', { state: result.state, ...(result.reason ? { reason: result.reason } : {}) });
   else if (result.outcome === 'REFUSED') fail(response, 'CANVAS_INVALID', { reason: result.reason, at: result.at });
   else fail(response, result.outcome as Code);
 }
@@ -109,7 +110,7 @@ export function canvasRouter({ clerk, resolve, store }: RouterDeps): Router {
 
   router.put(CANVAS_PATH, json, prepare(validateCanvasEnvelope), projectAccess('WRITE', resolve), async (_request, response) => {
     const { projectId, actorId, request: save }: Prepared<CanvasEnvelope> = response.locals.prepared;
-    const checked = checkCanvasDocument(save.document);
+    const checked = checkCanvasDocument(save.document, undefined, save.schemaVersion);
     if ('reason' in checked) {
       if (checked.status === 413) fail(response, 'PAYLOAD_TOO_LARGE');
       else if (checked.status === 503) fail(response, 'CANVAS_UNAVAILABLE', { reason: checked.reason });

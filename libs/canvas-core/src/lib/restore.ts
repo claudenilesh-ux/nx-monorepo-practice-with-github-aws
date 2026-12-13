@@ -9,25 +9,26 @@
 // the scope bound to a node that is gone (a mixed connection, e.g. an arrow from a lesson shape to a component) is
 // removed with it and listed, unless it belongs to a lesson (`of`) or a lesson reveals it: then the restore is refused,
 // never half-applied. The result must pass the U1 contract (limits, connection rules), else the restore is refused.
-import { parseCanvasDocument, type CanvasDocument, type CanvasElement, type CanvasReason } from "./document";
+// C2a.3: the document may be format 1 or 2; the result keeps its format and is checked by that format's reader.
+import { parseCanvasDocument, parseCanvasDocument2, type AnyCanvasDocument, type CanvasElement, type CanvasReason } from "./document";
 
 export type RestoreRefusal = "INVALID_VERSION" | "ID_COLLISION" | "PROTECTED_REFERENCE" | CanvasReason;
-export type Restored =
-  | { ok: true; document: CanvasDocument; removed: string[]; added: string[] }
+export type Restored<D extends AnyCanvasDocument = AnyCanvasDocument> =
+  | { ok: true; document: D; removed: string[]; added: string[] }
   | { ok: false; reason: RestoreRefusal; at: string };
 
 const isNode = (e: CanvasElement) => e.type === "node" && !e.of;
 const isLink = (e: CanvasElement) => (e.type === "arrow" || e.type === "line") && !e.of;
 
 // the architecture of a document: its component instances and the connections between two of them
-export function architectureOf(doc: CanvasDocument): Set<string> {
+export function architectureOf(doc: AnyCanvasDocument): Set<string> {
   const nodes = new Set(doc.elements.filter(isNode).map((e) => e.id));
   const out = new Set(nodes);
   for (const e of doc.elements) if (isLink(e) && e.start && e.end && nodes.has(e.start) && nodes.has(e.end)) out.add(e.id);
   return out;
 }
 
-export function restoreArchitecture(doc: CanvasDocument, version: CanvasDocument): Restored {
+export function restoreArchitecture<D extends AnyCanvasDocument>(doc: D, version: AnyCanvasDocument): Restored<D> {
   const keep = architectureOf(version);
   const bad = version.elements.findIndex((e) => !keep.has(e.id));
   if (bad >= 0 || version.frames.length || version.lessons.length) return { ok: false, reason: "INVALID_VERSION", at: bad >= 0 ? `version.elements[${bad}]` : "version" };
@@ -46,8 +47,9 @@ export function restoreArchitecture(doc: CanvasDocument, version: CanvasDocument
     if (e.of || revealed.has(e.id)) return { ok: false, reason: "PROTECTED_REFERENCE", at: `elements[${doc.elements.indexOf(e)}]` };
     gone.add(e.id);
   }
-  const parsed = parseCanvasDocument({ ...doc, elements: [...kept, ...version.elements] });
+  const next = { ...doc, elements: [...kept, ...version.elements] };
+  const parsed = doc.format === 2 ? parseCanvasDocument2(next) : parseCanvasDocument(next);
   if (!parsed.ok) { const { reason, at } = parsed as { reason: CanvasReason; at: string }; return { ok: false, reason, at }; }
   const before = new Set(doc.elements.map((e) => e.id));
-  return { ok: true, document: parsed.document, removed: doc.elements.filter((e) => gone.has(e.id)).map((e) => e.id), added: version.elements.filter((e) => !before.has(e.id)).map((e) => e.id) };
+  return { ok: true, document: parsed.document as D, removed: doc.elements.filter((e) => gone.has(e.id)).map((e) => e.id), added: version.elements.filter((e) => !before.has(e.id)).map((e) => e.id) };
 }

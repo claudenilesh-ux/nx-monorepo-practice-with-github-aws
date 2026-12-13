@@ -5,9 +5,9 @@
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { AddressInfo } from 'node:net';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { CANVAS_LIMITS, KAFKA, compileLesson, type CanvasDocument } from '../../../libs/canvas-core/src';
+import { CANVAS_LIMITS, KAFKA, compileLesson, upgradeToFormat2, type CanvasDocument } from '../../../libs/canvas-core/src';
 import { AccessOutcome } from './access-client';
-import { canvasDocumentEnabled } from './activation';
+import { canvasDocumentEnabled, canvasWriteFormat } from './activation';
 import { authorityRefusal, canvasFingerprint, validateCanvasEnvelope } from './canvas-document';
 import { canvasRouter } from './canvas-routes';
 import { diagramRouter } from './diagram-routes';
@@ -108,7 +108,7 @@ describe('PUT canvas', () => {
     expect(hashes[2]).not.toBe(hashes[0]);
   });
   it('refuses a bad envelope with 400 before authorization', async () => {
-    for (const bad of [{ ...valid(), schemaVersion: 2 }, { ...valid(), extra: 1 }, { ...valid(), operationId: randomUUID().toUpperCase() }, { ...valid(), expectedRevision: -1 }, '{"operationId":', '[]']) {
+    for (const bad of [{ ...valid(), schemaVersion: 3 }, { ...valid(), schemaVersion: '1' }, { ...valid(), extra: 1 }, { ...valid(), operationId: randomUUID().toUpperCase() }, { ...valid(), expectedRevision: -1 }, '{"operationId":', '[]']) {
       const refused = await call('PUT', bad);
       expect([refused.status, refused.json.error.code, refused.json.error.reason]).toEqual([400, 'VALIDATION_ERROR', 'INVALID_REQUEST']);
     }
@@ -124,7 +124,8 @@ describe('PUT canvas', () => {
     expect(steps).toEqual(['authorize']);
     const twice = kafka(); twice.elements.push({ ...twice.elements[0] }); // the connection rules themselves are canvas-core's (U1)
     expect((await call('PUT', valid(twice))).json.error).toMatchObject({ code: 'CANVAS_INVALID', reason: 'DUPLICATE_ID' });
-    expect((await call('PUT', valid({ ...kafka(), format: 2 }))).status).toBe(503);
+    expect((await call('PUT', valid({ ...kafka(), format: 3 }))).status).toBe(503);
+    expect((await call('PUT', valid({ ...kafka(), format: 2 }))).json.error).toMatchObject({ code: 'CANVAS_INVALID', reason: 'INVALID_DOCUMENT', at: 'format' });
     expect(store.save).not.toHaveBeenCalled();
   });
   it.each<[AccessOutcome, number, string]>([
@@ -224,7 +225,7 @@ describe('U3 helpers', () => {
   });
   it('the envelope keeps the document unparsed and accepts the boundary revisions only', () => {
     const body = valid({ anything: true });
-    expect(validateCanvasEnvelope(body)).toEqual({ operationId: body.operationId, expectedRevision: 0, document: { anything: true } });
+    expect(validateCanvasEnvelope(body)).toEqual({ operationId: body.operationId, expectedRevision: 0, schemaVersion: 1, document: { anything: true } });
     expect(validateCanvasEnvelope({ ...body, expectedRevision: 2147483646 })?.expectedRevision).toBe(2147483646);
     for (const r of [2147483647, 1.5, '1', -0.5]) expect(validateCanvasEnvelope({ ...body, expectedRevision: r })).toBeUndefined();
   });
@@ -243,5 +244,53 @@ describe('U3 helpers', () => {
     for (const gone of ['CanvasVersion', 'DiagramDeletionTombstone']) {
       await expect(assertKnownProjectTables({ $queryRaw: async () => known.filter((r) => r.table !== gone) } as never)).rejects.toThrow('MISSING_PROJECT_TABLE');
     }
+  });
+});
+
+describe('C2a.3 write formats (contract rev 3 §9.1-§9.3)', () => {
+  const kafka2 = () => { const up = upgradeToFormat2(kafka()); if (!up.ok) throw new Error('fixture did not upgrade'); return up.document; };
+  it('T-M4-9 the write format: unset is 1; exactly "1" or "2"; anything else stops startup', () => {
+    expect([canvasWriteFormat({}), canvasWriteFormat({ DIAGRAM_CANVAS_WRITE_FORMAT: '1' }), canvasWriteFormat({ DIAGRAM_CANVAS_WRITE_FORMAT: '2' })]).toEqual([1, 1, 2]);
+    for (const v of ['', ' 2', '2 ', '02', '3', '0', 'two', '1.0']) expect(() => canvasWriteFormat({ DIAGRAM_CANVAS_WRITE_FORMAT: v })).toThrow('Invalid DIAGRAM_CANVAS_WRITE_FORMAT');
+  });
+  it('PUT envelope 2 hands the store a format-2 document, its canonical text and a hash over schemaVersion 2', async () => {
+    const body = { ...valid(kafka2()), schemaVersion: 2 };
+    expect((await call('PUT', body)).status).toBe(200);
+    const [, , request, document, text, hash] = store.save.mock.calls[0];
+    expect([request.schemaVersion, document.format, text]).toEqual([2, 2, JSON.stringify(document)]);
+    expect(hash).toBe(canvasFingerprint('user_abc123', projectId, { ...request, schemaVersion: 2 }, text));
+    expect(hash).not.toBe(canvasFingerprint('user_abc123', projectId, { ...request, schemaVersion: 1 }, text));
+  });
+  it('T-M4-5 precedence of the route steps 1-6: size, envelope, authorization, newer format, mismatch', async () => {
+    const order: [unknown, number, string, string?][] = [];
+    const check = async (body: unknown, status: number, code: string, outcome: AccessOutcome = { outcome: 'ALLOWED', role: 'OWNER' }) => {
+      resolve.mockReset().mockImplementation(async () => { steps.push('authorize'); return outcome; });
+      steps.length = 0;
+      const r = await call('PUT', body);
+      order.push([status, r.status, r.json.error.code, steps.join()]);
+      expect([r.status, r.json.error.code]).toEqual([status, code]);
+    };
+    const forbidden: AccessOutcome = { outcome: 'FORBIDDEN' };
+    await check(JSON.stringify({ ...valid(), schemaVersion: 3 }).padEnd(CANVAS_LIMITS.bytes + 1), 413, 'PAYLOAD_TOO_LARGE', forbidden); // 1 before 2, 3
+    await check({ ...valid({ ...kafka(), format: 3 }), schemaVersion: 3 }, 400, 'VALIDATION_ERROR', forbidden);                   // 2 before 3, 4
+    await check(valid({ ...kafka(), format: 3 }), 403, 'FORBIDDEN', forbidden);                                                     // 3 before 4
+    await check({ ...valid({ ...kafka(), format: 3 }), schemaVersion: 2 }, 503, 'CANVAS_UNAVAILABLE');                              // 4 before 5
+    await check({ ...valid(kafka2()), schemaVersion: 1 }, 422, 'CANVAS_INVALID');                                                    // 5
+    expect(order.map((o) => o[3])).toEqual(['', '', 'authorize', 'authorize', 'authorize']);
+    expect(store.save).not.toHaveBeenCalled();
+  });
+  it.each<[string, number]>([['FORMAT_OUTDATED', 1], ['FORMAT_NOT_ENABLED', 2], ['FORMAT_DOWNGRADE', 1]])(
+    'a format refusal (%s) is CANVAS_READ_ONLY with state MAINTENANCE and its reason, for saves and restores', async (reason, format) => {
+      const outcome = { outcome: 'READ_ONLY', state: 'MAINTENANCE', reason };
+      store.save.mockResolvedValue(outcome); store.restore.mockResolvedValue(outcome);
+      const saved = await call('PUT', format === 2 ? { ...valid(kafka2()), schemaVersion: 2 } : valid());
+      const restored = await call('POST', { operationId: randomUUID(), expectedRevision: 1 }, { path: `${CANVAS}/versions/${versionId}/restore` });
+      for (const r of [saved, restored]) expect([r.status, r.json.error]).toEqual([409, { code: 'CANVAS_READ_ONLY', message: expect.any(String), state: 'MAINTENANCE', reason }]);
+    });
+  it('GET returns the store\'s format and schemaVersion as they are (format 2, or a format-2 row read-only after a rollback)', async () => {
+    const doc = kafka2();
+    store.load.mockResolvedValueOnce({ schemaVersion: 2, revision: 3, document: doc, updatedAt, authority: { state: 'MAINTENANCE', writable: false } });
+    const r = await call('GET');
+    expect([r.json.schemaVersion, r.json.document.format, r.json.authority]).toEqual([2, 2, { state: 'MAINTENANCE', writable: false }]);
   });
 });
