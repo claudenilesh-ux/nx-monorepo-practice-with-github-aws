@@ -22,6 +22,7 @@ export * from './lib/plan';
 export * from './lib/reel';
 export * from './lib/review';
 export * from './lib/samples';
+export * from './lib/scenes';
 export * from './lib/session';
 export * from './lib/shapes';
 export * from './lib/timeline';

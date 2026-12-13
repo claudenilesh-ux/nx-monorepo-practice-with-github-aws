@@ -1,0 +1,13 @@
+{
+  "fixture": { "generator": "harness/fixture60.ts (engine compileLesson; Creative sample's 5 scenes twice + footer, new ids and headlines)", "sha256Prefix": "e9347d3410ac14cb", "deterministic": "two runs, same hash", "story": "Why bees matter — the long cut", "durationSeconds": 62.12, "scenes": 10, "storyElements": 76, "documentElements": 126, "frames": 11, "documentBytes": 48032, "format": 1 },
+  "environment": { "browser": "Chrome 158 (archloom-browser MCP, isolated context c2b-owner)", "viewport": [1440, 900], "dpr": 2, "stageCanvas": [908, 510], "hardware": "Intel Core i7-9750H 2.60 GHz, 12 logical CPUs (browser reports 6), 16 GB, macOS", "throttling": "none", "build": "esbuild harness bundle, NODE_ENV=production" },
+  "method": "synthetic input event on the Playhead range; seekToDrawn = until the commit that moves the playhead (the Stage redraws drawFilm in the same layout pass; MutationObserver microtask after it); seekToPresented = next requestAnimationFrame after that; 20 warm-up seeks discarded; deterministic LCG targets on a 0.05 s grid",
+  "samples": 200, "excluded": { "count": 1, "reason": "no playhead change observed within 1 s (target equal to the current position after clamping)" },
+  "seekToDrawnMs": { "p50": 2.7, "p95": 4.0, "max": 6.5 },
+  "seekToPresentedMs": { "p50": 16.6, "p95": 17.7, "max": 19.0 },
+  "targetMs": 50, "status": "PASS",
+  "earlierRuns": [
+    { "story": "Why bees matter (29.95 s, 5 scenes)", "samples": 150, "syncCommitDrawP95Ms": 13.1, "paintedP95Ms": 17.5, "method": "1 rAF" },
+    { "story": "Kafka (42.08 s, 1 scene)", "samples": 150, "syncP95Ms": 2.4, "paintedP95MsUpperBound": 34.5, "method": "2 rAF" }
+  ]
+}

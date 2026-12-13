@@ -9,6 +9,8 @@ import type { BoardState, Loaded } from './board-sync';
 import type { CanvasApi, LoadedCanvas } from './canvas-api';
 import CanvasHistory from './canvas-history';
 import { CanvasTools } from './canvas-tools';
+import CreatorStudio, { ExportDialog, type ExportJob } from './creator-studio';
+import { historyIcon } from '../editor/version-history';
 import { CanvasStore, draftKey, readDraft, route, writeDraft, type Draft, type Role } from './canvas-sync';
 import { DISABLED, pruneBoards } from './tutor-workspace';
 import './canvas-workspace.css';
@@ -58,6 +60,10 @@ interface Props {
   panel: HTMLElement | null;
   /** C1: New story from the workspace header; pending opens the story dialog once. */
   newStory?: { pending: boolean; done: () => void };
+  /** C2b: the header places where the Studio puts its story selector (title), History (start) and Export (end). */
+  header?: { title: HTMLElement | null; start: HTMLElement | null; end: HTMLElement | null };
+  /** C2b: the Studio's empty state starts a story the way the header New story does. */
+  onNewStory?: () => void;
   /** Null when diagram persistence is off: the canvas needs the Diagram Service, so today's workspace is used. */
   canvasApi: Pick<CanvasApi, 'load' | 'save' | 'versions' | 'version' | 'createVersion' | 'restore'> | null;
   boards: Pick<BoardApi, 'load' | 'save'> | null;
@@ -89,11 +95,18 @@ function usable(draft: Draft | null, canvas: LoadedCanvas, key: string, local?: 
 
 export default function CanvasWorkspace(props: Props) {
   const { enabled, canvasApi, boards } = props;
+  // NB3: the export dialog lives above the loader. A reload (downgrade to Viewer, a newer canvas) keeps a running export;
+  // closing the workspace (access revoked, another project) unmounts it, which aborts the run and releases its file.
+  const [job, setJob] = useState<ExportJob | null>(null);
   if (!enabled || !canvasApi || !boards) return <>{props.legacy(false)}</>;
-  return <CanvasLoader {...props} canvasApi={canvasApi} boards={boards} />;
+  return <>
+    <CanvasLoader {...props} canvasApi={canvasApi} boards={boards} exporting={!!job} onExport={setJob} />
+    {job && <ExportDialog {...job} onClose={() => setJob(null)} />}
+  </>;
 }
+type Export = { exporting: boolean; onExport: (job: ExportJob) => void };
 
-function CanvasLoader(props: Props & { canvasApi: NonNullable<Props['canvasApi']>; boards: NonNullable<Props['boards']> }) {
+function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['canvasApi']>; boards: NonNullable<Props['boards']> }) {
   const { userId, projectId, role, canvasApi, boards, local } = props;
   const key = draftKey(userId, projectId);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
@@ -232,10 +245,7 @@ function CanvasLoader(props: Props & { canvasApi: NonNullable<Props['canvasApi']
 
   return <>
     <CanvasBoard key={phase.generation} {...props} store={store ?? undefined} writable={writable} preview={preview}
-      onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => setHistoryOpen((open) => !open)}>
-      {notice}
-      <p className="diagram-notice v2-tutor-notice">{line}</p>
-    </CanvasBoard>
+      onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => setHistoryOpen((open) => !open)} notice={notice} line={line} />
     {historyOpen && store && <CanvasHistory api={canvasApi} projectId={projectId} writer={phase.route.writable && !lost} sync={store.canvas} state={state}
       message={historyMessage} onMessage={setHistoryMessage}
       onClose={() => { setHistoryOpen(false); setHistoryMessage(null); }} onPreview={setPreview} onBusy={setRestoring}
@@ -255,8 +265,8 @@ const chatNow = (store: CanvasStore): Loaded => {
 const UNIFIED: Design & { unified?: boolean } = { components: COMPONENTS, id: () => crypto.randomUUID(), unified: true };
 const refuse = (async () => { throw new Error('A preview has no tutor'); }) as unknown as typeof fetch;
 
-function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, onSession, historyOpen, onHistory, authoring = false, newStory, children }: Props & {
-  store?: CanvasStore; writable: boolean; preview: CanvasDocument | null; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; children?: ReactNode;
+function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, onSession, historyOpen, onHistory, authoring = false, newStory, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
+  store?: CanvasStore; writable: boolean; preview: CanvasDocument | null; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
   const callbacks = useRef({ getToken, onUnauthorized, onAccessLost });
@@ -279,18 +289,21 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
 
   return <>
     <TutorStyles />
+    {/* C2b: the Creator Studio around the one board (storyboard, preview, timeline, inspector, export) */}
     <div className="v2-canvas-main" hidden={!!preview}>
-      <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-board">
-        <Whiteboard session={session} fonts={fonts} readOnly={!writable} design={authoring ? UNIFIED : undefined} authoring={authoring} ref={board} />
-        {children}
-      </TutorFrame>
-      {writable && authoring && <CanvasTools board={board} els={session.scene().els} />}
+      <CreatorStudio session={session} fonts={fonts} writable={writable} exporting={exporting} onExport={onExport} board={board} header={header} notices={notice} line={line} onNewStory={onNewStory}
+        history={<button type="button" className="history-toggle" title="History" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>{historyIcon} <span className="nav-label">History</span></button>}
+        // U5 F7: development only, the tutor answers from canned replies (no AI call); the tutor-service accepts it only outside production
+        extras={process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
+          <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
+        canvas={({ inspector, onSelection }) => <>
+          <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-board">
+            <Whiteboard session={session} fonts={fonts} readOnly={!writable} design={authoring ? UNIFIED : undefined} authoring={authoring} inspector={inspector} onSelection={onSelection} ref={board} />
+          </TutorFrame>
+          {writable && authoring && <CanvasTools board={board} els={session.scene().els} />}
+        </>} />
     </div>
     {preview && <PreviewBoard document={preview} fonts={fonts} />}
-    <button type="button" className="history-toggle v2-canvas-history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>History</button>
-    {/* U5 F7: development only, the tutor answers from canned replies (no AI call); the tutor-service accepts it only outside production */}
-    {process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
-      <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
     {panel && createPortal(<TutorFrame fonts={fonts} className="v2-tutor-chat">
       <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} newStory={newStory} />
     </TutorFrame>, panel)}

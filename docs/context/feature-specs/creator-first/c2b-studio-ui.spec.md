@@ -1,6 +1,6 @@
 # C2b — Creator Studio shell: scene strip, seekable preview, inspector, export
 
-- Status: **DRAFT, for developer assessment.** Implementation is not authorised. It needs: (1) approval of this spec, (2) approval of the visual mock and contract **UI-15 V01** (`docs/context/ui-design/contracts/UI-15.md`, DRAFT), (3) C1 accepted.
+- Status: **AUTHORISED FOR IMPLEMENTATION** (developer C2b handoff from checkpoint `4a76074`, 2026-12-13; recorded per the developer's C2b final-acceptance continuation). Implemented and accepted locally (functional + Visual DoD, developer 2026-12-13): `c2b-evidence/acceptance.md`. Original status line, kept for history: **DRAFT, for developer assessment.** Implementation is not authorised. It needs: (1) approval of this spec, (2) approval of the visual mock and contract **UI-15 V01** (`docs/context/ui-design/contracts/UI-15.md`, DRAFT), (3) C1 accepted.
 - Parent: `c0-alignment-assessment.md` §8 (C2b row: scene strip, `drawFilm` seek preview, play/pause, inspector on the selection, export button wired to `webExporter`; acceptance C-A2, C-A8, C-A10, C-A11).
 - Base: `feature/magic-canvas-integration` @ `269bbd9` (C1 spec fixes). Paths are repository-relative.
 - Size: M–L. Expected 600–900 changed lines plus tests. **No new dependency, no schema change, no migration, no format 2, no provider call.** Acceptance uses Rehearse mode and the provider-free MP4 smoke (`c1-evidence/mp4-smoke/`).
@@ -99,7 +99,13 @@ New code (estimate): `StudioPreview` (canvas + clock + scrubber, ~150 lines), `S
 ## 5. Authorization, privacy and data integrity
 - No new routes, no server change. Writes go through the existing `CanvasSession` commit/save path with its revision checks.
 - Viewer: preview, play and export allowed; inspector, New story and chat composer disabled (C1).
-- Role downgrade or lost access while the Studio is open: as C1 (`writable` false → `session.stop()`, notice); an export already running finishes from the in-memory film and writes nothing.
+- Role downgrade or lost access while the Studio is open: **amended by the NB3 decision (2026-12-13), see §9.**
+  - **Downgrade to Viewer:** customization is disabled and writes stop at once (C1 G5: `stopWrites`, `session.stop()`, `writable` false). The server rejects unauthorized writes with 403. Playback and an authorized local export keep going, because Viewers may export.
+  - **Confirmed complete revocation:** the editor's access check reports no access (`unavailable` / denied). The workspace closes, and its unmount cancels playback and pending operations, aborts an active export and releases the export's object URLs.
+  - **Server refusal before the check confirms it:** a 403/404 on a write is not yet confirmed revocation. Writes stop and the notice shows; playback and export stay as they are until the access check decides.
+  - **Temporary network failure:** it never marks access as lost (only 403/404 do). A file the user already downloaded cannot be revoked.
+  - **Accepted limitation NB3-G1 (developer decision 2026-12-13: fail-closed approved for C2b; no access-recovery or retry mechanism in C2b):** the editor re-checks access on window focus, on tab visibility, after a server 403/404 (`onAccessLost`) and after a rename. If the check fails for any reason other than 401/403/404/validation (a network failure, 5xx or 429), the editor shows "Unable to verify project access." with Retry instead of the workspace. This is an existing fail-closed behaviour, not shown as revocation, but closing the workspace also ends a running export. This is recorded as an accepted limitation, not as confirmed access revocation. The C1 access-verification boundary is unchanged.
+  - **Export snapshot:** the dialog keeps the in-memory document it was opened with. After a reload (downgrade, newer canvas) it can still export that content, including the user's own unsaved edits or a story another member has since removed. This is content the user was already authorized to read; nothing is sent anywhere.
 - R16 unchanged: an invalid or future-format document never opens the Studio; the existing "Unable to load" / "newer version" states show instead.
 
 ## 6. Definition of Done (proposed)
@@ -114,7 +120,7 @@ Functional (Jest + authenticated browser):
 | S4 | Inspector restyle = one undo entry, one save; Delete/Backspace/drag/resize still refused in creator mode |
 | S5 | Export MP4/PNG/PDF from the dialog; Cancel leaves no download and no document change; chat phrases still export (C-A8) |
 | S6 | Viewer: preview/play/export work; no write control is enabled; forced writes 403 (existing) |
-| S7 | Role downgrade during playback or export: no write, notice shown |
+| S7 | (amended, NB3) Role downgrade to Viewer during playback, customization or export: no write (forced writes 403); customization disabled; an authorized local export keeps running and completes. Confirmed complete revocation: the workspace closes; playback stops and an active export is aborted with its files released; nothing is offered. A temporary network failure is not treated as revocation; completed downloads are not revocable |
 | S8 | Preview and strip never mutate the document (document hash before = after) |
 | S9 | R16: invalid / future-format stored document shows the existing states, no save |
 | S10 | Flag off (`ARCHLOOM_UI_V2_PREVIEW`, `ARCHLOOM_CANVAS_DOCUMENT`): today's workspace unchanged |
@@ -125,8 +131,16 @@ Visual (UI-15 V01, C-A11): 1440×900, 768×1024, 390×844; light and dark; empty
 ## 7. Out of scope
 Format 2 and scene IDs (C2a); scene add/remove/reorder, per-scene duration and AI edit (C3); export jobs, pinned revisions, real TTS (C4); 3D (C6/C7); publishing.
 
-## 8. Open questions for the developer
+## 8. Open questions for the developer (resolved by the C2b handoff)
 1. **Preview vs canvas:** one toggle (recommended, least layout risk) or a split view on desktop?
 2. **Story picker:** strip-header menu (recommended) or a separate story list panel?
 3. **Export visibility for Viewers:** allowed (recommended; export writes nothing) or Owner/Editor only?
 4. **UI-15 V01:** the mock and contract are prepared (`contracts/UI-15.md`, DRAFT). Do you approve them, or which changes do you want?
+
+## 9. Change record
+
+| Date | Change | Source |
+|---|---|---|
+| 2026-12-13 | **NB3: export and playback on access change.** Old text (§5): "an export already running finishes from the in-memory film", and the implementation closed the dialog on any server 403/404. New text: §5 and S7 as above. A Viewer downgrade keeps an authorized local export. Confirmed complete revocation closes the workspace and aborts the export. A network failure is not treated as revocation. Implementation: the export dialog is rendered by `CanvasWorkspace` above the canvas loader, so the reload on a role change keeps it, and the workspace's unmount aborts it. The Studio no longer stops playback or export on an unconfirmed 403/404. This supersedes the review fixes N7 (Play/Export disabled on access loss) and NB1 (Space ignored on access loss). | Developer decision "C2b Final Acceptance", NB3; review record `c2b-evidence/strict-review-2.md` |
+| 2026-12-13 | **S9 acceptance exception (reported):** S9 is verified with the harness and unit tests; the authenticated-browser check is NOT RUN (needs an invalid row in the isolated database). C1 R16 covers the same states signed-in, and C2b does not change that path. No requirement changed. | `c2b-evidence/acceptance.md` |
+| 2026-12-13 | **NB3-G1 accepted:** an access re-check that fails because of a network error, 429 or 5xx keeps the existing C1 fail-closed workspace closure, which may cancel an active export. This is an accepted limitation, not confirmed revocation. C2b adds no access-recovery architecture and no retry mechanism. | Developer decision "C2b Final Integrated Acceptance" |

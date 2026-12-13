@@ -137,6 +137,10 @@ export default function Editor({
   const [storyPending, setStoryPending] = useState(false); // C1: header New story, opened in the AI Chat panel
   // V2: the open AI panel's body, where the tutor chat is placed
   const [tutorPanel, setTutorPanel] = useState<HTMLDivElement | null>(null);
+  // C2b: where the Creator Studio puts its story selector (title), History (first action) and Export (before AI)
+  const [studioTitle, setStudioTitle] = useState<HTMLSpanElement | null>(null);
+  const [studioStart, setStudioStart] = useState<HTMLSpanElement | null>(null);
+  const [studioEnd, setStudioEnd] = useState<HTMLSpanElement | null>(null);
   const [narrowWorkspace, setNarrowWorkspace] = useState(false);
   const copilotToggle = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -674,10 +678,13 @@ export default function Editor({
   const boardStatus = boardState?.status === "saving" ? "Saving…" : boardState?.status === "saved" ? <><Icon name="check" size="sm" aria-hidden="true" />Saved automatically</>
     : boardState && ["error", "conflict", "rejected"].includes(boardState.status) ? "Not saved" : null;
   const saveStatus = !showSave ? boardState && <span className="save-feedback" role="status">{boardStatus}</span> : <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : pendingHistory?.state === "sending" ? (pendingHistory.kind === "create" ? "Creating version…" : "Restoring version…") : transientOutcome(diagram.historyOutcome) && diagram.historyOutcome ? <><Icon name="check" size="sm" aria-hidden="true" />{outcomeText[diagram.historyOutcome]}</> : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>;
+  const startStory = () => { openCopilot(); setStoryPending(true); };
   const actions = <>
+    <span ref={setStudioStart} className="v2-studio-slot" />
     {showHistory && <button ref={historyToggle} type="button" title="History" className="history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggleHistory}>{historyIcon} {navLabel("History")}</button>}
     {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence || ui ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>}
-    {tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" onClick={() => { openCopilot(); setStoryPending(true); }}><Icon name="plus" /> {navLabel("New story")}</button>}
+    {tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" onClick={startStory}><Icon name="plus" /> {navLabel("New story")}</button>}
+    <span ref={setStudioEnd} className="v2-studio-slot" />
     <button ref={copilotToggle} type="button" title={persistence || ui ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>
   </>;
   const saveButton = showSave && <Button className="save-button" title="Save" variant="secondary" disabled={!diagram.canSave} onClick={diagram.save}><Icon name="save" aria-hidden="true" /> {navLabel("Save")}</Button>;
@@ -776,6 +783,7 @@ export default function Editor({
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03C-U5: flag off or no canvas API, CanvasWorkspace renders exactly today's TutorWorkspace */}
                 <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
+                  header={{ title: studioTitle, start: studioStart, end: studioEnd }} onNewStory={startStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState}
                   legacy={(readOnly) => <TutorWorkspace key={`${identity}:${selected.id}:${readOnly}`} authoring={authoring} userId={userId} projectId={selected.id} role={readOnly ? 'VIEWER' : selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
                     onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} boards={boards} onBoardState={setBoardState} />} />
@@ -877,7 +885,7 @@ export default function Editor({
         onToggleSidebar={toggleSidebar}
         onShowCanvas={() => { if (copilotOpen) closeCopilot(); if (historyOpen) closeHistory(); }}
         onShowPanel={() => { if (!panelOpen) openCopilot(); }}
-        title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle">Workspace{saveStatus}</span></>}
+        title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle"><span ref={setStudioTitle} className="v2-studio-slot" /><span className="v2-workspace-label">Workspace</span>{saveStatus}</span></>}
         actions={<div className="workspace-actions">{saveButton}{actions}</div>}
         account={<UserButton appearance={ACCOUNT_APPEARANCE} />}
       >

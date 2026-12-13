@@ -4,6 +4,7 @@
 // When the tutor is done, the toolbar and properties panel appear and every shape can be selected, moved, resized,
 // restyled (colours, font, size), written on or erased, and new shapes drawn. Changes go to session.edit().
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DEFAULT, ENTER, after, fontWeight, fitPoints, isLine, move, newId, pick, resize, shiftEnds, tieAt, type El, type Font, type Kind, type Pen, type Pt } from "@nx-learning/canvas-core";
 import { canConnect, connection, drawPorts, isNode, placeNode, removeNodes, type Component, type NodeLook } from "@nx-learning/canvas-core";
 import { CanvasSession, type Rect, type Session } from "@nx-learning/canvas-core";
@@ -42,15 +43,18 @@ export type Design = { components: readonly Component[]; id: () => string; unifi
 // connect: a keyboard connection (V1's Connect panel); false when refused. keepClear: a panel now covers this screen rect
 // (client pixels): the view pans so the selection is left of it
 export type Panel = { left: number; right: number; top: number; bottom: number };
-export type BoardApi = { addNode: (component: string) => void; connect: (source: string, target: string) => boolean; keepClear: (panel: Panel) => void };
+// select: replace the selection (C2b: [] when the Studio switches story); frame: show a world rect whole (a Studio scene)
+export type BoardApi = { addNode: (component: string) => void; connect: (source: string, target: string) => boolean; keepClear: (panel: Panel) => void; select: (ids: string[]) => void; frame: (r: Rect) => void };
 export const NODE_MIME = "application/x-archloom-component"; // V1's drag data: a component id
 const NODE_STYLE = { ...DEFAULT, rough: 0 as const };
 const REJECT = "Choose different nodes without an existing connection."; // V1's words
 
 // readOnly (an Archloom Viewer): look around and watch lessons play; no tool, edit, undo or text entry
+// inspector (C2b Creator Studio): the element the properties go to, beside the board instead of floating over it
+// (undefined: floating, as before); onSelection: the selected ids, whenever they change
 // authoring false (C1 Q4, the creator Studio): select, restyle (font, colours, fill, stroke, opacity), edit an object's
 // text, pan/zoom, undo/redo; no new shapes, move, resize, delete, duplicate or layer order (the internal flag restores them)
-export default function Whiteboard({ session, fonts, readOnly = false, design, authoring = true, ref: api }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean; design?: Design; authoring?: boolean; ref?: React.Ref<BoardApi> }) {
+export default function Whiteboard({ session, fonts, readOnly = false, design, authoring = true, inspector, onSelection, ref: api }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean; design?: Design; authoring?: boolean; inspector?: HTMLElement | null; onSelection?: (ids: string[]) => void; ref?: React.Ref<BoardApi> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef({ cam: { x: 450, y: 340, z: 0.8 } as Cam, follow: true, dirty: true });
   const ui = useRef<{ sel: string[]; marquee?: [Pt, Pt]; hidden?: string; ports?: boolean; handles?: boolean }>({ sel: [] }); // what the render loop draws on top
@@ -78,6 +82,8 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
   ui.current.handles = authoring; // resize handles only where resizing is allowed
   useEffect(() => { view.current.dirty = true; }, [sel, editing, tool]);
   useEffect(() => { if (!editable) { setSel([]); setEditing(undefined); drag.current = undefined; } }, [editable]); // the tutor took the pen
+  const selected$ = useRef(onSelection); selected$.current = onSelection;
+  useEffect(() => { selected$.current?.(sel); }, [sel]);
 
   // ---- render loop ----
   useEffect(() => {
@@ -207,6 +213,8 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
       const over = r.left + x2 + 16 - panel.left;
       if (over > 0 && r.left + x1 < panel.right && r.top + y1 < panel.bottom && r.top + y2 > panel.top) pan(-over, 0);
     },
+    select: (ids) => setSel(ids),
+    frame: (r) => { const [w, h] = size(); if (!w || !h) return; Object.assign(view.current.cam, fit(r, w, h)); view.current.follow = false; view.current.dirty = true; },
   }));
 
   function down(ev: React.PointerEvent) {
@@ -391,7 +399,9 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
             </div>)}
         {notice && <div className="tutor-drawing" role="status"><span>{notice}</span></div>}
       </div>
-      {open && editable && (!design || design.unified) && kinds.size > 0 && <Properties kinds={kinds} current={current} selected={sel.length} fonts={fonts} onStyle={restyle} onLayer={authoring ? layer : undefined} />}
+      {inspector === undefined
+        ? open && editable && (!design || design.unified) && kinds.size > 0 && <Properties kinds={kinds} current={current} selected={sel.length} fonts={fonts} onStyle={restyle} onLayer={authoring ? layer : undefined} />
+        : inspector && editable && selected.length > 0 && createPortal(<Properties kinds={kinds} current={current} selected={sel.length} fonts={fonts} onStyle={restyle} onLayer={authoring ? layer : undefined} />, inspector)}
       {editingEl && <TextBox el={editingEl} cell={editing!.cell} z={view.current.cam.z} at={toScreen} fonts={fonts} value={draft} onChange={setDraft} onDone={finishEditing} />}
       {open && <div className="tutor-zoom" role="toolbar" aria-label="View">
         <button onClick={() => zoomAt(1 / 1.2)} aria-label="Zoom out" title="Zoom out">−</button>
