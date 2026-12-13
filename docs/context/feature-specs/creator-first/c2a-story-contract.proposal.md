@@ -509,7 +509,9 @@ No cell writes a format-1 document over a format-2 row, and no cell drops data.
 ### 11.1 Migration (C2a-6; proposed text, **not created, not applied**)
 
 ```sql
--- prisma/migrations/<timestamp>_canvas_format_2/migration.sql
+-- prisma/migrations/20261214120000_canvas_format_2/migration.sql (created C2a.2; one explicit transaction)
+BEGIN;
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE "CanvasDocument"
   DROP CONSTRAINT "CanvasDocument_schemaVersion_check",
   ADD CONSTRAINT "CanvasDocument_schemaVersion_check" CHECK ("schemaVersion" IN (1, 2)),
@@ -530,8 +532,12 @@ ALTER TABLE "CanvasVersion"
       AND jsonb_typeof("document" -> 'format') IS NOT DISTINCT FROM 'number'
       AND ("document" -> 'format') IS NOT DISTINCT FROM to_jsonb("schemaVersion")
       AND jsonb_typeof("document" -> 'elements') IS NOT DISTINCT FROM 'array');
+COMMIT;
 ```
 
+- C2a.2 (rehearsed on disposable Postgres 17): Prisma 7.10 applies a migration file **without** a transaction; without
+  the explicit `BEGIN`/`COMMIT` a violating `CanvasVersion` row left `CanvasDocument` already changed. With it, a
+  failure changes nothing and recovery is: fix the row, `prisma migrate resolve --rolled-back`, deploy again.
 - `IS NOT DISTINCT FROM` makes a missing or `null` format **false**, closing the hole in F26. Executed on the
   expression (read-only `SELECT`): missing, `null`, `"1"`, `1.5`, format/schema mismatch and `3` are rejected; `1` with
   schema 1 and `2` with schema 2 pass; `1.0` passes (numerically 1, as today).
