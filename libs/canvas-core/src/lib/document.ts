@@ -18,10 +18,26 @@ export const CANVAS_LIMITS = {
   counter: 1e9, id: 64, key: 40, group: 128, color: 64, say: 4000, text: 12_000, string: 4000, d: 4000,
 } as const;
 
+// C2a.1: format 2 (c2a-story-contract.proposal.md revision 3) exists beside format 1. Format 1 stays what every
+// consumer reads and writes (CANVAS_FORMAT, parseCanvasDocument, upgradeCanvasDocument, serializeCanvasDocument are
+// unchanged and frozen); format 2 is reached only through the *2 functions below until C2a.3/C2a.4 switch persistence.
+export const CANVAS_FORMAT_2 = 2;
+// the keys `made` fingerprints, in its order
+export const MADE_KEYS = ["type", "x", "y", "w", "h", "points", "text", "size", "font", "bold", "center", "cells", "d", "tx", "ty", "s", "stroke", "fill", "width", "dash", "rough", "round", "opacity", "start", "end", "flow", "anim", "move", "enter", "component", "label", "startPort", "endPort"] as const;
+export type MadeKey = (typeof MADE_KEYS)[number];
+// style keys a recompile or restyle keeps when the user edited them (format 2)
+export const STYLE_KEYS = ["stroke", "fill", "width", "dash", "rough", "round", "opacity", "size", "font", "bold"] as const;
+export const SURFACE_KEYS = ["paper", "glow", "wash"] as const;
+export type SurfaceKey = (typeof SURFACE_KEYS)[number];
+
 // `of`: [lesson key, owner] marks an element the AI compiled; a third member "pic" marks a part of the card's own
-// picture (not its outline, tab or icon). Owner: an item id, `link:<from>><to>`, `footer` or `page<n>` (furniture)
-export type CanvasElement = El & { label?: string; startPort?: "in" | "out"; endPort?: "in" | "out"; of?: [string, string] | [string, string, "pic"]; made?: string };
-export type Frame = { id: string; lesson: string; x: number; y: number; w: number; h: number; title: string; paper?: string; glow?: string; wash?: string };
+// picture (not its outline, tab or icon). Owner: an item id, `link:<from>><to>`, `footer`, and for page furniture
+// `page<n>` (format 1) or `scene:<frameId>` (format 2). `edited` (format 2): the keys the user changed since the compiler
+// made it; `made` stays the fingerprint of the compiler's output
+export type CanvasElement = El & { label?: string; startPort?: "in" | "out"; endPort?: "in" | "out"; of?: [string, string] | [string, string, "pic"]; made?: string; edited?: MadeKey[] };
+// format 2 adds: durationMs (requested scene length, a floor), theme (per-key scene override of Lesson.theme, a compile
+// input the renderer never reads) and edited (surface keys the user set). The renderer reads only paper/glow/wash
+export type Frame = { id: string; lesson: string; x: number; y: number; w: number; h: number; title: string; paper?: string; glow?: string; wash?: string; durationMs?: number; theme?: Theme; edited?: SurfaceKey[] };
 export type LessonStep = { say: string; items: string[]; show: string[] };
 export type Lesson = {
   key: string; header: unknown; theme?: Theme; shape?: PageShape; held?: boolean;
@@ -32,10 +48,17 @@ export type Lesson = {
   next: number;       // this lesson's identity counter: ids `<key>:<n>` below it were issued once and never again
 };
 export type CanvasDocument = { format: 1; elements: CanvasElement[]; frames: Frame[]; lessons: Lesson[] };
+export type CanvasDocument2 = { format: 2; elements: CanvasElement[]; frames: Frame[]; lessons: Lesson[] };
+export type AnyCanvasDocument = CanvasDocument | CanvasDocument2;
 export type CanvasReason =
   | "INVALID_DOCUMENT" | "FORMAT_TOO_NEW" | "UNKNOWN_FIELD" | "UNSUPPORTED_KIND" | "INVALID_NUMBER" | "INVALID_TEXT"
   | "INVALID_PATH" | "LIMIT_EXCEEDED" | "DUPLICATE_ID" | "DANGLING_REFERENCE" | "INVALID_SEMANTICS" | "INVALID_CONNECTION";
 export type Parsed = { ok: true; document: CanvasDocument } | { ok: false; reason: CanvasReason; at: string };
+export type Parsed2 = { ok: true; document: CanvasDocument2 } | { ok: false; reason: CanvasReason; at: string };
+// upgrade 1 -> 2: a valid format-1 document whose ownership cannot be told apart is refused as such (never as invalid);
+// the format-1 document stays as it is, readable and playable by the format-1 path (contract rev 3, U5)
+export type Upgraded2 = Parsed2 | { ok: false; reason: "UPGRADE_AMBIGUOUS"; at: string };
+type Format = 1 | 2;
 
 export class CanvasDocumentError extends Error {
   constructor(readonly reason: CanvasReason, readonly at: string) { super(`${reason} at ${at}`); }
@@ -120,9 +143,17 @@ const KIND_SPEC: Record<string, [string[], string[]]> = { // required, permitted
   path: [["d", "tx", "ty", "s"], ["move"]], anim: [["anim"], []], node: [["component"], ["label"]],
 };
 // per kind: required keys and every key it may have (a Set, built once)
-const KIND = Object.fromEntries(Object.entries(KIND_SPEC).map(([k, [req, opt]]) => [k, [[...COMMON, ...req], new Set([...COMMON, ...req, ...COMMON_OPT, ...opt])] as const]));
+const kinds = (extra: string[]) => Object.fromEntries(Object.entries(KIND_SPEC).map(([k, [req, opt]]) => [k, [[...COMMON, ...req], new Set([...COMMON, ...req, ...COMMON_OPT, ...opt, ...extra])] as const]));
+const KIND: Record<Format, ReturnType<typeof kinds>> = { 1: kinds([]), 2: kinds(["edited"]) };
 // fixed key order of a stored element
-const ORDER = [...COMMON, "points", "text", "size", "font", "bold", "center", "cells", "d", "tx", "ty", "s", "group", "start", "end", "flow", "anim", "move", "enter", "component", "label", "startPort", "endPort", "of", "made"];
+const ORDER = [...COMMON, "points", "text", "size", "font", "bold", "center", "cells", "d", "tx", "ty", "s", "group", "start", "end", "flow", "anim", "move", "enter", "component", "label", "startPort", "endPort", "of", "made", "edited"];
+// a key list (format 2 `edited`): non-empty, strictly ascending (sorted, unique), every key from `set`
+function keyList(v: unknown, set: readonly string[], at: string): string[] {
+  must(Array.isArray(v) && v.length >= 1 && v.length <= set.length, "INVALID_SEMANTICS", at);
+  const a = v as unknown[];
+  must(a.every((k, i) => typeof k === "string" && set.includes(k) && (!i || (a[i - 1] as string) < k)), "INVALID_SEMANTICS", at);
+  return a as string[];
+}
 const COMPONENT_IDS = COMPONENTS.map((c) => c.id);
 const PATH = /^\s*[Mm][MmLlHhVvQqCcSsTtAaZz0-9eE.,\s+-]*$/;
 
@@ -165,23 +196,30 @@ const READ: Record<string, Reader> = {
   startPort: (x, at) => oneOf(x, ["in", "out"], at), endPort: (x, at) => oneOf(x, ["in", "out"], at),
   of: (x, at) => { const a = list(x, 3, at, 2); if (a.length === 3) oneOf(a[2], ["pic"], `${at}[2]`); return [ID(a[0], `${at}[0]`), text(a[1], CANVAS_LIMITS.id, `${at}[1]`), ...a.slice(2)]; },
   made: (x, at) => { must(typeof x === "string" && /^[0-9a-f]{8}$/.test(x), "INVALID_DOCUMENT", at); return x; },
+  edited: (x, at) => keyList(x, MADE_KEYS, at),
 };
-function element(v: unknown, at: string): CanvasElement {
+function element(v: unknown, at: string, f: Format): CanvasElement {
   must(isObj(v), "INVALID_DOCUMENT", at);
-  const type = oneOf((v as Obj).type, KINDS, `${at}.type`), [req, all] = KIND[type];
+  const type = oneOf((v as Obj).type, KINDS, `${at}.type`), [req, all] = KIND[f][type];
   const o = exact(v, req, all, at), e: Obj = {};
   for (const k of ORDER) if (own(o, k)) e[k] = READ[k](o[k], `${at}.${k}`, type);
+  if (e.edited) must(!!e.of && (e.edited as string[]).every((k) => e[k] !== undefined), "INVALID_SEMANTICS", `${at}.edited`); // only on what the compiler made, and only keys it has
   return e as CanvasElement;
 }
 
 // ---- frames and lessons ----
 export const LESSON_KEY = /^[A-Za-z0-9_-]{1,40}$/; // no ":" (it separates a key from its counter in ids)
-function frame(v: unknown, at: string): Frame {
-  const o = exact(v, ["id", "lesson", "x", "y", "w", "h", "title"], ["paper", "glow", "wash"], at), f = (k: string) => `${at}.${k}`;
-  return {
+export const DURATION_MS = { min: 1000, max: 120_000 } as const; // a scene's requested duration (format 2)
+function frame(v: unknown, at: string, fmt: Format): Frame {
+  const o = exact(v, ["id", "lesson", "x", "y", "w", "h", "title"], fmt === 2 ? ["paper", "glow", "wash", "durationMs", "theme", "edited"] : ["paper", "glow", "wash"], at), f = (k: string) => `${at}.${k}`;
+  const out: Frame = {
     id: ID(o.id, f("id")), lesson: ID(o.lesson, f("lesson")), x: num(o.x, f("x")), y: num(o.y, f("y")), w: num(o.w, f("w"), 1), h: num(o.h, f("h"), 1), title: text(o.title, CANVAS_LIMITS.string, f("title")),
     ...(own(o, "paper") && { paper: text(o.paper, CANVAS_LIMITS.color, f("paper")) }), ...(own(o, "glow") && { glow: text(o.glow, CANVAS_LIMITS.color, f("glow")) }), ...(own(o, "wash") && { wash: text(o.wash, CANVAS_LIMITS.color, f("wash")) }),
   };
+  if (own(o, "durationMs")) { const d = num(o.durationMs, f("durationMs"), DURATION_MS.min, DURATION_MS.max); must(Number.isInteger(d), "INVALID_NUMBER", f("durationMs")); out.durationMs = d; }
+  if (own(o, "theme")) { const t = theme(o.theme, f("theme")); must(Object.keys(t).length > 0, "INVALID_DOCUMENT", f("theme")); out.theme = t; } // absent = inherit; {} is not a second way to say it
+  if (own(o, "edited")) { const k = keyList(o.edited, SURFACE_KEYS, f("edited")); must(k.every((x) => out[x as SurfaceKey] !== undefined), "INVALID_SEMANTICS", f("edited")); out.edited = k as SurfaceKey[]; }
+  return out;
 }
 const HEX6 = /^#[0-9a-f]{6}$/i;
 function theme(v: unknown, at: string): Theme {
@@ -218,16 +256,27 @@ export function ownersOf(l: Lesson, pages: number): Set<string> {
   for (let p = 0; p < pages; p++) out.add(`page${p}`);
   return out;
 }
+// format 2: the same, with each scene's furniture owned by `scene:<frameId>` (frames of this lesson only)
+export function sceneOwnersOf(l: Lesson, frameIds: readonly string[]): Set<string> {
+  const out = new Set<string>(l.items.map(ownerOf).filter((o) => !/^page\d+$/.test(o) || Number(o.slice(4)) >= frameIds.length)); // V2: `page<n>` only as a legacy item owner, n >= the lesson's frame count (U5)
+  out.add("footer");
+  for (const id of frameIds) out.add(`scene:${id}`);
+  return out;
+}
+export const SCENE_OWNER = "scene:";
+const COUNTER_ID = /^([A-Za-z0-9_-]{1,40}):(\d+)$/;
 
 // cross-document rules: identities, references, semantics, counters and connections
-function relate(doc: CanvasDocument) {
+function relate(doc: AnyCanvasDocument) {
+  const two = doc.format === 2;
   const seen = new Set<string>(), byId = new Map<string, CanvasElement>();
   doc.elements.forEach((e, i) => { must(!seen.has(e.id), "DUPLICATE_ID", `elements[${i}].id`); seen.add(e.id); byId.set(e.id, e); });
   doc.frames.forEach((fr, i) => { must(!seen.has(fr.id), "DUPLICATE_ID", `frames[${i}].id`); seen.add(fr.id); });
-  const lessons = new Map<string, Lesson>(), pages = new Map<string, number>();
+  const lessons = new Map<string, Lesson>(), pages = new Map<string, string[]>();
   doc.lessons.forEach((l, i) => { must(!lessons.has(l.key), "DUPLICATE_ID", `lessons[${i}].key`); lessons.set(l.key, l); });
-  doc.frames.forEach((fr, i) => { must(lessons.has(fr.lesson), "DANGLING_REFERENCE", `frames[${i}].lesson`); pages.set(fr.lesson, (pages.get(fr.lesson) ?? 0) + 1); });
-  const owners = new Map([...lessons].map(([k, l]) => [k, ownersOf(l, pages.get(k) ?? 0)]));
+  doc.frames.forEach((fr, i) => { must(lessons.has(fr.lesson), "DANGLING_REFERENCE", `frames[${i}].lesson`); pages.set(fr.lesson, [...(pages.get(fr.lesson) ?? []), fr.id]); });
+  const owners = new Map([...lessons].map(([k, l]) => [k, two ? sceneOwnersOf(l, pages.get(k) ?? []) : ownersOf(l, pages.get(k)?.length ?? 0)]));
+  const furniture = (o: string) => (two ? o.startsWith(SCENE_OWNER) : /^page\d+$/.test(o));
   doc.elements.forEach((e, i) => {
     const at = `elements[${i}]`;
     for (const end of ["start", "end"] as const) { const to = e[end]; if (to !== undefined) must(to !== e.id && byId.has(to), "DANGLING_REFERENCE", `${at}.${end}`); }
@@ -246,11 +295,13 @@ function relate(doc: CanvasDocument) {
     l.intro.forEach((id, i) => reveal(id, `${at}.intro[${i}]`));
     l.steps.forEach((s, k) => {
       s.show.forEach((id, i) => reveal(id, `${at}.steps[${k}].show[${i}]`));
-      s.items.forEach((o, i) => must(!!owners.get(l.key)?.has(o) && !/^page\d+$/.test(o), "INVALID_SEMANTICS", `${at}.steps[${k}].items[${i}]`));
+      s.items.forEach((o, i) => must(!!owners.get(l.key)?.has(o) && !furniture(o), "INVALID_SEMANTICS", `${at}.steps[${k}].items[${i}]`));
     });
   }
-  // a compiler id `<key>:<n>` is below its lesson's counter (ids of removed lessons are opaque)
-  doc.elements.forEach((e, i) => { const m = /^([A-Za-z0-9_-]{1,40}):(\d+)$/.exec(e.id), l = m && lessons.get(m[1]); if (m && l) must(Number(m[2]) < l.next, "INVALID_DOCUMENT", `elements[${i}].id`); });
+  // a compiler id `<key>:<n>` is below its lesson's counter (ids of removed lessons are opaque); format 2: frames too
+  const below = (id: string, at: string) => { const m = COUNTER_ID.exec(id), l = m && lessons.get(m[1]); if (m && l) must(Number(m[2]) < l.next, "INVALID_DOCUMENT", at); };
+  doc.elements.forEach((e, i) => below(e.id, `elements[${i}].id`));
+  if (two) doc.frames.forEach((fr, i) => below(fr.id, `frames[${i}].id`));
   // architecture: arrows between two nodes follow the V1 connect rules (P1)
   const nodes = doc.elements.filter((e) => e.type === "node"), links = doc.elements.filter((e) => e.type === "arrow" && byId.get(e.start ?? "")?.type === "node" && byId.get(e.end ?? "")?.type === "node");
   must(nodes.length <= CANVAS_LIMITS.nodes && links.length <= CANVAS_LIMITS.connections, "LIMIT_EXCEEDED", "elements");
@@ -258,16 +309,18 @@ function relate(doc: CanvasDocument) {
   if (bad) fail("INVALID_CONNECTION", `elements[${doc.elements.findIndex((e) => e.id === bad.id)}]`);
 }
 
-function readDocument(value: unknown): CanvasDocument {
-  if (isObj(value) && typeof value.format === "number" && Number.isInteger(value.format) && value.format > CANVAS_FORMAT) fail("FORMAT_TOO_NEW", "format");
+function readDocument(value: unknown): CanvasDocument;
+function readDocument(value: unknown, f: 2): CanvasDocument2;
+function readDocument(value: unknown, f: Format = 1): AnyCanvasDocument {
+  if (isObj(value) && typeof value.format === "number" && Number.isInteger(value.format) && value.format > f) fail("FORMAT_TOO_NEW", "format");
   const o = exact(value, ["format", "elements", "frames", "lessons"], [], "document");
-  must(o.format === CANVAS_FORMAT, "INVALID_DOCUMENT", "format");
-  const doc: CanvasDocument = {
-    format: 1,
-    elements: list(o.elements, CANVAS_LIMITS.elements, "elements").map((e, i) => element(e, `elements[${i}]`)),
-    frames: list(o.frames, CANVAS_LIMITS.frames, "frames").map((x, i) => frame(x, `frames[${i}]`)),
+  must(o.format === f, "INVALID_DOCUMENT", "format");
+  const doc = {
+    format: f,
+    elements: list(o.elements, CANVAS_LIMITS.elements, "elements").map((e, i) => element(e, `elements[${i}]`, f)),
+    frames: list(o.frames, CANVAS_LIMITS.frames, "frames").map((x, i) => frame(x, `frames[${i}]`, f)),
     lessons: list(o.lessons, CANVAS_LIMITS.lessons, "lessons").map((x, i) => lesson(x, `lessons[${i}]`)),
-  };
+  } as AnyCanvasDocument;
   relate(doc);
   return doc;
 }
@@ -296,12 +349,60 @@ export function serializeCanvasDocument(doc: CanvasDocument): string {
   return out;
 }
 
+// ---- format 2 (C2a.1): read, upgrade from format 1, serialize. Not used for persistence until C2a.3/C2a.4 ----
+export function parseCanvasDocument2(value: unknown): Parsed2 {
+  try {
+    return { ok: true, document: readDocument(value, 2) };
+  } catch (err) {
+    if (err instanceof CanvasDocumentError) return { ok: false, reason: err.reason, at: err.at };
+    throw err;
+  }
+}
+// format 1 -> 2 on a document format 1 accepted (U1-U8): furniture `page<n>` becomes `scene:<id of the lesson's n-th frame
+// in frames[] order>` (the page filmOf plays it on); frame ids are kept verbatim; a frame id in counter form `<key>:<n>`
+// at or above its lesson's counter raises the counter to n + 1. No geometry is read; everything else is copied as is.
+// U5 (rev 3): an item named `page<n>` with n >= its lesson's frame count owns its elements alone (format 1 has no such
+// page): they keep the owner. With n < the frame count its elements and page n's furniture share one owner and cannot be
+// told apart: the upgrade is refused (UPGRADE_AMBIGUOUS at the item)
+function toFormat2(d: CanvasDocument): Obj | { at: string } {
+  const ids = new Map<string, string[]>();
+  for (const f of d.frames) ids.set(f.lesson, [...(ids.get(f.lesson) ?? []), f.id]);
+  for (const [i, l] of d.lessons.entries()) {
+    const k = ids.get(l.key)?.length ?? 0, j = l.items.findIndex((it) => it.type !== "link" && it.type !== "footer" && /^page\d+$/.test(it.id) && Number(it.id.slice(4)) < k);
+    if (j >= 0) return { at: `lessons[${i}].items[${j}]` };
+  }
+  const elements = d.elements.map((e) => {
+    const m = e.of && /^page(\d+)$/.exec(e.of[1]), frame = m && e.of && (ids.get(e.of[0]) ?? [])[Number(m[1])];
+    if (!m || !e.of || frame === undefined) return e; // no such page: a legacy item's own owner (U5)
+    const of = [...e.of] as NonNullable<CanvasElement["of"]>;
+    of[1] = `${SCENE_OWNER}${frame}`;
+    return { ...e, of };
+  });
+  const top = new Map<string, number>();
+  for (const f of d.frames) { const m = COUNTER_ID.exec(f.id); if (m) top.set(m[1], Math.max(top.get(m[1]) ?? -1, Number(m[2]))); }
+  const lessons = d.lessons.map((l) => { const t = top.get(l.key); return t !== undefined && t >= l.next ? { ...l, next: t + 1 } : l; });
+  return { format: 2, elements, frames: d.frames, lessons };
+}
+// any stored or received document as format 2: format 1 is read by the frozen format-1 reader, then upgraded; format 2 is
+// read as is; anything newer is FORMAT_TOO_NEW; anything the readers refuse stays refused (fail closed)
+export function upgradeToFormat2(value: unknown): Upgraded2 {
+  if (!isObj(value) || value.format !== 1) return parseCanvasDocument2(value);
+  const one = parseCanvasDocument(value);
+  if (!one.ok) { const r = one as Extract<Parsed, { ok: false }>; return { ok: false, reason: r.reason, at: r.at }; }
+  const two = toFormat2(one.document);
+  return "at" in two ? { ok: false, reason: "UPGRADE_AMBIGUOUS", at: two.at as string } : parseCanvasDocument2(two);
+}
+export function serializeCanvasDocument2(doc: CanvasDocument2): string {
+  const out = JSON.stringify(readDocument(doc, 2));
+  if (utf8Bytes(out) > CANVAS_LIMITS.bytes) throw new CanvasDocumentError("LIMIT_EXCEEDED", "document");
+  return out;
+}
+
 // ---- fingerprint (`made`): did the learner change what the compiler made? Change detection, not security ----
-const MADE = ["type", "x", "y", "w", "h", "points", "text", "size", "font", "bold", "center", "cells", "d", "tx", "ty", "s", "stroke", "fill", "width", "dash", "rough", "round", "opacity", "start", "end", "flow", "anim", "move", "enter", "component", "label", "startPort", "endPort"];
 const rounded = (v: unknown): unknown => (typeof v === "number" ? Math.round(v * 1000) / 1000 || 0 : Array.isArray(v) ? v.map(rounded) : isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rounded(x)])) : v);
 export function fingerprint(e: CanvasElement | El): string {
   const pick: Obj = {};
-  for (const k of MADE) if ((e as Obj)[k] !== undefined) pick[k] = (e as Obj)[k];
+  for (const k of MADE_KEYS) if ((e as Obj)[k] !== undefined) pick[k] = (e as Obj)[k];
   const s = JSON.stringify(canonical(rounded(pick)));
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }

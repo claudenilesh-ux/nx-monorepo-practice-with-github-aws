@@ -9,7 +9,7 @@
 // What it cannot prove: that an id issued before, absent now and submitted again names the same object as before. A
 // full-document save cannot tell a legitimate undo or restore from reuse; avoiding reuse stays the engine's rule (U1 §2,
 // U2 G4: ids issued from counters only, counters raised on every restore).
-import { CANVAS_LIMITS, type CanvasDocument } from "./document";
+import { CANVAS_LIMITS, type AnyCanvasDocument } from "./document";
 
 export type FloorEntry = [key: string, next: number, seen: number]; // seen: the revision that last held the lesson
 export type IdentityFloor = { v: 1; lessons: FloorEntry[] };
@@ -36,18 +36,30 @@ export function parseFloor(value: unknown): IdentityFloor | undefined {
 export const floorOf = (floor: IdentityFloor) => new Map(floor.lessons.map(([k, n]) => [k, n]));
 
 // may `next` replace `current` (the stored document, if any) under `floor`?
-export function checkIdentity(floor: IdentityFloor, current: CanvasDocument | undefined, next: CanvasDocument): { ok: true } | IdentityRefusal {
+// format 2 (C2a §8 G3-G4): an id of the stored revision also keeps whether it is a frame or an element, and a frame its
+// lesson. Format-1 documents are checked exactly as before
+export function checkIdentity(floor: IdentityFloor, current: AnyCanvasDocument | undefined, next: AnyCanvasDocument): { ok: true } | IdentityRefusal {
   const low = floorOf(floor);
   for (const [i, l] of next.lessons.entries()) if (l.next < (low.get(l.key) ?? 0)) return { ok: false, reason: "IDENTITY_REGRESSION", at: `lessons[${i}].next` };
   if (current) {
-    const kind = new Map(current.elements.map((e) => [e.id, e.type]));
+    const two = next.format === 2, frame = "\u0000frame"; // a frame's "kind" (never an element type)
+    const kind = new Map<string, string>(current.elements.map((e) => [e.id, e.type]));
+    if (two) for (const f of current.frames) kind.set(f.id, frame);
     for (const [i, e] of next.elements.entries()) { const k = kind.get(e.id); if (k !== undefined && k !== e.type) return { ok: false, reason: "IDENTITY_CONFLICT", at: `elements[${i}].type` }; }
+    if (two) {
+      const lesson = new Map(current.frames.map((f) => [f.id, f.lesson]));
+      for (const [i, f] of next.frames.entries()) {
+        const k = kind.get(f.id), l = lesson.get(f.id);
+        if (k !== undefined && k !== frame) return { ok: false, reason: "IDENTITY_CONFLICT", at: `frames[${i}].id` };
+        if (l !== undefined && l !== f.lesson) return { ok: false, reason: "IDENTITY_CONFLICT", at: `frames[${i}].lesson` };
+      }
+    }
   }
   return { ok: true };
 }
 
 // a restored document with every lesson's counter raised to the floor (its own ids stay valid: they are below it)
-export function raiseToFloor(doc: CanvasDocument, floor: IdentityFloor): CanvasDocument {
+export function raiseToFloor<D extends AnyCanvasDocument>(doc: D, floor: IdentityFloor): D {
   const low = floorOf(floor);
   if (!doc.lessons.some((l) => l.next < (low.get(l.key) ?? 0))) return doc;
   return { ...doc, lessons: doc.lessons.map((l) => { const n = low.get(l.key) ?? 0; return l.next < n ? { ...l, next: n } : l; }) };
@@ -55,7 +67,7 @@ export function raiseToFloor(doc: CanvasDocument, floor: IdentityFloor): CanvasD
 
 // the floor after `doc` is stored at `revision`. Bounded: past IDENTITY_LIMIT, the keys least recently held are
 // dropped, never one in the document or in `retained` (lesson keys of the project's versions, which can be restored)
-export function advanceFloor(floor: IdentityFloor, doc: CanvasDocument, revision: number, retained: ReadonlySet<string> = new Set()): IdentityFloor {
+export function advanceFloor(floor: IdentityFloor, doc: AnyCanvasDocument, revision: number, retained: ReadonlySet<string> = new Set()): IdentityFloor {
   const map = new Map(floor.lessons.map((e) => [e[0], e] as const));
   for (const l of doc.lessons) { const e = map.get(l.key); map.set(l.key, [l.key, Math.max(e?.[1] ?? 0, l.next), revision]); }
   let lessons = [...map.values()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)); // stable order: same input, same text

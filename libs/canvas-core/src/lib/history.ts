@@ -3,7 +3,7 @@
 // (100 entries and 32 MiB, past and redo entries together) is counted exactly over what the history retains: every
 // object and array is reference counted across retained entries, its size is added when the first entry retaining it
 // arrives and taken off when the last one goes (evicted, or a redo branch discarded). Spec: u2-*.spec.md §2.4, §7 G4.
-import { utf8Bytes, type CanvasDocument } from "./document";
+import { utf8Bytes, type AnyCanvasDocument, type CanvasDocument } from "./document";
 
 export const HISTORY_LIMITS = { entries: 100, bytes: 32 * 1024 * 1024 } as const;
 const SLOT = 8; // bytes counted per array slot
@@ -11,15 +11,15 @@ const SLOT = 8; // bytes counted per array slot
 const sizes = new WeakMap<object, number>(); // UTF-8 bytes of an object's JSON, once per object
 const sizeOf = (o: object) => { let n = sizes.get(o); if (n === undefined) sizes.set(o, (n = utf8Bytes(JSON.stringify(o)))); return n; };
 // what a snapshot retains: its arrays (8 bytes a slot) and the objects in them
-const partsOf = (d: CanvasDocument): [object, number][] => {
+const partsOf = (d: AnyCanvasDocument): [object, number][] => {
   const out: [object, number][] = [];
   for (const list of [d.elements, d.frames, d.lessons] as object[][]) { out.push([list, list.length * SLOT]); for (const o of list) out.push([o, -1]); }
   return out;
 };
 
-export class History {
-  private past: CanvasDocument[] = [];
-  private future: CanvasDocument[] = [];
+export class History<D extends AnyCanvasDocument = CanvasDocument> { // D: format 2 snapshots keep ids and `edited` as they are
+  private past: D[] = [];
+  private future: D[] = [];
   private held = new Map<object, number>(); // retained object -> number of retained snapshots holding it
   bytes = 0;
 
@@ -28,11 +28,11 @@ export class History {
   get entries() { return this.past.length + this.future.length; }
   get canUndo() { return this.past.length > 0; }
   get canRedo() { return this.future.length > 0; }
-  get last(): CanvasDocument | undefined { return this.past[this.past.length - 1]; }
+  get last(): D | undefined { return this.past[this.past.length - 1]; }
   // every snapshot retained, oldest first (keys and ids in them are never issued again)
-  get snapshots(): readonly CanvasDocument[] { return [...this.past, ...[...this.future].reverse()]; }
+  get snapshots(): readonly D[] { return [...this.past, ...[...this.future].reverse()]; }
 
-  private keep(d: CanvasDocument) {
+  private keep(d: D) {
     const seen = new Set<object>(); // an object twice in one snapshot is still one object
     for (const [o, n] of partsOf(d)) {
       if (seen.has(o)) continue;
@@ -42,7 +42,7 @@ export class History {
       this.held.set(o, c + 1);
     }
   }
-  private release(d: CanvasDocument) {
+  private release(d: D) {
     const seen = new Set<object>();
     for (const [o, n] of partsOf(d)) {
       if (seen.has(o)) continue;
@@ -59,7 +59,7 @@ export class History {
   }
 
   // `before` is the document as it was before a change: undo returns to it. A new change discards the redo branch
-  push(before: CanvasDocument) {
+  push(before: D) {
     for (const d of this.future) this.release(d);
     this.future = [];
     this.past.push(before); this.keep(before);
@@ -67,7 +67,7 @@ export class History {
   }
   // the newest entry is dropped unused (a change that turned out to change nothing)
   drop() { const d = this.past.pop(); if (d) this.release(d); }
-  undo(current: CanvasDocument): CanvasDocument | undefined {
+  undo(current: D): D | undefined {
     const prev = this.past.pop();
     if (!prev) return undefined;
     this.release(prev);
@@ -75,7 +75,7 @@ export class History {
     this.trim();
     return prev;
   }
-  redo(current: CanvasDocument): CanvasDocument | undefined {
+  redo(current: D): D | undefined {
     const next = this.future.pop();
     if (!next) return undefined;
     this.release(next);
