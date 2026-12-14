@@ -421,3 +421,24 @@ test("C3.2 review 5: a heading with a repeated word keeps its ids and edits when
 test("C3.2 review 5: new heading words on a member's own paper must still read (R9)", () => {
   refused(plan([{ op: "setText", item: OWN[1], field: "head", text: "Pollen rides along" }], { scenes: [S[1]] }), "LOW_CONTRAST", LIGHTENED());
 });
+
+// ---- Codex review round 6 (PR 65 head 287d35d) ----
+test("C3.2 review 6: a scene theme whose ink would vanish on the paper is refused (R9)", () => {
+  const d = story("wb", SAMPLES.whiteboard as Board), f = d.frames[0];
+  const r = applyOps(d, { v: 1, base: { ...B, story: "wb" }, scope: { scenes: [f.id] }, ops: [{ op: "setSceneTheme", scene: f.id, theme: { ink: "#ffffff" } }], summary: "t" });
+  assert.equal((r as { reason?: string }).reason, "LOW_CONTRAST", JSON.stringify(r).slice(0, 200));
+});
+
+test("C3.2 review 6: a member's arrow bound to a repeated heading word is never detached (the structural edit is refused)", () => {
+  const b = structuredClone(SAMPLES.creative) as Board & { steps: { add?: Rec[] }[] };
+  const sc = b.steps.flatMap((s) => s.add ?? []).filter((x) => x.type === "scene")[2];
+  sc.head = "Bees help Bees";
+  const d = story("cr", b), s = d.frames.map((f) => f.id), word = d.elements.find((e) => e.of?.[1] === sc.id && e.text === "Bees") as CanvasElement, f = d.frames[2];
+  const arrow = { ...word, id: "learner-arrow", type: "arrow" as const, x: f.x + 20, y: f.y + 300, w: 80, h: 0, points: [[0, 0], [80, 0]], start: word.id, stroke: "#111827" } as CanvasElement & Rec;
+  for (const k of ["of", "edited", "text", "size", "font", "bold", "center", "group", "made", "enter"]) delete arrow[k];
+  d.elements.push(arrow);
+  assert.ok(parseCanvasDocument2(d).ok, JSON.stringify(parseCanvasDocument2(d)));
+  // the compiler cannot pair the repeated word, so the arrow would be detached: the edit is refused whole, the arrow untouched
+  // (known limitation, fail closed: C3.5 evidence)
+  for (const p of [plan([{ op: "insertScene", after: null, step: INSERT }]), plan([{ op: "moveScene", scene: s[2], before: s[0] }])]) refused(p, "SCOPE_WIDENS", d);
+});
