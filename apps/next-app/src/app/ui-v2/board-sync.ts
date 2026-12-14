@@ -62,6 +62,7 @@ export class DocumentSync {
   /** U5 G3: while held (a restore is being committed), nothing is sent. */
   private held = false;
   private idleWaiters: (() => void)[] = [];
+  private quietWaiters: (() => void)[] = [];
   state: BoardState = { status: 'idle', unsafe: false };
 
   constructor(private readonly options: SyncOptions) {
@@ -77,6 +78,7 @@ export class DocumentSync {
       this.pending = null;
       this.options.onDraft?.(null);
       if (this.state.unsafe) this.set({ status: 'saved', unsafe: false });
+      else this.settleQuiet();
       return;
     }
     if (text === this.pending) return;
@@ -131,11 +133,54 @@ export class DocumentSync {
     if (this.pending !== null || this.inDoubt) this.arm(AUTOSAVE_MS);
   }
 
-  private set(state: BoardState) { this.state = state; this.options.onChange(); }
+  /**
+   * C3 §4.6: what the server last confirmed (revision and text from the same answer), or why that is not settled now:
+   * queued, in flight or held (SAVING), in doubt, or an open conflict, rejection or error.
+   */
+  view(): { ok: true; revision: number; text: string | null } | { ok: false; reason: 'SAVING' | 'IN_DOUBT' | 'CONFLICT' | 'REJECTED' | 'ERROR' } {
+    const { status } = this.state;
+    if (this.stopped) return { ok: false, reason: 'ERROR' };
+    if (status === 'conflict') return { ok: false, reason: 'CONFLICT' };
+    if (status === 'rejected') return { ok: false, reason: 'REJECTED' };
+    if (this.flying || this.held || (this.pending !== null && status !== 'error')) return { ok: false, reason: 'SAVING' };
+    if (this.inDoubt) return { ok: false, reason: 'IN_DOUBT' };
+    if (status === 'error') return { ok: false, reason: 'ERROR' };
+    return { ok: true, revision: this.revision, text: this.saved };
+  }
+
+  /** C3 §4.6: send what is queued now instead of after the 1.5 s debounce. Never in a conflict, rejection, error backoff or hold. */
+  flushNow(): void {
+    const { status } = this.state;
+    if (this.held || status === 'conflict' || status === 'rejected' || status === 'error' || (this.pending === null && !this.inDoubt)) return;
+    clearTimeout(this.timer);
+    void this.flush();
+  }
+
+  /**
+   * C3 §4.6: resolves once nothing is queued, in flight or in doubt, or a conflict or rejection (or a stop) answered it;
+   * an error keeps waiting for its resend. With a timeout it resolves then too (the caller reads view()).
+   */
+  quiet(timeoutMs?: number): Promise<void> {
+    if (this.isQuiet()) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = () => { clearTimeout(timer); resolve(); };
+      const timer = timeoutMs === undefined ? undefined : setTimeout(() => { this.quietWaiters = this.quietWaiters.filter((w) => w !== done); resolve(); }, timeoutMs);
+      this.quietWaiters.push(done);
+    });
+  }
+
+  private isQuiet(): boolean {
+    const { status } = this.state;
+    return this.stopped || (!this.flying && ((this.pending === null && !this.inDoubt) || status === 'conflict' || status === 'rejected'));
+  }
+
+  private settleQuiet() { if (!this.quietWaiters.length || !this.isQuiet()) return; const waiters = this.quietWaiters; this.quietWaiters = []; for (const done of waiters) done(); }
+
+  private set(state: BoardState) { this.state = state; this.options.onChange(); this.settleQuiet(); }
 
   private arm(ms: number) { clearTimeout(this.timer); if (!this.held) this.timer = setTimeout(() => void this.flush(), ms); }
 
-  private wake() { const waiters = this.idleWaiters; this.idleWaiters = []; for (const resolve of waiters) resolve(); }
+  private wake() { const waiters = this.idleWaiters; this.idleWaiters = []; for (const resolve of waiters) resolve(); this.settleQuiet(); }
 
   private async flush(): Promise<void> {
     if (this.stopped || this.flying || this.held) return;

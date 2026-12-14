@@ -22,7 +22,7 @@ let mockChat: { disabled?: string };
 const mockStop = jest.fn();
 const mockRehearse = jest.fn();
 jest.mock('@nx-learning/canvas-web', () => {
-  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: (on: boolean) => mockRehearse(on), busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }) };
+  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: (on: boolean) => mockRehearse(on), busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: () => undefined, cancelStaged: () => undefined, editLocked: false }; // C3.4 seams
   return {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,

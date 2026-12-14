@@ -5,7 +5,10 @@
 // Spec: docs/context/feature-specs/v2.03c-unified-canvas/u2-engine-on-document.spec.md (§2, §7 G1-G5).
 import { startBoard, ownerOf, type Item } from "./board";
 import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesson2, sameScenes, scriptOf, unedited, type LessonSource } from "./compile";
-import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
+import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
+import { sceneOf, type Base as EditBase, type EditPlan } from "./edit-plan";
+import { scopeGuard, type Authorised } from "./guard";
+import { applyOps, type OpsReport } from "./ops";
 import { detachEnds, fromShot, move, type El } from "./elements";
 import { History } from "./history";
 import { loadMemory, recallIcon, rememberIcon } from "./memory";
@@ -53,6 +56,29 @@ const pageOf = (f: Frame): Page => { let p = pages.get(f); if (!p) pages.set(f, 
 
 export type CanvasOptions = Options & { now?: () => number }; // now: seconds on the Whiteboard's clock (Play times)
 
+// ---- C3.4: settled staging, revalidation and one logical save (03-c3-structured-ai-editing.spec.md rev 3, §4.6, §4.7) ----
+export type SyncReason = "SAVING" | "IN_DOUBT" | "CONFLICT" | "REJECTED" | "ERROR";
+/** The canvas DocumentSync as the session sees it: what the server last confirmed, or why that is not known now. */
+export type SyncView = { ok: true; revision: number; text: string | null } | { ok: false; reason: SyncReason };
+/** What the page tells the session for AI edits (it owns the sync, the route, the draft offer and the G5 role check). */
+export interface EditHost {
+  sync: { view(): SyncView; flushNow(): void; quiet(timeoutMs?: number): Promise<void> };
+  identity(): { projectId: string; user: string };
+  writable(): boolean;        // the route is a writable canvas
+  draftPending(): boolean;    // a draft offer (B7) is unresolved
+  access(): Promise<boolean>; // V-b: the existing focus revalidation, still Owner/Editor on a writable canvas
+}
+export type Applied = { ok: true; saved: true; revision: number } | { ok: true; saved: false; reason: SyncReason };
+export type SettleReason = SyncReason | "DRAFT_PENDING" | "GENERATING" | "READ_ONLY" | "STAGED";
+export type Settled = { ok: true; base: Omit<EditBase, "story"> } | { ok: false; reason: SettleReason };
+export type Pre = { target: string; property: string; value: unknown };
+export type Staged = { plan: EditPlan; authorised: Authorised; base: EditBase & { epoch: number }; preview: CanvasDocument2; report: OpsReport; lossDigest: string; pre: Pre[] };
+export type StageState = "none" | "staged" | "stale" | "applying";
+type Built = { ok: true; preview: CanvasDocument2; report: OpsReport; pre: Pre[] } | { ok: false; reason: string; at?: string };
+type Stage = { staged: Staged; doc: AnyCanvasDocument; user: string; stale?: true };
+const sha256 = async (text: string) => [...new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+const SETTLE_MS = 5000;
+
 export class CanvasSession extends Session {
   doc: AnyCanvasDocument = EMPTY_DOCUMENT;
   readonly history = new History<AnyCanvasDocument>();
@@ -75,6 +101,11 @@ export class CanvasSession extends Session {
   private saveTimer?: ReturnType<typeof setTimeout>;
   private reported = new Set<string>();
   private now: () => number;
+  private editHost?: EditHost;
+  private planning?: { base: Omit<EditBase, "story">; epoch: number; doc: AnyCanvasDocument }; // captured by settle()
+  private stagedEdit?: Stage;
+  private applying = false;
+  private stageSeq = 0; // every stage gets its own confirmation digest
 
   constructor(opts: CanvasOptions) {
     super(opts);
@@ -113,8 +144,8 @@ export class CanvasSession extends Session {
   // ---- history (one for human and AI changes) ----
   checkpoint() { this.pending = this.doc; }
   discard() { if (this.checked && this.history.last === this.checked) this.history.drop(); this.checked = undefined; }
-  undo() { const d = this.history.undo(this.doc); if (d) this.restore(d); return !!d; }
-  redo() { const d = this.history.redo(this.doc); if (d) this.restore(d); return !!d; }
+  undo() { if (this.applying) return false; const d = this.history.undo(this.doc); if (d) this.restore(d); return !!d; }
+  redo() { if (this.applying) return false; const d = this.history.redo(this.doc); if (d) this.restore(d); return !!d; }
 
   // ---- scene: a projection of the document (no copies), plus the preview being streamed ----
   scene(): Scene {
@@ -146,6 +177,7 @@ export class CanvasSession extends Session {
 
   // ---- edits: the Whiteboard's whole list, normalized once here to the U1 §3 rules ----
   edit(els: El[]) {
+    if (this.stagedEdit || this.applying) return; // C3.4: the board is read-only while a preview is staged or applied
     const prev = this.doc, before = new Map(prev.elements.map((e) => [e.id, e])), shown = new Set(this.scene().els.map((e) => e.id));
     const given = els.filter((e) => before.has(e.id) || !this.preview || !e.id.startsWith(`${this.preview.key}p`)) as CanvasElement[]; // the preview is not the learner's
     const ids = new Set(given.map((e) => e.id)), kept = prev.elements.filter((e) => !shown.has(e.id) && !ids.has(e.id)); // held lessons: not on screen, kept as they are
@@ -395,7 +427,7 @@ export class CanvasSession extends Session {
   }
   get saveBlocked() { return this.blocked.canvas; }
   protected save() {
-    clearTimeout(this.saveTimer);
+    clearTimeout(this.saveTimer); this.saveTimer = undefined;
     const { store, storeKey = "tutor" } = this.opts;
     if (!store) return;
     const write = (key: string, value: string) => {
@@ -410,4 +442,167 @@ export class CanvasSession extends Session {
     this.reported.delete("canvas-invalid");
     write(`${storeKey}.canvas`, text);
   }
+
+  // ---- C3.4: settled staging (§4.6, §4.7). The host attaches its sync; without it nothing is ever settled ----
+  attachEdits(host: EditHost | undefined) { this.editHost = host; }
+  get stageState(): StageState { return this.applying ? "applying" : !this.stagedEdit ? "none" : this.isStale(this.stagedEdit) ? "stale" : "staged"; }
+  get staged(): Staged | undefined { return this.stagedEdit?.staged; }
+  /** Read-only board: a preview is staged (or stale) or being applied. */
+  get editLocked() { return !!this.stagedEdit || this.applying; }
+
+  /** Planning: a settled document and its base (one server confirmation). Nothing is sent or discarded when unsettled. */
+  async settle(timeoutMs = SETTLE_MS): Promise<Settled> {
+    const r = await this.settledFor(timeoutMs);
+    this.planning = r.ok ? { base: r.base, epoch: r.epoch, doc: r.doc } : undefined;
+    return r.ok ? { ok: true, base: r.base } : r;
+  }
+  // own: the stage being applied or revalidated is not "another stage" (Apply is never refused for its own stage)
+  private async settledFor(timeoutMs: number, own?: Stage): Promise<(Settled & { ok: false }) | { ok: true; base: Omit<EditBase, "story">; epoch: number; doc: AnyCanvasDocument }> {
+    const h = this.editHost;
+    const blocked = (): SettleReason | undefined => !h || !h.writable() || this.blocked.canvas ? "READ_ONLY" : this.generating || this.busy ? "GENERATING"
+      : h.draftPending() ? "DRAFT_PENDING" : this.stagedEdit && this.stagedEdit !== own ? "STAGED" : this.applying ? "SAVING" : undefined;
+    const early = blocked();
+    if (early || !h) return { ok: false, reason: early ?? "READ_ONLY" };
+    if (this.saveTimer) this.save(); // the queued 400 ms store write goes now
+    h.sync.flushNow();               // and the 1.5 s autosave does not wait
+    await h.sync.quiet(timeoutMs);
+    const late = blocked();
+    if (late) return { ok: false, reason: late };
+    const v = h.sync.view();
+    if (v.ok === false) return v;
+    const doc = this.doc, epoch = this.epoch;
+    let text: string;
+    try { text = serializeAnyCanvasDocument(doc); } catch { return { ok: false, reason: "ERROR" }; }
+    if (v.text === null || text !== v.text) return { ok: false, reason: "SAVING" }; // an edit not yet confirmed
+    // revision and hash from the same confirmation: a newer revision is never attached to an older document
+    return { ok: true, base: { projectId: h.identity().projectId, revision: v.revision, documentHash: await sha256(v.text) }, epoch, doc };
+  }
+  private isStale(s: Stage) {
+    if (s.stale || s.staged.base.epoch !== this.epoch || s.doc !== this.doc) return true;
+    const v = this.editHost?.sync.view();
+    return !!v?.ok && v.revision !== s.staged.base.revision;
+  }
+  // applyOps on the current document, then the independent guard; `pre` records every property the result depends on
+  private build(doc: AnyCanvasDocument, plan: EditPlan, authorised: Authorised): Built {
+    const r = applyOps(doc, plan);
+    if (r.ok === false) return r;
+    const before = doc as CanvasDocument2, g = scopeGuard(before, r.document, authorised);
+    if (g.ok === false) return g;
+    const { ok: _ok, document: preview, ...report } = r, pre: Pre[] = [];
+    const add = (target: string, a: object | undefined, b: object | undefined) => {
+      for (const k of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) pre.push({ target, property: k, value: (a as Obj | undefined)?.[k] ?? null });
+    };
+    for (const id of report.changed.elements) { const a = before.elements.find((e) => e.id === id); if (a) add(id, a, preview.elements.find((e) => e.id === id)); }
+    for (const id of report.changed.scenes) add(id, before.frames.find((f) => f.id === id), preview.frames.find((f) => f.id === id));
+    const key = plan.base.story, la = before.lessons.find((l) => l.key === key), lb = preview.lessons.find((l) => l.key === key);
+    for (const k of ["items", "steps", "theme"] as const) if (la && json(la[k]) !== json(lb?.[k])) pre.push({ target: key, property: k, value: la[k] ?? null }); // meaning ops read the source
+    return { ok: true, preview, report, pre };
+  }
+  private async staging(doc: AnyCanvasDocument, plan: EditPlan, authorised: Authorised): Promise<{ ok: true; staged: Staged } | { ok: false; reason: string; at?: string }> {
+    const b = this.build(doc, plan, authorised);
+    if (b.ok === false) return b;
+    let text: string;
+    try { text = serializeAnyCanvasDocument(b.preview); } catch { return { ok: false, reason: "INVALID_RESULT" }; }
+    // CR-4 + coordinator 2026-12-14: a confirmation binds to this exact stage (losses, base, preview), so any new stage
+    // (revalidation included) voids it even when its losses read the same
+    const digest = await sha256(JSON.stringify(canonical({ losses: b.report.losses, base: plan.base, preview: await sha256(text), stage: ++this.stageSeq })));
+    return { ok: true, staged: { plan, authorised, base: { ...plan.base, epoch: this.epoch }, preview: b.preview, report: b.report, lossDigest: digest, pre: b.pre } };
+  }
+
+  /** Planning → Staged: only for the base settle() captured, on the same document; a late or cancelled answer is dropped. */
+  async stageOps(plan: EditPlan, authorised: Authorised): Promise<{ ok: true; staged: Staged } | { ok: false; reason: string; at?: string }> {
+    const p = this.planning, h = this.editHost;
+    if (!p || !h) return { ok: false, reason: "NOT_PLANNING" };
+    const same = () => this.planning === p && p.epoch === this.epoch && p.doc === this.doc;
+    if (!same()) { this.planning = undefined; return { ok: false, reason: "STALE" }; }
+    const b = plan.base;
+    if (b.projectId !== p.base.projectId || b.revision !== p.base.revision || b.documentHash !== p.base.documentHash) return { ok: false, reason: "BASE_MISMATCH" };
+    if (authorised.projectId !== b.projectId || authorised.story !== b.story) return { ok: false, reason: "OUT_OF_SCOPE" };
+    const r = await this.staging(this.doc, plan, authorised);
+    if (!same()) { if (this.planning === p) this.planning = undefined; return { ok: false, reason: "STALE" }; }
+    this.planning = undefined;
+    if (r.ok === false) return r;
+    this.stagedEdit = { staged: r.staged, doc: this.doc, user: h.identity().user };
+    this.changed(false);
+    return r;
+  }
+
+  /**
+   * Staged → Saving: settled again on exactly the staged base, then one history entry and one logical save. `ok` means
+   * applied on this board; `saved` says whether the server confirmed it. A 409 or a rejection is applied but never saved.
+   */
+  async applyStaged(confirm?: string): Promise<Applied | { ok: false; reason: "STALE" | "NOTHING_STAGED" | "CONFIRMATION_REQUIRED" | "NOT_SETTLED" }> {
+    const s = this.stagedEdit, h = this.editHost;
+    if (!s || !h || this.applying) return { ok: false, reason: "NOTHING_STAGED" };
+    if (this.isStale(s)) { s.stale = true; return { ok: false, reason: "STALE" }; }
+    if (s.staged.report.losses.length && confirm !== s.staged.lossDigest) return { ok: false, reason: "CONFIRMATION_REQUIRED" };
+    const r = await this.settledFor(SETTLE_MS, s);
+    if (this.stagedEdit !== s) return { ok: false, reason: "NOTHING_STAGED" }; // cancelled meanwhile
+    if (r.ok === false) return { ok: false, reason: "NOT_SETTLED" };
+    const base = s.staged.base;
+    if (r.base.revision !== base.revision || r.base.documentHash !== base.documentHash || r.doc !== s.doc || r.epoch !== base.epoch || this.doc !== s.doc) { s.stale = true; return { ok: false, reason: "STALE" }; }
+    this.stagedEdit = undefined; this.applying = true;
+    try {
+      this.commit(share(this.doc, s.staged.preview)); // one history entry
+      this.save(); h.sync.flushNow();                 // one content text, one operationId, sent now
+      await h.sync.quiet();                           // read-only until 200 or 409 (in-doubt resends are the same save)
+    } finally { this.applying = false; this.changed(false); }
+    const v = h.sync.view(); // a local apply is not a save: only the server's own confirmation is
+    return "reason" in v ? { ok: true, saved: false, reason: v.reason } : { ok: true, saved: true, revision: v.revision };
+  }
+
+  /** Stale → Staged (V-a..V-f) or → Idle. The old plan is never re-run on changed values. */
+  async revalidate(): Promise<{ ok: true; staged: Staged } | { ok: false; reason: string; at?: string }> {
+    const s = this.stagedEdit, h = this.editHost;
+    if (!s || !h || this.applying) return { ok: false, reason: "NOTHING_STAGED" };
+    const { plan, authorised } = s.staged, key = plan.base.story;
+    const drop = (reason: string) => { if (this.stagedEdit === s) { this.stagedEdit = undefined; this.changed(false); } return { ok: false as const, reason }; };
+    const who = h.identity();
+    if (who.projectId !== plan.base.projectId || who.user !== s.user || !this.doc.lessons.some((l) => l.key === key)) return drop("IDENTITY_CHANGED"); // V-a
+    if (!(await h.access())) return drop("ACCESS_LOST"); // V-b
+    if (this.stagedEdit !== s) return { ok: false, reason: "NOTHING_STAGED" };
+    const r = await this.settledFor(SETTLE_MS, s); // V-c
+    if (this.stagedEdit !== s) return { ok: false, reason: "NOTHING_STAGED" };
+    if (r.ok === false) return { ok: false, reason: "NOT_SETTLED" };
+    if (r.doc.format !== 2) return drop("IDENTITY_CHANGED");
+    const where = this.targetsMoved(r.doc, plan, authorised); // V-d
+    if (where) return drop(where);
+    if (s.staged.pre.some((p) => !this.holds(r.doc as CanvasDocument2, key, p))) return drop("VALUES_CHANGED"); // V-e
+    const next = await this.staging(r.doc, { ...plan, base: { ...plan.base, revision: r.base.revision, documentHash: r.base.documentHash } }, authorised); // V-f
+    if (this.stagedEdit !== s) return { ok: false, reason: "NOTHING_STAGED" };
+    if (next.ok === false) return drop(next.reason);
+    if (r.doc !== this.doc || r.epoch !== this.epoch) return { ok: false, reason: "NOT_SETTLED" }; // changed while checking: still stale
+    this.stagedEdit = { staged: next.staged, doc: r.doc, user: who.user }; // a new digest: an earlier confirmation is void
+    this.changed(false);
+    return next;
+  }
+  // V-d: every target still exists in the story and lies inside the scope captured at submit
+  private targetsMoved(doc: CanvasDocument2, plan: EditPlan, a: Authorised): "TARGET_GONE" | "OUT_OF_SCOPE" | undefined {
+    const key = plan.base.story, frames = doc.frames.filter((f) => f.lesson === key), story = "story" in a.scope;
+    const scenes = story ? undefined : new Set((a.scope as { scenes: string[] }).scenes), picked = !story && "elements" in a.scope && a.scope.elements ? new Set(a.scope.elements) : undefined;
+    const ids = new Set<string>(), sceneIds = new Set<string>(scenes), items = new Set<string>();
+    for (const op of plan.ops) {
+      if ("target" in op) { if ("scene" in op.target) sceneIds.add(op.target.scene); else op.target.elements.forEach((id) => ids.add(id)); }
+      if ("scene" in op) sceneIds.add(op.scene);
+      if (op.op === "setText") items.add(op.item);
+    }
+    picked?.forEach((id) => ids.add(id));
+    for (const id of sceneIds) { if (!frames.some((f) => f.id === id)) return "TARGET_GONE"; if (scenes && !scenes.has(id)) return "OUT_OF_SCOPE"; }
+    for (const id of ids) {
+      const e = doc.elements.find((x) => x.id === id);
+      if (!e || e.of?.[0] !== key) return "TARGET_GONE";
+      const at = sceneOf(e, frames);
+      if (!at || (scenes && !scenes.has(at)) || (picked && !picked.has(id))) return "OUT_OF_SCOPE";
+    }
+    const l = doc.lessons.find((x) => x.key === key);
+    for (const o of items) if (!l?.items.some((i) => ownerOf(i) === o)) return "TARGET_GONE";
+    return undefined;
+  }
+  // V-e: one recorded value still holds (elements, then frames, then the story entry; ids are unique per document)
+  private holds(doc: CanvasDocument2, key: string, p: Pre): boolean {
+    const t = (doc.elements.find((e) => e.id === p.target) ?? doc.frames.find((f) => f.id === p.target) ?? (p.target === key ? doc.lessons.find((l) => l.key === key) : undefined)) as Obj | undefined;
+    return !!t && json(t[p.property] ?? null) === json(p.value);
+  }
+  /** Staged, Stale or Planning → Idle. Nothing was written, so nothing is sent. */
+  cancelStaged() { this.planning = undefined; if (this.stagedEdit) { this.stagedEdit = undefined; this.changed(false); } }
 }
