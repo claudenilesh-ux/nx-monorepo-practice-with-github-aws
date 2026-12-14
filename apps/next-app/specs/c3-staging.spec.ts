@@ -517,6 +517,14 @@ describe('C3.4 review 3 (Codex PR 66 head 954b437)', () => {
     await remote(w, (d) => { d.elements = d.elements.map((e) => (heads.has(e.id) ? { ...e, edited: [...new Set([...(e.edited ?? []), 'stroke' as const])].sort() } : e)); });
     expect((await w.s.revalidate() as { reason?: string }).reason).toBe('VALUES_CHANGED');
   });
+  it('a staged scene removal is dropped when an override was added elsewhere at the same value (round 9)', async () => {
+    const w = await world(), r = await w.s.settle();
+    if (r.ok === false) throw new Error(r.reason);
+    const plan: EditPlan = { v: 1, base: { ...r.base, story: 'cr' }, scope: { story: true }, ops: [{ op: 'removeScene', scene: S[1] }], summary: 'remove' }, st = await w.s.stageOps(plan, auth(plan));
+    if (st.ok === false) throw new Error(st.reason);
+    await remote(w, (d) => { d.frames[1] = { ...d.frames[1], edited: ['paper'] }; });
+    expect((await w.s.revalidate() as { reason?: string }).reason).toBe('VALUES_CHANGED');
+  });
   it('a story that finishes while an AI edit is open never lands', async () => {
     const w = await world();
     await staged(w, 'make the heading red', one(1));
