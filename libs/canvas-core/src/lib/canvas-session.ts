@@ -501,8 +501,8 @@ export class CanvasSession extends Session {
         }
         if (!changedOnly || json(was) !== json(now)) {
           pre.push({ target, property: k, value: was });
-          // a recompile keeps a member's override (compile.ts reconcile): whether this key was overridden is read too
-          if (b && k !== "made") pre.push({ target, property: `edited:${k}`, value: (((a as Obj | undefined)?.edited ?? []) as string[]).includes(k) });
+          // a recompile keeps a member's override (compile.ts reconcile), and a removal deletes one: whether this key was overridden is read too
+          if (k !== "made") pre.push({ target, property: `edited:${k}`, value: (((a as Obj | undefined)?.edited ?? []) as string[]).includes(k) });
         }
       }
     };
