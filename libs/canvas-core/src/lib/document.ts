@@ -397,6 +397,12 @@ export function serializeCanvasDocument2(doc: CanvasDocument2): string {
   if (utf8Bytes(out) > CANVAS_LIMITS.bytes) throw new CanvasDocumentError("LIMIT_EXCEEDED", "document");
   return out;
 }
+// C2a.4 (dual-format client): a document read in its own format, never converted. Format 2 by the format-2 reader;
+// anything else by the format-1 path (format 1, or refused: newer formats are FORMAT_TOO_NEW)
+export const parseAnyCanvasDocument = (value: unknown): Parsed | Parsed2 =>
+  isObj(value) && value.format === CANVAS_FORMAT_2 ? parseCanvasDocument2(value) : upgradeCanvasDocument(value);
+export const serializeAnyCanvasDocument = (doc: AnyCanvasDocument): string =>
+  doc.format === CANVAS_FORMAT_2 ? serializeCanvasDocument2(doc) : serializeCanvasDocument(doc);
 
 // ---- fingerprint (`made`): did the learner change what the compiler made? Change detection, not security ----
 const rounded = (v: unknown): unknown => (typeof v === "number" ? Math.round(v * 1000) / 1000 || 0 : Array.isArray(v) ? v.map(rounded) : isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rounded(x)])) : v);

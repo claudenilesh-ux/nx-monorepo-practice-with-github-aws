@@ -1,6 +1,6 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
 import { useRef, useState, useSyncExternalStore } from 'react';
-import { CanvasSession, KAFKA, SAMPLES, compileLesson, filmOf, scenesOf, serializeCanvasDocument, storiesOf, type Board, type CanvasDocument, type Compiled } from '@nx-learning/canvas-core';
+import { CanvasSession, KAFKA, SAMPLES, compileLesson, filmOf, scenesOf, serializeAnyCanvasDocument, serializeCanvasDocument, storiesOf, upgradeToFormat2, type AnyCanvasDocument, type CanvasDocument2, type Board, type CanvasDocument, type Compiled } from '@nx-learning/canvas-core';
 import type { BoardApi } from '@nx-learning/canvas-web';
 import CreatorStudio, { ExportDialog, selectionOf, sizeOf, STUDIO_TEXT, type ExportJob } from '../src/app/ui-v2/creator-studio';
 
@@ -42,7 +42,7 @@ function Host({ writable = true, generation = 0 }: { writable?: boolean; generat
       canvas={({ inspector, onSelection }) => { inspectors.push(inspector); report = onSelection; return <div aria-label="Whiteboard" />; }} />
     {job && <ExportDialog {...job} onClose={() => setJob(null)} />}</>;
 }
-async function open(doc: CanvasDocument, writable = true): Promise<RenderResult> {
+async function open(doc: AnyCanvasDocument, writable = true): Promise<RenderResult> {
   session = new CanvasSession({ endpoint: '', fetch: refuse });
   session.recover(doc);
   let view!: RenderResult;
@@ -145,12 +145,12 @@ describe('S2/S8 preview, playback and immutability', () => {
   });
   it('preview, scrubbing, story switches and selection never change or save the document', async () => {
     jest.useFakeTimers();
-    const view = await open(docOf(STREAM, CREATIVE)), before = session.doc, text = serializeCanvasDocument(before), versions = session.getVersion();
+    const view = await open(docOf(STREAM, CREATIVE)), before = session.doc, text = serializeAnyCanvasDocument(before), versions = session.getVersion();
     await act(async () => { fireEvent.click(view.getByLabelText('Play')); jest.advanceTimersByTime(1500); });
     await act(async () => { fireEvent.change(view.getByLabelText('Playhead'), { target: { value: '7' } }); fireEvent.click(scenes(view)[1]); });
     await act(async () => { fireEvent.change(view.getByLabelText('Story'), { target: { value: 'kafka' } }); fireEvent.click(view.getByText('1:1')); });
     expect(session.doc).toBe(before);
-    expect(serializeCanvasDocument(session.doc)).toBe(text);
+    expect(serializeAnyCanvasDocument(session.doc)).toBe(text);
     expect(session.getVersion()).toBe(versions);
     expect(session.history.canUndo).toBeFalsy();
   });
@@ -278,5 +278,34 @@ describe('S5 export', () => {
     expect((view.getByTitle('Export') as HTMLButtonElement).disabled).toBe(false);
     await act(async () => { fireEvent.keyDown(view.getByLabelText('Playhead'), { key: ' ' }); });
     expect(view.getByLabelText('Pause')).toBeTruthy();
+  });
+});
+
+// C2a.4 (contract §3, §7.5): on a format-2 document a scene is its frame id (index is position only), and a requested
+// duration is shown beside what the scene plays. Preview and export read the same film (filmOf) of the same document.
+describe('C2a.4 format-2 scenes', () => {
+  const two = (doc: CanvasDocument, durationMs?: number): CanvasDocument2 => {
+    const u = upgradeToFormat2(doc);
+    if (!u.ok) throw new Error('fixture');
+    const d = u.document as CanvasDocument2;
+    return durationMs === undefined ? d : { ...d, frames: d.frames.map((f, i) => (f.lesson === 'creative' && i === d.frames.findIndex((x) => x.lesson === 'creative') ? { ...f, durationMs } : f)) };
+  };
+  it('storyboard entries are keyed by Frame.id and say the requested and effective duration', async () => {
+    const doc = two(docOf(CREATIVE), 60_000), view = await open(doc), expected = scenesOf(doc, 'creative');
+    expect(session.doc.format).toBe(2);
+    const items = [...view.container.querySelectorAll<HTMLElement>('.v2-studio-scene-list li')];
+    expect(items.map((li) => li.dataset.scene)).toEqual(expected.map((s) => s.id));
+    expect(expected.map((s) => s.id)).toEqual(doc.frames.filter((f) => f.lesson === 'creative').map((f) => f.id));
+    expect(scenes(view)[0].getAttribute('aria-label')).toContain('60 s requested, plays 60 s');
+    expect(scenes(view)[1].getAttribute('aria-label')).not.toContain('requested');
+    expect(expected[0].effective).toBeGreaterThanOrEqual(60);
+  });
+  it('without durations, format 2 plays exactly the film of its format-1 original (preview = export source)', async () => {
+    const one = docOf(CREATIVE), doc = two(one), f1 = filmOf(one, 'creative')!, f2 = filmOf(doc, 'creative')!;
+    expect(f2.duration).toBe(f1.duration);
+    expect(f2.shots.map((s) => [s.at, s.rect])).toEqual(f1.shots.map((s) => [s.at, s.rect]));
+    const view = await open(doc);
+    expect(time(view)).toContain(`/ ${Math.floor(f1.duration / 60)}:`);
+    expect(serializeAnyCanvasDocument(session.doc)).toBe(serializeAnyCanvasDocument(doc)); // opening never changes the document
   });
 });

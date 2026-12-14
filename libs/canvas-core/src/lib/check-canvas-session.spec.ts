@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { CanvasSession } from "./canvas-session";
 import { Session, type DrawnLesson } from "./session";
 import { DEFAULT, move, type El } from "./elements";
-import { canonical, parseCanvasDocument, type CanvasDocument, type CanvasElement } from "./document";
+import { canonical, parseCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasElement } from "./document";
 import { filmOf, type FilmSource } from "./timeline";
 
 const enc = new TextEncoder();
@@ -67,7 +67,7 @@ function harness(opts: { pics?: Record<string, unknown>; picGate?: Gate; store?:
     exporter: async (src) => { exported.push(src); opts.exporter?.(src); return { text: "Your PNG is ready." }; } });
   return { s, replies, sent, saved, exported };
 }
-const valid = (d: CanvasDocument) => { const p = parseCanvasDocument(d); assert.ok(p.ok, JSON.stringify(p)); };
+const valid = (d: AnyCanvasDocument) => { assert.equal(d.format, 1); const p = parseCanvasDocument(d as CanvasDocument); assert.ok(p.ok, JSON.stringify(p)); };
 const legacy = (s: CanvasSession) => { const x = s as unknown as { diagrams: unknown[]; edits: { over: object; added: unknown[]; removed: unknown[]; order: unknown[] } }; return { diagrams: x.diagrams.length, edits: json(x.edits) }; };
 const NO_LEGACY = { diagrams: 0, edits: json({ over: {}, added: [], removed: [], order: [] }) };
 const mine = (over: Partial<El> & Pick<El, "type">): El => ({ ...DEFAULT, id: `m${Math.random().toString(36).slice(2, 9)}`, seed: 1, x: 0, y: -600, w: 60, h: 40, ...over });
@@ -279,7 +279,7 @@ test("U2.7 / G4 one history across human and AI changes; a drag is one entry; co
   try { h.replies.push(lines(...QUEUE)); await story(s, "Queues again"); await settle(s); } finally { Date.now = now; }
   const fresh = s.doc.elements.map((e) => e.id).filter((id) => !dragged.elements.some((e) => e.id === id));
   assert.ok(fresh.length && fresh.every((id) => !issued.has(id)), `no id issued twice: ${fresh.join(",")}`);
-  assert.ok(s.doc.lessons.length === 2 && s.doc.lessons[1].key !== queueKey, "an undone key is not reused");
+  assert.ok((s.doc.lessons.length as number) === 2 && s.doc.lessons[1].key !== queueKey, "an undone key is not reused");
   // discard(): a refused connection leaves no entry
   const n = s.history.entries;
   s.checkpoint(); s.edit([...s.scene().els, mine({ type: "arrow", points: [[0, 0], [9, 9]] })]); s.edit(s.scene().els.slice(0, -1)); s.discard();

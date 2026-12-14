@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { canExport, drawFilm, drawPage, webExporter, type BoardApi } from '@nx-learning/canvas-web';
-import { filmOf, sceneIndexAt, scenesOf, storiesOf, type CanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
+import { filmOf, sceneIndexAt, scenesOf, storiesOf, type AnyCanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
 import './creator-studio.css';
 
 /**
@@ -30,6 +30,8 @@ const even = (n: number) => Math.round(n / 2) * 2;
 export const sizeOf = (a: Aspect) => { const [x, y] = RATIO[a]; return x >= y ? { width: even((RES * x) / y), height: RES } : { width: RES, height: even((RES * y) / x) }; };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const two = (n: number) => String(n + 1).padStart(2, '0');
+/** C2a §7.5: a requested duration is shown beside what the scene really plays (effective = max(derived, requested); 0: never shown). */
+const timing = (s: SceneInfo) => s.requestedMs === undefined ? '' : ` · ${s.requestedMs / 1000} s requested, ${s.effective === 0 ? 'not shown' : `plays ${Math.round(s.effective * 10) / 10} s`}`;
 /** The shape that suits a story page best (the preview's default). */
 const aspectOf = (f?: { w: number; h: number }): Aspect => (!f ? '16:9' : f.w / f.h >= 1.2 ? '16:9' : f.w / f.h <= 0.84 ? '9:16' : '1:1');
 // ponytail: one Path2D per distinct icon path for the Studio's lifetime, the same cache the exporter and board keep
@@ -38,7 +40,7 @@ const refuse = (async () => { throw new Error('The Studio export makes no networ
 const KIND: Record<string, string> = { text: 'Text', rect: 'Box', ellipse: 'Ellipse', diamond: 'Diamond', arrow: 'Arrow', line: 'Line', note: 'Note', table: 'Table', path: 'Picture', draw: 'Drawing', node: 'Component', anim: 'Animation' };
 
 /** What the inspector says about the selection: its name, type and scene (derived from the document, never stored). */
-export function selectionOf(doc: CanvasDocument, ids: string[]): { name: string; kind: string; scene: string; story?: string } | null {
+export function selectionOf(doc: AnyCanvasDocument, ids: string[]): { name: string; kind: string; scene: string; story?: string } | null {
   const els = ids.flatMap((id) => doc.elements.find((e) => e.id === id) ?? []);
   if (!els.length) return null;
   const e: CanvasElement = els.find((x) => x.type === 'text') ?? els[0], key = e.of?.[0];
@@ -124,7 +126,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
 
   const busy = session.busy; // creating a story, Play on canvas or a chat export: the board shows it
   const showCanvas = (view === 'canvas' && writable) || busy;
-  const current = sceneIndexAt(scenes, t);
+  const current = sceneIndexAt(scenes, t), currentId = scenes[current]?.id; // C2a: a scene is its frame id; index is position only
   const seek = (to: number) => { setPlaying(false); setT(Math.max(0, Math.min(duration, to))); };
   const toggle = () => { if (!film) return; if (playing) setPlaying(false); else { if (t >= duration - 0.05) setT(0); setPlaying(true); } };
   const goTo = (s: SceneInfo) => { seek(s.start); if (showCanvas) board.current?.frame(s.frame); setDrawer((d) => (d === 'scenes' ? null : d)); };
@@ -145,11 +147,11 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       : selection.some((id) => doc.elements.find((e) => e.id === id && ['text', 'note', 'rect', 'diamond', 'ellipse'].includes(e.type))) && <p className="v2-studio-note">{STUDIO_TEXT.textHint}</p>}
   </>;
   const storyboard = <ol className="v2-studio-scene-list" aria-label="Scenes">
-    {film && scenes.map((s) => <li key={`${key}:${s.index}`}>
-      <button type="button" className="v2-studio-scene" aria-current={s.index === current ? 'true' : undefined} onClick={() => goTo(s)}
-        aria-label={`Scene ${two(s.index)}: ${s.title}, ${clock(s.start)} to ${clock(s.end)}`}>
+    {film && scenes.map((s) => <li key={s.id} data-scene={s.id}>
+      <button type="button" className="v2-studio-scene" aria-current={s.id === currentId ? 'true' : undefined} onClick={() => goTo(s)}
+        aria-label={`Scene ${two(s.index)}: ${s.title}, ${clock(s.start)} to ${clock(s.end)}${timing(s)}`}>
         <Thumb film={film} index={s.index} pen={pen} redraw={fontsReady} />
-        <span><b>{two(s.index)} {s.title}</b><small>{clock(s.start)} – {clock(s.end)}</small></span>
+        <span><b>{two(s.index)} {s.title}</b><small>{clock(s.start)} – {clock(s.end)}{timing(s)}</small></span>
       </button>
     </li>)}
   </ol>;
@@ -197,7 +199,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       </button>
       <span className="v2-studio-time" aria-live="off">{clock(t)} / {clock(duration)}</span>
       <div className="v2-studio-track">
-        {scenes.filter((s) => s.end > s.start).map((s) => <span key={s.index} className={s.index === current ? 'is-current' : undefined} style={{ flexGrow: s.end - s.start }} title={`${two(s.index)} ${s.title}`}>{two(s.index)}</span>)}
+        {scenes.filter((s) => s.end > s.start).map((s) => <span key={s.id} className={s.id === currentId ? 'is-current' : undefined} style={{ flexGrow: s.end - s.start }} title={`${two(s.index)} ${s.title}`}>{two(s.index)}</span>)}
         <input type="range" aria-label="Playhead" min={0} max={duration || 1} step={0.05} value={t} disabled={!film} aria-valuetext={`${clock(t)} of ${clock(duration)}`}
           onChange={(event) => seek(Number(event.target.value))}
           onKeyDown={(event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); seek(t + (event.key === 'ArrowLeft' ? -1 : 1)); } else if (event.key === ' ') { event.preventDefault(); toggle(); } }} />

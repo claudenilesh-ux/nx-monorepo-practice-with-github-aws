@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes } from 'react';
-import type { CanvasDocument } from '@nx-learning/canvas-core';
+import type { AnyCanvasDocument } from '@nx-learning/canvas-core';
 import { BoardApiError } from './board-api';
 import type { BoardState, DocumentSync } from './board-sync';
 import type { CanvasApi, LoadedCanvas, VersionMeta } from './canvas-api';
@@ -44,7 +44,7 @@ interface Props {
   state: BoardState;
   onClose: () => void;
   /** A version's document to show read only, or null to show the canvas again. */
-  onPreview: (document: CanvasDocument | null) => void;
+  onPreview: (document: AnyCanvasDocument | null) => void;
   /** Called with the canvas as loaded after a committed restore, or after a refusal that needs a fresh load. */
   onRestored: (loaded: LoadedCanvas | null) => void;
   /** The canvas is locked while a restore is being committed (G3: no edit is made against the old revision). */

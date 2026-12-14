@@ -29,18 +29,31 @@ export function route(enabled: boolean, loaded: Pick<LoadedCanvas, 'revision' | 
   return { kind: 'canvas', writable: writable && role !== 'VIEWER' && (state === 'NEW' || state === 'CANVAS'), state };
 }
 
-/** G1/G5: the unsaved canvas of one signed-in user in one project, in this browser only. */
+/**
+ * G1/G5: the unsaved canvas of one signed-in user in one project, in this browser only.
+ * C2a.4 (contract §9.5): a format-1 canvas keeps its draft under v2 (as before, so an old client still finds it); a
+ * format-2 canvas writes under v3, which an old client never reads or prunes (F24). `upgraded`: the v3 draft carries the
+ * content of a v2 draft (upgraded in memory, base kept): the v2 draft is removed only once that content is saved or
+ * discarded, and a stale one goes through conflict recovery.
+ */
 export const DRAFT_PREFIX = 'archloom.v2.canvas-draft:';
-export const draftKey = (userId: string, projectId: string) => `${DRAFT_PREFIX}${userId}:${projectId}`;
-export interface Draft { base: number; text: string }
+export const DRAFT_PREFIX_V3 = 'archloom.v3.canvas-draft:';
+export const draftKey = (userId: string, projectId: string, format: 1 | 2 = 1) => `${format === 2 ? DRAFT_PREFIX_V3 : DRAFT_PREFIX}${userId}:${projectId}`;
+/** upgraded: the content continues a v2 draft; from: that v2 draft's exact text, which is removed only while unchanged. */
+export interface Draft { base: number; text: string; upgraded?: true; from?: string }
 type Local = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const browser = (): Local | null => { try { return localStorage; } catch { return null; } };
 
 export function readDraft(key: string, local: Local | null = browser()): Draft | null {
   try {
     const value = JSON.parse(local?.getItem(key) ?? 'null');
-    return value && Number.isInteger(value.base) && value.base >= 0 && typeof value.text === 'string' ? { base: value.base, text: value.text } : null;
+    return value && Number.isInteger(value.base) && value.base >= 0 && typeof value.text === 'string' ? { base: value.base, text: value.text, ...(value.upgraded === true && { upgraded: true as const }), ...(typeof value.from === 'string' && { from: value.from }) } : null;
   } catch { return null; }
+}
+/** §9.5 (STRICT review N2): the v2 draft an upgraded draft continues goes only while it still holds that content; a newer
+ * v2 draft (written under W = 1 after the upgrade) is kept. */
+export function dropLegacy(key: string, from: string | undefined, local: Local | null = browser()): void {
+  if (from !== undefined && readDraft(key, local)?.text === from) writeDraft(key, null, local);
 }
 export function writeDraft(key: string, draft: Draft | null, local: Local | null = browser()): void {
   try { if (draft) local?.setItem(key, JSON.stringify(draft)); else local?.removeItem(key); } catch { /* storage blocked: the page still warns before leaving */ }
@@ -51,8 +64,11 @@ interface Options {
   boards: Pick<BoardApi, 'save'>;
   projectId: string;
   storeKey: string;
-  /** Where the draft of this user and project is kept (draftKey). */
+  /** Where the draft of this user and project is kept (draftKey, in the canvas's format). */
   draft: string;
+  /** C2a.4: the v2 draft (key, and its text when upgraded) whose content this canvas continues: removed, if unchanged,
+   * once that content is saved (§9.5). */
+  upgradedFrom?: { key: string; text: string };
   canvas: LoadedCanvas;
   chat: Loaded;
   /** Role and authority both allow writing the canvas (route(...).writable). */
@@ -71,16 +87,24 @@ export class CanvasStore implements Store {
   readonly canvas: DocumentSync;
   readonly chat: DocumentSync;
   private readonly local: Local | null;
+  private upgradedFrom?: { key: string; text: string };
 
   constructor(private readonly options: Options) {
     const { canvas, chat, projectId } = options;
     this.local = options.local === undefined ? browser() : options.local;
+    this.upgradedFrom = options.upgradedFrom;
     const common = { busy: options.busy, onChange: () => options.onChange(this.state), onUnauthorized: options.onUnauthorized, onAccessLost: options.onAccessLost, onReadOnly: options.onReadOnly };
     this.canvas = new DocumentSync({
       ...common, send: (request) => options.canvasApi.save(projectId, request), revision: canvas.revision, writer: options.writable,
       // The empty canvas of a NEW project counts as saved: opening a project never creates its document.
       saved: canvas.text,
-      onDraft: (text) => { if (options.writable) writeDraft(options.draft, text === null ? null : { base: this.canvas.base, text }, this.local); },
+      onDraft: (text) => {
+        if (!options.writable) return;
+        const from = this.upgradedFrom;
+        writeDraft(options.draft, text === null ? null : { base: this.canvas.base, text, ...(from && { upgraded: true as const, from: from.text }) }, this.local);
+        // saved (or restored): the upgraded content is the server's now; later drafts are ordinary format-2 drafts (N1)
+        if (text === null && from) { dropLegacy(from.key, from.text, this.local); this.upgradedFrom = undefined; }
+      },
     });
     this.chat = new DocumentSync({
       ...common, send: (request) => options.boards.save(projectId, 'chat', request), revision: chat.revision, writer: true,

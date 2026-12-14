@@ -130,3 +130,59 @@ describe('versions and restore', () => {
     expect(await code(api.restore(P, V, { operationId: op, expectedRevision: 2 }))).toBe('VERSION_NOT_FOUND');
   });
 });
+
+// C2a.4 (contract §9.2, §9.6, A-17.1, A-17.2): formats 1 and 2, server-authoritative; schemaVersion = document.format;
+// the save envelope takes the format of the text the session wrote, so a format-2 canvas is never sent as format 1.
+describe('C2a.4 formats', () => {
+  const EMPTY2 = { format: 2, elements: [], frames: [], lessons: [] };
+  const save = { operationId: '33333333-3333-4333-8333-333333333333', expectedRevision: 2 };
+  it('loads format 2 as format 2 (schemaVersion 2, canonical format-2 text)', async () => {
+    reply = json(loaded({ schemaVersion: 2, document: EMPTY2 }));
+    const got = await api.load(P);
+    expect(got).toMatchObject({ schemaVersion: 2, document: { format: 2 }, authority: { writable: true } });
+    expect(got.text).toBe(JSON.stringify(EMPTY2));
+    reply = json(loaded());
+    await expect(api.load(P)).resolves.toMatchObject({ schemaVersion: 1, document: { format: 1 } });
+  });
+  it.each([
+    ['schemaVersion 1 with a format-2 document', loaded({ document: EMPTY2 }), 'UNAVAILABLE'],
+    ['schemaVersion 2 with a format-1 document', loaded({ schemaVersion: 2 }), 'UNAVAILABLE'],
+    ['schemaVersion 3 with a format-3 document', loaded({ schemaVersion: 3, document: { ...EMPTY2, format: 3 } }), 'UNSUPPORTED_FORMAT'],
+    ['schemaVersion "2"', loaded({ schemaVersion: '2', document: EMPTY2 }), 'UNAVAILABLE'],
+    ['a malformed format-2 document', loaded({ schemaVersion: 2, document: { ...EMPTY2, extra: 1 } }), 'UNSUPPORTED_FORMAT'],
+  ])('%s → %s', async (_n, body, expected) => {
+    reply = json(body);
+    expect(await code(api.load(P))).toBe(expected);
+  });
+  it('R > W (MAINTENANCE format 2) and A-17.1 (ambiguous format 1 at W = 2) load read only, not UNAVAILABLE', async () => {
+    reply = json(loaded({ schemaVersion: 2, document: EMPTY2, authority: { state: 'MAINTENANCE', writable: false } }));
+    await expect(api.load(P)).resolves.toMatchObject({ schemaVersion: 2, authority: { state: 'MAINTENANCE', writable: false } });
+    reply = json(loaded({ authority: { state: 'MAINTENANCE', writable: false } }));
+    await expect(api.load(P)).resolves.toMatchObject({ schemaVersion: 1, authority: { state: 'MAINTENANCE', writable: false } });
+  });
+  it('the envelope schemaVersion is the format of the text: 2 for format 2, 1 for format 1', async () => {
+    for (const [format, document] of [[2, JSON.stringify(EMPTY2)], [1, '{"format":1,"elements":[],"frames":[],"lessons":[]}']] as const) {
+      jest.mocked(fetch).mockClear();
+      reply = json({ operationId: save.operationId, revision: 3, updatedAt: '2026-12-01T00:00:00.000Z' });
+      await api.save(P, { ...save, document });
+      expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ schemaVersion: format, document: { format } });
+    }
+  });
+  it('a text that is not a canvas of format 1 or 2 is refused locally and never sent', async () => {
+    for (const document of ['{"format":3,"elements":[]}', '{"elements":[],"format":2}', 'null']) {
+      jest.mocked(fetch).mockClear();
+      expect(await code(api.save(P, { ...save, document }))).toBe('VALIDATION_ERROR');
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  });
+  it.each(['FORMAT_OUTDATED', 'FORMAT_NOT_ENABLED', 'FORMAT_DOWNGRADE', 'UPGRADE_AMBIGUOUS'])('a %s refusal is READ_ONLY (MAINTENANCE): writes stop, no retry', async (reason) => {
+    reply = json({ error: { code: 'CANVAS_READ_ONLY', message: 'x', state: 'MAINTENANCE', reason } }, 409);
+    await expect(api.save(P, { ...save, document: JSON.stringify(EMPTY2) })).rejects.toMatchObject({ code: 'READ_ONLY', reason: 'MAINTENANCE' });
+  });
+  it('version details of format 1 and 2 are accepted in their own format; a mismatch is UNAVAILABLE', async () => {
+    reply = json({ ...meta, schemaVersion: 2, document: EMPTY2 });
+    await expect(api.version(P, V)).resolves.toMatchObject({ document: { format: 2 } });
+    reply = json({ ...meta, schemaVersion: 1, document: EMPTY2 });
+    expect(await code(api.version(P, V))).toBe('UNAVAILABLE');
+  });
+});

@@ -774,7 +774,7 @@ Revision 3 decisions ("C2a.1 Final Correction and Acceptance", decided):
 | S3/S4 pairing and reporting | **Added**: edited keys masked when pairing; unpairable edited elements, and edited elements of removed owners and furniture (review 2 N2), reported in `replaced` |
 | §7.5 shot matching | **Made exact**: format 2 matches shots to frames by ID (T-M1-9); format 1 keeps matching by place, unchanged |
 
-## 17. Implementation notes, C2a.2–C2a.3 (2026-12-14)
+## 17. Implementation notes, C2a.2–C2a.4 (2026-12-14)
 
 | Item | Record |
 |---|---|
@@ -782,5 +782,7 @@ Revision 3 decisions ("C2a.1 Final Correction and Acceptance", decided):
 | §9.3 format refusals | `CANVAS_READ_ONLY` carries `state: "MAINTENANCE"` and `reason` (`FORMAT_OUTDATED`, `FORMAT_NOT_ENABLED`, `FORMAT_DOWNGRADE`, `UPGRADE_AMBIGUOUS`); the stored authority's own refusal carries no `reason`. The old client maps it to `READ_ONLY` by `state` (verified) |
 | §9.4 at `W = 1` | Restore is exactly as before C2a.3 (§10 "as today"): the format-2 reader and the identity rules G3–G4 apply to restores written at `W = 2` |
 | **Amendment A-17.1 (approved by the developer 2026-12-14)**: U5 row at `W = 2` | A format-1 row whose upgrade is `UPGRADE_AMBIGUOUS` cannot be returned at format `W` (§9.2). Implemented, fail-safe: GET returns it unchanged with `schemaVersion = 1` and `{state: "MAINTENANCE", writable: false}` (computed, stored authority unchanged); every save and restore over it at `W = 2` is `CANVAS_READ_ONLY` `UPGRADE_AMBIGUOUS` (enforced as reported), nothing written. Recovery: roll back to `W = 1` (writable as today) until an approved repair exists. §10 deviation: the old client at `W = 2` reads this one case as a read-only canvas instead of `UNAVAILABLE` (it still cannot write). A restore of an ambiguous **version** into a non-ambiguous project at `W = 2` is 422 `UPGRADE_AMBIGUOUS` at `version.…` |
+| A-17.1 precedence (C2a.3 delta review, non-blocking) | `UPGRADE_AMBIGUOUS` is checked after §9.3 step 13 for saves (so receipt replay, `FORMAT_OUTDATED` and `REVISION_CONFLICT` answer first) and, for restores, after the revision check (row first, then the version's own 422) |
+| **Amendment A-17.2 (developer decision 2026-12-14, "Dual-format")**: §9.6 and §10 for the new client | The C2a.4 client is dual-format and follows the server: GET `schemaVersion` 1 opens a format-1 canvas that stays **writable** under its authority (`W = 1`: saved as format 1, v2 drafts, exactly as before); `schemaVersion` 2 opens format 2 (saved as format 2, v3 drafts). The envelope `schemaVersion` is the format of the text the session wrote, the session never converts a document, so a format-2 canvas is never sent as format 1 (no silent downgrade). §10 cells changed: "New client GET, W=1 row 1" = writable format 1 (was read-only); "New client PUT, W=1 row 1" = saves 1. §11.3 "Format-1 projects: … read-only with the new one" becomes writable with the new one. Unchanged: format-2 rows at `W = 1` read-only (`MAINTENANCE`); A-17.1 rows read-only; every format refusal stops writes and keeps the draft |
 | §10 cell "W=1, row 1, restore of a format-2 version" | Not reachable through the service (a format-2 version needs a format-2 row, which never returns to format 1); its gate (`FORMAT_NOT_ENABLED`) is tested over a format-2 row |
 

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { runInThisContext } from 'node:vm';
-import { DEFAULT, EMPTY_DOCUMENT, serializeCanvasDocument, type CanvasDocument } from '@nx-learning/canvas-core';
+import { compileLesson, DEFAULT, EMPTY_DOCUMENT, SAMPLES, serializeCanvasDocument, serializeCanvasDocument2, upgradeToFormat2, type Board, type CanvasDocument, type CanvasDocument2 } from '@nx-learning/canvas-core';
 import { BoardApiError, type DocumentSave } from '../src/app/ui-v2/board-api';
 import { AUTOSAVE_MS } from '../src/app/ui-v2/board-sync';
 import type { LoadedCanvas, VersionMeta } from '../src/app/ui-v2/canvas-api';
@@ -39,7 +39,7 @@ const DRAFT = draftKey('user_a', PROJECT);
 const rect = (id: string) => ({ ...DEFAULT, id, type: 'rect', seed: 1, x: 0, y: 40, w: 80, h: 60 });
 const text = (...ids: string[]) => serializeCanvasDocument({ ...EMPTY_DOCUMENT, elements: ids.map(rect) } as CanvasDocument);
 const canvasAt = (revision: number, t: string, state: LoadedCanvas['authority']['state'] = 'CANVAS'): LoadedCanvas =>
-  ({ revision, text: t, document: JSON.parse(t), authority: { state, writable: state === 'CANVAS' || state === 'NEW' } });
+  ({ schemaVersion: JSON.parse(t).format, revision, text: t, document: JSON.parse(t), authority: { state, writable: state === 'CANVAS' || state === 'NEW' } });
 const meta = (n: number, kind: VersionMeta['kind'] = 'CANVAS'): VersionMeta =>
   ({ id: `0000000${n}-0000-4000-8000-000000000000`, versionNumber: n, sourceRevision: n, name: `v${n}`, kind, createdBy: 'user_a', createdAt: '2026-12-01T00:00:00.000Z' });
 
@@ -355,6 +355,141 @@ describe('V2.03C-U5 polish', () => {
     expect([...theirs, ...mine, 'unrelated'].map((key) => localStorage.getItem(key) !== null)).toEqual([false, false, true, true, true]);
     pruneBoards(); // sign-out (editor.tsx)
     expect([...mine, 'unrelated'].map((key) => localStorage.getItem(key) !== null)).toEqual([false, false, true]);
+    localStorage.clear();
+  });
+});
+
+// C2a.4 (contract §9.5, A-17.2): the server decides the format; drafts follow it. A format-1 canvas keeps today's v2
+// drafts; a format-2 canvas writes v3, offers a v2 draft upgraded with its base kept, and sends a stale upgraded draft
+// against its own base so the conflict recovery decides. A draft another format cannot open is kept, never deleted.
+describe('C2a.4 dual-format drafts', () => {
+  const V3 = draftKey('user_a', PROJECT, 2);
+  const text2 = (...ids: string[]) => { const u = upgradeToFormat2(JSON.parse(text(...ids))); if (!u.ok) throw new Error('fixture'); return serializeCanvasDocument2(u.document as CanvasDocument2); };
+  /** U5: an item named page1 in a multi-page lesson: format 1 opens it, the upgrade is refused (UPGRADE_AMBIGUOUS) */
+  const ambiguousText = () => {
+    const { steps, ...header } = JSON.parse(JSON.stringify(SAMPLES.spotlight)) as Board;
+    (steps[0] as { add: { id: string }[] }).add[0].id = 'page1';
+    const c = compileLesson({ key: 'l2', header: { board: header }, steps });
+    if (!c.ok) throw new Error('fixture');
+    return serializeCanvasDocument({ format: 1, elements: c.elements, frames: c.frames, lessons: [c.lesson] });
+  };
+  it('W = 2: a v2 draft is offered upgraded (base kept); its save is format 2; v2 and v3 are removed once saved', async () => {
+    jest.useFakeTimers();
+    loads = [async () => canvasAt(3, text2('a'))];
+    writeDraft(DRAFT, { base: 3, text: text('mine') }, local);
+    const view = await open();
+    expect(view.getByRole('dialog').textContent).not.toContain(CANVAS_TEXT.draftConflict);
+    await click(view, 'Continue with my changes');
+    expect(mockTutor.store.getItem(`${KEY}.canvas`)).toBe(text2('mine'));
+    expect(readDraft(DRAFT, local)).not.toBeNull(); // the v2 draft stays until its content is saved
+    await edit(text2('mine', 'b'));
+    expect(readDraft(V3, local)).toEqual({ base: 3, text: text2('mine', 'b'), upgraded: true, from: text('mine') });
+    await tick(AUTOSAVE_MS);
+    expect(saves).toMatchObject([{ expectedRevision: 3, document: text2('mine', 'b') }]);
+    expect(saves[0].document.startsWith('{"format":2,')).toBe(true);
+    expect([readDraft(DRAFT, local), readDraft(V3, local)]).toEqual([null, null]);
+    await edit(text2('mine', 'b', 'c')); // STRICT review N1: after the first save a draft is an ordinary format-2 draft
+    expect(readDraft(V3, local)?.upgraded).toBeUndefined();
+    expect(readDraft(V3, local)?.from).toBeUndefined();
+  });
+  it('W = 2: a stale upgraded draft is saved against its base: REVISION_CONFLICT, conflict recovery, nothing overwritten or lost', async () => {
+    jest.useFakeTimers();
+    loads = [async () => canvasAt(3, text2('a'))];
+    saveAnswer = async (r) => { if (r.expectedRevision !== 3) throw new BoardApiError('REVISION_CONFLICT', 3); return { revision: 4 }; };
+    writeDraft(DRAFT, { base: 2, text: text('mine') }, local);
+    const view = await open();
+    expect(view.getByRole('dialog').textContent).toContain(CANVAS_TEXT.draftConflict);
+    await click(view, 'Continue with my changes');
+    await tick(AUTOSAVE_MS);
+    expect(saves).toMatchObject([{ expectedRevision: 2, document: text2('mine') }]);
+    expect(view.getByRole('alert').textContent).toContain(CANVAS_TEXT.conflict);
+    expect(readDraft(DRAFT, local)).toEqual({ base: 2, text: text('mine') });
+    expect(readDraft(V3, local)).toEqual({ base: 2, text: text2('mine'), upgraded: true, from: text('mine') });
+    await click(view, 'Keep mine');
+    await click(view, 'Replace');
+    await tick(0);
+    expect(saves[1]).toMatchObject({ expectedRevision: 3, document: text2('mine') });
+    expect([readDraft(DRAFT, local), readDraft(V3, local)]).toEqual([null, null]);
+  });
+  it('W = 2: a v3 draft is offered first; a stale one keeps the U5 rule (D5); discarding an upgraded one removes its v2 origin', async () => {
+    loads = [async () => canvasAt(3, text2('a'))];
+    writeDraft(V3, { base: 2, text: text2('mine') }, local);
+    writeDraft(DRAFT, { base: 1, text: text('older') }, local);
+    let view = await open();
+    expect(view.getByRole('dialog').textContent).toContain(CANVAS_TEXT.draftNewer);
+    view.unmount();
+    writeDraft(V3, { base: 3, text: text2('mine'), upgraded: true, from: text('older') }, local);
+    view = await open();
+    await click(view, 'Discard');
+    await act(async () => { fireEvent.click(view.getAllByText('Discard').at(-1)!); });
+    expect([readDraft(DRAFT, local), readDraft(V3, local)]).toEqual([null, null]);
+  });
+  it('STRICT review NB2: an upgraded v3 draft equal to the server canvas is removed; a newer v2 draft stays', async () => {
+    loads = [async () => canvasAt(3, text2('a'))];
+    const newer = { base: 3, text: text('newer') };
+    writeDraft(V3, { base: 3, text: text2('a'), upgraded: true, from: text('older') }, local);
+    writeDraft(DRAFT, newer, local);
+    const view = await open();
+    expect(view.queryByRole('dialog')).toBeNull(); // v3 was the server's content; the newer v2 draft is offered next time
+    expect([readDraft(DRAFT, local), readDraft(V3, local)]).toEqual([newer, null]);
+  });
+  it('STRICT review N2: a v2 draft written after the upgrade (rollback edits) is never removed by the older upgraded draft', async () => {
+    jest.useFakeTimers();
+    loads = [async () => canvasAt(3, text2('a'))];
+    const newer = { base: 3, text: text('newer') };
+    writeDraft(V3, { base: 3, text: text2('mine'), upgraded: true, from: text('older') }, local);
+    writeDraft(DRAFT, newer, local);
+    let view = await open();
+    await click(view, 'Discard');
+    await act(async () => { fireEvent.click(view.getAllByText('Discard').at(-1)!); });
+    expect([readDraft(DRAFT, local), readDraft(V3, local)]).toEqual([newer, null]); // discarded only what was offered
+    view.unmount();
+    writeDraft(V3, { base: 3, text: text2('mine'), upgraded: true, from: text('older') }, local);
+    view = await open();
+    await click(view, 'Continue with my changes');
+    await edit(text2('mine', 'b'));
+    await tick(AUTOSAVE_MS);
+    expect(saves).toMatchObject([{ expectedRevision: 3, document: text2('mine', 'b') }]);
+    expect([readDraft(DRAFT, local), readDraft(V3, local)]).toEqual([newer, null]); // saved: the newer v2 draft stays
+  });
+  it('W = 2: a v2 draft that cannot be upgraded (U5 ambiguous) is kept and reported, never offered or deleted', async () => {
+    loads = [async () => canvasAt(3, text2('a'))];
+    const kept = { base: 3, text: ambiguousText() };
+    writeDraft(DRAFT, kept, local);
+    const view = await open();
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(view.getByText(CANVAS_TEXT.draftKept)).toBeTruthy();
+    expect(readDraft(DRAFT, local)).toEqual(kept);
+  });
+  it('W = 1 (rollback): format 1 is edited as before under v2; a v3 draft is kept and reported, never offered or deleted', async () => {
+    jest.useFakeTimers();
+    writeDraft(V3, { base: 7, text: text2('newer') }, local);
+    const view = await open();
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(view.getByText(CANVAS_TEXT.draftKept)).toBeTruthy();
+    await edit(text('a', 'b'));
+    expect(readDraft(DRAFT, local)).toEqual({ base: 3, text: text('a', 'b') });
+    await tick(AUTOSAVE_MS);
+    expect(saves).toMatchObject([{ expectedRevision: 3, document: text('a', 'b') }]);
+    expect(readDraft(V3, local)).toEqual({ base: 7, text: text2('newer') });
+  });
+  it('read only (Viewer, MAINTENANCE R > W): no draft of either format is read, offered or removed', async () => {
+    for (const [role, canvas] of [['VIEWER', canvasAt(3, text2('a'))], ['OWNER', canvasAt(3, text2('a'), 'MAINTENANCE')]] as const) {
+      writeDraft(DRAFT, { base: 3, text: text('mine') }, local);
+      writeDraft(V3, { base: 3, text: text2('mine') }, local);
+      loads = [async () => canvas];
+      const view = await open(role);
+      expect(view.queryByRole('dialog')).toBeNull();
+      expect(board(view).dataset.readonly).toBe('true');
+      expect([readDraft(DRAFT, local), readDraft(V3, local)].every(Boolean)).toBe(true);
+      view.unmount();
+    }
+  });
+  it('a format-2 draft is isolated per user and project, and another account\'s v3 draft leaves this browser', async () => {
+    const theirs = draftKey('user_b', PROJECT, 2), other = draftKey('user_a', '99999999-9999-4999-8999-999999999999', 2);
+    for (const key of [theirs, other, V3]) localStorage.setItem(key, '{}');
+    await open();
+    expect([theirs, other, V3].map((key) => localStorage.getItem(key) !== null)).toEqual([false, true, true]);
     localStorage.clear();
   });
 });

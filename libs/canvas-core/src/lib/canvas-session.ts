@@ -4,8 +4,8 @@
 // Session's, unchanged; its legacy `diagrams`/`edits` stay empty here (transitional subclass, retired in P5).
 // Spec: docs/context/feature-specs/v2.03c-unified-canvas/u2-engine-on-document.spec.md (§2, §7 G1-G5).
 import { startBoard, ownerOf, type Item } from "./board";
-import { changedOwners, compileLesson, headStep, recompileLesson, scriptOf, unedited, type LessonSource } from "./compile";
-import { canonical, LESSON_KEY, parseCanvasDocument, serializeCanvasDocument, upgradeCanvasDocument, type CanvasDocument, type CanvasElement, type Frame, type Lesson } from "./document";
+import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesson2, sameScenes, scriptOf, unedited, type LessonSource } from "./compile";
+import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
 import { fromShot, move, type El } from "./elements";
 import { History } from "./history";
 import { loadMemory, recallIcon, rememberIcon } from "./memory";
@@ -14,6 +14,8 @@ import { H, W } from "./shapes";
 import { filmOf, lessonScope, type FilmSource } from "./timeline";
 
 export const EMPTY_DOCUMENT: CanvasDocument = { format: 1, elements: [], frames: [], lessons: [] };
+// C2a.4: the session works in the format of the document it was given (server-authoritative) and never converts it
+const emptyOf = (format: AnyCanvasDocument["format"]): AnyCanvasDocument => ({ ...EMPTY_DOCUMENT, format }) as AnyCanvasDocument;
 const GAP_Y = 160, PAGE_GAP_X = 80;
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
@@ -27,17 +29,31 @@ const without = (e: CanvasElement, keys: (keyof CanvasElement)[]): CanvasElement
 // arrows and lines let go of ends that are gone (their ports go with them)
 const detach = (e: CanvasElement, gone: (id: string) => boolean): CanvasElement => {
   const cut = (["start", "end"] as const).filter((k) => e[k] !== undefined && gone(e[k] as string));
-  return cut.length ? without(e, cut.flatMap((k) => [k, k === "start" ? "startPort" : "endPort"] as (keyof CanvasElement)[])) : e;
+  if (!cut.length) return e;
+  const c = without(e, cut.flatMap((k) => [k, k === "start" ? "startPort" : "endPort"] as (keyof CanvasElement)[]));
+  const edited = c.edited?.filter((k) => c[k] !== undefined); // S1: `edited` names only keys the element still has
+  return edited?.length === c.edited?.length ? c : edited?.length ? { ...c, edited } : without(c, ["edited"]);
 };
+// C2a S1 (format 2): an element the compiler made records the MADE_KEYS the user changed (sorted union, only keys it
+// still has); a learner's own element never carries `edited`
+// Returns `e` itself whenever nothing changes (structural sharing: no-op edits, history cost and G2 stamps rely on it).
+function recordEdits(e: CanvasElement, was: CanvasElement | undefined): CanvasElement {
+  if (e === was) return e;
+  if (!was?.of) return e.edited === undefined ? e : without(e, ["edited"]);
+  const changed = MADE_KEYS.filter((k) => json(e[k]) !== json(was[k]));
+  const keys = [...new Set<MadeKey>([...(was.edited ?? []), ...changed])].filter((k) => e[k] !== undefined).sort();
+  if (keys.length === (e.edited?.length ?? 0) && keys.every((k, i) => e.edited?.[i] === k)) return e;
+  return keys.length ? { ...e, edited: keys } : without(e, ["edited"]);
+}
 // a parsed result keeps every object that did not change (structural sharing: history cost and G2 stamps rely on it)
-function share(prev: CanvasDocument, next: CanvasDocument): CanvasDocument {
+function share<D extends AnyCanvasDocument>(prev: AnyCanvasDocument, next: D): D {
   const reuse = <T extends object>(olds: T[], news: T[], id: (x: T) => string) => { const m = new Map(olds.map((o) => [id(o), o])); return news.map((n) => { const o = m.get(id(n)); return o && json(o) === json(n) ? o : n; }); };
-  return { format: 1, elements: reuse(prev.elements, next.elements, (e) => e.id), frames: reuse(prev.frames, next.frames, (f) => f.id), lessons: reuse(prev.lessons, next.lessons, (l) => l.key) };
+  return { ...next, elements: reuse(prev.elements, next.elements, (e) => e.id), frames: reuse(prev.frames, next.frames, (f) => f.id), lessons: reuse(prev.lessons, next.lessons, (l) => l.key) };
 }
 // a document without these lessons: their frames, entries and elements; arrows tied to those elements let go
-function dropLessons(doc: CanvasDocument, gone: (key: string) => boolean): CanvasDocument {
+function dropLessons<D extends AnyCanvasDocument>(doc: D, gone: (key: string) => boolean): D {
   const removed = new Set(doc.elements.filter((e) => e.of && gone(e.of[0])).map((e) => e.id));
-  return { format: 1, elements: doc.elements.filter((e) => !removed.has(e.id)).map((e) => detach(e, (id) => removed.has(id))), frames: doc.frames.filter((f) => !gone(f.lesson)), lessons: doc.lessons.filter((l) => !gone(l.key)) };
+  return { ...doc, elements: doc.elements.filter((e) => !removed.has(e.id)).map((e) => detach(e, (id) => removed.has(id))), frames: doc.frames.filter((f) => !gone(f.lesson)), lessons: doc.lessons.filter((l) => !gone(l.key)) };
 }
 type Page = Scene["pages"][number];
 const pages = new WeakMap<Frame, Page>();
@@ -46,8 +62,8 @@ const pageOf = (f: Frame): Page => { let p = pages.get(f); if (!p) pages.set(f, 
 export type CanvasOptions = Options & { now?: () => number }; // now: seconds on the Whiteboard's clock (Play times)
 
 export class CanvasSession extends Session {
-  doc: CanvasDocument = EMPTY_DOCUMENT;
-  readonly history = new History();
+  doc: AnyCanvasDocument = EMPTY_DOCUMENT;
+  readonly history = new History<AnyCanvasDocument>();
   // Play in place: when each element of the playing lesson appears (seconds on `now`; Infinity: not yet)
   playing?: { key: string; born: Map<string, number> };
   // G1: what could not be read (the saved text is left as it was and is not written over until recover())
@@ -55,8 +71,8 @@ export class CanvasSession extends Session {
   private blocked = { canvas: false, chat: false };
   private epoch = 0;                 // G2: raised by undo, redo, removal, clear, Stop and document replacement
   private generating = false;        // an AI answer is being streamed (not a Play or an export)
-  private pending?: CanvasDocument;  // a checkpoint taken at pointer down: recorded by the first edit that changes something
-  private checked?: CanvasDocument;  // the entry that checkpoint became (discard() drops only that one)
+  private pending?: AnyCanvasDocument;  // a checkpoint taken at pointer down: recorded by the first edit that changes something
+  private checked?: AnyCanvasDocument;  // the entry that checkpoint became (discard() drops only that one)
   private preview?: Diagram;         // the answer being streamed: drawn on top, never in the document
   private previewOf?: string;        // the lesson the preview redraws (an edit)
   private base?: { key?: string; stamp: Stamp };
@@ -81,23 +97,23 @@ export class CanvasSession extends Session {
     return { epoch: this.epoch, refs: l ? [l, ...this.framesOf(l.key), ...this.doc.elements.filter((e) => e.of?.[0] === l.key)] : [] };
   }
   private cardRefs(key: string, id: string) { return this.doc.elements.filter((e) => e.of?.[0] === key && e.of[1] === id); }
-  private track(d: CanvasDocument) { for (const l of d.lessons) { this.keys.add(l.key); this.counters.set(l.key, Math.max(this.counters.get(l.key) ?? 0, l.next)); } }
+  private track(d: AnyCanvasDocument) { for (const l of d.lessons) { this.keys.add(l.key); this.counters.set(l.key, Math.max(this.counters.get(l.key) ?? 0, l.next)); } }
   // a restored snapshot never takes a counter back (ids issued since are never issued again); the snapshot itself is not changed
-  private raise(d: CanvasDocument): CanvasDocument {
+  private raise(d: AnyCanvasDocument): AnyCanvasDocument {
     if (!d.lessons.some((l) => l.next < (this.counters.get(l.key) ?? 0))) return d;
     return { ...d, lessons: d.lessons.map((l) => { const n = this.counters.get(l.key) ?? 0; return l.next < n ? { ...l, next: n } : l; }) };
   }
   private report(kind: string, text: string) { if (this.reported.has(kind)) return; this.reported.add(kind); this.messages.push({ role: "note", text, error: true }); this.changed(false); }
   private queueSave() { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.save(), 400); }
   // the one way the document changes with a history entry
-  private commit(next: CanvasDocument) {
+  private commit(next: AnyCanvasDocument) {
     if (next === this.doc) return;
     this.history.push(this.doc); this.pending = this.checked = undefined;
     this.doc = next; this.track(next); this.queueSave(); this.changed();
   }
   // a change without an entry of its own (a held lesson shown); the snapshots keep their own objects
-  private replace(next: CanvasDocument) { this.doc = next; this.track(next); this.queueSave(); this.changed(); }
-  private restore(d: CanvasDocument) {
+  private replace(next: AnyCanvasDocument) { this.doc = next; this.track(next); this.queueSave(); this.changed(); }
+  private restore(d: AnyCanvasDocument) {
     this.pending = this.checked = undefined; this.epoch++; this.script = undefined; this.paintAbort?.abort();
     this.doc = this.raise(d); this.track(this.doc); this.queueSave(); this.changed();
   }
@@ -150,6 +166,7 @@ export class CanvasSession extends Session {
       const was = before.get(e.id);
       if (was) { if (e.of !== was.of || e.made !== was.made) e = { ...without(e, ["of", "made"]), ...(was.of && { of: was.of }), ...(was.made && { made: was.made }) }; } // only the compiler sets `of`
       else if (e.of || e.made) e = without(e, ["of", "made", "start", "end", "startPort", "endPort"]); // a copy of the AI's shape is the learner's own
+      if (prev.format === 2) e = recordEdits(e, was); else if (e.edited) e = without(e, ["edited"]); // S1; format 1 has no `edited`
       out.push(detach(e, gone));
     }
     out.push(...kept);
@@ -159,7 +176,7 @@ export class CanvasSession extends Session {
     }) : prev.lessons;
     if (out.length === prev.elements.length && out.every((e, i) => e === prev.elements[i]) && lessons.every((l, i) => l === prev.lessons[i])) return;
     if (this.pending) { this.history.push(this.pending); this.checked = this.pending; this.pending = undefined; }
-    this.doc = { format: 1, elements: out, frames: prev.frames, lessons };
+    this.doc = { ...prev, elements: out, lessons };
     this.queueSave(); this.changed(false);
   }
 
@@ -193,22 +210,25 @@ export class CanvasSession extends Session {
     const fail = (text: string) => { reply.ready = false; delete reply.asks; this.messages.push({ role: "note", text, error: true }); return false; };
     if (!base || base.stamp.epoch !== this.epoch || (edit !== undefined && !sameStamp(base.stamp, this.stampOf(edit)))) return fail("The board changed while I was answering, so I left it as it was. Ask again to redraw it.");
     const src: Omit<LessonSource, "key"> = { header: draft.header, steps: draft.steps, previous: draft.previous, ...(draft.theme && { theme: draft.theme }), ...(draft.shape && { shape: draft.shape }), ...(draft.held !== undefined && { held: !!draft.held }) };
-    let key: string, next: CanvasDocument;
+    let key: string, next: AnyCanvasDocument;
     if (edit !== undefined) {
-      const old = this.lesson(edit) as Lesson, first = this.framesOf(edit)[0], fresh = compileLesson({ ...src, key: edit }, { x: first?.x ?? 0, y: first?.y ?? 0 });
+      const old = this.lesson(edit) as Lesson, first = this.framesOf(edit)[0], fresh = compileLesson({ ...src, key: edit }, { x: first?.x ?? 0, y: first?.y ?? 0 }, this.doc.format === 2 ? { frames: this.framesOf(edit) } : undefined);
       // AI edit targets: owners whose items changed, and the footer and page furniture where the new drawing differs
       const madeOf = (els: CanvasElement[], o: string) => els.filter((e) => e.of?.[0] === edit && e.of[1] === o).map((e) => e.made);
-      const furniture = fresh.ok ? [...new Set([...this.doc.elements, ...fresh.elements].flatMap((e) => (e.of?.[0] === edit && (e.of[1] === "footer" || /^page\d+$/.test(e.of[1])) ? [e.of[1]] : [])))].filter((o) => json(madeOf(this.doc.elements, o)) !== json(madeOf(fresh.elements, o))) : [];
-      const r = recompileLesson(this.doc, edit, src, [...changedOwners(old.items, draft.lesson.items), ...furniture]);
+      const furniture = fresh.ok ? [...new Set([...this.doc.elements, ...fresh.elements].flatMap((e) => (e.of?.[0] === edit && (e.of[1] === "footer" || /^page\d+$/.test(e.of[1]) || e.of[1].startsWith(SCENE_OWNER)) ? [e.of[1]] : [])))].filter((o) => json(madeOf(this.doc.elements, o)) !== json(madeOf(fresh.elements, o))) : [];
+      const targets = [...changedOwners(old.items, draft.lesson.items), ...furniture], doc = this.doc;
+      // format 2: the same scenes in place (§7.2); a changed page count cannot state a verified map and is refused until C3
+      const r = doc.format === 2 ? recompileLesson2(doc, edit, src, targets, { scenes: sameScenes(doc, edit) }) : recompileLesson(doc, edit, src, targets);
       if (!r.ok) return fail(`I could not update the lesson (${(r as { reason: string }).reason}). Nothing on the board changed.`);
       key = edit; next = share(this.doc, r.document);
       if (r.replaced.length) this.messages.push({ role: "note", text: `The new version replaced your changes to ${r.replaced.length} shape${r.replaced.length > 1 ? "s" : ""} of this lesson. Undo brings them back.` });
     } else {
       key = draft.key;
       for (let n = 1; this.keys.has(key) || !LESSON_KEY.test(key); n++) key = (Date.now() + n).toString(36); // never a key used before
-      const c = compileLesson({ ...src, key }, { x: 0, y: this.below() ?? 0 });
+      const two = this.doc.format === 2, c = compileLesson({ ...src, key }, { x: 0, y: this.below() ?? 0 }, two ? {} : undefined);
       if (!c.ok) return fail(`I could not place this lesson (${(c as { reason: string }).reason}). Nothing on the board changed.`);
-      const parsed = parseCanvasDocument({ format: 1, elements: [...this.doc.elements, ...c.elements], frames: [...this.doc.frames, ...c.frames], lessons: [...this.doc.lessons, c.lesson] });
+      const joined = { elements: [...this.doc.elements, ...c.elements], frames: [...this.doc.frames, ...c.frames], lessons: [...this.doc.lessons, c.lesson] };
+      const parsed = two ? parseCanvasDocument2({ format: 2, ...joined }) : parseCanvasDocument({ format: 1, ...joined });
       if (!parsed.ok) return fail(`I could not place this lesson (${(parsed as { reason: string }).reason}). Nothing on the board changed.`);
       next = share(this.doc, parsed.document);
     }
@@ -246,7 +266,8 @@ export class CanvasSession extends Session {
       for (const i of batch) { failed.add(String(i.id)); if (Array.isArray(pics[String(i.id)]) && !ok.includes(i)) skipped.push(String(i.title ?? i.id)); }
       if (!ok.length) continue;
       for (const i of ok) { i.pic = pics[String(i.id)]; delete i.anim; delete i.icon; if (!known.length) this.memory = rememberIcon(this.memory, String(i.idea), i.pic as never); }
-      const r = recompileLesson(this.doc, key, script.src, ok.map((i) => String(i.id)));
+      const doc = this.doc, owners = ok.map((i) => String(i.id));
+      const r = doc.format === 2 ? recompileLesson2(doc, key, script.src, owners, { scenes: sameScenes(doc, key) }) : recompileLesson(doc, key, script.src, owners);
       if (!r.ok) { this.report(`paint-${key}`, `The pictures could not be added (${(r as { reason: string }).reason}). The cards keep their icons.`); break; }
       this.commit(share(this.doc, r.document));
       for (const i of ok) seen.set(String(i.id), this.cardRefs(key, String(i.id)));
@@ -338,7 +359,7 @@ export class CanvasSession extends Session {
   clearCanvas() {
     if (this.busy) return;
     this.epoch++; this.script = undefined; this.paintAbort?.abort(); this.focus = undefined;
-    this.commit(EMPTY_DOCUMENT); this.save();
+    this.commit(emptyOf(this.doc.format)); this.save();
   }
   stop() { super.stop(); this.epoch++; this.script = undefined; }
 
@@ -356,13 +377,13 @@ export class CanvasSession extends Session {
     else if (chat.text !== null) {
       try { this.messages = readMessages(obj(JSON.parse(chat.text)).messages); } catch { this.loadError.chat = "INVALID_JSON"; this.blocked.chat = true; }
     }
-    let doc = EMPTY_DOCUMENT;
+    let doc: AnyCanvasDocument = EMPTY_DOCUMENT;
     const canvas = await this.readKey(`${storeKey}.canvas`);
     if ("error" in canvas) this.loadError.canvas = canvas.error;
     else if (canvas.text !== null) {
       let value: unknown;
       try { value = JSON.parse(canvas.text); } catch { this.loadError.canvas = "INVALID_JSON"; }
-      if (!this.loadError.canvas) { const r = upgradeCanvasDocument(value); if (r.ok) doc = r.document; else this.loadError.canvas = `${(r as { reason: string }).reason} at ${(r as { at: string }).at}`; }
+      if (!this.loadError.canvas) { const r = parseAnyCanvasDocument(value); if (r.ok) doc = r.document; else this.loadError.canvas = `${(r as { reason: string }).reason} at ${(r as { at: string }).at}`; }
     }
     if (this.loadError.canvas) { this.blocked.canvas = true; this.messages.push({ role: "note", text: `Your saved canvas could not be opened (${this.loadError.canvas}). It is kept exactly as it was, and nothing is saved over it until it is recovered.`, error: true }); }
     this.history.clear(); this.pending = this.checked = undefined; this.epoch++; this.script = undefined;
@@ -372,8 +393,8 @@ export class CanvasSession extends Session {
     this.changed();
   }
   // the host's explicit, authorized recovery from a load error: start from an empty canvas (or `doc`) and save again
-  recover(doc: CanvasDocument = EMPTY_DOCUMENT) {
-    const parsed = parseCanvasDocument(doc);
+  recover(doc: AnyCanvasDocument = EMPTY_DOCUMENT) {
+    const parsed = parseAnyCanvasDocument(doc);
     if (!parsed.ok) return false;
     this.blocked.canvas = false; delete this.loadError.canvas;
     this.history.clear(); this.pending = this.checked = undefined; this.epoch++; this.script = undefined;
@@ -393,7 +414,7 @@ export class CanvasSession extends Session {
     write(`${storeKey}.memory`, JSON.stringify(this.memory));
     if (this.blocked.canvas) return;
     let text: string;
-    try { text = serializeCanvasDocument(this.doc); } catch (e) { return this.report("canvas-invalid", `The canvas was not saved (${e instanceof Error ? e.message : "invalid"}). Your last saved copy is kept.`); }
+    try { text = serializeAnyCanvasDocument(this.doc); } catch (e) { return this.report("canvas-invalid", `The canvas was not saved (${e instanceof Error ? e.message : "invalid"}). Your last saved copy is kept.`); }
     this.reported.delete("canvas-invalid");
     write(`${storeKey}.canvas`, text);
   }

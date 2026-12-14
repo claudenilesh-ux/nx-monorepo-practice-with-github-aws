@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CanvasSession, COMPONENTS, upgradeCanvasDocument, type CanvasDocument, type Font } from '@nx-learning/canvas-core';
+import { CanvasSession, COMPONENTS, parseCanvasDocument2, serializeCanvasDocument2, upgradeCanvasDocument, upgradeToFormat2, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
 import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design } from '@nx-learning/canvas-web';
 import { tutorClient } from '@nx-learning/tutor-api';
 import { BoardApiError, type BoardApi } from './board-api';
@@ -11,7 +11,7 @@ import CanvasHistory from './canvas-history';
 import { CanvasTools } from './canvas-tools';
 import CreatorStudio, { ExportDialog, type ExportJob } from './creator-studio';
 import { historyIcon } from '../editor/version-history';
-import { CanvasStore, draftKey, readDraft, route, writeDraft, type Draft, type Role } from './canvas-sync';
+import { CanvasStore, draftKey, dropLegacy, readDraft, route, writeDraft, type Draft, type Role } from './canvas-sync';
 import { DISABLED, pruneBoards } from './tutor-workspace';
 import './canvas-workspace.css';
 
@@ -38,6 +38,8 @@ export const CANVAS_TEXT = {
   invalid: 'This canvas cannot be saved',
   draftOffer: 'You have unsaved changes to this canvas.',
   draftNewer: 'The canvas has been saved elsewhere since then. Continuing replaces the latest saved canvas.',
+  draftConflict: 'The canvas has been saved elsewhere since then. Continuing lets you load the latest canvas or keep yours.',
+  draftKept: 'Unsaved changes from another canvas format are kept in this browser. They cannot be opened here yet.',
   draftDiscard: 'Discard your unsaved changes? This cannot be undone.',
   frozen: 'This project is being moved to the new canvas. It is view only for now.',
   maintenance: 'This canvas is under maintenance. It is view only for now.',
@@ -80,10 +82,12 @@ interface Props {
 type CanvasRoute = { kind: 'canvas'; writable: boolean; state: LoadedCanvas['authority']['state'] };
 type Phase =
   | { kind: 'loading' } | { kind: 'error'; unsupported: boolean } | { kind: 'legacy'; readOnly: boolean }
-  | { kind: 'offer'; canvas: LoadedCanvas; chat: Loaded; route: CanvasRoute; draft: Draft; discard: boolean }
-  | { kind: 'ready'; generation: number; canvas: LoadedCanvas; chat: Loaded; route: CanvasRoute; resume?: string };
+  | { kind: 'offer'; canvas: LoadedCanvas; chat: Loaded; route: CanvasRoute; draft: Offer; discard: boolean; kept: boolean }
+  | { kind: 'ready'; generation: number; canvas: LoadedCanvas; chat: Loaded; route: CanvasRoute; resume?: Offer; kept?: boolean };
 const IDLE: BoardState = { status: 'idle', unsafe: false };
 
+/** A draft to offer: where it is stored, and (upgraded) the v2 draft it continues. */
+type Offer = Draft & { key: string; legacy?: string };
 /** A draft worth offering: valid canvas text that differs from what the server holds. Anything else is dropped. */
 function usable(draft: Draft | null, canvas: LoadedCanvas, key: string, local?: Local | null): Draft | null {
   if (!draft) return null;
@@ -91,6 +95,35 @@ function usable(draft: Draft | null, canvas: LoadedCanvas, key: string, local?: 
   try { ok = draft.text !== canvas.text && upgradeCanvasDocument(JSON.parse(draft.text)).ok; } catch { ok = false; }
   if (!ok) writeDraft(key, null, local);
   return ok ? draft : null;
+}
+/**
+ * C2a.4 (contract §9.5): the draft of this user and project for a canvas of the server's format. Format 1: the v2 draft,
+ * exactly as before; a format-2 (v3) draft is kept, never offered or deleted here (kept). Format 2: the v3 draft, else the
+ * v2 draft upgraded in memory with its base kept (upgraded); a v2 draft that cannot be upgraded is kept and reported.
+ * Only a draft equal to the server's canvas, or one invalid in its own format, is removed.
+ */
+export function draftFor(canvas: LoadedCanvas, userId: string, projectId: string, local?: Local | null): { offer: Offer | null; kept: boolean } {
+  const v2 = draftKey(userId, projectId, 1), v3 = draftKey(userId, projectId, 2);
+  if (canvas.schemaVersion === 1) {
+    const draft = usable(readDraft(v2, local), canvas, v2, local);
+    return { offer: draft && { ...draft, key: v2 }, kept: !!readDraft(v3, local) };
+  }
+  const own = readDraft(v3, local);
+  if (own) {
+    let ok = false;
+    try { ok = parseCanvasDocument2(JSON.parse(own.text)).ok; } catch { ok = false; }
+    if (ok && own.text !== canvas.text) return { offer: { ...own, key: v3, ...(own.upgraded && { legacy: v2 }) }, kept: false };
+    writeDraft(v3, null, local);
+    if (ok && own.upgraded) dropLegacy(v2, own.from, local); // its content is what the server holds (a newer v2 draft stays)
+    return { offer: null, kept: false };
+  }
+  const old = readDraft(v2, local);
+  if (!old) return { offer: null, kept: false };
+  let text: string | null = null;
+  try { const up = upgradeToFormat2(JSON.parse(old.text)); if (up.ok) text = serializeCanvasDocument2(up.document); } catch { text = null; }
+  if (text === null) return { offer: null, kept: true }; // never deleted: an old client (W = 1) can still open it
+  if (text === canvas.text) { writeDraft(v2, null, local); return { offer: null, kept: false }; }
+  return { offer: { base: old.base, text, upgraded: true, from: old.text, key: v2, legacy: v2 }, kept: false };
 }
 
 export default function CanvasWorkspace(props: Props) {
@@ -108,13 +141,12 @@ type Export = { exporting: boolean; onExport: (job: ExportJob) => void };
 
 function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['canvasApi']>; boards: NonNullable<Props['boards']> }) {
   const { userId, projectId, role, canvasApi, boards, local } = props;
-  const key = draftKey(userId, projectId);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [state, setState] = useState<BoardState>(IDLE);
   const [lost, setLost] = useState(false);
   const [confirmKeep, setConfirmKeep] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [preview, setPreview] = useState<CanvasDocument | null>(null);
+  const [preview, setPreview] = useState<AnyCanvasDocument | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [historyMessage, setHistoryMessage] = useState<string | null>(null);
   const session = useRef<CanvasSession | null>(null);
@@ -124,8 +156,8 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   roleNow.current = role;
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []); // StrictMode remounts: set again
 
-  const ready = (canvas: LoadedCanvas, chat: Loaded, r: CanvasRoute, resume?: string) =>
-    setPhase({ kind: 'ready', generation: ++generation.current, canvas, chat, route: r, resume });
+  const ready = (canvas: LoadedCanvas, chat: Loaded, r: CanvasRoute, resume?: Offer, kept?: boolean) =>
+    setPhase({ kind: 'ready', generation: ++generation.current, canvas, chat, route: r, resume, kept });
 
   /** G2/G5: one load at a time counts; an answer to an older one is ignored. */
   const load = async () => {
@@ -137,9 +169,9 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
       setLost(false);
       const r = route(true, canvas, roleNow.current);
       if (r.kind === 'legacy') { setPhase({ kind: 'legacy', readOnly: r.readOnly }); return; }
-      const draft = r.writable ? usable(readDraft(key, local), canvas, key, local) : null;
-      if (draft) setPhase({ kind: 'offer', canvas, chat, route: r, draft, discard: false });
-      else ready(canvas, chat, r);
+      const { offer, kept } = r.writable ? draftFor(canvas, userId, projectId, local) : { offer: null, kept: false };
+      if (offer) setPhase({ kind: 'offer', canvas, chat, route: r, draft: offer, discard: false, kept });
+      else ready(canvas, chat, r, undefined, kept);
     } catch (error) {
       if (mine !== loads.current || !live.current) return;
       const code = error instanceof BoardApiError ? error.code : 'UNAVAILABLE';
@@ -154,9 +186,14 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   const [current, setCurrent] = useState<{ store: CanvasStore; generation: number } | null>(null);
   useEffect(() => {
     if (phase.kind !== 'ready') { setCurrent(null); return; }
+    const { resume } = phase;
+    // §9.5: a stale upgraded draft is saved against its own base, so the server answers REVISION_CONFLICT and the
+    // existing recovery (Load latest / Keep mine) decides; it never replaces newer server data silently
+    const stale = !!resume?.upgraded && resume.base !== phase.canvas.revision;
     const made = new CanvasStore({
-      canvasApi, boards, projectId, storeKey: canvasStoreKey(userId, projectId), draft: key, canvas: phase.canvas, chat: phase.chat,
-      writable: phase.route.writable, resume: phase.resume, local,
+      canvasApi, boards, projectId, storeKey: canvasStoreKey(userId, projectId), draft: draftKey(userId, projectId, phase.canvas.schemaVersion),
+      upgradedFrom: resume?.legacy && resume.from !== undefined ? { key: resume.legacy, text: resume.from } : undefined, canvas: stale && resume ? { ...phase.canvas, revision: resume.base } : phase.canvas, chat: phase.chat,
+      writable: phase.route.writable, resume: resume?.text, local,
       busy: () => !!session.current?.busy,
       onChange: setState,
       onUnauthorized: () => callbacks.current.onUnauthorized(),
@@ -188,7 +225,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
       if (store.state.unsafe || session.current?.busy || restoring) return;
       try {
         const latest = await canvasApi.load(projectId);
-        if ((latest.revision > store.canvas.revision || latest.authority.state !== (phase.kind === 'ready' ? phase.route.state : '')) && !store.state.unsafe && !session.current?.busy) void load();
+        if ((latest.revision > store.canvas.revision || latest.authority.state !== (phase.kind === 'ready' ? phase.route.state : '') || latest.schemaVersion !== (phase.kind === 'ready' ? phase.canvas.schemaVersion : 0)) && !store.state.unsafe && !session.current?.busy) void load(); // C2a.4: a format change (activation, rollback) reopens it
       } catch { /* the next focus tries again */ }
     };
     const warn = (event: BeforeUnloadEvent) => { if (store.state.unsafe) event.preventDefault(); };
@@ -208,21 +245,21 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
     {phase.readOnly && <p className="diagram-card v2-board-card v2-canvas-state" role="status">{CANVAS_TEXT.frozen}</p>}
   </>;
   if (phase.kind === 'offer') {
-    const { draft, canvas, chat, route: r } = phase;
+    const { draft, canvas, chat, route: r, kept } = phase;
     return overlay(phase.discard
       ? <section className="access-card" role="alertdialog" aria-label={CANVAS_TEXT.draftDiscard}>
           <h1>{CANVAS_TEXT.draftDiscard}</h1>
           <div className="v2-board-actions">
             <button type="button" className="v2-board-action" onClick={() => setPhase({ ...phase, discard: false })}>Keep them</button>
-            <button type="button" className="v2-board-action primary" onClick={() => { writeDraft(key, null, local); ready(canvas, chat, r); }}>Discard</button>
+            <button type="button" className="v2-board-action primary" onClick={() => { if (draft.key !== draft.legacy) writeDraft(draft.key, null, local); if (draft.legacy) dropLegacy(draft.legacy, draft.from, local); ready(canvas, chat, r, undefined, kept); }}>Discard</button>
           </div>
         </section>
       : <section className="access-card" role="dialog" aria-label={CANVAS_TEXT.draftOffer}>
           <h1>{CANVAS_TEXT.draftOffer}</h1>
-          {draft.base !== canvas.revision && <p>{CANVAS_TEXT.draftNewer}</p>}
+          {draft.base !== canvas.revision && <p>{draft.upgraded ? CANVAS_TEXT.draftConflict : CANVAS_TEXT.draftNewer}</p>}
           <div className="v2-board-actions">
             <button type="button" className="v2-board-action" onClick={() => setPhase({ ...phase, discard: true })}>Discard</button>
-            <button type="button" className="v2-board-action primary" onClick={() => ready(canvas, chat, r, draft.text)}>Continue with my changes</button>
+            <button type="button" className="v2-board-action primary" onClick={() => ready(canvas, chat, r, draft, kept)}>Continue with my changes</button>
           </div>
         </section>);
   }
@@ -239,7 +276,8 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
         </div></section>
     : state.status === 'rejected'
       ? <section className="diagram-card v2-board-card" role="alert"><strong>{state.reason === 'TOO_LARGE' ? CANVAS_TEXT.tooLarge : `${CANVAS_TEXT.invalid}${state.reason ? ` (${state.reason})` : ''}.`}</strong></section>
-      : lost ? <section className="diagram-card v2-board-card" role="alert"><strong>{CANVAS_TEXT.accessLost}</strong></section> : null;
+      : lost ? <section className="diagram-card v2-board-card" role="alert"><strong>{CANVAS_TEXT.accessLost}</strong></section>
+      : phase.kept ? <p className="diagram-card v2-board-card" role="status">{CANVAS_TEXT.draftKept}</p> : null;
   const line = phase.route.state === 'FROZEN' ? CANVAS_TEXT.frozen : phase.route.state === 'MAINTENANCE' ? CANVAS_TEXT.maintenance
     : phase.route.writable ? CANVAS_TEXT.saved : CANVAS_TEXT.viewer;
 
@@ -266,7 +304,7 @@ const UNIFIED: Design & { unified?: boolean } = { components: COMPONENTS, id: ()
 const refuse = (async () => { throw new Error('A preview has no tutor'); }) as unknown as typeof fetch;
 
 function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, onSession, historyOpen, onHistory, authoring = false, newStory, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
-  store?: CanvasStore; writable: boolean; preview: CanvasDocument | null; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;
+  store?: CanvasStore; writable: boolean; preview: AnyCanvasDocument | null; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
   const callbacks = useRef({ getToken, onUnauthorized, onAccessLost });
@@ -311,7 +349,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
 }
 
 /** A version, read only, in its own session: nothing in it can reach the project's canvas or its history. */
-function PreviewBoard({ document, fonts }: { document: CanvasDocument; fonts: Record<Font, string> }) {
+function PreviewBoard({ document, fonts }: { document: AnyCanvasDocument; fonts: Record<Font, string> }) {
   const [session] = useState(() => { const s = new CanvasSession({ endpoint: '', fetch: refuse }); s.recover(document); return s; });
   return <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-preview">
     <Whiteboard session={session} fonts={fonts} readOnly />

@@ -18,7 +18,7 @@ export const BOARD_PREFIX = 'archloom.v2.board:';
 export const boardKey = (userId: string, projectId: string) => `${BOARD_PREFIX}${userId}:${projectId}`;
 
 /** U5: the canvas route's tutor memory and unsaved drafts (canvas-workspace CANVAS_PREFIX, canvas-sync DRAFT_PREFIX; literals, as canvas-workspace imports this module). */
-const PRUNED = [BOARD_PREFIX, 'archloom.v2.canvas:', 'archloom.v2.canvas-draft:'];
+const PRUNED = [BOARD_PREFIX, 'archloom.v2.canvas:', 'archloom.v2.canvas-draft:', 'archloom.v3.canvas-draft:'];
 /** Removes every saved board, canvas memory and canvas draft in this browser except the given user's (all of them when no user is given). */
 export function pruneBoards(keepUserId?: string) {
   try {

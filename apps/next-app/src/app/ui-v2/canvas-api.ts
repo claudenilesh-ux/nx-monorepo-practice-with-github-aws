@@ -1,4 +1,4 @@
-import { serializeCanvasDocument, upgradeCanvasDocument, type CanvasDocument } from '@nx-learning/canvas-core';
+import { CANVAS_FORMAT_2, parseAnyCanvasDocument, serializeAnyCanvasDocument, type AnyCanvasDocument } from '@nx-learning/canvas-core';
 import { REQUEST_DEADLINE_MS } from '../editor/diagram-api';
 import { exactRecord, isUuid } from '../editor/diagram-mapper';
 import { BoardApiError, type BoardErrorCode, type DocumentSave } from './board-api';
@@ -8,14 +8,20 @@ import { BoardApiError, type BoardErrorCode, type DocumentSave } from './board-a
  * Strict: a response that is not exactly the contract proves nothing and is UNAVAILABLE. In particular a load never
  * yields an empty writable document unless the server said so (revision 0, authority writable) (U5 G2).
  * Never retries; DocumentSync and the workspace decide what happens next.
+ * C2a.4 (contract §9.6, A-17.2): reads formats 1 and 2. The server decides the format: `schemaVersion` must equal the
+ * document's `format`, the document is kept in that format (never converted here), and a save is sent in the format of
+ * the text the session wrote, so a format-2 canvas is never sent back as format 1.
  */
-export const CANVAS_SCHEMA_VERSION = 1;
+export const CANVAS_SCHEMA_VERSIONS = [1, CANVAS_FORMAT_2] as const;
+export type CanvasSchemaVersion = (typeof CANVAS_SCHEMA_VERSIONS)[number];
 export type AuthorityState = 'NEW' | 'LEGACY' | 'FROZEN' | 'CANVAS' | 'MAINTENANCE';
 export interface Authority { state: AuthorityState; writable: boolean }
 export interface LoadedCanvas {
+  /** The format the server returned (= document.format); a save goes back in the same format. */
+  schemaVersion: CanvasSchemaVersion;
   revision: number;
-  document: CanvasDocument;
-  /** serializeCanvasDocument(document): what CanvasSession writes, so "unchanged" is a string comparison. */
+  document: AnyCanvasDocument;
+  /** serializeAnyCanvasDocument(document): what CanvasSession writes, so "unchanged" is a string comparison. */
   text: string;
   authority: Authority;
 }
@@ -54,11 +60,18 @@ function authorityOf(value: unknown): Authority | null {
   if (a.writable !== (a.state === 'NEW' || a.state === 'CANVAS')) return null;
   return { state: a.state as AuthorityState, writable: a.writable };
 }
-function documentOf(value: unknown): { document: CanvasDocument; text: string } {
-  const upgraded = upgradeCanvasDocument(value);
-  if (!upgraded.ok) throw new BoardApiError('UNSUPPORTED_FORMAT', undefined, (upgraded as { reason: string }).reason);
-  return { document: upgraded.document, text: serializeCanvasDocument(upgraded.document) };
+const isSchema = (value: unknown): value is CanvasSchemaVersion => CANVAS_SCHEMA_VERSIONS.includes(value as CanvasSchemaVersion);
+/** A newer integer document format is UNSUPPORTED_FORMAT (update the page); else schemaVersion must be 1 or 2 and equal document.format (M4). */
+function documentOf(schemaVersion: unknown, value: unknown): { schemaVersion: CanvasSchemaVersion; document: AnyCanvasDocument; text: string } {
+  const format = (value as { format?: unknown } | null)?.format;
+  if (Number.isInteger(format) && (format as number) > CANVAS_FORMAT_2) throw new BoardApiError('UNSUPPORTED_FORMAT', undefined, 'FORMAT_TOO_NEW');
+  if (!isSchema(schemaVersion) || format !== schemaVersion) throw new BoardApiError('UNAVAILABLE');
+  const parsed = parseAnyCanvasDocument(value);
+  if (!parsed.ok) throw new BoardApiError('UNSUPPORTED_FORMAT', undefined, (parsed as { reason: string }).reason);
+  return { schemaVersion, document: parsed.document, text: serializeAnyCanvasDocument(parsed.document) };
 }
+/** The format of a text CanvasSession wrote (its first key, by the canonical key order). */
+const FORMAT_OF = /^\{"format":([12]),/;
 function metaOf(value: unknown, extra: string[] = []): VersionMeta {
   const v = exactRecord(value, ['id', 'versionNumber', 'sourceRevision', 'name', 'kind', 'createdBy', 'createdAt', ...extra]);
   if (!v || !isUuid(v.id) || !isRevision(v.versionNumber) || !isRevision(v.sourceRevision) || !isText(v.name) || !isText(v.createdBy) || !isText(v.createdAt)
@@ -93,16 +106,18 @@ export class CanvasApi {
   async load(projectId: string): Promise<LoadedCanvas> {
     const body = exactRecord(await this.request('GET', projectId, ''), ['schemaVersion', 'revision', 'document', 'updatedAt', 'authority']);
     const authority = authorityOf(body?.authority);
-    if (!body || body.schemaVersion !== CANVAS_SCHEMA_VERSION || !isRevision(body.revision) || !authority) throw new BoardApiError('UNAVAILABLE');
+    if (!body || !isRevision(body.revision) || !authority) throw new BoardApiError('UNAVAILABLE');
     if ((body.revision === 0) !== (body.updatedAt === null) || (body.revision > 0 && !isText(body.updatedAt))) throw new BoardApiError('UNAVAILABLE');
-    const { document, text } = documentOf(body.document);
+    const { schemaVersion, document, text } = documentOf(body.schemaVersion, body.document);
     if (body.revision === 0 && (document.elements.length || document.frames.length || document.lessons.length)) throw new BoardApiError('UNAVAILABLE');
-    return { revision: body.revision, document, text, authority };
+    return { schemaVersion, revision: body.revision, document, text, authority };
   }
 
-  /** request.document is the canonical text CanvasSession wrote. */
+  /** request.document is the canonical text CanvasSession wrote; its own format is the envelope's schemaVersion. */
   async save(projectId: string, request: DocumentSave): Promise<{ revision: number }> {
-    const payload = `{"operationId":${JSON.stringify(request.operationId)},"expectedRevision":${request.expectedRevision},"schemaVersion":${CANVAS_SCHEMA_VERSION},"document":${request.document}}`;
+    const format = FORMAT_OF.exec(request.document)?.[1];
+    if (!format) throw new BoardApiError('VALIDATION_ERROR', undefined, 'format'); // not a canvas text: never sent
+    const payload = `{"operationId":${JSON.stringify(request.operationId)},"expectedRevision":${request.expectedRevision},"schemaVersion":${format},"document":${request.document}}`;
     const body = exactRecord(await this.request('PUT', projectId, '', payload), ['operationId', 'revision', 'updatedAt']);
     if (!body || body.operationId !== request.operationId || body.revision !== request.expectedRevision + 1 || !isText(body.updatedAt)) throw new BoardApiError('UNAVAILABLE');
     return { revision: body.revision };
@@ -114,11 +129,12 @@ export class CanvasApi {
     return body.versions.map((v) => metaOf(v));
   }
 
-  async version(projectId: string, versionId: string): Promise<VersionMeta & { document: CanvasDocument }> {
+  /** A version in its own stored format (1 or 2); a preview only, never written back from here. */
+  async version(projectId: string, versionId: string): Promise<VersionMeta & { document: AnyCanvasDocument }> {
     const body = await this.request('GET', projectId, `/versions/${encodeURIComponent(versionId)}`);
     const meta = metaOf(body, ['schemaVersion', 'document']), record = body as Record<string, unknown>;
-    if (meta.id !== versionId || record.schemaVersion !== CANVAS_SCHEMA_VERSION) throw new BoardApiError('UNAVAILABLE');
-    return { ...meta, document: documentOf(record.document).document };
+    if (meta.id !== versionId) throw new BoardApiError('UNAVAILABLE');
+    return { ...meta, document: documentOf(record.schemaVersion, record.document).document };
   }
 
   async createVersion(projectId: string, request: { operationId: string; expectedRevision: number; name: string }): Promise<VersionMeta> {

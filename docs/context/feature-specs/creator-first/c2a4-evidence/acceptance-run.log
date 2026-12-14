@@ -1,0 +1,103 @@
+PASS A1 startup refuses DIAGRAM_CANVAS_WRITE_FORMAT "", " 2", "02", "3" (exit before listening)
+     [{"exit":1,"err":"  throw new Error(\"Invalid DIAGRAM_CANVAS_WRITE_FORMAT\");"},{"exit":1,"err":"  throw new Error(\"Invalid DIAGRAM_CANVAS_WRITE_FORMAT\");"},{"exit":1,"err":"  throw new Error(\"Invalid DIAGRAM_CANVAS_WRITE_FORMAT\");"},{"exit":1,"err":"  throw new Error(\"Invalid DIAGRAM_CANVAS_WRITE_FORMAT\");"}]
+PASS A1b unset flag = W 1: a new project opens as empty format 1
+     [1,{"state":"NEW","writable":true}]
+PASS M1 old client + C2a.3 server, W = 1: saves format 1 and reloads (today)
+     {"save":true,"load":true,"row":{"schemaVersion":1,"format":1,"revision":1}}
+PASS M2 old client at W = 2: GET UNAVAILABLE (error screen), PUT READ_ONLY FORMAT_OUTDATED; DB unchanged
+     {"get":{"ok":false,"code":"UNAVAILABLE"},"put":{"ok":false,"code":"READ_ONLY:MAINTENANCE"},"wire":"PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_OUTDATED/MAINTENANCE sent.schemaVersion=1"}
+PASS M3 new client W = 1: schemaVersion 1, writable, saves format 1 (row stays 1)
+     {"load":[1,{"state":"CANVAS","writable":true}],"save":true,"row":{"schemaVersion":1,"format":1,"revision":2},"wire":"PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1"}
+PASS M4 new client W = 2 over a format-1 row: schemaVersion 2 (upgraded in memory), writable; GET wrote nothing
+     {"load":[2,{"state":"CANVAS","writable":true}]}
+PASS M5 first authorised format-2 save: row becomes schemaVersion 2 / format 2
+     {"save":true,"row":{"schemaVersion":2,"format":2,"revision":3},"wire":"PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2"}
+PASS M6 reload (Editor) returns the saved text; subsequent format-2 save
+     {"reload":[2,3],"save":true}
+PASS M7 downgraded to Viewer: PUT FORBIDDEN; revoked: GET and PUT PROJECT_NOT_FOUND; DB unchanged
+     {"downgraded":{"ok":false,"code":"FORBIDDEN"},"revokedGet":{"ok":false,"code":"PROJECT_NOT_FOUND"},"revokedPut":{"ok":false,"code":"PROJECT_NOT_FOUND"}}
+PASS M8 Viewer: reads format 2 and builds the export film from the document; only one GET sent; DB unchanged
+     {"requests":["GET /api/projects/:id/canvas → 200 schemaVersion=2"],"duration":42.07999999999999}
+PASS M9 rollback W = 1, format-2 row: new client read only (MAINTENANCE, format 2 kept); forced PUT FORMAT_NOT_ENABLED; old client GET UNAVAILABLE, PUT FORMAT_DOWNGRADE; DB unchanged
+     {"load":[2,{"state":"MAINTENANCE","writable":false}],"forced":"PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_NOT_ENABLED/MAINTENANCE sent.schemaVersion=2","oldGet":{"ok":false,"code":"UNAVAILABLE"},"oldPut":"PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_DOWNGRADE/MAINTENANCE sent.schemaVersion=1"}
+PASS M10 stale writer at rollback: exactly one PUT, READ_ONLY, writes stop (6 s, no retry), draft kept
+     {"puts":["PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_NOT_ENABLED/MAINTENANCE sent.schemaVersion=2"],"readOnly":1,"draftKept":true}
+PASS M11 W = 2 again: writable, saves format 2
+     {"load":[2,{"state":"CANVAS","writable":true}],"save":true}
+PASS M12 A-17.1 at W = 2: fixture is UPGRADE_AMBIGUOUS; read only, format 1 returned unchanged (MAINTENANCE); a format-1 save is FORMAT_OUTDATED (§9.3 step 10 first), a format-2 save over it UPGRADE_AMBIGUOUS; DB unchanged
+     {"load":[1,{"state":"MAINTENANCE","writable":false}],"save1":"PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_OUTDATED/MAINTENANCE sent.schemaVersion=1","save2":"PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:UPGRADE_AMBIGUOUS/MAINTENANCE sent.schemaVersion=2"}
+PASS M12b A-17.1 recovery: at W = 1 the new client edits it as format 1
+     {"save":true}
+PASS M13 format 3 → 503, envelope 3 → 400, format ≠ envelope → 422, unknown field → 422, non-canvas text refused locally (never sent); DB unchanged
+     {"format3":503,"envelope3":400,"mismatch":422,"unknownField":422,"notCanvasLocal":{"ok":false,"code":"VALIDATION_ERROR:format"}}
+PASS M14 concurrent format-2 saves on one base: exactly one 200, one REVISION_CONFLICT with the current revision
+     {"c1":{"ok":true,"v":{"revision":2}},"c2":{"ok":false,"code":"REVISION_CONFLICT","current":2}}
+PASS M15 stale upgraded draft: first PUT at its base → REVISION_CONFLICT, nothing written; Keep mine saves against the current revision
+     {"requests":["PUT /api/projects/:id/canvas → 409 REVISION_CONFLICT sent.schemaVersion=2","PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2"],"final":{"schemaVersion":2,"format":2,"revision":3}}
+PASS M16 versions keep their format (new client reads 1 and 2; old client UNAVAILABLE on 2); a format-1 version restored at W = 2 writes format 2; a restore at W = 1 over a format-2 row refused; DB unchanged
+     {"restoreAtW2":true,"row":{"schemaVersion":2,"format":2,"revision":3},"restoreAtW1":"POST /api/projects/:id/canvas/versions/:id/restore → 409 CANVAS_READ_ONLY:FORMAT_NOT_ENABLED/MAINTENANCE sent.schemaVersion=-"}
+PASS M17 committed format-1 retry after activation → original receipt (old and new client), nothing written; format-2 retry → same answer; same id by another actor → IDEMPOTENCY_KEY_REUSED
+     {"first":1,"replay":1,"replayNew":1,"once":2,"twice":2,"other":{"ok":false,"code":"IDEMPOTENCY_KEY_REUSED"}}
+PASS C cleanup of this run's 7 synthetic projects
+     27 rows removed, 0 left
+
+NETWORK (57 requests)
+GET /api/projects/:id/canvas → 200 schemaVersion=1
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+GET /api/projects/:id/canvas → 200 schemaVersion=1
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_OUTDATED/MAINTENANCE sent.schemaVersion=1
+GET /api/projects/:id/canvas → 200 schemaVersion=1
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 403 FORBIDDEN sent.schemaVersion=2
+GET /api/projects/:id/canvas → 404 PROJECT_NOT_FOUND
+PUT /api/projects/:id/canvas → 404 PROJECT_NOT_FOUND sent.schemaVersion=2
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_NOT_ENABLED/MAINTENANCE sent.schemaVersion=2
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_DOWNGRADE/MAINTENANCE sent.schemaVersion=1
+PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_NOT_ENABLED/MAINTENANCE sent.schemaVersion=2
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+GET /api/projects/:id/canvas → 200 schemaVersion=1
+PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:FORMAT_OUTDATED/MAINTENANCE sent.schemaVersion=1
+PUT /api/projects/:id/canvas → 409 CANVAS_READ_ONLY:UPGRADE_AMBIGUOUS/MAINTENANCE sent.schemaVersion=2
+GET /api/projects/:id/canvas → 200 schemaVersion=1
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+PUT /api/projects/:id/canvas → 503 CANVAS_UNAVAILABLE:FORMAT_TOO_NEW sent.schemaVersion=2
+PUT /api/projects/:id/canvas → 400 VALIDATION_ERROR:INVALID_REQUEST sent.schemaVersion=3
+PUT /api/projects/:id/canvas → 422 CANVAS_INVALID:INVALID_DOCUMENT sent.schemaVersion=1
+PUT /api/projects/:id/canvas → 422 CANVAS_INVALID:UNKNOWN_FIELD sent.schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2
+PUT /api/projects/:id/canvas → 409 REVISION_CONFLICT sent.schemaVersion=2
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 409 REVISION_CONFLICT sent.schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+POST /api/projects/:id/canvas/versions → 201 sent.schemaVersion=-
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2
+POST /api/projects/:id/canvas/versions → 201 sent.schemaVersion=-
+GET /api/projects/:id/canvas/versions/:id → 200 schemaVersion=1
+GET /api/projects/:id/canvas/versions/:id → 200 schemaVersion=2
+GET /api/projects/:id/canvas/versions/:id → 200 schemaVersion=2
+POST /api/projects/:id/canvas/versions/:id/restore → 200 sent.schemaVersion=-
+POST /api/projects/:id/canvas/versions/:id/restore → 409 CANVAS_READ_ONLY:FORMAT_NOT_ENABLED/MAINTENANCE sent.schemaVersion=-
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=1
+GET /api/projects/:id/canvas → 200 schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2
+PUT /api/projects/:id/canvas → 200 sent.schemaVersion=2
+PUT /api/projects/:id/canvas → 409 IDEMPOTENCY_KEY_REUSED sent.schemaVersion=2
+
+21/21 PASS
