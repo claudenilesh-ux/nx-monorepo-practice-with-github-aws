@@ -56,7 +56,7 @@ const planEdit: PlanEdit = async (request) => {
 function Host({ writable = true, title }: { writable?: boolean; title?: HTMLElement }) {
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   const board = useRef<BoardApi>({ addNode: jest.fn(), connect: jest.fn(), keepClear: jest.fn(), select: jest.fn(), frame: jest.fn() } as unknown as BoardApi);
-  return <CreatorStudio session={session} fonts={{} as never} writable={writable} exporting={false} onExport={() => undefined} board={board} line="Saved to this project." planEdit={planEdit} header={title ? { title } : undefined}
+  return <CreatorStudio session={session} fonts={{} as never} writable={writable} exporting={false} onExport={() => undefined} board={board} line="Saved to this project." planEdit={planEdit} header={title ? { title, start: null, end: null } : undefined}
     canvas={({ onSelection }) => { report = onSelection; return <div aria-label="Whiteboard" />; }} />;
 }
 async function open(writable = true, title?: HTMLElement): Promise<RenderResult> {
