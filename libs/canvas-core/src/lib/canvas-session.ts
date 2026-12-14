@@ -501,6 +501,7 @@ export class CanvasSession extends Session {
     // a scene is in the report when its elements changed too: only the frame keys the result writes are preconditions here
     // (what the ops read is recorded below), so an unrelated change to the same frame keeps the preview (V-e)
     for (const id of report.changed.scenes) { const a = before.frames.find((f) => f.id === id); if (a) add(id, a, preview.frames.find((f) => f.id === id), true); } // a new scene's frame has no earlier value
+    for (const f of before.frames) if (f.lesson === plan.base.story && !preview.frames.some((g) => g.id === f.id)) add(f.id, f, undefined); // a removed scene: every value it takes with it
     // what each op reads, changed or not: a target already at its value now must still be there at revalidation (V-e)
     const key = plan.base.story, la = before.lessons.find((l) => l.key === key), lb = preview.lessons.find((l) => l.key === key);
     const story = before.frames.filter((f) => f.lesson === key), reads = (target: string, keys: readonly string[]) => {

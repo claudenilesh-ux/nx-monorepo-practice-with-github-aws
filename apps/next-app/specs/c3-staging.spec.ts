@@ -455,6 +455,30 @@ describe('C3.4 review 3 (Codex PR 66 head 954b437)', () => {
     await remote(w, (d) => { d.frames[1] = { ...d.frames[1], durationMs: 9000 }; });
     expect((await w.s.revalidate()).ok).toBe(false);
   });
+  it('a staged scene removal is dropped when that scene changed elsewhere (round 4: retired frames are preconditions)', async () => {
+    const w = await world(), r = await w.s.settle();
+    if (r.ok === false) throw new Error(r.reason);
+    const plan: EditPlan = { v: 1, base: { ...r.base, story: 'cr' }, scope: { story: true }, ops: [{ op: 'removeScene', scene: S[1] }], summary: 'remove' }, st = await w.s.stageOps(plan, auth(plan));
+    if (st.ok === false) throw new Error(st.reason);
+    await remote(w, (d) => { d.frames[1] = { ...d.frames[1], durationMs: 9000 }; });
+    const v = await w.s.revalidate();
+    expect(v.ok).toBe(false);
+    expect((v as { reason: string }).reason).toBe('VALUES_CHANGED');
+  });
+  it('a story requested while Apply waits for its save acknowledgement starts nothing (the createStory lock)', async () => {
+    const w = await world(), d = deferred();
+    await staged(w, 'make the heading red', one(1));
+    w.setAnswer(() => d.promise);
+    const applying = w.s.applyStaged(w.s.staged?.lossDigest);
+    for (let i = 0; i < 10 && !w.puts.length; i++) await flush();
+    expect([w.puts.length, w.s.editLocked]).toEqual([1, true]); // the save is in flight: Apply holds the lock
+    const messages = w.s.messages.length, text = docText(w);
+    await w.s.createStory({ brief: 'bees and flowers', style: 'creative' } as never);
+    expect([w.s.busy, w.s.messages.length, docText(w)]).toEqual([false, messages, text]);
+    d.resolve({ revision: 4 });
+    expect((await applying).ok).toBe(true);
+    expect(w.puts).toHaveLength(1);
+  });
   it('a story that finishes while an AI edit is open never lands', async () => {
     const w = await world();
     await staged(w, 'make the heading red', one(1));

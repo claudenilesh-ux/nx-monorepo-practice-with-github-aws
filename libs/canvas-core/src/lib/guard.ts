@@ -92,7 +92,7 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
   // or the footer, whose text is its rows); setNarration redraws no element
   const themed = has("setSceneTheme") || has("setStoryTheme"), rowsOf = (d: CanvasDocument2) => d.elements.filter((e) => e.of?.[0] === key && e.of[1] === "footer" && e.type === "text").map((e) => e.text ?? "").join(" ").replace(/\s+/g, " ").trim();
   const texted = new Set(has("setText") ? [...l0.items.filter((it) => { const n = l1.items.find((x) => ownerOf(x) === ownerOf(it)); return n && !same(it, n); }).map(ownerOf), ...(rowsOf(before) !== rowsOf(after) ? ["footer"] : [])] : []);
-  const recompiled = (e: CanvasElement) => themed || (!!e.of && texted.has(e.of[1]));
+  const recompiled = (e: CanvasElement) => !!e.of && (themed || texted.has(e.of[1])); // a member's own drawing is never redrawn
   if (!same(l0.steps, l1.steps)) {
     if (!structural && l0.steps.length !== l1.steps.length) return fail(`lessons[${key}].steps`);
     const stepScenes = (l: Lesson, k: number, doc: CanvasDocument2, frames: Frame[], els: Map<string, CanvasElement>) =>
