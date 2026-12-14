@@ -401,3 +401,23 @@ test("C3.2 review 4: a theme op never lets a member's own drawing change (the gu
   e.x += 50;
   assert.equal(scopeGuard(d, bad, auth(p)).ok, false);
 });
+
+// ---- Codex review round 5 (PR 64 head 1c2b2de) ----
+test("C3.2 review 5: a heading with a repeated word keeps its ids and edits when its scene moves", () => {
+  const b = structuredClone(SAMPLES.creative) as Board & { steps: { add?: Rec[] }[] };
+  const sc = b.steps.flatMap((s) => s.add ?? []).filter((x) => x.type === "scene")[2];
+  sc.head = "Bees help Bees";
+  const d = story("cr", b), s = d.frames.map((f) => f.id), own = sc.id as string;
+  const words = d.elements.filter((e) => e.of?.[1] === own && e.type === "text" && e.text === "Bees");
+  assert.equal(words.length, 2, "two Bees words");
+  words[1].stroke = "#7c3aed"; words[1].edited = ["stroke"];
+  for (const p of [plan([{ op: "insertScene", after: null, step: INSERT }]), plan([{ op: "moveScene", scene: s[2], before: s[0] }])]) {
+    const r = run(p, d), s0 = frameOf(d, s[2]) as { x: number }, s1 = frameOf(r.document, s[2]) as { x: number };
+    for (const w of words) { const n = el(r, w.id); assert.ok(Math.abs(n.x - (w.x + s1.x - s0.x)) < 1e-6, "x travels with the frame"); eq([n.y, n.stroke, n.edited], [w.y, w.stroke, w.edited]); }
+    assert.ok(!r.retired.some((id) => words.some((w) => w.id === id)), "no word retired");
+  }
+});
+
+test("C3.2 review 5: new heading words on a member's own paper must still read (R9)", () => {
+  refused(plan([{ op: "setText", item: OWN[1], field: "head", text: "Pollen rides along" }], { scenes: [S[1]] }), "LOW_CONTRAST", LIGHTENED());
+});
