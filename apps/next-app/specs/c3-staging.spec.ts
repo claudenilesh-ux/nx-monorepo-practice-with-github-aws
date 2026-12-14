@@ -510,6 +510,13 @@ describe('C3.4 review 3 (Codex PR 66 head 954b437)', () => {
     await remote(w, (d) => { d.elements = d.elements.map((e) => (heads.has(e.id) ? { ...e, stroke: '#1d4ed8', edited: [...new Set([...(e.edited ?? []), 'stroke' as const])].sort() } : e)); });
     expect((await w.s.revalidate() as { reason?: string }).reason).toBe('VALUES_CHANGED');
   });
+  it('a recolour preview is dropped when the same colour came back as an override elsewhere (round 8: override flags read)', async () => {
+    const w = await world();
+    await staged(w, 'make the heading red', one(1));
+    const heads = new Set(w.s.staged?.report.changed.elements);
+    await remote(w, (d) => { d.elements = d.elements.map((e) => (heads.has(e.id) ? { ...e, edited: [...new Set([...(e.edited ?? []), 'stroke' as const])].sort() } : e)); });
+    expect((await w.s.revalidate() as { reason?: string }).reason).toBe('VALUES_CHANGED');
+  });
   it('a story that finishes while an AI edit is open never lands', async () => {
     const w = await world();
     await staged(w, 'make the heading red', one(1));
