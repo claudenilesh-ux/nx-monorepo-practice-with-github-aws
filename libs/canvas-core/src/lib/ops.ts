@@ -7,7 +7,7 @@
 import { ownerOf, type Item } from "./board";
 import { compileLesson, recompileLesson2, sameScenes, scriptOf, type LessonSource } from "./compile";
 import { contrast } from "./design";
-import { canonical, parseCanvasDocument2, SCENE_OWNER, STYLE_KEYS, SURFACE_KEYS, type AnyCanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type MadeKey, type SurfaceKey } from "./document";
+import { canonical, fingerprint, parseCanvasDocument2, SCENE_OWNER, STYLE_KEYS, SURFACE_KEYS, type AnyCanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type MadeKey, type SurfaceKey } from "./document";
 import { eligibility, RESET_KEYS, sceneOf, STRUCTURAL_OPS, TEXT_FIELDS, type EditPlan, type Op, type SceneId, type Scope, type Target, type ThemeKey } from "./edit-plan";
 import type { Kind } from "./elements";
 import { checkIdentity, EMPTY_FLOOR } from "./identity";
@@ -164,6 +164,16 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   for (const [id, at] of inked) {
     const e = d.elements.find((x) => x.id === id);
     if (e && HEX.test(e.stroke ?? "") && contrast(e.stroke, frameOf(d, key, e)?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST) no("LOW_CONTRAST", at);
+  }
+  // R9: ink the compiler draws anew (new words, a redrawn owner) on a paper the member chose: the preset ink was meant for
+  // the generated paper, so on the member's own paper it must still read
+  {
+    const was = new Map(input.elements.map((e) => [e.id, e.stroke])), frames = framesOf(d, key);
+    for (const e of d.elements) {
+      if (!e.of || e.of[0] !== key || !INKED.has(e.type) || !HEX.test(e.stroke ?? "") || e.edited?.includes("stroke") || was.get(e.id) === e.stroke) continue;
+      const f = frames.find((x) => x.id === sceneOf(e, frames));
+      if (f?.edited?.includes("paper") && contrast(e.stroke as string, f.paper ?? DEFAULT_PAPER) < MIN_CONTRAST) no("LOW_CONTRAST", `elements[${e.id}]`);
+    }
   }
   // a reset ink that was readable and no longer is (compiled ink meant for its own card is not the reset's doing)
   for (const [id, at, was] of reinked) {
@@ -357,7 +367,30 @@ function restructure(d: CanvasDocument2, key: string, op: Structural, scope: Sco
   const out = r as Extract<typeof r, { ok: true }>, before = new Map(d.elements.map((e) => [e.id, e as CanvasElement & Rec]));
   // S4-S6: a kept element only travels with its frame. The compiler keeps user style keys; a member's own geometry or
   // text (any other edited key) is kept here too, its x carried as far as its frame moved (the footer: to the last frame)
-  const f0 = framesOf(d, key), f1 = framesOf(out.document, key);
+  const f0 = framesOf(d, key), f1 = framesOf(out.document, key), at1 = new Map(f1.map((f) => [f.id, f]));
+  // an owner that only moves with its scene keeps its own elements, translated: ids, provenance and customisations stay even
+  // where the compiler cannot pair them again (a heading with a repeated word). The footer and a new scene are redrawn
+  const fresh = new Set(out.issued), gone = new Set(out.retired), renamed = new Map<string, string>();
+  for (const o of targets) {
+    if (o === "footer") continue;
+    const olds = d.elements.filter((e) => e.of?.[0] === key && e.of[1] === o), news = out.document.elements.filter((e) => e.of?.[0] === key && e.of[1] === o);
+    if (!olds.length || olds.length !== news.length || olds.some((e, i) => e.type !== news[i].type)) continue; // a new or removed scene's own item, or a redrawn one
+    const dx = olds.map((e) => { const s0 = f0.find((f) => f.id === sceneOf(e, f0)), s1 = s0 && at1.get(s0.id); return s0 && s1 ? s1.x - s0.x : NaN; });
+    if (dx.some((v) => Number.isNaN(v))) continue;
+    // the same drawing in the same order: each element keeps its id and everything the member did to it
+    const kept = olds.map((e, i) => {
+      const n = news[i], t = { ...e, x: e.edited?.includes("x") ? e.x + dx[i] : n.x } as CanvasElement;
+      if (n.made !== undefined) t.made = n.made; else delete t.made;
+      if (n.id !== e.id) { renamed.set(n.id, e.id); fresh.delete(n.id); gone.delete(e.id); }
+      return t;
+    });
+    const first = out.document.elements.findIndex((e) => e.of?.[0] === key && e.of[1] === o);
+    out.document.elements = out.document.elements.filter((e) => !(e.of?.[0] === key && e.of[1] === o));
+    out.document.elements.splice(first, 0, ...kept);
+  }
+  if (renamed.size) out.document.elements = out.document.elements.map((e) => (renamed.has(e.start ?? "") || renamed.has(e.end ?? "") ? { ...e, ...(e.start && { start: renamed.get(e.start) ?? e.start }), ...(e.end && { end: renamed.get(e.end) ?? e.end }) } : e));
+  if (renamed.size) out.document.lessons = out.document.lessons.map((l) => (l.key !== key ? l : { ...l, steps: l.steps.map((st) => ({ ...st, show: st.show.map((id) => renamed.get(id) ?? id) })) }));
+  out.issued = [...fresh]; out.retired = [...gone];
   out.document.elements = out.document.elements.map((n) => {
     const e = before.get(n.id), own = (e?.edited ?? []).filter((k) => !(STYLE_KEYS as readonly string[]).includes(k));
     if (!e || !own.length) return n;
