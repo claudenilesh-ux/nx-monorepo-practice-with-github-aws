@@ -6,6 +6,8 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { AddressInfo } from 'node:net';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { AccessOutcome } from '../../../libs/service-auth/src';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { SAMPLES, compileLesson, parseCanvasDocument2, scopeSummary, type Board } from '../../../libs/canvas-core/src';
 import { PER_MINUTE, ROUTES, tutorRouter } from './routes';
 import { createApp } from './service';
 
@@ -233,6 +235,91 @@ describe('C1: provider deadlines, usage records and the story contract', () => {
   });
 
   it('Q5: every route has its approved deadline', () => {
-    expect(Object.fromEntries(Object.entries(ROUTES).map(([op, r]) => [op, r[3]]))).toEqual({ lesson: 90000, answer: 30000, icons: 60000, reference: 20000, speech: 15000, transcribe: 30000 });
+    expect(Object.fromEntries(Object.entries(ROUTES).map(([op, r]) => [op, r[3]]))).toEqual({ lesson: 90000, answer: 30000, icons: 60000, reference: 20000, speech: 15000, transcribe: 30000, edit: 30000 });
+  });
+});
+
+describe('C3.3: POST …/tutor/edit (deterministic by default; the provider only behind §4.8)', () => {
+  const { steps, ...board } = SAMPLES.creative as Board;
+  const compiled = compileLesson({ key: 'cr', header: { board }, steps }, { x: 0, y: 0 }, {});
+  if (compiled.ok === false) throw new Error('compile');
+  const parsed = parseCanvasDocument2({ format: 2, elements: compiled.elements, frames: compiled.frames, lessons: [compiled.lesson] });
+  if (parsed.ok === false) throw new Error('parse');
+  const doc = parsed.document, scope = { scenes: [doc.frames[1].id] }, editBase = { projectId, story: 'cr', revision: 1, documentHash: 'b'.repeat(64) };
+  const summary = scopeSummary(doc, editBase, scope);
+  if (summary.ok === false) throw new Error('summary');
+  const body = { base: editBase, scope, summary: summary.summary, instruction: 'make the heading red' };
+  type Edit = { plan?: { ops: unknown[] }; refusal?: { code: string } };
+
+  let provider: ReturnType<ReturnType<typeof createApp>['listen']>, at = '';
+  const logs: string[] = [];
+  let spy: jest.SpyInstance;
+  beforeAll(async () => {
+    provider = await new Promise((ready) => { const s = createApp(tutorRouter({ clerk, resolve, editPlanner: 'provider', deadlines: { edit: 300 } })).listen(0, '127.0.0.1', () => ready(s)); });
+    at = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
+  });
+  afterAll(() => { provider.closeAllConnections(); provider.close(); });
+  beforeEach(() => { logs.length = 0; spy = jest.spyOn(console, 'log').mockImplementation((line: string) => void logs.push(String(line))); });
+  afterEach(() => { stall = undefined; spy.mockRestore(); });
+  const usage = () => logs.filter((l) => l.includes('"ai_usage"')).map((l) => JSON.parse(l) as Record<string, unknown>);
+
+  it('D3.1 auth matrix: unauthenticated 401, Outsider 404, Viewer 403, Editor and Owner 200; never a provider call', async () => {
+    const none = await realFetch(`${base}/api/v1/projects/${projectId}/tutor/edit`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+    expect(none.status).toBe(401);
+    resolve.mockResolvedValue({ outcome: 'NOT_FOUND' });
+    expect((await post('edit', body, {}, 'user_outsider')).status).toBe(404);
+    resolve.mockResolvedValue({ outcome: 'FORBIDDEN' });
+    expect((await post('edit', body, {}, 'user_viewer')).status).toBe(403);
+    for (const role of ['EDITOR', 'OWNER'] as const) {
+      resolve.mockResolvedValue({ outcome: 'ALLOWED', role });
+      const ok = await post('edit', body, {}, `user_${role.toLowerCase()}`);
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('cache-control')).toBe('no-store');
+      const json = (await ok.json()) as Edit;
+      expect(json.plan?.ops).toEqual([{ op: 'setStyle', target: { elements: expect.any(Array) }, style: { stroke: '#d62828' } }]);
+    }
+    expect(resolve).toHaveBeenLastCalledWith({ userId: 'user_owner', projectId, action: 'WRITE' });
+    expect(upstream).toHaveLength(0); // I19: LLM_API_KEY is set in this suite, and the default planner still never calls the provider
+  });
+
+  it('413 over 32 KB, before the handler; 400 on a base for another project', async () => {
+    expect((await post('edit', 'x'.repeat(33 * 1024), {}, 'user_big')).status).toBe(413);
+    const other = await post('edit', { ...body, base: { ...editBase, projectId: '00000000-0000-4000-8000-000000000000' } }, {}, 'user_otherproject');
+    expect(other.status).toBe(400);
+    expect(await code(other)).toBe('VALIDATION_ERROR');
+  });
+
+  it('429 with Retry-After once the heavy bucket is spent', async () => {
+    for (let i = 0; i < PER_MINUTE.heavy; i++) expect((await post('edit', body, {}, 'user_editrate')).status).toBe(200);
+    const refused = await post('edit', body, {}, 'user_editrate');
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+
+  it('D3.4 usage records route, planner, result, latency and attempts, never the instruction', async () => {
+    expect((await post('edit', { ...body, instruction: 'make the heading red' }, {}, 'user_editlog')).status).toBe(200);
+    expect(usage().find((l) => l.kind === 'operation')).toMatchObject({ route: 'edit', planner: 'deterministic', result: 'plan', outcome: 'ok', status: 200, attempts: 0 });
+    expect(logs.join('\n')).not.toMatch(/heading red|user_editlog/);
+  });
+
+  it('X5: a provider that never answers gives 504 PROVIDER_TIMEOUT within the deadline, aborted, recorded with the planner', async () => {
+    stall = 'head';
+    const started = Date.now();
+    const response = await realFetch(`${at}/api/v1/projects/${projectId}/tutor/edit`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${session('user_editslow')}` } });
+    expect(response.status).toBe(504);
+    expect(await code(response)).toBe('PROVIDER_TIMEOUT');
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(upstream.at(-1)?.signal?.aborted).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(usage().find((l) => l.kind === 'operation')).toMatchObject({ route: 'edit', planner: 'provider', outcome: 'timeout', status: 504, attempts: 1 });
+    expect(logs.join('\n')).not.toMatch(/heading red/);
+  });
+
+  it('the provider planner fails closed: a reply that is not a plan is repaired once, then INVALID_PLAN, never the other planner', async () => {
+    const response = await realFetch(`${at}/api/v1/projects/${projectId}/tutor/edit`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${session('user_editbad')}` } });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as Edit).refusal?.code).toBe('INVALID_PLAN');
+    expect(upstream).toHaveLength(2);
+    expect(JSON.stringify(upstream[0].body)).not.toMatch(/history|prefs|notes/);
   });
 });

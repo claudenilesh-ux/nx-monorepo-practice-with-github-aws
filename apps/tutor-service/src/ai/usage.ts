@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import type { Llm } from "./key";
 
 // one tutor request: the bridge opens it, every provider call made while it runs counts an attempt in it
-export type Operation = { route: string; project?: string; actor?: string; attempts: number; expired: boolean };
+// planner and result (C3.3 /edit): which planner answered and the plan or refusal code, never the instruction
+export type Operation = { route: string; project?: string; actor?: string; attempts: number; expired: boolean; planner?: string; result?: string };
 export const operation = new AsyncLocalStorage<Operation>();
 
 export const pseudonym = (id: unknown) => (typeof id === "string" && id ? createHash("sha256").update(id).digest("hex").slice(0, 16) : undefined);

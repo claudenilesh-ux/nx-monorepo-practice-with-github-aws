@@ -1,4 +1,4 @@
-import { refusalText, tutorClient } from './client';
+import { editStory, refusalText, tutorClient } from './client';
 
 const sent: { url: string; init: RequestInit }[] = [];
 const fake = (async (url: string, init: RequestInit) => { sent.push({ url, init }); return new Response('ok'); }) as unknown as typeof fetch;
@@ -45,4 +45,33 @@ it('rewords auth-chain refusals for the canvas and reports them; passes the AI\'
 
 it('C1 Q5: a 504 from the tutor says the AI took too long and nothing changed', () => {
   expect(refusalText(504)).toBe('The AI took too long to answer. Nothing was changed. Try again.');
+});
+
+describe('C3 editStory', () => {
+  const base = { projectId: 'p1', story: 'cr', revision: 3, documentHash: 'a'.repeat(64) };
+  const run = (status: number, reply: unknown) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const send = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify(reply), { status, headers: { 'content-type': 'application/json' } }); }) as unknown as typeof fetch;
+    return { calls, opts: { baseUrl: 'http://t', projectId: 'p1', getToken: async () => 'tok', fetch: send } };
+  };
+  it('posts exactly base, scope, summary and instruction to the project-scoped edit route (I14)', async () => {
+    const { calls, opts } = run(200, { plan: { v: 1 } });
+    const request = { base, scope: { story: true }, summary: { title: 't' }, instruction: 'make it red', history: ['private chat'], notes: 'x' } as never;
+    expect(await editStory(opts, request)).toEqual({ ok: true, answer: { plan: { v: 1 } } });
+    expect(calls[0].url).toBe('http://t/api/v1/projects/p1/tutor/edit');
+    expect(Object.keys(JSON.parse(String(calls[0].init.body)))).toEqual(['base', 'scope', 'summary', 'instruction']);
+    expect(new Headers(calls[0].init.headers).get('authorization')).toBe('Bearer tok');
+  });
+  it('returns a refusal as an answer, and refusals by the auth chain as reworded errors', async () => {
+    expect(await editStory(run(200, { refusal: { code: 'OUT_OF_SCOPE', message: 'm', scenes: ['cr:36'] } }).opts, { base, scope: {}, summary: {}, instruction: 'x' }))
+      .toEqual({ ok: true, answer: { refusal: { code: 'OUT_OF_SCOPE', message: 'm', scenes: ['cr:36'] } } });
+    expect(await editStory(run(429, { error: { code: 'RATE_LIMITED', message: 'x' } }).opts, { base, scope: {}, summary: {}, instruction: 'x' }))
+      .toEqual({ ok: false, status: 429, message: refusalText(429) });
+    expect(await editStory(run(504, { error: 'The AI took too long.' }).opts, { base, scope: {}, summary: {}, instruction: 'x' })).toEqual({ ok: false, status: 504, message: 'The AI took too long.' });
+  });
+  it('treats any other 200 body as an error, never as a plan', async () => {
+    for (const reply of [{ plan: {}, extra: 1 }, { refusal: { code: 1 } }, { ok: true }, null]) {
+      expect((await editStory(run(200, reply).opts, { base, scope: {}, summary: {}, instruction: 'x' })).ok).toBe(false);
+    }
+  });
 });
