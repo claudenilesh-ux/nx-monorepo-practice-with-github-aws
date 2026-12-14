@@ -493,11 +493,17 @@ export class CanvasSession extends Session {
     const { ok: _ok, document: preview, ...report } = r, pre: Pre[] = [];
     const add = (target: string, a: object | undefined, b: object | undefined, changedOnly = false) => {
       for (const k of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) {
-        const was = (a as Obj | undefined)?.[k] ?? null;
-        if (!changedOnly || json(was) !== json((b as Obj | undefined)?.[k] ?? null)) pre.push({ target, property: k, value: was });
+        const was = (a as Obj | undefined)?.[k] ?? null, now = (b as Obj | undefined)?.[k] ?? null;
+        if (k === "edited") { // per key: another key's override arriving meanwhile is no dependency
+          const ea = (was ?? []) as string[], eb = (now ?? []) as string[];
+          for (const x of new Set([...ea, ...eb])) if (!b || ea.includes(x) !== eb.includes(x)) pre.push({ target, property: `edited:${x}`, value: ea.includes(x) });
+          continue;
+        }
+        if (!changedOnly || json(was) !== json(now)) pre.push({ target, property: k, value: was });
       }
     };
-    for (const id of report.changed.elements) { const a = before.elements.find((e) => e.id === id); if (a) add(id, a, preview.elements.find((e) => e.id === id)); }
+    // only what the result writes on a kept element (what the ops read is recorded below); a retired one takes every value
+    for (const id of report.changed.elements) { const a = before.elements.find((e) => e.id === id); if (a) { const b = preview.elements.find((e) => e.id === id); add(id, a, b, !!b); } }
     // a scene is in the report when its elements changed too: only the frame keys the result writes are preconditions here
     // (what the ops read is recorded below), so an unrelated change to the same frame keeps the preview (V-e)
     for (const id of report.changed.scenes) { const a = before.frames.find((f) => f.id === id); if (a) add(id, a, preview.frames.find((f) => f.id === id), true); } // a new scene's frame has no earlier value
@@ -506,7 +512,7 @@ export class CanvasSession extends Session {
     const key = plan.base.story, la = before.lessons.find((l) => l.key === key), lb = preview.lessons.find((l) => l.key === key);
     const story = before.frames.filter((f) => f.lesson === key), reads = (target: string, keys: readonly string[]) => {
       const t = (before.elements.find((e) => e.id === target) ?? before.frames.find((f) => f.id === target)) as Obj | undefined;
-      if (t) for (const k of [...keys, "edited"]) pre.push({ target, property: k, value: t[k] ?? null });
+      if (t) for (const k of keys) { pre.push({ target, property: k, value: t[k] ?? null }); pre.push({ target, property: `edited:${k}`, value: ((t.edited ?? []) as string[]).includes(k) }); }
     };
     let source = false;
     for (const o of plan.ops) {
@@ -631,7 +637,9 @@ export class CanvasSession extends Session {
   // V-e: one recorded value still holds (elements, then frames, then the story entry; ids are unique per document)
   private holds(doc: CanvasDocument2, key: string, p: Pre): boolean {
     const t = (doc.elements.find((e) => e.id === p.target) ?? doc.frames.find((f) => f.id === p.target) ?? (p.target === key ? doc.lessons.find((l) => l.key === key) : undefined)) as Obj | undefined;
-    return !!t && json(t[p.property] ?? null) === json(p.value);
+    if (!t) return false;
+    if (p.property.startsWith("edited:")) return ((t.edited ?? []) as string[]).includes(p.property.slice(7)) === p.value; // one key's override flag
+    return json(t[p.property] ?? null) === json(p.value);
   }
   /** Staged, Stale or Planning → Idle. Nothing was written, so nothing is sent. */
   cancelStaged() { this.planning = undefined; if (this.stagedEdit) { this.stagedEdit = undefined; this.changed(false); } }
