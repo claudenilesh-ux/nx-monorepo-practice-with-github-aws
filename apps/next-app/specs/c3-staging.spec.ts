@@ -404,3 +404,32 @@ describe('C3.4 cancel and late answers: zero PUTs', () => {
     expect(JSON.stringify(canonical(w.s.doc))).toBe(JSON.stringify(canonical(JSON.parse(TEXT))));
   });
 });
+
+describe('C3.4 review 2 (Codex PR 66 head e78316f): revalidation keeps footer and learner-element targets', () => {
+  const remote = async (w: World, change: (d: CanvasDocument2) => void) => {
+    const d = structuredClone(w.s.doc) as CanvasDocument2;
+    change(d);
+    w.s.recover(d);
+    w.store.canvas.flushNow();
+    await w.store.canvas.quiet(1000);
+  };
+  const stage = async (w: World, ops: EditPlan['ops'], scope: Scope) => {
+    const r = await w.s.settle();
+    if (r.ok === false) throw new Error(r.reason);
+    const plan: EditPlan = { v: 1, base: { ...r.base, story: 'cr' }, scope, ops, summary: 'test' }, s = await w.s.stageOps(plan, auth(plan));
+    if (s.ok === false) throw new Error(`stage ${s.reason}`);
+  };
+  it('a staged footer text edit revalidates after an unrelated change', async () => {
+    const w = await world();
+    await stage(w, [{ op: 'setText', item: 'footer', field: 'text', text: 'Thank a bee today' }], { story: true });
+    await remote(w, (d) => { d.frames[0] = { ...d.frames[0], paper: '#fefce8' }; });
+    expect((await w.s.revalidate()).ok).toBe(true);
+  });
+  it('a staged style edit on a selected learner element revalidates after an unrelated change', async () => {
+    const w = await world();
+    await remote(w, (d) => { const f = d.frames[1], src = d.elements.find((e) => e.type === 'rect') as CanvasDocument2['elements'][number]; const mine = { ...src, id: 'learner-box', x: f.x + 20, y: f.y + 20, w: 40, h: 40 } as Record<string, unknown>; delete mine.of; delete mine.edited; d.elements.push(mine as never); });
+    await stage(w, [{ op: 'setStyle', target: { elements: ['learner-box'] }, style: { stroke: '#d62828' } }], { scenes: [S[1]], elements: ['learner-box'] });
+    await remote(w, (d) => { d.frames[0] = { ...d.frames[0], paper: '#fefce8' }; });
+    expect((await w.s.revalidate()).ok).toBe(true);
+  });
+});
