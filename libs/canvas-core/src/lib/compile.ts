@@ -3,7 +3,7 @@
 // recompileLesson rebuilds a lesson after a change (an AI edit, a painted picture, a restyle) and keeps the id of every
 // element that genuinely survives, inside the owners the change targets; everything else on the canvas is untouched.
 // Spec: u1-canvas-document-contract.spec.md §2 and §11 (A1, A4, A6).
-import { fromShot, move, type El } from "./elements";
+import { detachEnds, fromShot, move, type El } from "./elements";
 import { H, W, type Icon } from "./shapes";
 import { ownerOf, slotsUsed, startBoard, STYLES, type Item, type PageShape, type PicPart } from "./board";
 import type { Theme } from "./design";
@@ -22,7 +22,7 @@ export type Compiled =
   | { ok: true; lesson: Lesson; elements: CanvasElement[]; frames: Frame[]; dropped: number } // dropped: steps the builder refused, as today
   | { ok: false; reason: "INVALID_KEY" | "REPLAY_NOT_EXACT" | SceneReason };
 export type Recompiled<D extends AnyCanvasDocument = CanvasDocument> =
-  | { ok: true; document: D; issued: string[]; retired: string[]; replaced: string[]; detached: string[]; dropped: number; reset?: string[] } // reset (format 2 replace): retired scenes whose requested duration, scene theme or user surface is not carried
+  | { ok: true; document: D; issued: string[]; retired: string[]; replaced: string[]; detached: string[]; dropped: number; reset?: string[] } // reset (format 2, any scene map, C3.0 F5): retired scenes whose requested duration, scene theme or user surface is not carried
   | { ok: false; reason: "UNKNOWN_LESSON" | "REPLAY_NOT_EXACT" | "INVALID_RESULT" | SceneReason; at?: string };
 // format 2: one entry per compiled page, in page order: the id of a frame of this lesson that page continues, or null for
 // a new scene (fresh counter id). scope: the scene ids an operation may change; named: element ids it names explicitly
@@ -259,8 +259,8 @@ export function recompileLesson2(doc: CanvasDocument2, key: string, src: Omit<Le
   const parsed = parseCanvasDocument2({ format: 2, elements: r.elements, frames: r.frames, lessons: doc.lessons.map((l) => (l.key === key ? r.lesson : l)) });
   if (parsed.ok === false) return { ok: false, reason: "INVALID_RESULT", at: (parsed as { at: string }).at };
   const retired = [...r.retired, ...mine.filter((f) => !ids.includes(f.id)).map((f) => f.id)];
-  const reset = mine.filter((f) => !ids.includes(f.id) && (f.durationMs !== undefined || f.theme || f.edited)).map((f) => f.id);
-  return { ok: true, document: parsed.document, issued: [...fresh, ...r.issued], retired, replaced: r.replaced, detached: r.detached, dropped: b.dropped, ...(plan.replace && { reset }) };
+  const reset = mine.filter((f) => !ids.includes(f.id) && (f.durationMs !== undefined || f.theme || f.edited)).map((f) => f.id); // F5: under any plan
+  return { ok: true, document: parsed.document, issued: [...fresh, ...r.issued], retired, replaced: r.replaced, detached: r.detached, dropped: b.dropped, reset };
 }
 
 // format 2 membership (§3): furniture belongs to the scene it names; content to the one frame of its lesson holding its
@@ -318,14 +318,7 @@ function reconcile(doc: AnyCanvasDocument, key: string, src: Omit<LessonSource, 
   }
   out.splice(end < 0 ? out.length : end, 0, ...[...made].filter(([o]) => !placed.has(o)).flatMap(([, els]) => els));
   const gone = new Set(retired), detached: string[] = [];
-  const elements = out.map((e) => {
-    const cut = (["start", "end"] as const).filter((k) => gone.has(e[k] ?? ""));
-    if (!cut.length) return e;
-    detached.push(e.id);
-    const copy = { ...e };
-    for (const k of cut) { delete copy[k]; delete copy[k === "start" ? "startPort" : "endPort"]; }
-    return copy;
-  });
+  const elements = out.map((e) => { const c = detachEnds(e, (id) => gone.has(id)); if (c !== e) detached.push(e.id); return c; }); // NB3: `edited` follows the cut
 
   // reveal: targeted owners as the new drawing reveals them; an untargeted owner's elements where it first appears
   const ownerOf = new Map(b.parts.map((p) => [p.tmp, p.owner]));

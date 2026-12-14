@@ -591,3 +591,55 @@ test("preview/export source frames: format 1 and its upgrade give the same camer
     }
   }
 });
+
+// ---- C3.0 (03-c3-structured-ai-editing.spec.md rev 3 §5): NB3, F5, F3 ----
+const CREATIVE = () => { const p = story("cr", SAMPLES.creative as Board); assert.ok(p.ok); return (p as { document: CanvasDocument2 }).document; };
+const without = (b: Board, i: number): Board => ({ ...b, steps: b.steps.filter((_, k) => k !== i) });
+
+test("C3.0 NB3 a re-pointed compiled arrow whose new end an edit retires lets go of it and of its edited mark", () => {
+  const p = story("k", KAFKA); assert.ok(p.ok);
+  const d = structuredClone((p as { document: CanvasDocument2 }).document);
+  const a = d.elements.findIndex((e) => e.of?.[1] === "link:producer>broker" && e.type === "arrow"), post = d.elements.find((e) => e.of?.[1] === "post");
+  assert.ok(a >= 0 && post);
+  d.elements[a] = { ...d.elements[a], end: post.id, edited: ["end"] }; // the user tied the arrow to the post office
+  assert.ok(parseCanvasDocument2(d).ok, "the re-pointed arrow is a valid document");
+  const gone = { ...KAFKA, steps: KAFKA.steps.map((s, i) => (i === 0 ? { ...s, add: [] } : s)) } as Board; // an edit removes the post office
+  const r = done(recompileLesson2(d, "k", src(gone), ["post"], { scenes: sameScenes(d, "k") }));
+  const arrow = r.document.elements.find((e) => e.id === d.elements[a].id);
+  assert.ok(arrow && arrow.end === undefined && arrow.endPort === undefined && arrow.edited === undefined, JSON.stringify(arrow));
+  assert.ok(r.detached.includes(d.elements[a].id) && r.retired.includes(post.id));
+  assert.equal(arrow.start, d.elements[a].start, "the end still tied stays tied");
+});
+
+test("C3.0 F5 removing a customised scene reports reset under any plan; an uncustomised removal reports []", () => {
+  const d = CREATIVE(), ids = sameScenes(d, "cr") as string[], C = SAMPLES.creative as Board;
+  const custom = structuredClone(d); custom.frames[2] = { ...custom.frames[2], durationMs: 6000 };
+  const r = done(recompileLesson2(custom, "cr", src(without(C, 2)), undefined, { scenes: ids.filter((_, k) => k !== 2) }));
+  assert.ok(r.retired.includes(ids[2]));
+  assert.equal(JSON.stringify(r.reset), JSON.stringify([ids[2]]), "probe V7: the retired scene's duration is reported");
+  const themed = structuredClone(d); themed.frames[2] = { ...themed.frames[2], theme: { accent: "#0f766e" } };
+  assert.equal(JSON.stringify(done(recompileLesson2(themed, "cr", src(without(C, 2)), undefined, { scenes: ids.filter((_, k) => k !== 2) })).reset), JSON.stringify([ids[2]]));
+  const surfaced = structuredClone(d); surfaced.frames[2] = { ...surfaced.frames[2], paper: "#fff7ed", edited: ["paper"] };
+  assert.equal(JSON.stringify(done(recompileLesson2(surfaced, "cr", src(without(C, 2)), undefined, { scenes: ids.filter((_, k) => k !== 2) })).reset), JSON.stringify([ids[2]]));
+  assert.equal(JSON.stringify(done(recompileLesson2(d, "cr", src(without(C, 3)), undefined, { scenes: ids.filter((_, k) => k !== 3) })).reset), JSON.stringify([]), "uncustomised removal");
+  assert.equal(JSON.stringify(done(recompileLesson2(d, "cr", src(C), undefined, { scenes: ids })).reset), JSON.stringify([]), "nothing retired");
+});
+
+test("C3.0 F3 not reached: no sample draws a content owner in two frames, so the drawn/planned claim is always one scene", () => {
+  // F3 (C2a contract §16) needs an owner the compiler plans in several scenes with some of its elements moved. The
+  // compiler places every content owner of every sample in exactly one frame, so the refusal cannot arise from compiled
+  // output; SCENE_MEMBERSHIP_CHANGED stays unrelaxed (C3 §4.4 S9). If this fails, F3 has become reachable: add the
+  // reproducing case before any relaxation
+  for (const [k, b] of BOARDS) {
+    const c = compileLesson(source(k, b), { x: 0, y: 0 }, {}) as Ok;
+    assert.ok(c.ok, k);
+    const at = new Map<string, Set<string>>();
+    for (const e of c.elements) {
+      const o = e.of?.[1];
+      if (!o || o.startsWith("scene:")) continue;
+      const cx = e.x + e.w / 2, cy = e.y + e.h / 2, hit = c.frames.filter((f) => cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h);
+      at.set(o, (at.get(o) ?? new Set()).add(hit.length === 1 ? hit[0].id : "?"));
+    }
+    for (const [o, s] of at) assert.equal(s.size, 1, `${k}: ${o} drawn in ${[...s].join(", ")}`);
+  }
+});

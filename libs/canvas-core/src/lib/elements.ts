@@ -33,6 +33,18 @@ export type El = Style & {
   component?: string; // node: its catalog component id (catalog.ts)
 };
 
+// arrows and lines let go of ends that are gone (their ports go with them); `edited` (format 2) keeps only keys the
+// element still has. Shared by the compiler and the session (C3.0 NB3). Returns `e` itself when nothing is cut
+export function detachEnds<T extends El & { startPort?: unknown; endPort?: unknown; edited?: readonly string[] }>(e: T, gone: (id: string) => boolean): T {
+  const cut = (["start", "end"] as const).filter((k) => e[k] !== undefined && gone(e[k] as string));
+  if (!cut.length) return e;
+  const c: T = { ...e };
+  for (const k of cut) { delete c[k]; delete c[k === "start" ? "startPort" : "endPort"]; }
+  const edited = c.edited?.filter((k) => (c as Record<string, unknown>)[k] !== undefined);
+  if (edited && edited.length !== c.edited?.length) { if (edited.length) c.edited = edited; else delete c.edited; }
+  return c;
+}
+
 // ---- entrances (motion design on scene pages) ----
 // rise: up from below; pop: scales up with a spring that overshoots a little; blur: comes into focus; count: the
 // number rolls up from 0; type: written letter by letter behind a caret. Seconds each takes at most; every one ends
