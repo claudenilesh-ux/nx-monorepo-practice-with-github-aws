@@ -71,7 +71,7 @@ test("C3.2a eval rows: engine result, guard, losses (§6.2)", () => {
 
   const e07 = run(asked("make the heading orange", one(2)));
   eq(losses(e07, "style"), role(2, "head").map((id) => ({ kind: "style", target: id, property: "stroke", old: "#7c3aed", proposed: "#ea580c" })), "E07: one loss per head word");
-  eq(run(asked("change the background to white", one(3))).losses, []);
+  eq((applyOps(D, asked("change the background to white", one(3))) as { reason: string }).reason, "LOW_CONTRAST", "E09 on a navy scene: its light text would be unreadable on white (R9, Codex PR 65 round 3)");
   eq(run(asked("change the background to white", one(0))).losses, [{ kind: "surface", target: S[0], property: "paper", old: "#fff7ed", proposed: "#ffffff" }]);
   eq(run(asked("give scene 2 a purple accent", one(1))).document.frames[1].theme, { accent: "#7c3aed" });
   eq(run(asked("use the build look for this scene", one(3))).document.frames[3].theme, { look: "build" });
@@ -231,7 +231,7 @@ test("C3.2a property matrix: guard passes and everything outside the scene is by
       ];
       for (const op of ops) {
         const p = plan([op], scope, base(k)), r = applyOps(d, p);
-        if ("reason" in r) { assert.equal(r.reason, "NO_CHANGE", `${k} ${f.id} ${op.op}: ${JSON.stringify(r)}`); continue; }
+        if ("reason" in r) { assert.ok(r.reason === "NO_CHANGE" || (r.reason === "LOW_CONTRAST" && op.op === "setSceneSurface"), `${k} ${f.id} ${op.op}: ${JSON.stringify(r)}`); continue; } // R9: light ink on a dark paper
         guarded(d, r, p);
         const out = (x: CanvasDocument2) => json([x.elements.filter((e) => sceneOf(e, frames) !== f.id), x.frames.filter((g) => g.id !== f.id), x.lessons]);
         assert.equal(out(r.document), out(d), `${k} ${f.id} ${op.op}: bytes outside the scene`);
