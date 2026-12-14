@@ -306,3 +306,29 @@ test("C3.2 review: a structural result that shifts the whole story is caught (fi
   assert.equal(g.ok, false);
   assert.match((g as { at: string }).at, /^frames\[.*\]\.x$/);
 });
+
+// ---- Codex review round 2 (PR 64 head d066fd5, PR 65 head 382203c) ----
+test("C3.2 review 2: a structural op on a story with header narration passes the guard (the header step stays first)", () => {
+  const { steps, ...board } = SAMPLES.creative as Board, c = compileLesson({ key: "cr", header: { board, say: "Welcome to the bees." }, steps }, { x: 0, y: 0 }, {}) as Ok;
+  assert.ok(c.ok);
+  const p = parseCanvasDocument2({ format: 2, elements: c.elements, frames: c.frames, lessons: [c.lesson] });
+  assert.ok(p.ok);
+  const d = (p as { document: CanvasDocument2 }).document, s = d.frames.map((f) => f.id);
+  assert.equal(d.lessons[0].steps[0].items.length, 0, "the header's narration step");
+  run(plan([{ op: "insertScene", after: s[1], step: INSERT }]), d);
+  run(plan([{ op: "moveScene", scene: s[3], before: s[0] }]), d);
+  run(plan([{ op: "removeScene", scene: s[2] }]), d);
+});
+
+test("C3.2 review 2: text ink is checked against the scene surface after the whole plan", () => {
+  const head = els(D, OWN[0]).filter((e) => e.type === "text").map((e) => e.id);
+  run(plan([{ op: "setStyle", target: { elements: head }, style: { stroke: "#ffffff" } }, { op: "setSceneSurface", scene: S[0], surface: { paper: "#1e3a8a" } }], { scenes: [S[0]] }));
+  refused(plan([{ op: "setSceneSurface", scene: S[0], surface: { paper: "#1e3a8a" } }, { op: "setStyle", target: { elements: head }, style: { stroke: "#111827" } }], { scenes: [S[0]] }), "LOW_CONTRAST");
+});
+
+test("C3.2 review 2: setNarration does not authorise restyling an element", () => {
+  const p = plan([{ op: "setNarration", scene: S[1], text: "Pollen sticks to their fur." }], { scenes: [S[1]] }), bad = structuredClone(run(p).document);
+  const e = bad.elements.find((x) => x.of?.[1] === OWN[1] && x.type === "text") as CanvasElement;
+  e.stroke = "#d62828"; e.edited = [...new Set([...(e.edited ?? []), "stroke" as const])].sort();
+  assert.equal(scopeGuard(D, bad, auth(p)).ok, false);
+});
