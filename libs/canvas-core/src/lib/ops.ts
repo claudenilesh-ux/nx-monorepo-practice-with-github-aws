@@ -34,6 +34,9 @@ const STYLE_FOR: Record<keyof PlanStyle, readonly Kind[]> = {
 const DEFAULT_PAPER = "#ffffff";
 const LENGTHENING = new Set<Op["op"]>(["setDuration", "setNarration", "setText", "insertScene", "moveScene", "removeScene"]); // a new scene adds its own time; a reorder moves the closing tail onto another scene
 const MIN_CONTRAST = 3;
+// R9 marks: text, and the stroke-only marks whose ink is all there is of them (a filled shape's outline is not)
+const INKED = new Set<string>(["text", "line", "arrow", "draw", "path"]);
+const HEX = /^#[0-9a-f]{6}$/i;
 
 class Refused extends Error { constructor(readonly reason: string, readonly at?: string, readonly scenes?: SceneId[]) { super(reason); } }
 const no = (reason: string, at?: string, scenes?: SceneId[]): never => { throw new Refused(reason, at, scenes); };
@@ -56,7 +59,7 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   if (!input.lessons.some((l) => l.key === key) || !input.frames.some((f) => f.lesson === key)) no("UNKNOWN_STORY");
   let d: CanvasDocument2 = structuredClone(input); // R2: the input is never written
   const scope = inScope(d, key, plan.scope), losses: Loss[] = [], written = new Map<string, string>(), issued: string[] = [], retired: string[] = [], relocated: string[] = [];
-  const inked: [string, string][] = [], painted: [SceneId, string, string | undefined][] = [];
+  const inked: [string, string][] = [], painted: [SceneId, string, string | undefined][] = [], reinked: [string, string, unknown][] = [];
   const lose = (l: Loss) => { if (!losses.some((x) => x.kind === l.kind && x.target === l.target && x.property === l.property)) losses.push(l); };
   // R8: one value per key and target across the plan
   const write = (target: string, k: string, v: unknown) => { const id = `${target}\u0000${k}`, was = written.get(id), now = json(v); if (was !== undefined && was !== now) no("OP_CONFLICT", `${target}.${k}`); written.set(id, now); };
@@ -73,15 +76,21 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
           for (const [k, raw] of Object.entries(op.style) as [keyof PlanStyle, unknown][]) {
             const v = k === "opacity" ? Math.round((raw as number) * 100) : raw; // the plan says 0.1..1; elements store 0-100
             write(e.id, k, v);
-            if (k === "stroke" && e.type === "text") inked.push([e.id, `${at}.style.stroke`]); // R9: checked on the final surface
+            if (k === "stroke" && INKED.has(e.type)) inked.push([e.id, `${at}.style.stroke`]); // R9: checked on the final surface
             setKey(d, e.id, k, v, lose);
           }
         }
         break;
       }
-      case "resetToGenerated":
-        for (const [id, k] of reset(d, key, op.target, op.keys ?? [...RESET_KEYS], scope, at, lose)) write(id, k, "\u0000generated");
+      case "resetToGenerated": {
+        const ink = new Map(d.elements.map((e) => [e.id, e.stroke])), paper = new Map(d.frames.map((f) => [f.id, f.paper]));
+        for (const [id, k] of reset(d, key, op.target, op.keys ?? [...RESET_KEYS], scope, at, lose)) {
+          write(id, k, "\u0000generated");
+          if (k === "stroke" && ink.has(id)) reinked.push([id, at, ink.get(id)]); // R9: a restored ink, against the final paper
+          if (k === "paper") painted.push([id, at, paper.get(id)]); // R9: a restored paper, against the text on it
+        }
         break;
+      }
       case "setSceneSurface": {
         const f = sceneIn(d, key, op.scene, scope, at);
         for (const [k, v] of Object.entries(op.surface) as [SurfaceKey, string][]) {
@@ -154,13 +163,18 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   // R9: every text ink the plan sets, against its scene's surface after the whole plan (a background op may come later)
   for (const [id, at] of inked) {
     const e = d.elements.find((x) => x.id === id);
-    if (e && contrast(e.stroke, frameOf(d, key, e)?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST) no("LOW_CONTRAST", at);
+    if (e && HEX.test(e.stroke ?? "") && contrast(e.stroke, frameOf(d, key, e)?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST) no("LOW_CONTRAST", at);
+  }
+  // a reset ink that was readable and no longer is (compiled ink meant for its own card is not the reset's doing)
+  for (const [id, at, was] of reinked) {
+    const e = d.elements.find((x) => x.id === id), p = e && (frameOf(d, key, e)?.paper ?? DEFAULT_PAPER);
+    if (e && p && INKED.has(e.type) && HEX.test(e.stroke ?? "") && typeof was === "string" && HEX.test(was) && contrast(was, p) >= MIN_CONTRAST && contrast(e.stroke, p) < MIN_CONTRAST) no("LOW_CONTRAST", at);
   }
   // R9: a new paper never makes the scene's readable text unreadable (text that was already below the floor, such as ink on
   // its own card, is not the paper's doing)
   for (const [id, at, was] of painted) {
     const now = d.frames.find((f) => f.id === id)?.paper ?? DEFAULT_PAPER, frames = framesOf(d, key);
-    for (const e of d.elements) if (e.type === "text" && e.stroke && (!e.of || e.of[0] === key) && sceneOf(e, frames) === id
+    for (const e of d.elements) if (INKED.has(e.type) && HEX.test(e.stroke ?? "") && (!e.of || e.of[0] === key) && sceneOf(e, frames) === id
       && contrast(e.stroke, was ?? DEFAULT_PAPER) >= MIN_CONTRAST && contrast(e.stroke, now) < MIN_CONTRAST) no("LOW_CONTRAST", at);
   }
   // R11: a valid document, identities kept, losses, and a real change
