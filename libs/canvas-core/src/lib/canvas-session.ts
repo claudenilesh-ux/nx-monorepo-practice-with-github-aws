@@ -607,12 +607,13 @@ export class CanvasSession extends Session {
     for (const id of sceneIds) { if (!frames.some((f) => f.id === id)) return "TARGET_GONE"; if (scenes && !scenes.has(id)) return "OUT_OF_SCOPE"; }
     for (const id of ids) {
       const e = doc.elements.find((x) => x.id === id);
-      if (!e || e.of?.[0] !== key) return "TARGET_GONE";
+      if (!e || (e.of && e.of[0] !== key)) return "TARGET_GONE"; // a learner's own element (no owner) is placed by its scene
       const at = sceneOf(e, frames);
       if (!at || (scenes && !scenes.has(at)) || (picked && !picked.has(id))) return "OUT_OF_SCOPE";
     }
     const l = doc.lessons.find((x) => x.key === key);
-    for (const o of items) if (!l?.items.some((i) => ownerOf(i) === o)) return "TARGET_GONE";
+    // the footer is not a lesson item: it exists while its text rows do (as scopeSummary and setText read it)
+    for (const o of items) if (o === "footer" ? !doc.elements.some((e) => e.of?.[0] === key && e.of[1] === "footer" && e.type === "text") : !l?.items.some((i) => ownerOf(i) === o)) return "TARGET_GONE";
     return undefined;
   }
   // V-e: one recorded value still holds (elements, then frames, then the story entry; ids are unique per document)
