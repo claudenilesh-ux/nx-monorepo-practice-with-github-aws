@@ -499,7 +499,11 @@ export class CanvasSession extends Session {
           for (const x of new Set([...ea, ...eb])) if (!b || ea.includes(x) !== eb.includes(x)) pre.push({ target, property: `edited:${x}`, value: ea.includes(x) });
           continue;
         }
-        if (!changedOnly || json(was) !== json(now)) pre.push({ target, property: k, value: was });
+        if (!changedOnly || json(was) !== json(now)) {
+          pre.push({ target, property: k, value: was });
+          // a recompile keeps a member's override (compile.ts reconcile): whether this key was overridden is read too
+          if (b && k !== "made") pre.push({ target, property: `edited:${k}`, value: (((a as Obj | undefined)?.edited ?? []) as string[]).includes(k) });
+        }
       }
     };
     // only what the result writes on a kept element (what the ops read is recorded below); a retired one takes every value
