@@ -21,7 +21,7 @@ const diff = (a: object, b: object) => [...new Set([...Object.keys(a), ...Object
 
 export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: Authorised): Guarded {
   const fail = (at: string): Guarded => ({ ok: false, reason: "SCOPE_WIDENS", at });
-  const has = (k: OpKind) => a.ops.includes(k), meaning = MEANING.some(has), styled = has("setStyle") || has("resetToGenerated") || meaning;
+  const has = (k: OpKind) => a.ops.includes(k), meaning = MEANING.some(has), styled = has("setStyle") || has("resetToGenerated"); // a meaning op restyles only the owners it recompiles (below)
   const story = "story" in a.scope, key = a.story, structural = story && (has("insertScene") || has("removeScene") || has("moveScene"));
 
   // document level and every other story: canonical-equal
@@ -98,7 +98,8 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
     const stepScenes = (l: Lesson, k: number, doc: CanvasDocument2, frames: Frame[], els: Map<string, CanvasElement>) =>
       [...l.steps[k].show.map((id) => { const e = els.get(id); return e ? sceneOf(e, frames) ?? "?" : "?"; }), ...l.steps[k].items.flatMap((o) => ownerScenes(doc, frames, o))];
     // structural: a step is the same step when it adds the same owners (its scene moved with it); otherwise by position
-    const match = (k: number) => (structural ? l1.steps.findIndex((s) => same(s.items, l0.steps[k].items) && s.items.length > 0) : k);
+    // the header's narration step (no items, first) stays first
+    const match = (k: number) => (!structural ? k : !l0.steps[k].items.length ? (k === 0 && l1.steps[0] && !l1.steps[0].items.length ? 0 : -1) : l1.steps.findIndex((s) => same(s.items, l0.steps[k].items)));
     const matched = new Set<number>();
     for (const [k, s] of l0.steps.entries()) {
       const j = match(k);
