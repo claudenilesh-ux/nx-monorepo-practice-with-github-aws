@@ -55,10 +55,17 @@ async function providerPlan(req: EditRequest, signal: AbortSignal): Promise<Answ
   const ai = llm();
   if (!ai.key) return Response.json({ error: NO_KEY }, { status: 503 });
   const ask = async (messages: unknown[]) => {
-    const res = await provider(ai, `${ai.base}/chat/completions`, {
-      method: "POST", signal, headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: ai.model, [ai.tokens]: 2000, ...extras(ai), response_format: { type: "json_object" }, messages }),
-    });
+    let res: Response;
+    try {
+      res = await provider(ai, `${ai.base}/chat/completions`, {
+        method: "POST", signal, headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
+        body: JSON.stringify({ model: ai.model, [ai.tokens]: 2000, ...extras(ai), response_format: { type: "json_object" }, messages }),
+      });
+    } catch (e) {
+      if (signal.aborted) throw e; // the route's deadline (or the member leaving) answers that
+      console.error("edit failed: AI transport", e instanceof Error ? e.name : typeof e, ai.model); // §4.8: a transport failure is INVALID_PLAN, never a 500
+      return { failed: INVALID.message };
+    }
     const json = await res.json().catch(() => null);
     if (!res.ok) {
       const err = errorOf(json);

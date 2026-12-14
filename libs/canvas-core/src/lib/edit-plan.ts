@@ -197,7 +197,7 @@ export function parseEditPlan(raw: unknown, req: { base: Base; scope: Scope; sum
     const ops = (o.ops as unknown[]).map((x, i) => op(x, `plan.ops[${i}]`)), summary = text(o.summary, "plan.summary", EDIT_LIMITS.summary);
     if (!same(base, req.base)) bad("plan.base", "BASE_MISMATCH");
     if (!inside(scope, req.scope)) bad("plan.scope", "OUT_OF_SCOPE");
-    checkIds(ops, scope, req.summary);
+    checkIds(ops, scope, req.summary, req.scope);
     return { ok: true, plan: { v: 1, base, scope, ops, summary } };
   } catch (e) {
     if (e instanceof Bad) return { ok: false, reason: e.reason, at: e.at };
@@ -205,13 +205,25 @@ export function parseEditPlan(raw: unknown, req: { base: Base; scope: Scope; sum
   }
 }
 
-function checkIds(ops: Op[], scope: Scope, s: ScopeSummary) {
-  const scenes = new Set(s.scenes.map((x) => x.id)), items = new Map(s.items.map((x) => [x.id, x])), els = new Set((s.elements ?? []).map((e) => e.id));
+// the scenes a summary element is drawn in (its scene owner, or its item's scenes); undefined: not known from the summary
+const scenesOfEl = (e: { owner?: string }, s: ScopeSummary): SceneId[] | undefined => !e.owner ? undefined
+  : e.owner.startsWith(SCENE_OWNER) ? [e.owner.slice(SCENE_OWNER.length)] : s.items.find((i) => i.id === e.owner)?.scenes;
+
+function checkIds(ops: Op[], scope: Scope, s: ScopeSummary, asked: Scope) {
+  const scenes = new Set(s.scenes.map((x) => x.id)), items = new Map(s.items.map((x) => [x.id, x])), els = new Map((s.elements ?? []).map((e) => [e.id, e]));
   const inScope = (sc: string) => isStory(scope) || scope.scenes.includes(sc);
+  // a plan narrower than the request: the summary also holds elements of the scenes it left out, so each element named
+  // must be shown to be drawn only in the plan's scenes (an element the summary cannot place is refused)
+  const narrowed = !isStory(scope) && (isStory(asked) || asked.scenes.some((x) => !scope.scenes.includes(x)));
   const scene = (sc: string, at: string) => { if (!scenes.has(sc)) bad(at, "UNKNOWN_TARGET"); if (!inScope(sc)) bad(at, "OUT_OF_SCOPE"); };
   const tgt = (t: Target, at: string) => {
     if ("scene" in t) return scene(t.scene, `${at}.scene`);
-    t.elements.forEach((e, i) => { if (!els.has(e)) bad(`${at}.elements[${i}]`, "UNKNOWN_TARGET"); if (!isStory(scope) && scope.elements && !scope.elements.includes(e)) bad(`${at}.elements[${i}]`, "OUT_OF_SCOPE"); });
+    t.elements.forEach((e, i) => {
+      const el = els.get(e);
+      if (!el) bad(`${at}.elements[${i}]`, "UNKNOWN_TARGET");
+      if (!isStory(scope) && scope.elements && !scope.elements.includes(e)) bad(`${at}.elements[${i}]`, "OUT_OF_SCOPE");
+      if (narrowed && !scenesOfEl(el as { owner?: string }, s)?.every(inScope)) bad(`${at}.elements[${i}]`, "OUT_OF_SCOPE");
+    });
   };
   ops.forEach((o, i) => {
     const at = `plan.ops[${i}]`;
@@ -558,8 +570,7 @@ function structural(req: Req, affected: SceneId[]): Refusal | undefined {
 function targets(part: string, ref: string | undefined, req: Req): { ids: string[]; scene?: Sum } | Refusal {
   const els = req.summary.elements ?? [], role = PARTS[part] ?? (part === "it" ? "selected" : undefined);
   if (role === "selected") return !("story" in req.scope) && req.scope.elements ? { ids: [...req.scope.elements] } : no("EDIT_AMBIGUOUS", "Select what to change first.");
-  const itemScenes = new Map(req.summary.items.map((i) => [i.id, i.scenes]));
-  const sceneOfEl = (e: (typeof els)[number]) => { const s = e.owner && (e.owner.startsWith(SCENE_OWNER) ? [e.owner.slice(SCENE_OWNER.length)] : itemScenes.get(e.owner)); return s && s.length === 1 ? s[0] : undefined; };
+  const sceneOfEl = (e: (typeof els)[number]) => { const s = scenesOfEl(e, req.summary); return s?.length === 1 ? s[0] : undefined; };
   let scenes: Sum[];
   if (ref) { const s = sceneRef(ref, req); if (isRefusal(s)) return s; scenes = [s]; }
   else scenes = req.summary.scenes.filter((s) => inScope(req, s.id));
@@ -574,8 +585,12 @@ function style(part: string, ref: string | undefined, want: Extract<Op, { op: "s
   if (chosen.some((e) => !e)) return no("EDIT_UNSUPPORTED", "Select elements of this story.");
   const text = (want.font !== undefined || want.bold !== undefined || size) && chosen.some((e) => e?.type !== "text");
   if (text) return no("EDIT_UNSUPPORTED", "Fonts, size and bold apply to text only.");
-  const paper = t.scene?.paper ?? DEFAULT_PAPER;
-  if (want.stroke && chosen.some((e) => e?.type === "text") && contrast(want.stroke, paper) < 3) return no("LOW_CONTRAST", "That colour would be hard to read on this background.");
+  // each text element against its own scene's surface (a selection carries no scene of its own)
+  const papers = new Map(req.summary.scenes.map((s) => [s.id, s.paper ?? DEFAULT_PAPER]));
+  const papersOf = (e: NonNullable<(typeof chosen)[number]>) => { const ps = t.scene ? [t.scene.paper ?? DEFAULT_PAPER] : (scenesOfEl(e, req.summary) ?? []).map((id) => papers.get(id) ?? DEFAULT_PAPER); return ps.length ? ps : [DEFAULT_PAPER]; };
+  const stroke = want.stroke;
+  if (stroke && chosen.some((e) => e?.type === "text" && papersOf(e).some((p) => contrast(stroke, p) < 3)))
+    return no("LOW_CONTRAST", "That colour would be hard to read on this background.");
   if (!size) return Object.keys(want).length ? { ops: [{ op: "setStyle", target: { elements: t.ids }, style: want }], mentions } : no("EDIT_AMBIGUOUS", "Say what to change.");
   // "bigger" ×1.25 and "smaller" ×0.8 against the summary values, rounded and clamped: one op per resulting size
   const by = new Map<number, string[]>();

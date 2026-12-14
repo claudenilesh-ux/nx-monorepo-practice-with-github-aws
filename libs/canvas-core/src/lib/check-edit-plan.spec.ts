@@ -1,6 +1,7 @@
 // C3.1a: edit-plan schema and scope summary (03-c3-structured-ai-editing.spec.md revision 3, §4.1, §4.4 S1, §5 C3.1)
 import assert from "node:assert/strict";
 import { SAMPLES } from "./samples";
+import { contrast } from "./design";
 import { type Board } from "./board";
 import { compileLesson, type Compiled } from "./compile";
 import { parseCanvasDocument2, type CanvasDocument2 } from "./document";
@@ -341,4 +342,19 @@ test("C3.1b fill the panel: fill on S2's panel; no panel in S1 is a refusal", ()
   eq(ask("fill the panel green", at(one(1))), { plan: { v: 1, base: B, scope: one(1), ops: [{ op: "setStyle", target: { elements: roleIds(1, "panel") }, style: { fill: NAMED_COLOURS.green } }], summary: "fill the panel green" } });
   assert.ok(roleIds(1, "panel").length === 1 && roleIds(0, "panel").length === 0);
   assert.ok("refusal" in ask("fill the panel green", at(one(0))));
+});
+
+test("C3.1 review: a plan narrowed to one scene of a whole-story request names only that scene's elements", () => {
+  assert.equal(parseEditPlan(plan([style({ bold: true }, { elements: headOf(3) })], { scenes: [S[1]] }), REQ).ok, false);
+  assert.equal((parseEditPlan(plan([style({ bold: true }, { elements: headOf(3) })], { scenes: [S[1]] }), REQ) as { reason: string }).reason, "OUT_OF_SCOPE");
+  assert.ok(parseEditPlan(plan([style({ bold: true }, { elements: headOf(1) })], { scenes: [S[1]] }), REQ).ok, "its own scene's heading");
+  assert.ok(parseEditPlan(plan([style({ bold: true }, { elements: headOf(3) })]), REQ).ok, "the whole story, not narrowed");
+});
+
+test("C3.1 review: a selected heading is checked against its own scene's surface", () => {
+  const dark = SUM.scenes.findIndex((s) => s.paper && contrast(s.paper, "#ffffff") >= 3);
+  assert.ok(dark >= 0, "the sample has a dark scene");
+  const sel = (): ReturnType<typeof at> => at({ scenes: [S[dark]], elements: [heads(dark)[0]] });
+  assert.ok("plan" in ask("make the selected word white", sel()), "white on a dark scene is readable");
+  assert.equal((ask("make the selected word black", sel()) as { refusal: { code: string } }).refusal?.code, "LOW_CONTRAST");
 });
