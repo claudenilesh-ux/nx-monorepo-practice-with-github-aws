@@ -231,6 +231,7 @@ export class CanvasSession extends Session {
     const edit = this.previewOf, base = this.base;
     this.preview = this.previewOf = this.base = undefined;
     if (!complete) return false; // Stop or a broken stream: a partial lesson is never a result
+    if (this.editLocked) { reply.ready = false; delete reply.asks; this.messages.push({ role: "note", text: "An AI edit was open, so I left the board as it was. Ask again once it is applied or cancelled.", error: true }); return false; } // C3 §4.6: nothing lands during a staged edit or its save
     const fail = (text: string) => { reply.ready = false; delete reply.asks; this.messages.push({ role: "note", text, error: true }); return false; };
     if (!base || base.stamp.epoch !== this.epoch || (edit !== undefined && !sameStamp(base.stamp, this.stampOf(edit)))) return fail("The board changed while I was answering, so I left it as it was. Ask again to redraw it.");
     const src: Omit<LessonSource, "key"> = { header: draft.header, steps: draft.steps, previous: draft.previous, ...(draft.theme && { theme: draft.theme }), ...(draft.shape && { shape: draft.shape }), ...(draft.held !== undefined && { held: !!draft.held }) };
@@ -490,11 +491,16 @@ export class CanvasSession extends Session {
     const before = doc as CanvasDocument2, g = scopeGuard(before, r.document, authorised);
     if (g.ok === false) return g;
     const { ok: _ok, document: preview, ...report } = r, pre: Pre[] = [];
-    const add = (target: string, a: object | undefined, b: object | undefined) => {
-      for (const k of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) pre.push({ target, property: k, value: (a as Obj | undefined)?.[k] ?? null });
+    const add = (target: string, a: object | undefined, b: object | undefined, changedOnly = false) => {
+      for (const k of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) {
+        const was = (a as Obj | undefined)?.[k] ?? null;
+        if (!changedOnly || json(was) !== json((b as Obj | undefined)?.[k] ?? null)) pre.push({ target, property: k, value: was });
+      }
     };
     for (const id of report.changed.elements) { const a = before.elements.find((e) => e.id === id); if (a) add(id, a, preview.elements.find((e) => e.id === id)); }
-    for (const id of report.changed.scenes) { const a = before.frames.find((f) => f.id === id); if (a) add(id, a, preview.frames.find((f) => f.id === id)); } // a new scene's frame has no earlier value
+    // a scene is in the report when its elements changed too: only the frame keys the result writes are preconditions here
+    // (what the ops read is recorded below), so an unrelated change to the same frame keeps the preview (V-e)
+    for (const id of report.changed.scenes) { const a = before.frames.find((f) => f.id === id); if (a) add(id, a, preview.frames.find((f) => f.id === id), true); } // a new scene's frame has no earlier value
     // what each op reads, changed or not: a target already at its value now must still be there at revalidation (V-e)
     const key = plan.base.story, la = before.lessons.find((l) => l.key === key), lb = preview.lessons.find((l) => l.key === key);
     const story = before.frames.filter((f) => f.lesson === key), reads = (target: string, keys: readonly string[]) => {
