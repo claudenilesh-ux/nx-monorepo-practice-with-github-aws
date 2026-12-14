@@ -8,6 +8,7 @@ export * from './lib/catalog-icons';
 export * from './lib/compile';
 export * from './lib/compose';
 export * from './lib/design';
+export * from './lib/edit-plan';
 export * from './lib/document';
 export * from './lib/elements';
 export * from './lib/exportAsk';
@@ -27,7 +28,8 @@ export * from './lib/session';
 export * from './lib/shapes';
 export * from './lib/timeline';
 // Same name, different meaning in two modules: the bare name is the canvas one, the other gets a prefix.
-export type { Rect, Scene } from './lib/session';
+export type { Base, Rect, Scene } from './lib/session';
+export type { Base as EditBase } from './lib/edit-plan';
 export type { Kind } from './lib/elements';
 export type { Part } from './lib/shapes';
 export type { Scene as ReelScene } from './lib/reel';
