@@ -269,3 +269,40 @@ test("C3.2b seeded structural sequences: no id reuse, deterministic bytes, the g
 });
 
 function el(r: Done, id: string) { return r.document.elements.find((e) => e.id === id) as CanvasElement; }
+
+// ---- Codex review on PR 64 (head 06665e3): regression tests ----
+test("C3.2 review: insertScene is held to the story length limit", () => {
+  const d = structuredClone(D);
+  d.frames = d.frames.map((f) => (f.lesson === "cr" ? { ...f, durationMs: 119_000 } : f));
+  refused(plan([{ op: "insertScene", after: S[4], step: INSERT }]), "STORY_TOO_LONG", d);
+});
+
+test("C3.2 review: the footer's text is a setText target (its rows, not a lesson item)", () => {
+  const r = run(plan([{ op: "setText", item: "footer", field: "text", text: "Thank a bee today" }]));
+  eq(els(r.document, "footer").filter((e) => e.type === "text").map((e) => e.text).join(" "), "Thank a bee today");
+});
+
+test("C3.2 review: a learner's own element on a scene is a selection style target", () => {
+  const d = structuredClone(D), f = d.frames[1], src = d.elements.find((e) => e.of?.[1] === OWN[1]) as CanvasElement;
+  const mine = { ...src, id: "learner-box", type: "rect" as const, x: f.x + 20, y: f.y + 20, w: 40, h: 40, text: undefined } as CanvasElement & Rec;
+  delete mine.of; delete mine.edited;
+  d.elements.push(mine);
+  const r = run(plan([{ op: "setStyle", target: { elements: ["learner-box"] }, style: { stroke: "#d62828" } }], { scenes: [S[1]], elements: ["learner-box"] }), d);
+  assert.equal(r.document.elements.find((e) => e.id === "learner-box")?.stroke, "#d62828");
+});
+
+test("C3.2 review: setNarration alone lets the guard pass no element change", () => {
+  const p = plan([{ op: "setNarration", scene: S[1], text: "Pollen sticks to their fur." }], { scenes: [S[1]] }), good = run(p).document;
+  const bad = structuredClone(good), head = bad.elements.find((e) => e.of?.[1] === OWN[1] && e.type === "text") as CanvasElement;
+  head.text = "Changed by a faulty engine";
+  assert.equal(scopeGuard(D, bad, auth(p)).ok, false);
+});
+
+test("C3.2 review: a structural result that shifts the whole story is caught (fixed page pitch)", () => {
+  const p = plan([{ op: "insertScene", after: S[1], step: INSERT }]), shifted = structuredClone(run(p).document);
+  shifted.frames = shifted.frames.map((f) => (f.lesson === "cr" ? { ...f, x: f.x + 500 } : f));
+  shifted.elements = shifted.elements.map((e) => (e.of?.[0] === "cr" ? { ...e, x: e.x + 500 } : e));
+  const g = scopeGuard(D, shifted, auth(p));
+  assert.equal(g.ok, false);
+  assert.match((g as { at: string }).at, /^frames\[.*\]\.x$/);
+});
