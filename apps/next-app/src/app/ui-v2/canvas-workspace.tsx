@@ -239,7 +239,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   useEffect(() => {
     if (!store) return;
     const refresh = async () => {
-      if (store.state.unsafe || session.current?.busy || restoring) return;
+      if (store.state.unsafe || session.current?.busy || session.current?.editLocked || restoring) return; // C3: an open AI preview is never dropped by a reload; Apply meets the newer revision as a conflict
       try {
         const latest = await canvasApi.load(projectId);
         if ((latest.revision > store.canvas.revision || latest.authority.state !== (phase.kind === 'ready' ? phase.route.state : '') || latest.schemaVersion !== (phase.kind === 'ready' ? phase.canvas.schemaVersion : 0)) && !store.state.unsafe && !session.current?.busy) void load(); // C2a.4: a format change (activation, rollback) reopens it

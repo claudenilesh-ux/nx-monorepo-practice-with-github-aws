@@ -119,9 +119,17 @@ export function useStudioEdit({ session, storyKey, scenes, current, selection, p
   const choice: ScopeChoice = picked === 'selection' && !hasSelection ? 'scene' : picked ?? (hasSelection ? 'selection' : 'scene');
   const digest = staged?.lossDigest;
   useEffect(() => { setConfirmed(undefined); setView('after'); if (digest) banner.current?.focus(); }, [digest]); // a new stage: a new confirmation
-  const unmounted = useRef(false);
-  useEffect(() => () => { unmounted.current = true; }, []);
-  const set = (b: Busy) => { if (!unmounted.current) setBusy(b); };
+  const set = setBusy; // a late answer after unmount is a no-op in React 18+ (a ref guard breaks under StrictMode's remount)
+  // another story selected: a pending plan or preview belongs to the story it was asked for, so it ends (Apply never lands on a story not shown)
+  const shownStory = useRef(storyKey);
+  useEffect(() => {
+    if (shownStory.current === storyKey) return;
+    shownStory.current = storyKey;
+    if (session.stageState === 'applying') return; // its save outcome is already on its way
+    if (busy.kind === 'planning') busy.abort.abort();
+    session.cancelStaged();
+    setBusy({ kind: 'idle' });
+  }, [storyKey]);
 
   /** settle → base and summary for a scope (the same base the session captured) */
   const prepare = async (scope: Scope) => {
@@ -270,7 +278,7 @@ export function EditBanner({ edit, before, narrow }: { edit: StudioEdit; before:
   const needsTick = losses.length > 0 && edit.confirmed !== s?.lossDigest;
   // the changes that replace nothing of the member's own, named on one line (UI-19 correction 2)
   const lost = new Set(losses.map((l) => l.target));
-  const also = s ? [...new Set([...s.report.changed.elements, ...s.report.changed.scenes].filter((id) => !lost.has(id)).map((id) => name(before, edit.scenes, id, s.plan.base.story)))] : [];
+  const also = s ? [...new Set([...s.report.changed.elements, ...s.report.changed.scenes.filter((id) => JSON.stringify(before.frames.find((f) => f.id === id)) !== JSON.stringify(s.preview.frames.find((f) => f.id === id)))].filter((id) => !lost.has(id)).map((id) => name(before, edit.scenes, id, s.plan.base.story)))] : [];
   const stale = stage === 'stale';
   return <div ref={edit.banner} tabIndex={-1} className={`v2-studio-banner is-${stage === 'applying' ? 'applying' : done ? (busy.kind === 'done' && !busy.saved ? 'unsaved' : 'saved') : 'preview'}`} role="region" aria-label="AI edit preview">
     <div className="v2-studio-banner-h">

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
-import { useRef, useSyncExternalStore } from 'react';
+import { StrictMode, useRef, useSyncExternalStore } from 'react';
 import { runInThisContext } from 'node:vm';
 import {
   CanvasSession, compileLesson, parseCanvasDocument2, parseInstruction, serializeCanvasDocument2, SAMPLES,
@@ -53,13 +53,13 @@ const planEdit: PlanEdit = async (request) => {
   return { ok: true, answer: 'plan' in answer ? { plan: answer.plan } : { refusal: answer.refusal } };
 };
 
-function Host({ writable = true }: { writable?: boolean }) {
+function Host({ writable = true, title }: { writable?: boolean; title?: HTMLElement }) {
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   const board = useRef<BoardApi>({ addNode: jest.fn(), connect: jest.fn(), keepClear: jest.fn(), select: jest.fn(), frame: jest.fn() } as unknown as BoardApi);
-  return <CreatorStudio session={session} fonts={{} as never} writable={writable} exporting={false} onExport={() => undefined} board={board} line="Saved to this project." planEdit={planEdit}
+  return <CreatorStudio session={session} fonts={{} as never} writable={writable} exporting={false} onExport={() => undefined} board={board} line="Saved to this project." planEdit={planEdit} header={title ? { title } : undefined}
     canvas={({ onSelection }) => { report = onSelection; return <div aria-label="Whiteboard" />; }} />;
 }
-async function open(writable = true): Promise<RenderResult> {
+async function open(writable = true, title?: HTMLElement): Promise<RenderResult> {
   puts = []; requests = [];
   store = new CanvasStore({
     canvasApi: { save: async (_p, request) => { puts.push(request); return { revision: request.expectedRevision + 1 }; } },
@@ -72,7 +72,7 @@ async function open(writable = true): Promise<RenderResult> {
   await session.load();
   session.attachEdits({ sync: store.canvas, identity: () => ({ projectId: 'p1', user: 'user_a' }), writable: () => writable, draftPending: () => false, access: async () => writable });
   let view!: RenderResult;
-  await act(async () => { view = render(<Host writable={writable} />); });
+  await act(async () => { view = render(<StrictMode><Host writable={writable} title={title} /></StrictMode>); }); // StrictMode, as next dev renders it
   return view;
 }
 const settle = () => act(async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); });
@@ -152,6 +152,7 @@ describe('C3.5 D5.1 the edit command (UI-19)', () => {
     expect(b.textContent).toContain('This replaces 1 of your own change');
     expect(b.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(b.querySelector('tbody')?.textContent).toContain('“A third of our food');
+    expect(b.querySelector('.v2-studio-also')).toBeNull(); // the scene holding the heading is not a second change
     const apply = view.getByRole('button', { name: 'Apply' }) as HTMLButtonElement;
     expect(apply.disabled).toBe(true);
     await act(async () => { fireEvent.click(view.getByRole('checkbox')); });
@@ -216,6 +217,22 @@ describe('C3.5 scene menu', () => {
     await settle();
     expect(session.staged?.plan.ops[0]).toMatchObject({ op: 'moveScene', scene: session.doc.frames[0].id });
     expect(banner(view).textContent).toContain('Whole story · 1 change');
+  });
+});
+
+describe('C3.5 the story stays put while an edit is open (Codex PR 67)', () => {
+  it('the Story selector is locked from Preview until Cancel, so Apply never lands on a story not shown', async () => {
+    const title = document.body.appendChild(document.createElement('div'));
+    const view = await open(true, title);
+    const story = () => title.querySelector('select[aria-label="Story"]') as HTMLSelectElement;
+    expect(story().disabled).toBe(false);
+    await seek(view, 1);
+    await type(view, 'make the heading orange');
+    expect(session.stageState).toBe('staged');
+    expect(story().disabled).toBe(true);
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: /Cancel/ })); });
+    expect(story().disabled).toBe(false);
+    title.remove();
   });
 });
 

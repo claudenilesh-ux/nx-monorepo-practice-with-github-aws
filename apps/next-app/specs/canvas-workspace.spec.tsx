@@ -1,4 +1,4 @@
-import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
+import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { runInThisContext } from 'node:vm';
 import { compileLesson, DEFAULT, EMPTY_DOCUMENT, SAMPLES, serializeCanvasDocument, serializeCanvasDocument2, upgradeToFormat2, type Board, type CanvasDocument, type CanvasDocument2 } from '@nx-learning/canvas-core';
@@ -22,8 +22,9 @@ let mockChat: { disabled?: string };
 const mockStop = jest.fn();
 let mockHost: unknown;
 const mockRehearse = jest.fn();
+let mockLocked = false;
 jest.mock('@nx-learning/canvas-web', () => {
-  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: (on: boolean) => mockRehearse(on), busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: (h: unknown) => { mockHost = h; }, cancelStaged: () => undefined, editLocked: false }; // C3.4 seams
+  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: (on: boolean) => mockRehearse(on), busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: (h: unknown) => { mockHost = h; }, cancelStaged: () => undefined, get editLocked() { return mockLocked; } }; // C3.4 seams
   return {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,
@@ -80,6 +81,7 @@ beforeEach(() => {
   memory.clear(); mockBoards = []; saves = [];
   loads = [async () => canvasAt(3, text('a'))];
   saveAnswer = async (r) => ({ revision: r.expectedRevision + 1 });
+  mockLocked = false;
 });
 afterEach(() => jest.useRealTimers());
 
@@ -255,6 +257,17 @@ describe('G5 role and access', () => {
     expect(api.save).not.toHaveBeenCalled();
     expect(readDraft(DRAFT, local)).toEqual({ base: 3, text: text('a', 'b') });
     expect(board(view).dataset.readonly).toBe('true');
+  });
+  it('C3: a newer canvas on focus never drops an open AI preview; it loads once the preview is closed', async () => {
+    loads = [async () => canvasAt(3, text('a')), async () => canvasAt(5, text('new'))];
+    await open();
+    mockLocked = true;
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(api.load).toHaveBeenCalledTimes(1);
+    expect(mockTutor.store.getItem(`${KEY}.canvas`)).toBe(text('a'));
+    mockLocked = false;
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(mockTutor.store.getItem(`${KEY}.canvas`)).toBe(text('new')));
   });
   it('an answer to an older load is ignored', async () => {
     let late!: (c: LoadedCanvas) => void;

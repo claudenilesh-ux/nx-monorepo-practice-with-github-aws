@@ -183,7 +183,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const empty = !story;
   return <div ref={root} className={`v2-studio${showCanvas ? ' is-canvas' : ''}`}><div className="v2-studio-in">
     {header?.title && createPortal(<span className="v2-studio-story">
-      {stories.length ? <select aria-label="Story" value={key} onChange={(event) => chooseStory(event.target.value)}>
+      {stories.length ? <select aria-label="Story" value={key} disabled={edit.stage !== 'none' || edit.busy.kind === 'planning' || edit.busy.kind === 'settling'} onChange={(event) => chooseStory(event.target.value)}>
         {stories.map((s, i) => <option key={s.key} value={s.key}>{s.title}{stories.filter((o) => o.title === s.title).length > 1 ? ` (${i + 1})` : ''}</option>)}
       </select> : null}
       <span className="v2-studio-count">{stories.length ? `${stories.length} ${stories.length === 1 ? 'story' : 'stories'}` : STUDIO_TEXT.emptyTitle}</span>
