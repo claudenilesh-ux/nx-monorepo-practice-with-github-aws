@@ -9,6 +9,8 @@ export * from './lib/compile';
 export * from './lib/compose';
 export * from './lib/design';
 export * from './lib/edit-plan';
+export * from './lib/ops';
+export * from './lib/guard';
 export * from './lib/document';
 export * from './lib/elements';
 export * from './lib/exportAsk';
