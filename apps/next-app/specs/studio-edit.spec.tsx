@@ -236,6 +236,30 @@ describe('C3.5 the story stays put while an edit is open (Codex PR 67)', () => {
   });
 });
 
+describe('C3.5 Codex PR 67 round 4', () => {
+  it('the AI Undo goes away once a later change is the latest (it never undoes something else)', async () => {
+    const view = await open();
+    await seek(view, 1);
+    await type(view, 'make the heading orange');
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Apply' })); });
+    await settle();
+    expect(view.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    await act(async () => { const els = session.scene().els; session.edit(els.map((e, i) => (i === 0 ? { ...e, x: e.x + 5 } : e))); });
+    expect(view.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+  it('a member-drawn element on a scene of the story is a Selection target', async () => {
+    const view = await open();
+    const d = structuredClone(session.doc) as CanvasDocument2, f = d.frames[1], src = d.elements.find((e) => e.type === 'rect') as CanvasDocument2['elements'][number];
+    const mine = { ...src, id: 'learner-box', x: f.x + 20, y: f.y + 20, w: 40, h: 40 } as Record<string, unknown>;
+    delete mine.of; delete mine.edited;
+    d.elements.push(mine as never);
+    await act(async () => { session.recover(d); });
+    await act(async () => { report(['learner-box']); });
+    expect(chip(view, /^Selection/).disabled).toBe(false);
+    expect(chip(view, /^Selection/).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
 describe('C3.5 Viewer stays read only', () => {
   it('no Edit with AI, no scene menu, no banner', async () => {
     const view = await open(false);

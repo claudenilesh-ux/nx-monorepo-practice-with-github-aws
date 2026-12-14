@@ -68,7 +68,7 @@ const lineFor = (code: string, message?: string): Line => { const l = REFUSAL[co
 export type ScopeChoice = 'selection' | 'scene' | 'story';
 export type PlanEdit = (request: EditRequest, signal: AbortSignal) => Promise<EditStoryResult>;
 type Busy = { kind: 'idle' } | { kind: 'settling' } | { kind: 'planning'; abort: AbortController } | { kind: 'refused'; line: Line; scenes?: string[] }
-  | { kind: 'values' } | { kind: 'done'; saved: boolean; summary: string } | { kind: 'undone' };
+  | { kind: 'values' } | { kind: 'done'; saved: boolean; summary: string; doc: AnyCanvasDocument } | { kind: 'undone' };
 const two = (n: number) => String(n + 1).padStart(2, '0');
 
 /** The scope the user's action authorises (I6: never taken from the plan). Null: nothing to edit there. */
@@ -76,7 +76,8 @@ export function scopeOf(doc: CanvasDocument2, key: string, choice: ScopeChoice, 
   if (choice === 'story') return { story: true };
   const frames = doc.frames.filter((f) => f.lesson === key);
   if (choice === 'scene') return current && frames.some((f) => f.id === current) ? { scenes: [current] } : null;
-  const els = selection.flatMap((id) => doc.elements.find((e) => e.id === id && e.of?.[0] === key) ?? []);
+  // the story's own elements, and a member's own drawing (no owner) on one of its scenes; never another story's
+  const els = selection.flatMap((id) => doc.elements.find((e) => e.id === id && (e.of ? e.of[0] === key : !!sceneOf(e, frames))) ?? []);
   const scenes = [...new Set(els.flatMap((e) => sceneOf(e, frames) ?? []))];
   return els.length && scenes.length ? { scenes, elements: els.map((e) => e.id) } : null;
 }
@@ -115,7 +116,7 @@ export function useStudioEdit({ session, storyKey, scenes, current, selection, p
   const input = useRef<HTMLTextAreaElement>(null);
   const banner = useRef<HTMLDivElement>(null);
   const doc = session.doc, format2 = doc.format === 2, staged = session.staged, stage = session.stageState ?? 'none';
-  const hasSelection = format2 && !!storyKey && selection.some((id) => doc.elements.find((e) => e.id === id && e.of?.[0] === storyKey));
+  const hasSelection = format2 && !!storyKey && !!scopeOf(doc as CanvasDocument2, storyKey, 'selection', selection);
   const choice: ScopeChoice = picked === 'selection' && !hasSelection ? 'scene' : picked ?? (hasSelection ? 'selection' : 'scene');
   const digest = staged?.lossDigest;
   useEffect(() => { setConfirmed(undefined); setView('after'); if (digest) banner.current?.focus(); }, [digest]); // a new stage: a new confirmation
@@ -187,14 +188,15 @@ export function useStudioEdit({ session, storyKey, scenes, current, selection, p
     const summary = s.plan.summary;
     const r = await session.applyStaged(s.report.losses.length ? confirmed : undefined);
     if (r.ok === false) { if (r.reason === 'NOT_SETTLED') set({ kind: 'refused', line: lineFor('NOT_SETTLED') }); return; } // STALE shows as stale; a confirmation is required by the disabled Apply
-    set({ kind: 'done', saved: r.saved, summary });
+    set({ kind: 'done', saved: r.saved, summary, doc: session.doc }); // Undo stays the AI edit's only while it is the latest change
     if (r.saved) setInstruction('');
   };
   const revalidate = async () => {
     const r = await session.revalidate();
     if (r.ok === false) { if (r.reason === 'VALUES_CHANGED') set({ kind: 'values' }); else if (r.reason !== 'NOT_SETTLED' && r.reason !== 'NOTHING_STAGED') set({ kind: 'refused', line: lineFor(r.reason) }); }
   };
-  const undo = () => { if (session.undo()) set({ kind: 'undone' }); };
+  const canUndo = busy.kind === 'done' && busy.doc === session.doc; // a later change (or a keyboard undo) takes the AI Undo away
+  const undo = () => { if (canUndo && session.undo()) set({ kind: 'undone' }); };
   const askAgain = () => { set({ kind: 'idle' }); focus(); };
   const dismiss = () => set({ kind: 'idle' });
 
@@ -211,7 +213,7 @@ export function useStudioEdit({ session, storyKey, scenes, current, selection, p
   }, [open]);
 
   return { busy, instruction, setInstruction, choice, setChoice: setPicked, hasSelection, staged, stage, confirmed, setConfirmed, view, setView, input, banner,
-    format2, submit, stop, local, cancel, apply, revalidate, undo, askAgain, dismiss, scenes, current, canPlan: !!planEdit };
+    format2, submit, stop, local, cancel, apply, revalidate, undo, canUndo, askAgain, dismiss, scenes, current, canPlan: !!planEdit };
 }
 export type StudioEdit = ReturnType<typeof useStudioEdit>;
 
@@ -302,7 +304,7 @@ export function EditBanner({ edit, before, narrow }: { edit: StudioEdit; before:
     </div>
     {stage === 'applying' && <p className="v2-studio-status" role="status"><i className="v2-studio-spin" aria-hidden="true" /> {EDIT_TEXT.applying}</p>}
     {busy.kind === 'done' && (busy.saved
-      ? <p className="v2-studio-status is-saved" role="status">✓ {EDIT_TEXT.saved} <button type="button" className="v2-board-action" onClick={edit.undo}>Undo</button></p>
+      ? <p className="v2-studio-status is-saved" role="status">✓ {EDIT_TEXT.saved} {edit.canUndo && <button type="button" className="v2-board-action" onClick={edit.undo}>Undo</button>}</p>
       : <p className="v2-studio-status is-unsaved" role="alert">{EDIT_TEXT.notSaved}</p>)}
     {busy.kind === 'undone' && <p className="v2-studio-status" role="status">{EDIT_TEXT.undone}</p>}
     {s && stale && <p className="v2-studio-stale" role="status"><b>The canvas changed since this preview.</b> {EDIT_TEXT.stale.replace('The canvas changed since this preview. ', '')}</p>}

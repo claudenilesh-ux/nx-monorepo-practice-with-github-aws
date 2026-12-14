@@ -242,7 +242,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
       if (store.state.unsafe || session.current?.busy || session.current?.editLocked || restoring) return; // C3: an open AI preview is never dropped by a reload; Apply meets the newer revision as a conflict
       try {
         const latest = await canvasApi.load(projectId);
-        if ((latest.revision > store.canvas.revision || latest.authority.state !== (phase.kind === 'ready' ? phase.route.state : '') || latest.schemaVersion !== (phase.kind === 'ready' ? phase.canvas.schemaVersion : 0)) && !store.state.unsafe && !session.current?.busy) void load(); // C2a.4: a format change (activation, rollback) reopens it
+        if ((latest.revision > store.canvas.revision || latest.authority.state !== (phase.kind === 'ready' ? phase.route.state : '') || latest.schemaVersion !== (phase.kind === 'ready' ? phase.canvas.schemaVersion : 0)) && !store.state.unsafe && !session.current?.busy && !session.current?.editLocked) void load(); // C2a.4 (C3: rechecked after the await, a preview may have opened meanwhile): a format change (activation, rollback) reopens it
       } catch { /* the next focus tries again */ }
     };
     const warn = (event: BeforeUnloadEvent) => { if (store.state.unsafe) event.preventDefault(); };

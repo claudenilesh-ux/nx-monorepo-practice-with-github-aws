@@ -269,6 +269,17 @@ describe('G5 role and access', () => {
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     await waitFor(() => expect(mockTutor.store.getItem(`${KEY}.canvas`)).toBe(text('new')));
   });
+  it('C3: a freshness answer that arrives after a preview opened does not reload (Codex PR 67 round 4)', async () => {
+    let late!: (c: LoadedCanvas) => void;
+    loads = [async () => canvasAt(3, text('a')), () => new Promise((resolve) => { late = resolve; })];
+    await open();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    mockLocked = true; // the preview opens while the freshness request is in flight
+    await act(async () => { late(canvasAt(5, text('new'))); });
+    expect(api.load).toHaveBeenCalledTimes(2);
+    expect(mockTutor.store.getItem(`${KEY}.canvas`)).toBe(text('a'));
+    mockLocked = false;
+  });
   it('an answer to an older load is ignored', async () => {
     let late!: (c: LoadedCanvas) => void;
     loads = [() => new Promise((resolve) => { late = resolve; }), async () => canvasAt(5, text('new'), 'FROZEN')];
