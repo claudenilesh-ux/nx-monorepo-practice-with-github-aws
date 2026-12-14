@@ -2,7 +2,7 @@ import { DEFAULT, EMPTY_DOCUMENT, serializeCanvasDocument, type CanvasDocument }
 import { BoardApiError, type BoardDoc, type DocumentSave } from '../src/app/ui-v2/board-api';
 import { AUTOSAVE_MS, BACKOFF_MS, DocumentSync, type BoardState } from '../src/app/ui-v2/board-sync';
 import type { LoadedCanvas } from '../src/app/ui-v2/canvas-api';
-import { CanvasStore, draftKey, readDraft, route, writeDraft } from '../src/app/ui-v2/canvas-sync';
+import { CanvasStore, draftKey, dropLegacy, readDraft, route, writeDraft } from '../src/app/ui-v2/canvas-sync';
 
 // V2.03C-U5: U5.2 routing, U5.3/U5.8 one canvas document and private chat, G1 autosave, G3 restore coordination, G5.
 const KEY = 'archloom.v2.canvas:user_a:p1';
@@ -276,5 +276,30 @@ describe('G3 restore coordination', () => {
     s.release();
     await tick(AUTOSAVE_MS);
     expect(sent.map((r) => r.document)).toEqual([text('kept')]);
+  });
+});
+
+describe('IR-1 legacy draft identity (contract §9.5)', () => {
+  beforeEach(() => memory.clear());
+  it('removes the v2 draft only when its text and its own base both match the recorded source', () => {
+    for (const [stored, source, removed] of [
+      [{ base: 3, text: 't' }, { from: 't', fromBase: 3 }, true],
+      [{ base: 4, text: 't' }, { from: 't', fromBase: 3 }, false], // same text, another base: newer unsaved work
+      [{ base: 3, text: 'u' }, { from: 't', fromBase: 3 }, false],
+      [{ base: 3, text: 't' }, { from: 't' }, false],              // source without its base (v3 written before IR-1)
+      [{ base: 3, text: 't' }, undefined, false],
+    ] as const) {
+      writeDraft(DRAFT, stored, local);
+      dropLegacy(DRAFT, source, local);
+      expect(readDraft(DRAFT, local)).toEqual(removed ? null : stored);
+    }
+  });
+  it('reads fromBase only as a non-negative integer and keeps the draft otherwise intact', () => {
+    memory.set(DRAFT, JSON.stringify({ base: 3, text: 't', upgraded: true, from: 'o', fromBase: 1 }));
+    expect(readDraft(DRAFT, local)).toEqual({ base: 3, text: 't', upgraded: true, from: 'o', fromBase: 1 });
+    for (const fromBase of [-1, 1.5, '1', null]) {
+      memory.set(DRAFT, JSON.stringify({ base: 3, text: 't', upgraded: true, from: 'o', fromBase }));
+      expect(readDraft(DRAFT, local)).toEqual({ base: 3, text: 't', upgraded: true, from: 'o' });
+    }
   });
 });

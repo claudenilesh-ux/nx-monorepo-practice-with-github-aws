@@ -478,6 +478,11 @@ Precedence (first failing step answers):
   a format-2 draft (F24). The new client reads v3 first, else v2; it removes a v2 draft only after its content is
   saved or discarded.
 - A v2 (format-1) draft is upgraded in memory; its `base` is kept exactly.
+- (PR #59 integration-review correction IR-1) The upgraded draft records its v2 source as `from` (exact text) and
+  `fromBase` (that draft's own base, independent of the upgraded draft's later save base). The v2 draft is removed (on
+  save, Discard, or a v3 draft equal to the server) only while both its text and its base still match; any other v2
+  draft, including one with the same text against another base, is kept. A v3 draft without `fromBase` (written
+  before IR-1) stays recoverable and never removes a v2 draft.
 - `base = revision`: offered as today; continuing saves against `base`.
 - `base ≠ revision` (stale upgraded draft): continuing sends its first save with `expectedRevision = base`, so the
   server answers `REVISION_CONFLICT` and the existing conflict recovery runs ("Load latest" or "Keep mine" with

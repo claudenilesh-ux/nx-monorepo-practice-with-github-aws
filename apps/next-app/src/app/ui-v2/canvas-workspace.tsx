@@ -114,7 +114,7 @@ export function draftFor(canvas: LoadedCanvas, userId: string, projectId: string
     try { ok = parseCanvasDocument2(JSON.parse(own.text)).ok; } catch { ok = false; }
     if (ok && own.text !== canvas.text) return { offer: { ...own, key: v3, ...(own.upgraded && { legacy: v2 }) }, kept: false };
     writeDraft(v3, null, local);
-    if (ok && own.upgraded) dropLegacy(v2, own.from, local); // its content is what the server holds (a newer v2 draft stays)
+    if (ok && own.upgraded) dropLegacy(v2, own, local); // its content is what the server holds (any other v2 draft stays)
     return { offer: null, kept: false };
   }
   const old = readDraft(v2, local);
@@ -123,7 +123,7 @@ export function draftFor(canvas: LoadedCanvas, userId: string, projectId: string
   try { const up = upgradeToFormat2(JSON.parse(old.text)); if (up.ok) text = serializeCanvasDocument2(up.document); } catch { text = null; }
   if (text === null) return { offer: null, kept: true }; // never deleted: an old client (W = 1) can still open it
   if (text === canvas.text) { writeDraft(v2, null, local); return { offer: null, kept: false }; }
-  return { offer: { base: old.base, text, upgraded: true, from: old.text, key: v2, legacy: v2 }, kept: false };
+  return { offer: { base: old.base, text, upgraded: true, from: old.text, fromBase: old.base, key: v2, legacy: v2 }, kept: false };
 }
 
 export default function CanvasWorkspace(props: Props) {
@@ -192,7 +192,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
     const stale = !!resume?.upgraded && resume.base !== phase.canvas.revision;
     const made = new CanvasStore({
       canvasApi, boards, projectId, storeKey: canvasStoreKey(userId, projectId), draft: draftKey(userId, projectId, phase.canvas.schemaVersion),
-      upgradedFrom: resume?.legacy && resume.from !== undefined ? { key: resume.legacy, text: resume.from } : undefined, canvas: stale && resume ? { ...phase.canvas, revision: resume.base } : phase.canvas, chat: phase.chat,
+      upgradedFrom: resume?.legacy && resume.from !== undefined ? { key: resume.legacy, from: resume.from, fromBase: resume.fromBase } : undefined, canvas: stale && resume ? { ...phase.canvas, revision: resume.base } : phase.canvas, chat: phase.chat,
       writable: phase.route.writable, resume: resume?.text, local,
       busy: () => !!session.current?.busy,
       onChange: setState,
@@ -251,7 +251,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
           <h1>{CANVAS_TEXT.draftDiscard}</h1>
           <div className="v2-board-actions">
             <button type="button" className="v2-board-action" onClick={() => setPhase({ ...phase, discard: false })}>Keep them</button>
-            <button type="button" className="v2-board-action primary" onClick={() => { if (draft.key !== draft.legacy) writeDraft(draft.key, null, local); if (draft.legacy) dropLegacy(draft.legacy, draft.from, local); ready(canvas, chat, r, undefined, kept); }}>Discard</button>
+            <button type="button" className="v2-board-action primary" onClick={() => { if (draft.key !== draft.legacy) writeDraft(draft.key, null, local); if (draft.legacy) dropLegacy(draft.legacy, draft, local); ready(canvas, chat, r, undefined, kept); }}>Discard</button>
           </div>
         </section>
       : <section className="access-card" role="dialog" aria-label={CANVAS_TEXT.draftOffer}>
