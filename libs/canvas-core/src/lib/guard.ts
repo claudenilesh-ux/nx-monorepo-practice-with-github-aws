@@ -4,6 +4,7 @@
 // changes anything else, or misreports what it changed, is caught here. Kinds decide which fields may change, never
 // which objects. Structural ops (§4.4 S4-S7, C3.2b) may add, retire or reorder whole scenes of a whole-story scope;
 // every kept frame and element may then only move along `x` with its frame (the footer with the last frame).
+import { PAGE_GAP_X } from "./compile";
 import { canonical, STYLE_KEYS, type CanvasDocument2, type CanvasElement, type Frame, type Lesson } from "./document";
 import { sceneOf, type OpKind, type Scope } from "./edit-plan";
 
@@ -40,7 +41,14 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
   const scenes = new Set(story ? f0.map((f) => f.id) : "scenes" in a.scope ? a.scope.scenes : []);
   const picked = !story && "scenes" in a.scope && a.scope.elements ? new Set(a.scope.elements) : undefined;
   const frameKeys = new Set([...(has("setSceneSurface") || has("resetToGenerated") || has("setSceneTheme") || has("setStoryTheme") ? SURFACE : []), ...(has("setDuration") ? ["durationMs"] : []), ...(has("setSceneTheme") || has("setStoryTheme") ? ["theme"] : [])]);
-  if (structural) frameKeys.add("x");
+  if (structural) {
+    frameKeys.add("x");
+    // S4-S6: the story's pages are laid out again from its first page's origin, each one page gap after the last (compile.ts)
+    for (const [i, f] of f1.entries()) {
+      const want = i ? f1[i - 1].x + f1[i - 1].w + PAGE_GAP_X : f0[0].x;
+      if (!(Math.abs(f.x - want) < 1e-6)) return fail(`frames[${f.id}].x`);
+    }
+  }
   for (const f of f0) {
     const n = at1.get(f.id);
     if (!n) continue; // retired by removeScene (checked above)
@@ -80,6 +88,11 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
     for (const [i, it] of l1.items.entries()) if (!by0.has(ownerOf(it)) && (!structural || it.type !== "scene" || !has("insertScene") || ownerScenes(after, f1, ownerOf(it)).some((s) => !added.has(s)))) return fail(`lessons[${key}].items+${i}`); // a new scene's own item, drawn in the new frame only
   }
   const e0 = new Map(before.elements.map((e) => [e.id, e])), e1 = new Map(after.elements.map((e) => [e.id, e]));
+  // the owners a meaning op recompiles: a theme op redraws its scenes; setText only the owners whose text changed (an item,
+  // or the footer, whose text is its rows); setNarration redraws no element
+  const themed = has("setSceneTheme") || has("setStoryTheme"), rowsOf = (d: CanvasDocument2) => d.elements.filter((e) => e.of?.[0] === key && e.of[1] === "footer" && e.type === "text").map((e) => e.text ?? "").join(" ").replace(/\s+/g, " ").trim();
+  const texted = new Set(has("setText") ? [...l0.items.filter((it) => { const n = l1.items.find((x) => ownerOf(x) === ownerOf(it)); return n && !same(it, n); }).map(ownerOf), ...(rowsOf(before) !== rowsOf(after) ? ["footer"] : [])] : []);
+  const recompiled = (e: CanvasElement) => themed || (!!e.of && texted.has(e.of[1]));
   if (!same(l0.steps, l1.steps)) {
     if (!structural && l0.steps.length !== l1.steps.length) return fail(`lessons[${key}].steps`);
     const stepScenes = (l: Lesson, k: number, doc: CanvasDocument2, frames: Frame[], els: Map<string, CanvasElement>) =>
@@ -106,12 +119,12 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
   for (const e of before.elements) {
     const n = e1.get(e.id);
     if (!inScope(e, f0)) { if (!n || !same(e, n)) return fail(`elements[${e.id}]`); continue; }
-    if (!n) { if (e.of?.[0] !== key || !(meaning || (structural && removed.has(sceneOf(e, f0) ?? "")))) return fail(`elements[${e.id}]`); continue; } // retired by a recompile of its owner, or with its scene
+    if (!n) { if (e.of?.[0] !== key || !(recompiled(e) || (structural && removed.has(sceneOf(e, f0) ?? "")))) return fail(`elements[${e.id}]`); continue; } // retired by a recompile of its owner, or with its scene
     if (e.type !== n.type || !same(e.of, n.of)) return fail(`elements[${e.id}].of`); // an id never changes what it is
     if (!inScope(n, f1)) return fail(`elements[${e.id}]`);
     const d = diff(e, n);
     if (!d.length) continue;
-    if (meaning) continue; // the owner's recompiled elements, inside the scope
+    if (recompiled(e)) continue; // a recompiled owner's elements, inside the scope
     if (structural && e.of) {
       // S4-S6: an element moves only along x, exactly as far as its frame; only the footer changes frame, to the last one
       const s0 = sceneOf(e, f0) ?? "?", s1 = sceneOf(n, f1) ?? "?", footer = e.of[1] === "footer";
@@ -131,6 +144,6 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
       if (unrecorded) return fail(`elements[${e.id}].${unrecorded}`); // a style change the element does not record (S1)
     }
   }
-  for (const n of after.elements) if (!e0.has(n.id) && (picked || n.of?.[0] !== key || !inScope(n, f1) || !(meaning || (structural && added.has(sceneOf(n, f1) ?? ""))))) return fail(`elements[${n.id}]`); // issued: inside the scope, by a recompile or with a new scene
+  for (const n of after.elements) if (!e0.has(n.id) && (picked || n.of?.[0] !== key || !inScope(n, f1) || !(recompiled(n) || (structural && added.has(sceneOf(n, f1) ?? ""))))) return fail(`elements[${n.id}]`); // issued: inside the scope, by a recompile or with a new scene
   return { ok: true };
 }

@@ -32,7 +32,7 @@ const STYLE_FOR: Record<keyof PlanStyle, readonly Kind[]> = {
   opacity: ["rect", "diamond", "ellipse", "arrow", "line", "draw", "text", "table", "note", "path", "anim", "node"],
 };
 const DEFAULT_PAPER = "#ffffff";
-const LENGTHENING = new Set<Op["op"]>(["setDuration", "setNarration", "setText"]);
+const LENGTHENING = new Set<Op["op"]>(["setDuration", "setNarration", "setText", "insertScene"]); // a new scene adds its own time
 const MIN_CONTRAST = 3;
 
 class Refused extends Error { constructor(readonly reason: string, readonly at?: string, readonly scenes?: SceneId[]) { super(reason); } }
@@ -102,7 +102,10 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
         break;
       }
       case "setText": {
-        const item = lessonOf(d, key).items.find((x) => ownerOf(x) === op.item) ?? no("UNKNOWN_TARGET", `${at}.item`);
+        // the footer is not a lesson item: its text is its rows (as scopeSummary and scriptOf read it)
+        const rows = op.item === "footer" ? d.elements.filter((e) => e.of?.[0] === key && e.of[1] === "footer" && e.type === "text").map((e) => e.text ?? "") : [];
+        const item = op.item === "footer" ? (rows.length ? ({ type: "footer", text: rows.join(" ").replace(/\s+/g, " ").trim() } as Item) : no("UNKNOWN_TARGET", `${at}.item`))
+          : lessonOf(d, key).items.find((x) => ownerOf(x) === op.item) ?? no("UNKNOWN_TARGET", `${at}.item`);
         if (!TEXT_FIELDS[item.type]?.includes(op.field)) no("UNSUPPORTED_TARGET", `${at}.field`);
         widens(d, key, op.item, scope, at); // R5
         write(op.item, op.field, op.text);
@@ -188,7 +191,7 @@ function elementsOf(d: CanvasDocument2, key: string, t: Target, scope: InScope, 
   }
   return t.elements.map((id, k) => {
     const e = d.elements.find((x) => x.id === id);
-    if (!e || e.of?.[0] !== key || e.of[2]) return no("UNKNOWN_TARGET", `${at}.target.elements[${k}]`);
+    if (!e || (e.of && (e.of[0] !== key || e.of[2]))) return no("UNKNOWN_TARGET", `${at}.target.elements[${k}]`); // a learner's own element (no owner) placed on a scene too
     const s = sceneOf(e, frames);
     if (!s || !scope.scenes.includes(s) || (scope.elements && !scope.elements.has(id))) no("OUT_OF_SCOPE", `${at}.target.elements[${k}]`, s ? [s] : undefined);
     return e;
