@@ -479,6 +479,15 @@ describe('C3.4 review 3 (Codex PR 66 head 954b437)', () => {
     expect((await applying).ok).toBe(true);
     expect(w.puts).toHaveLength(1);
   });
+  it('a staged background reset is dropped when the scene theme beneath it changed (round 5: reset reads the theme)', async () => {
+    const w = await world(), r = await w.s.settle();
+    if (r.ok === false) throw new Error(r.reason);
+    const plan: EditPlan = { v: 1, base: { ...r.base, story: 'cr' }, scope: one(0), ops: [{ op: 'resetToGenerated', target: { scene: S[0] }, keys: ['paper'] }], summary: 'reset' }, st = await w.s.stageOps(plan, auth(plan));
+    if (st.ok === false) throw new Error(st.reason);
+    await remote(w, (d) => { d.frames[0] = { ...d.frames[0], theme: { accent: '#0f766e' } }; });
+    const v = await w.s.revalidate();
+    expect((v as { reason?: string }).reason).toBe('VALUES_CHANGED');
+  });
   it('a story that finishes while an AI edit is open never lands', async () => {
     const w = await world();
     await staged(w, 'make the heading red', one(1));

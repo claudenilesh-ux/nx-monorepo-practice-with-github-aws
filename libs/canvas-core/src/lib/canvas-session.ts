@@ -514,6 +514,10 @@ export class CanvasSession extends Session {
         const keys = o.op === "setStyle" ? Object.keys(o.style) : o.keys ?? RESET_KEYS;
         const ids = "elements" in o.target ? o.target.elements : [o.target.scene, ...before.elements.filter((e) => sceneOf(e, story) === (o.target as { scene: string }).scene).map((e) => e.id)];
         for (const id of ids) reads(id, keys);
+        if (o.op === "resetToGenerated") { // the generated value comes from the story source and the scene's theme (ops.ts reset)
+          source = true;
+          for (const sc of new Set(ids.flatMap((id) => { const e = before.elements.find((x) => x.id === id); return e ? sceneOf(e, story) ?? [] : story.some((f) => f.id === id) ? [id] : []; }))) reads(sc, ["theme"]);
+        }
       } else if (o.op === "setDuration") reads(o.scene, ["durationMs"]);
       else if (o.op === "setSceneSurface") reads(o.scene, Object.keys(o.surface));
       else if (o.op === "setSceneTheme") reads(o.scene, ["theme"]);
