@@ -329,6 +329,52 @@ describe('C3.4 revalidate (§4.7 V-a..V-f, R01-R05)', () => {
   });
 });
 
+describe('C3.4 review (Codex PR 66)', () => {
+  const remote = async (w: World, change: (d: CanvasDocument2) => void) => {
+    const d = structuredClone(w.s.doc) as CanvasDocument2;
+    change(d);
+    w.s.recover(d);
+    w.store.canvas.flushNow();
+    await w.store.canvas.quiet(1000);
+  };
+  const stage = async (w: World, ops: EditPlan['ops'], scope: Scope) => {
+    const r = await w.s.settle();
+    if (r.ok === false) throw new Error(r.reason);
+    const plan: EditPlan = { v: 1, base: { ...r.base, story: 'cr' }, scope, ops, summary: 'test' }, s = await w.s.stageOps(plan, auth(plan));
+    if (s.ok === false) throw new Error(`stage ${s.reason}`);
+    return s.staged;
+  };
+  it('V-e: a target already at its value is a precondition too: changed elsewhere, VALUES_CHANGED', async () => {
+    const w = await world();
+    await stage(w, [{ op: 'setDuration', scene: S[1], durationMs: 6000 }, { op: 'setDuration', scene: S[0], durationMs: 7000 }], { scenes: [S[0], S[1]] });
+    await remote(w, (d) => { d.frames[1] = { ...d.frames[1], durationMs: 9000 }; });
+    expect(await w.s.revalidate()).toEqual({ ok: false, reason: 'VALUES_CHANGED' });
+  });
+  it('an inserted scene revalidates after an unrelated change (its new frame is not a precondition)', async () => {
+    const w = await world();
+    await stage(w, [{ op: 'insertScene', after: S[2], step: { say: 'Pollen hitches a ride.', scene: { kicker: 'Next', head: 'Then pollen travels' } } }], { story: true });
+    await remote(w, (d) => { d.frames[0] = { ...d.frames[0], paper: '#fefce8' }; });
+    const r = await w.s.revalidate();
+    expect(r.ok).toBe(true);
+    expect(w.s.stageState).toBe('staged');
+  });
+  it('no story is created while a stage is open or its save is in flight', async () => {
+    const w = await world(), messages = () => (w.s as unknown as { messages: unknown[] }).messages.length, before = messages();
+    const st = await staged(w, 'make the heading orange', one(2));
+    await w.s.createStory({ brief: 'bees' } as never);
+    expect(messages()).toBe(before);
+    const gate = deferred();
+    w.setAnswer(() => gate.promise);
+    const applying = w.s.applyStaged(st.lossDigest);
+    for (let i = 0; i < 50 && w.s.stageState !== 'applying'; i++) await flush();
+    expect(w.s.stageState).toBe('applying');
+    await w.s.createStory({ brief: 'bees' } as never);
+    expect(messages()).toBe(before);
+    gate.resolve({ revision: 4 });
+    await applying;
+  });
+});
+
 describe('C3.4 cancel and late answers: zero PUTs', () => {
   it('Cancel while planning: the late plan is dropped', async () => {
     const w = await world(), plan = await ask(w, 'make the heading orange', one(2));

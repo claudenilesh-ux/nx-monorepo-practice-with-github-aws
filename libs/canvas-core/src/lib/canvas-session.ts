@@ -6,7 +6,7 @@
 import { startBoard, ownerOf, type Item } from "./board";
 import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesson2, sameScenes, scriptOf, unedited, type LessonSource } from "./compile";
 import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
-import { sceneOf, type Base as EditBase, type EditPlan } from "./edit-plan";
+import { RESET_KEYS, sceneOf, type Base as EditBase, type EditPlan } from "./edit-plan";
 import { scopeGuard, type Authorised } from "./guard";
 import { applyOps, type OpsReport } from "./ops";
 import { detachEnds, fromShot, move, type El } from "./elements";
@@ -284,7 +284,7 @@ export class CanvasSession extends Session {
           body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title, sub: i.sub, idea: i.idea })) }) });
         pics = res.ok ? obj(obj(await res.json().catch(() => null)).pics) : {};
       } catch { /* offline or stopped: the cards keep their icon or motion */ }
-      while (this.busy && live()) await wait(500, signal); // a Play in progress: the pictures land after it
+      while ((this.busy || this.editLocked) && live()) await wait(500, signal); // a Play or a staged AI edit: the pictures land after it
       if (!live()) break;
       const ok = batch.filter((i) => Array.isArray(pics[String(i.id)]) && sameRefs(seen.get(String(i.id)) ?? [], this.cardRefs(key, String(i.id))));
       for (const i of batch) { failed.add(String(i.id)); if (Array.isArray(pics[String(i.id)]) && !ok.includes(i)) skipped.push(String(i.title ?? i.id)); }
@@ -361,6 +361,7 @@ export class CanvasSession extends Session {
     await this.tick(1500, signal);
   }
   async createStory(r: StoryRequest) {
+    if (this.editLocked) return; // a staged AI edit or its save window: no other story may land meanwhile (C3 §4.6)
     try { await super.createStory(r); } finally { this.generating = false; }
   }
   // removal at once, also while an answer streams: the answer is stopped (Stop's abort) and can never land, since the
@@ -493,9 +494,25 @@ export class CanvasSession extends Session {
       for (const k of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) pre.push({ target, property: k, value: (a as Obj | undefined)?.[k] ?? null });
     };
     for (const id of report.changed.elements) { const a = before.elements.find((e) => e.id === id); if (a) add(id, a, preview.elements.find((e) => e.id === id)); }
-    for (const id of report.changed.scenes) add(id, before.frames.find((f) => f.id === id), preview.frames.find((f) => f.id === id));
+    for (const id of report.changed.scenes) { const a = before.frames.find((f) => f.id === id); if (a) add(id, a, preview.frames.find((f) => f.id === id)); } // a new scene's frame has no earlier value
+    // what each op reads, changed or not: a target already at its value now must still be there at revalidation (V-e)
     const key = plan.base.story, la = before.lessons.find((l) => l.key === key), lb = preview.lessons.find((l) => l.key === key);
-    for (const k of ["items", "steps", "theme"] as const) if (la && json(la[k]) !== json(lb?.[k])) pre.push({ target: key, property: k, value: la[k] ?? null }); // meaning ops read the source
+    const story = before.frames.filter((f) => f.lesson === key), reads = (target: string, keys: readonly string[]) => {
+      const t = (before.elements.find((e) => e.id === target) ?? before.frames.find((f) => f.id === target)) as Obj | undefined;
+      if (t) for (const k of [...keys, "edited"]) pre.push({ target, property: k, value: t[k] ?? null });
+    };
+    let source = false;
+    for (const o of plan.ops) {
+      if (o.op === "setStyle" || o.op === "resetToGenerated") {
+        const keys = o.op === "setStyle" ? Object.keys(o.style) : o.keys ?? RESET_KEYS;
+        const ids = "elements" in o.target ? o.target.elements : [o.target.scene, ...before.elements.filter((e) => sceneOf(e, story) === (o.target as { scene: string }).scene).map((e) => e.id)];
+        for (const id of ids) reads(id, keys);
+      } else if (o.op === "setDuration") reads(o.scene, ["durationMs"]);
+      else if (o.op === "setSceneSurface") reads(o.scene, Object.keys(o.surface));
+      else if (o.op === "setSceneTheme") reads(o.scene, ["theme"]);
+      else source = true; // text, narration, story theme and structural ops read the story's source
+    }
+    for (const k of ["items", "steps", "theme"] as const) if (la && (source || json(la[k]) !== json(lb?.[k]))) pre.push({ target: key, property: k, value: la[k] ?? null }); // meaning ops read the source
     return { ok: true, preview, report, pre };
   }
   private async staging(doc: AnyCanvasDocument, plan: EditPlan, authorised: Authorised): Promise<{ ok: true; staged: Staged } | { ok: false; reason: string; at?: string }> {

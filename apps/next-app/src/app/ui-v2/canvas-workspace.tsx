@@ -46,6 +46,7 @@ export const CANVAS_TEXT = {
   viewer: 'View only.',
   saved: 'Saved to this project. Members can view it. Your chat is private to you.',
   chatReadOnly: 'View only: you can watch and play stories.',
+  editLocked: 'An AI edit preview is open: apply or cancel it first.',
   accessLost: 'Your access to this project changed. Nothing more is saved.',
 };
 
@@ -58,6 +59,8 @@ interface Props {
   userId: string;
   projectId: string;
   role: Role;
+  /** C3 §4.7 V-b: the member's role as the server says now (the project detail); revalidation re-checks it. */
+  currentRole?: () => Promise<Role | null>;
   getToken: () => Promise<string | null>;
   panel: HTMLElement | null;
   /** C1: New story from the workspace header; pending opens the story dialog once. */
@@ -154,10 +157,18 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   callbacks.current = props;
   const loads = useRef(0), generation = useRef(0), roleNow = useRef(role), live = useRef(true), lostNow = useRef(lost);
   roleNow.current = role; lostNow.current = lost;
-  /** C3 §4.7 V-b: the G5 check again, at the server: still Owner/Editor on a writable canvas (fail closed). */
+  /**
+   * C3 §4.7 V-b: the G5 check again, at the server: the member's current role (the project detail, not the cached prop)
+   * is still Owner/Editor, and the canvas is writable (fail closed). Without `currentRole` (tests) the prop is used.
+   */
   const access = useRef(async () => {
     if (roleNow.current === 'VIEWER' || lostNow.current) return false;
-    try { const r = route(true, await canvasApi.load(projectId), roleNow.current); return r.kind === 'canvas' && r.writable; } catch { return false; }
+    try {
+      const now = callbacks.current.currentRole ? await callbacks.current.currentRole() : roleNow.current;
+      if (now !== 'OWNER' && now !== 'EDITOR') return false;
+      const r = route(true, await canvasApi.load(projectId), now);
+      return r.kind === 'canvas' && r.writable;
+    } catch { return false; }
   }).current;
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []); // StrictMode remounts: set again
 
@@ -336,7 +347,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     return () => { session.cancelStaged(); session.attachEdits(undefined); };
   }, [session, store, projectId, userId, access]);
   const board = useRef<WhiteboardApi>(null);
-  const disabled = !writable ? CANVAS_TEXT.chatReadOnly : !baseUrl ? DISABLED.offline : undefined;
+  const disabled = !writable ? CANVAS_TEXT.chatReadOnly : !baseUrl ? DISABLED.offline : session.editLocked ? CANVAS_TEXT.editLocked : undefined;
 
   return <>
     <TutorStyles />
