@@ -5,7 +5,7 @@
 // Spec: docs/context/feature-specs/v2.03c-unified-canvas/u2-engine-on-document.spec.md (§2, §7 G1-G5).
 import { startBoard, ownerOf, type Item } from "./board";
 import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesson2, sameScenes, scriptOf, unedited, type LessonSource } from "./compile";
-import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
+import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, SURFACE_KEYS, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
 import { RESET_KEYS, sceneOf, type Base as EditBase, type EditPlan } from "./edit-plan";
 import { scopeGuard, type Authorised } from "./guard";
 import { applyOps, type OpsReport } from "./ops";
@@ -511,8 +511,9 @@ export class CanvasSession extends Session {
     let source = false;
     for (const o of plan.ops) {
       if (o.op === "setStyle" || o.op === "resetToGenerated") {
-        const keys = o.op === "setStyle" ? Object.keys(o.style) : o.keys ?? RESET_KEYS;
-        const ids = "elements" in o.target ? o.target.elements : [o.target.scene, ...before.elements.filter((e) => sceneOf(e, story) === (o.target as { scene: string }).scene).map((e) => e.id)];
+        const keys: readonly string[] = o.op === "setStyle" ? Object.keys(o.style) : o.keys ?? RESET_KEYS;
+        const styled = o.op === "setStyle" || keys.some((k) => !SURFACE_KEYS.includes(k as never)); // a surface-only reset reads its frame, not the scene's elements
+        const ids = "elements" in o.target ? o.target.elements : [o.target.scene, ...(styled ? before.elements.filter((e) => sceneOf(e, story) === (o.target as { scene: string }).scene).map((e) => e.id) : [])];
         for (const id of ids) reads(id, keys);
         if (o.op === "resetToGenerated") { // the generated value comes from the story source and the scene's theme (ops.ts reset)
           source = true;

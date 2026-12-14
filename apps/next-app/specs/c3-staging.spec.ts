@@ -488,6 +488,14 @@ describe('C3.4 review 3 (Codex PR 66 head 954b437)', () => {
     const v = await w.s.revalidate();
     expect((v as { reason?: string }).reason).toBe('VALUES_CHANGED');
   });
+  it('a staged background reset survives an unrelated heading style change in that scene (round 6: frame-only reads)', async () => {
+    const w = await world(), r = await w.s.settle();
+    if (r.ok === false) throw new Error(r.reason);
+    const plan: EditPlan = { v: 1, base: { ...r.base, story: 'cr' }, scope: one(0), ops: [{ op: 'resetToGenerated', target: { scene: S[0] }, keys: ['paper'] }], summary: 'reset' }, st = await w.s.stageOps(plan, auth(plan));
+    if (st.ok === false) throw new Error(st.reason);
+    await remote(w, (d) => { d.elements = d.elements.map((e) => (e.of?.[1] === 'hook' && e.type === 'text' ? { ...e, bold: true, edited: [...new Set([...(e.edited ?? []), 'bold' as const])].sort() } : e)); });
+    expect((await w.s.revalidate()).ok).toBe(true);
+  });
   it('a story that finishes while an AI edit is open never lands', async () => {
     const w = await world();
     await staged(w, 'make the heading red', one(1));
