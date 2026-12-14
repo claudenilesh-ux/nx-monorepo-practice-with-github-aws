@@ -32,7 +32,7 @@ const STYLE_FOR: Record<keyof PlanStyle, readonly Kind[]> = {
   opacity: ["rect", "diamond", "ellipse", "arrow", "line", "draw", "text", "table", "note", "path", "anim", "node"],
 };
 const DEFAULT_PAPER = "#ffffff";
-const LENGTHENING = new Set<Op["op"]>(["setDuration", "setNarration", "setText", "insertScene"]); // a new scene adds its own time
+const LENGTHENING = new Set<Op["op"]>(["setDuration", "setNarration", "setText", "insertScene", "moveScene", "removeScene"]); // a new scene adds its own time; a reorder moves the closing tail onto another scene
 const MIN_CONTRAST = 3;
 
 class Refused extends Error { constructor(readonly reason: string, readonly at?: string, readonly scenes?: SceneId[]) { super(reason); } }
@@ -56,7 +56,7 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   if (!input.lessons.some((l) => l.key === key) || !input.frames.some((f) => f.lesson === key)) no("UNKNOWN_STORY");
   let d: CanvasDocument2 = structuredClone(input); // R2: the input is never written
   const scope = inScope(d, key, plan.scope), losses: Loss[] = [], written = new Map<string, string>(), issued: string[] = [], retired: string[] = [], relocated: string[] = [];
-  const inked: [string, string][] = [];
+  const inked: [string, string][] = [], painted: [SceneId, string, string | undefined][] = [];
   const lose = (l: Loss) => { if (!losses.some((x) => x.kind === l.kind && x.target === l.target && x.property === l.property)) losses.push(l); };
   // R8: one value per key and target across the plan
   const write = (target: string, k: string, v: unknown) => { const id = `${target}\u0000${k}`, was = written.get(id), now = json(v); if (was !== undefined && was !== now) no("OP_CONFLICT", `${target}.${k}`); written.set(id, now); };
@@ -87,6 +87,7 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
         for (const [k, v] of Object.entries(op.surface) as [SurfaceKey, string][]) {
           write(f.id, k, v);
           if (f[k] === v) continue;
+          if (k === "paper") painted.push([f.id, `${at}.surface.paper`, f.paper]); // R9: the text already on it, checked below
           if (f.edited?.includes(k)) lose({ kind: "surface", target: f.id, property: k, old: f[k], proposed: v });
           f[k] = v;
           f.edited = [...new Set([...(f.edited ?? []), k])].sort() as SurfaceKey[];
@@ -154,6 +155,13 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   for (const [id, at] of inked) {
     const e = d.elements.find((x) => x.id === id);
     if (e && contrast(e.stroke, frameOf(d, key, e)?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST) no("LOW_CONTRAST", at);
+  }
+  // R9: a new paper never makes the scene's readable text unreadable (text that was already below the floor, such as ink on
+  // its own card, is not the paper's doing)
+  for (const [id, at, was] of painted) {
+    const now = d.frames.find((f) => f.id === id)?.paper ?? DEFAULT_PAPER, frames = framesOf(d, key);
+    for (const e of d.elements) if (e.type === "text" && e.stroke && (!e.of || e.of[0] === key) && sceneOf(e, frames) === id
+      && contrast(e.stroke, was ?? DEFAULT_PAPER) >= MIN_CONTRAST && contrast(e.stroke, now) < MIN_CONTRAST) no("LOW_CONTRAST", at);
   }
   // R11: a valid document, identities kept, losses, and a real change
   const parsed = parseCanvasDocument2(d);
@@ -333,6 +341,18 @@ function restructure(d: CanvasDocument2, key: string, op: Structural, scope: Sco
   const was = where(d), r = recompileLesson2(d, key, src, [...targets], { scenes: map, scope: ids });
   if (r.ok === false) return no(r.reason, r.at ?? at);
   const out = r as Extract<typeof r, { ok: true }>, before = new Map(d.elements.map((e) => [e.id, e as CanvasElement & Rec]));
+  // S4-S6: a kept element only travels with its frame. The compiler keeps user style keys; a member's own geometry or
+  // text (any other edited key) is kept here too, its x carried as far as its frame moved (the footer: to the last frame)
+  const f0 = framesOf(d, key), f1 = framesOf(out.document, key);
+  out.document.elements = out.document.elements.map((n) => {
+    const e = before.get(n.id), own = (e?.edited ?? []).filter((k) => !(STYLE_KEYS as readonly string[]).includes(k));
+    if (!e || !own.length) return n;
+    const s0 = f0.find((f) => f.id === sceneOf(e, f0)), s1 = f1.find((f) => f.id === sceneOf(n, f1));
+    if (!s0 || !s1) return n;
+    const kept: Rec = { ...n, edited: e.edited };
+    for (const k of own) kept[k] = k === "x" ? e.x + s1.x - s0.x : e[k];
+    return kept as CanvasElement;
+  });
   issued.push(...out.issued);
   retired.push(...out.retired);
   for (const id of out.retired) { const e = before.get(id); for (const k of e?.edited ?? []) lose({ kind: "retiredElement", target: id, property: k, old: (e as Rec)[k] }); }

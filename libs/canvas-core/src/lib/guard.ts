@@ -6,7 +6,7 @@
 // every kept frame and element may then only move along `x` with its frame (the footer with the last frame).
 import { PAGE_GAP_X } from "./compile";
 import { canonical, STYLE_KEYS, type CanvasDocument2, type CanvasElement, type Frame, type Lesson } from "./document";
-import { sceneOf, type OpKind, type Scope } from "./edit-plan";
+import { sceneOf, TEXT_FIELDS, type OpKind, type Scope } from "./edit-plan";
 
 export type Authorised = { projectId: string; story: string; scope: Scope; ops: OpKind[] }; // captured by the Studio at submit, before any plan exists
 export type Guarded = { ok: true } | { ok: false; reason: "SCOPE_WIDENS"; at: string };
@@ -83,7 +83,7 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
       const owner = ownerOf(it), n = structural ? by1.get(owner) : l1.items[i];
       if (!n) { if (it.type !== "scene" || !has("removeScene") || ownerScenes(before, f0, owner).some((s) => !removed.has(s))) return fail(`lessons[${key}].items[${i}]`); continue; } // a removed scene's own item
       if (same(it, n)) continue;
-      if (!has("setText") || picked || [...ownerScenes(before, f0, owner), ...ownerScenes(after, f1, owner)].some((s) => !scenes.has(s))) return fail(`lessons[${key}].items[${i}]`);
+      if (!has("setText") || picked || it.type !== n.type || diff(it, n).some((k) => !(TEXT_FIELDS[it.type] ?? []).includes(k as never)) || [...ownerScenes(before, f0, owner), ...ownerScenes(after, f1, owner)].some((s) => !scenes.has(s))) return fail(`lessons[${key}].items[${i}]`);
     }
     for (const [i, it] of l1.items.entries()) if (!by0.has(ownerOf(it)) && (!structural || it.type !== "scene" || !has("insertScene") || ownerScenes(after, f1, ownerOf(it)).some((s) => !added.has(s)))) return fail(`lessons[${key}].items+${i}`); // a new scene's own item, drawn in the new frame only
   }
