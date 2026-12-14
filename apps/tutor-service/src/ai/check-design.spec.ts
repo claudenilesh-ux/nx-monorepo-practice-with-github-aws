@@ -77,9 +77,9 @@ test('design checks', async () => {
   assert.match(s.messages.at(-1)!.text, /^Design noted \(Versus layout\)/);
 
   replies.push([{ board: { style: "versus", title: "SQL vs NoSQL", subtitle: "Shelves vs bins" } }, { say: "Tables.", add: [{ id: "sql", type: "box", at: 0, title: "SQL" }] }].map((o) => JSON.stringify(o)).join("\n"));
-  await s.ask("SQL or NoSQL?"); s.draw(); // the learner asks for the drawing
-  assert.equal((sent[1].body.design as { summary: string }).summary, "Two columns compared", "the design rides with the question");
-  assert.equal(s.scene().pages[0].paper, "#fdf6e3", "the new lesson is drawn in the design");
+  await s.createStory({ brief: "SQL or NoSQL?" });
+  assert.ok(!("design" in sent[1].body), "C1 S2: the design stays on this device, never in a story request");
+  assert.equal(s.scene().pages[0].paper, "#fdf6e3", "the new story is drawn in the design (applied here)");
 
   const again = new Session({ endpoint: "/api/lesson", store, fetch: sessionFetch });
   await again.load();

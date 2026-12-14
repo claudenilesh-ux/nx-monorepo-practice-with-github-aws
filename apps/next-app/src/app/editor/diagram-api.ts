@@ -33,6 +33,8 @@ const statuses = {
   IDEMPOTENCY_KEY_REUSED: 409,
   VERSION_LIMIT_REACHED: 409,
   DIAGRAM_NOT_SAVED: 409,
+  /** V2.03C: the project is edited on the canvas now; the database refuses every legacy write. Definitive, not unknown. */
+  LEGACY_READ_ONLY: 409,
   PAYLOAD_TOO_LARGE: 413,
   ACCESS_UNAVAILABLE: 503,
   DIAGRAM_UNAVAILABLE: 503,

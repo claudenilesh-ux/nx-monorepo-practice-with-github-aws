@@ -1,4 +1,4 @@
-// Features 13.03 and 13.06; V2.03 unit 05 (Board). CHECK constraints and triggers live only in the migration SQL. Runtime roles receive grants from runtime-grants-test.sql.
+// Features 13.03 and 13.06; V2.03 unit 05 (Board); V2.03C-U3 (Canvas*). CHECK constraints and triggers live only in the migration SQL. Runtime roles receive grants from runtime-grants-test.sql.
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated"
@@ -111,4 +111,67 @@ model BoardSaveOperation {
 
   @@id([projectId, operationId])
   @@unique([projectId, scope, revision])
+}
+
+/// V2.03C-U3: the canonical canvas document, one per project (canvas-core contract). `identity`: the server's identity
+/// floor (canvas-core identity.ts), never sent to clients. `migratedFrom`: written only by the U4 migration.
+model CanvasDocument {
+  projectId     String                @id @db.Uuid
+  document      Json                  @db.JsonB
+  schemaVersion Int
+  revision      Int
+  identity      Json                  @db.JsonB
+  migratedFrom  Json?                 @db.JsonB
+  createdAt     DateTime              @db.Timestamptz(3)
+  updatedAt     DateTime              @db.Timestamptz(3)
+  updatedBy     String
+  operations    CanvasSaveOperation[]
+  versions      CanvasVersion[]
+}
+
+/// Receipt of one committed canvas save or restore; `result` is what a restore removed, replayed on retry.
+model CanvasSaveOperation {
+  projectId   String         @db.Uuid
+  operationId String         @db.Uuid
+  actorId     String
+  requestHash String
+  revision    Int
+  committedAt DateTime       @db.Timestamptz(3)
+  result      Json?          @db.JsonB
+  canvas      CanvasDocument @relation(fields: [projectId], references: [projectId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([projectId, operationId])
+  @@unique([projectId, revision])
+}
+
+/// Immutable whole-document version (UPDATE refused by trigger). kind CANVAS, or LEGACY_ARCHITECTURE (U4 only).
+model CanvasVersion {
+  id              String         @id @db.Uuid
+  projectId       String         @db.Uuid
+  versionNumber   Int
+  sourceRevision  Int
+  name            String         @db.VarChar(100)
+  document        Json           @db.JsonB
+  schemaVersion   Int
+  kind            String
+  legacyVersionId String?        @unique @db.Uuid
+  createdBy       String
+  createdAt       DateTime       @db.Timestamptz(3)
+  operationId     String         @db.Uuid
+  requestHash     String
+  canvas          CanvasDocument @relation(fields: [projectId], references: [projectId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([projectId, versionNumber])
+  @@unique([projectId, operationId])
+}
+
+/// Which side may write the project's visual content (no row: LEGACY). Changed only by canvas_set_authority (owner)
+/// and canvas_authority_init (new project); enforced by triggers on every visual table.
+model CanvasWriteAuthority {
+  projectId    String   @id @db.Uuid
+  state        String
+  baseRevision Int?
+  changedAt    DateTime @db.Timestamptz(3)
+  changedBy    String
+  reason       String
 }

@@ -83,6 +83,7 @@ Read AGENTS.md and the existing project context files:
 
 - project-overview.md
 - architecture.md
+- engineering-standards.md
 - ui-context.md
 - code-standards.md
 - ai-workflow-rules.md

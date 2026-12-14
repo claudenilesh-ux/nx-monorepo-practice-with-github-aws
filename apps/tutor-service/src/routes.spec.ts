@@ -6,7 +6,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { AddressInfo } from 'node:net';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { AccessOutcome } from '../../../libs/service-auth/src';
-import { PER_MINUTE, tutorRouter } from './routes';
+import { PER_MINUTE, ROUTES, tutorRouter } from './routes';
 import { createApp } from './service';
 
 const instance = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
@@ -23,7 +23,8 @@ function session(sub = 'user_abc123') {
 
 const resolve = jest.fn<Promise<AccessOutcome>, [unknown]>();
 const realFetch = globalThis.fetch;
-const upstream: { url: string; headers: Headers; body?: Record<string, unknown> }[] = [];
+const upstream: { url: string; headers: Headers; body?: Record<string, unknown>; signal?: AbortSignal | null }[] = [];
+let stall: 'head' | 'body' | 'busy' | 'late' | undefined; // C1 Q5: never answers, stops mid-stream, overloaded (503), or answers after the deadline ignoring abort
 const design = { style: 'concepts', look: 'build', paper: '#ffffff', ink: '#111111', accent: '#2f9e44', summary: 'Three rows of numbered cards' };
 let server: ReturnType<ReturnType<typeof createApp>['listen']>;
 let base: string;
@@ -34,7 +35,15 @@ beforeAll(async () => {
   // the fake AI provider: every call that is not to this test's own listener
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     if (String(url).startsWith(base)) return realFetch(url, init);
-    upstream.push({ url: String(url), headers: new Headers(init?.headers), body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+    upstream.push({ url: String(url), headers: new Headers(init?.headers), body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined, signal: init?.signal });
+    if (init?.signal?.aborted) throw new DOMException('aborted', 'AbortError'); // as real fetch: an aborted request never leaves
+    if (stall === 'busy') return Response.json({ error: { message: 'overloaded' } }, { status: 503 });
+    if (stall === 'late') return new Promise<Response>((ready) => setTimeout(() => ready(Response.json({ choices: [{ message: { content: 'late text' } }] })), 600)); // ignores abort
+    if (stall === 'head') return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+    if (stall === 'body') return new Response(new ReadableStream({ start(c) {
+      c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: '{"board":{"style":"whiteboard","title":"T"}}\n' } }] })}\n\n`));
+      init?.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')));
+    } }), { headers: { 'content-type': 'text/event-stream' } });
     return Response.json({ choices: [{ message: { content: JSON.stringify(design) } }] });
   }) as typeof fetch;
   server = await new Promise((ready) => { const s = createApp(tutorRouter({ clerk, resolve })).listen(0, '127.0.0.1', () => ready(s)); });
@@ -132,5 +141,98 @@ describe('G2-A: Gemini as the provider (U03-D12, U03-D13)', () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "Voice isn't available with the Gemini provider." });
     expect(upstream).toHaveLength(0);
+  });
+});
+
+describe('C1: provider deadlines, usage records and the story contract', () => {
+  let quick: ReturnType<ReturnType<typeof createApp>['listen']>, at = '';
+  const logs: string[] = [];
+  let spy: jest.SpyInstance;
+  beforeAll(async () => {
+    quick = await new Promise((ready) => { const s = createApp(tutorRouter({ clerk, resolve, deadlines: { answer: 300, lesson: 300 } })).listen(0, '127.0.0.1', () => ready(s)); });
+    at = `http://127.0.0.1:${(quick.address() as AddressInfo).port}`;
+  });
+  afterAll(() => { quick.closeAllConnections(); quick.close(); });
+  beforeEach(() => { logs.length = 0; spy = jest.spyOn(console, 'log').mockImplementation((line: string) => void logs.push(String(line))); });
+  afterEach(() => { stall = undefined; spy.mockRestore(); });
+  const send = (op: string, body: unknown, sub: string) => realFetch(`${at}/api/v1/projects/${projectId}/tutor/${op}`, {
+    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${session(sub)}` } });
+  const usage = () => logs.filter((l) => l.includes('"ai_usage"')).map((l) => JSON.parse(l) as Record<string, unknown>);
+
+  it('F12: a provider that never answers yields 504 PROVIDER_TIMEOUT within the deadline, aborted, recorded without text or keys', async () => {
+    stall = 'head';
+    const started = Date.now();
+    const response = await send('answer', { question: 'What is my secret plan?' }, 'user_deadline');
+    expect(response.status).toBe(504);
+    expect(await code(response)).toBe('PROVIDER_TIMEOUT');
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(upstream).toHaveLength(1);
+    expect(upstream[0].signal?.aborted).toBe(true); // the provider call was aborted, not left running
+    await new Promise((r) => setTimeout(r, 50));
+    const lines = usage();
+    expect(lines.find((l) => l.kind === 'operation')).toMatchObject({ route: 'answer', outcome: 'timeout', status: 504, attempts: 1 });
+    expect(lines.find((l) => l.kind === 'call')).toMatchObject({ route: 'answer', provider: 'groq', attempt: 1, outcome: 'timeout' });
+    const text = logs.join('\n');
+    expect(text).not.toMatch(/secret plan|server-key|user_deadline/);
+    expect(text).not.toContain(projectId);
+    expect(lines[0].project).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('F12: a stream that stalls ends on a PROVIDER_TIMEOUT line (nothing lands) and the provider is aborted', async () => {
+    stall = 'body';
+    const started = Date.now();
+    const response = await send('lesson', { purpose: 'story', question: 'Explain queues' }, 'user_stream');
+    expect(response.status).toBe(200);
+    const lines = (await response.text()).split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(lines[0]).toEqual({ board: { style: 'whiteboard', title: 'T' } });
+    expect(lines.at(-1)).toEqual({ error: 'The AI took too long to answer, so nothing was changed. Try again.', code: 'PROVIDER_TIMEOUT' });
+    expect(upstream[0].signal?.aborted).toBe(true);
+    expect(usage().find((l) => l.kind === 'operation')).toMatchObject({ route: 'lesson', outcome: 'timeout' });
+  });
+
+  it('F12: an answer within the deadline is recorded once per provider call with its outcome and tokens', async () => {
+    const response = await post('reference', { frames: [pic] }, {}, 'user_ok');
+    expect(response.status).toBe(200);
+    expect(usage().filter((l) => l.kind === 'call')).toEqual([expect.objectContaining({ route: 'reference', outcome: 'ok', status: 200, attempt: 1 })]);
+    expect(usage().find((l) => l.kind === 'operation')).toMatchObject({ route: 'reference', outcome: 'ok', status: 200, attempts: 1 });
+  });
+
+  it('F4: a story request with private history or memory is refused through the route, before any AI call', async () => {
+    for (const field of ['history', 'prefs', 'notes', 'design', 'board']) {
+      const response = await post('lesson', { purpose: 'story', question: 'q', [field]: ['private'] }, {}, 'user_private');
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: 'PRIVATE_FIELD' });
+    }
+    const old = await post('lesson', { question: 'q' }, {}, 'user_private');
+    expect(await old.json()).toMatchObject({ code: 'PURPOSE_REQUIRED' });
+    expect(upstream).toHaveLength(0);
+  });
+
+  it('Q5 / N3: the deadline covers retries: an overloaded provider is not called again after the deadline passes in a backoff', async () => {
+    stall = 'busy'; process.env.LLM_RETRY_MS = '600,600';
+    try {
+      const response = await send('lesson', { purpose: 'story', question: 'Explain queues' }, 'user_busy');
+      const lines = (await response.text()).split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+      expect(lines.at(-1)).toMatchObject({ code: 'PROVIDER_TIMEOUT' });
+      await new Promise((r) => setTimeout(r, 900)); // past the backoff: the retry would have run by now
+      expect(upstream).toHaveLength(1);
+      expect(usage().filter((l) => l.kind === 'call')).toEqual([expect.objectContaining({ route: 'lesson', attempt: 1, status: 503 })]);
+      expect(usage().filter((l) => l.kind === 'operation')).toEqual([expect.objectContaining({ route: 'lesson', outcome: 'timeout', attempts: 1 })]);
+    } finally { delete process.env.LLM_RETRY_MS; }
+  });
+
+  it('Q5: a result that arrives after the deadline is never sent: the client already has 504 and nothing else', async () => {
+    stall = 'late';
+    const response = await send('answer', { question: 'What is a queue?' }, 'user_late');
+    expect(response.status).toBe(504);
+    const body = await response.text();
+    expect(body).not.toContain('late text');
+    await new Promise((r) => setTimeout(r, 500)); // the provider answers now, after the deadline
+    expect(usage().filter((l) => l.kind === 'operation')).toEqual([expect.objectContaining({ route: 'answer', outcome: 'timeout', status: 504 })]);
+  });
+
+  it('Q5: every route has its approved deadline', () => {
+    expect(Object.fromEntries(Object.entries(ROUTES).map(([op, r]) => [op, r[3]]))).toEqual({ lesson: 90000, answer: 30000, icons: 60000, reference: 20000, speech: 15000, transcribe: 30000 });
   });
 });

@@ -16,9 +16,18 @@ GRANT SELECT ON public."DiagramDeletionTombstone" TO archloom_diagrams_test;
 GRANT SELECT, INSERT ON public."Board" TO archloom_diagrams_test;
 GRANT UPDATE ("document", "schemaVersion", "revision", "updatedAt", "updatedBy") ON public."Board" TO archloom_diagrams_test;
 GRANT SELECT, INSERT, DELETE ON public."BoardSaveOperation" TO archloom_diagrams_test;
+-- V2.03C-U3 canvas: same shape again; the write authority is read only, changed only through the owner's functions.
+-- canvas_authority_init (SECURITY DEFINER) is the one function the API role runs: the canvas trigger calls it for a new project.
+GRANT SELECT, INSERT ON public."CanvasDocument" TO archloom_diagrams_test;
+GRANT UPDATE ("document", "schemaVersion", "revision", "identity", "updatedAt", "updatedBy") ON public."CanvasDocument" TO archloom_diagrams_test;
+GRANT SELECT, INSERT, DELETE ON public."CanvasSaveOperation" TO archloom_diagrams_test;
+GRANT SELECT, INSERT ON public."CanvasVersion" TO archloom_diagrams_test;
+GRANT SELECT ON public."CanvasWriteAuthority" TO archloom_diagrams_test;
+GRANT EXECUTE ON FUNCTION public."canvas_authority_init"(UUID) TO archloom_diagrams_test;
 
 GRANT SELECT, DELETE ON public."Diagram", public."DiagramSaveOperation", public."DiagramVersion" TO archloom_diagrams_cleanup_test;
 GRANT SELECT, DELETE ON public."Board", public."BoardSaveOperation" TO archloom_diagrams_cleanup_test;
+GRANT SELECT, DELETE ON public."CanvasDocument", public."CanvasSaveOperation", public."CanvasVersion", public."CanvasWriteAuthority" TO archloom_diagrams_cleanup_test;
 GRANT SELECT, INSERT ON public."DiagramDeletionTombstone", public."DiagramDeletionQuarantine" TO archloom_diagrams_cleanup_test;
 COMMIT;
 \else

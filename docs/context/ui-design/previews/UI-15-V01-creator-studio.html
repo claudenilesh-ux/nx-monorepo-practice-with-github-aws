@@ -1,0 +1,307 @@
+<!doctype html>
+<!-- UI-15 V01 Creator Studio — static visual mock (DRAFT). Not product code: no script talks to any service.
+     Query: ?theme=dark  ?state=empty|export|viewer|drawer   Tokens copied from libs/design-tokens/src/v2.scss. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-15 V01 — Creator Studio (mock)</title>
+<style>
+:root {
+  --bg-base: #f7f7f8; --bg-surface: #ffffff; --bg-hover: #eef0f6; --bg-overlay: rgb(23 36 84 / 44%);
+  --accent-primary: #fc575b; --accent-hover: #ff777a; --accent-copilot: #6d28d9; --focus-ring: #2463eb;
+  --text-primary: #172454; --text-muted: #5d6b82; --text-on-accent: #172454; --border-default: #e8eaec;
+  --state-success: #15803d; --canvas-bg: #ffffff; --canvas-dot: #c5cbd4; --control-border: #7c879c;
+  --stage: #eef0f4; --paper: #fbf8f2; --paper-ink: #1e2b3c; --paper-line: #e6e1d6; --flow: #dcebe6; --flow-ink: #2f6f62;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --radius-md: 8px; --radius-lg: 12px; --radius-panel: 14px; --border-width: 1px;
+  --font-size-xs: 12px; --font-size-md: 14px; --font-size-lg: 20px; --control-height: 36px;
+  --rail-width: 46px; --shell-gap: 10px;
+  --font-sans: "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+[data-theme="dark"] {
+  --bg-base: #252525; --bg-surface: #181818; --bg-hover: #303030; --bg-overlay: rgb(0 0 0 / 60%);
+  --focus-ring: #80aaff; --text-primary: #f5f5f5; --text-muted: #a8b0be; --border-default: #363636;
+  --state-success: #22c55e; --canvas-bg: #0d0d0d; --canvas-dot: #555555; --control-border: #737373; --stage: #111111;
+}
+@media (max-width: 767px) { :root { --control-height: 44px; --shell-gap: 8px; --rail-width: 44px; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg-base); color: var(--text-primary); font: 400 var(--font-size-md)/1.5 var(--font-sans); }
+button, select { font: inherit; color: inherit; }
+.app { display: flex; height: 100dvh; overflow: hidden; }
+
+/* rail (existing V2 shell) */
+.rail { flex: none; width: var(--rail-width); margin: var(--shell-gap) 0 var(--shell-gap) var(--shell-gap); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+.mark { width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--accent-primary); color: var(--text-on-accent); display: grid; place-items: center; font-weight: 800; }
+.rail .ico { width: 40px; height: 40px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--text-muted); }
+.rail .bottom { margin-top: auto; }
+
+.stage { flex: 1; min-width: 0; display: grid; gap: var(--shell-gap); padding: var(--shell-gap);
+  grid-template-columns: 232px minmax(0, 1fr) 296px; grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top top top" "scenes preview inspector" "scenes timeline inspector"; }
+.card { background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
+
+/* header */
+.top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: var(--shell-gap); }
+.title { display: flex; align-items: center; gap: var(--space-3); padding: 6px var(--space-3); min-width: 0; }
+.title .crumb { color: var(--text-muted); white-space: nowrap; }
+.story-pick { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); padding: 0 var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); font-weight: 700; white-space: nowrap; }
+.sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
+.sub .ok { color: var(--state-success); }
+.actions { display: flex; align-items: center; gap: 6px; padding: 5px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); padding: 0 10px; border: var(--border-width) solid transparent; border-radius: var(--radius-md); background: transparent; white-space: nowrap; }
+.btn.line { border-color: var(--border-default); background: var(--bg-surface); }
+.btn.primary { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--text-on-accent); font-weight: 700; }
+.btn:focus-visible, .scene:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+svg { flex: none; }
+
+/* scenes / storyboard */
+.scenes { grid-area: scenes; display: flex; flex-direction: column; min-height: 0; }
+.panel-h { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-3) var(--space-2); font-size: var(--font-size-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.scene-list { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3); overflow: auto; }
+.scene { display: grid; grid-template-columns: 76px 1fr; gap: var(--space-2); align-items: center; padding: 6px; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); text-align: left; }
+.scene[aria-current="true"] { border-color: var(--accent-primary); box-shadow: 0 0 0 1px var(--accent-primary) inset; background: var(--bg-hover); }
+.thumb { aspect-ratio: 16 / 9; border-radius: 5px; background: var(--paper); border: 1px solid var(--paper-line); display: grid; place-items: center; overflow: hidden; }
+.thumb i { display: block; width: 60%; height: 22%; border-radius: 3px; background: var(--flow); }
+.scene b { display: block; font-size: 13px; line-height: 1.3; }
+.scene small { color: var(--text-muted); font-size: var(--font-size-xs); }
+
+/* preview */
+.preview { grid-area: preview; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.pbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--border-default); }
+.seg { display: inline-flex; padding: 2px; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-base); }
+.seg span { padding: 4px 10px; border-radius: 6px; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+.seg span[aria-pressed="true"] { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
+.screen { flex: 1; min-height: 0; display: grid; place-items: center; padding: var(--space-4); background: var(--stage); }
+.page { width: min(100%, calc((100dvh - 290px) * 16 / 9)); aspect-ratio: 16 / 9; background: var(--paper); background-image: linear-gradient(var(--paper-line) 1px, transparent 1px), linear-gradient(90deg, var(--paper-line) 1px, transparent 1px); background-size: 22px 22px; border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / 14%); color: var(--paper-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%; position: relative; padding: 4%; }
+.page .k { font-size: clamp(9px, 1vw, 12px); letter-spacing: .3em; color: var(--flow-ink); font-weight: 700; }
+.page h2 { margin: 0; font-size: clamp(16px, 2.4vw, 30px); }
+.flowcard { width: 72%; background: #fff; border: 1px solid var(--paper-line); border-radius: 10px; padding: 3% 4%; }
+.flowcard .ft { text-align: center; font-size: clamp(9px, .9vw, 12px); letter-spacing: .08em; color: #5d6b82; margin-bottom: 4%; }
+.nodes { display: flex; align-items: center; justify-content: center; gap: 3%; }
+.node { flex: 1; max-width: 26%; aspect-ratio: 1.2; border: 1px solid #c9d6d1; border-radius: 8px; background: #f2f6f4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8%; font-size: clamp(9px, 1vw, 13px); font-weight: 600; }
+.node::before { content: ""; width: 34%; aspect-ratio: 1; border-radius: 4px; background: #7fb3a5; }
+.node.on { background: var(--flow); border-color: #7fb3a5; outline: 2px dashed var(--focus-ring); outline-offset: 3px; }
+.arrow { color: var(--flow-ink); font-weight: 800; }
+.caption { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); padding: .5em 1em; border-radius: 8px; background: rgb(23 36 84 / 82%); color: #fff; font-size: clamp(10px, 1.1vw, 15px); white-space: nowrap; }
+
+/* timeline */
+.timeline { grid-area: timeline; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+.play { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--accent-primary); color: var(--text-on-accent); display: grid; place-items: center; }
+.time { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+.track { position: relative; display: flex; gap: 3px; height: 34px; align-items: stretch; }
+.track span { border-radius: 5px; background: var(--bg-hover); border: 1px solid var(--border-default); font-size: 11px; color: var(--text-muted); padding: 2px 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.track span.cur { background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-surface)); border-color: var(--accent-primary); color: var(--text-primary); font-weight: 600; }
+.playhead { position: absolute; top: -5px; bottom: -5px; left: 37%; width: 2px; background: var(--text-primary); border-radius: 1px; }
+.playhead::before { content: ""; position: absolute; top: -4px; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-primary); }
+.cc { min-height: 32px; }
+
+/* inspector */
+.inspector { grid-area: inspector; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.sel { margin: 0 var(--space-3) var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-hover); font-size: 13px; }
+.sel b { display: block; }
+.group { padding: var(--space-2) var(--space-3) var(--space-3); border-top: var(--border-width) solid var(--border-default); }
+.group h3 { margin: var(--space-2) 0; font-size: var(--font-size-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 6px 0; font-size: 13px; }
+.field { min-height: 32px; min-width: 120px; padding: 0 var(--space-2); display: flex; align-items: center; justify-content: space-between; border: var(--border-width) solid var(--control-border); border-radius: var(--radius-md); background: var(--bg-surface); }
+.sw { display: flex; gap: 6px; }
+.sw i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-default); display: block; }
+.sw i.on { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.slider { width: 120px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-primary) 80%, var(--bg-hover) 80%); position: relative; }
+.slider::after { content: ""; position: absolute; left: 78%; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg-surface); border: 2px solid var(--accent-primary); }
+.reserved { margin: auto var(--space-3) var(--space-3); padding: var(--space-3); border: 1.5px dashed var(--accent-copilot); border-radius: var(--radius-md); color: var(--text-muted); font-size: 12px; }
+.reserved b { color: var(--accent-copilot); display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.note { color: var(--text-muted); font-size: 12px; }
+
+/* mobile-only parts */
+.drawers, .mob-only, .opener { display: none; }
+
+/* tablet: preview first, horizontal storyboard, inspector as a sheet */
+@media (max-width: 1100px) {
+  .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "top" "preview" "timeline" "scenes" "inspector"; }
+  .scene-list { flex-direction: row; overflow-x: auto; padding-bottom: var(--space-3); }
+  .scene { grid-template-columns: 1fr; min-width: 150px; }
+  .title .crumb, .sub .count { display: none; }
+  /* the inspector is a sheet: closed, it is one row naming the selection; open, it is the mobile sheet below */
+  .inspector { flex-direction: row; align-items: center; justify-content: space-between; overflow: hidden; }
+  .inspector > :not(.panel-h, .sel, .opener) { display: none; }
+  .inspector .sel { margin: var(--space-2) var(--space-3); flex: 1; display: flex; gap: var(--space-2); align-items: baseline; }
+  .opener { display: inline-flex; margin-right: var(--space-3); }
+  .page { width: min(100%, calc((100dvh - 470px) * 16 / 9)); }
+}
+/* mobile: icon-only actions, scenes and inspector become drawers */
+@media (max-width: 767px) {
+  .rail { display: none; }
+  .stage { padding: var(--shell-gap); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "top" "preview" "timeline" "drawers"; }
+  .top { flex-direction: column; align-items: stretch; }
+  .title { justify-content: space-between; }
+  .title .crumb { display: none; }
+  .actions { justify-content: space-between; }
+  .actions .btn { flex: 1; justify-content: center; padding: 0; }
+  .actions .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scenes, .inspector { display: none; }
+  .timeline { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .timeline .time { grid-column: 1 / -1; order: 3; text-align: center; }
+  .pbar { flex-wrap: wrap; }
+  .page { width: 100%; }
+  .drawers { grid-area: drawers; display: grid; grid-template-columns: 1fr 1fr; gap: var(--shell-gap); }
+  .drawers .btn { justify-content: center; min-height: 44px; border-color: var(--border-default); background: var(--bg-surface); }
+  .mob-only { display: initial; }
+}
+/* states */
+.overlay { position: fixed; inset: 0; background: var(--bg-overlay); display: none; align-items: center; justify-content: center; z-index: 9; }
+.dialog { width: min(440px, calc(100vw - 32px)); padding: var(--space-5); border-radius: var(--radius-panel); background: var(--bg-surface); border: 1px solid var(--border-default); }
+.dialog h2 { margin: 0 0 var(--space-3); font-size: var(--font-size-lg); }
+.dialog .row { margin: 10px 0; }
+.dialog footer { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+.bar { height: 6px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; margin-top: var(--space-3); }
+.bar i { display: block; width: 42%; height: 100%; background: var(--accent-primary); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; display: none; max-height: 62dvh; overflow: auto; border-radius: 16px 16px 0 0; background: var(--bg-surface); border-top: 1px solid var(--border-default); padding-bottom: var(--space-3); }
+.sheet .grip { width: 40px; height: 4px; border-radius: 2px; background: var(--border-default); margin: 8px auto; }
+.empty { display: none; }
+body[data-state="export"] .overlay { display: flex; }
+body[data-state="drawer"] .sheet, body[data-state="drawer"] .scrim { display: block; }
+.scrim { position: fixed; inset: 0; background: var(--bg-overlay); z-index: 8; display: none; }
+body[data-state="empty"] .scene-list, body[data-state="empty"] .page, body[data-state="empty"] .track, body[data-state="empty"] .inspector > :not(.panel-h, .reserved, .emptyi) { display: none; }
+body[data-state="empty"] :is(.story-pick, .sub .count, .scenes .panel-h span, .time, .cc, .actions .export) { display: none; }
+body[data-state="empty"] .play { opacity: .35; }
+body[data-state="empty"] .title::after { content: "My project"; font-weight: 700; order: 1; }
+body[data-state="empty"] .title .sub { order: 2; }
+body[data-state="viewer"] .actions .share { display: none; }
+body[data-state="empty"] .empty { display: grid; justify-items: center; gap: var(--space-2); text-align: center; max-width: 360px; }
+body[data-state="empty"] .emptyi { display: block; }
+.emptyi { display: none; margin: 0 var(--space-3); }
+body[data-state="viewer"] .editonly { display: none; }
+body[data-state="viewer"] .inspector .field, body[data-state="viewer"] .inspector .sw, body[data-state="viewer"] .inspector .slider { opacity: .45; }
+.viewnote { display: none; }
+body[data-state="viewer"] .viewnote { display: block; margin: 0 var(--space-3) var(--space-3); }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Main">
+    <div class="mark">A</div>
+    <span class="ico" title="Projects"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z"/></svg></span>
+    <span class="ico bottom" title="Theme"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/></svg></span>
+  </nav>
+
+  <main class="stage">
+    <header class="top">
+      <div class="title card">
+        <span class="crumb">Archloom&nbsp;/</span>
+        <span class="story-pick" title="Choose a story">CDN story <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></span>
+        <span class="sub"><span class="count">3 stories · </span><span class="ok">✓ Saved automatically</span></span>
+      </div>
+      <div class="actions card">
+        <span class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2"/></svg><span class="lbl">History</span></span>
+        <span class="btn share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-3.8M8.2 13l7.6 3.8"/></svg><span class="lbl">Share</span></span>
+        <span class="btn line editonly"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">New story</span></span>
+        <span class="btn line export"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span class="lbl">Export</span></span>
+        <span class="btn primary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg><span class="lbl">AI</span></span>
+      </div>
+    </header>
+
+    <section class="scenes card" aria-label="Scenes">
+      <div class="panel-h">Storyboard <span>4 scenes · 0:24</span></div>
+      <div class="scene-list">
+        <button class="scene"><span class="thumb"><i></i></span><span><b>01 Request</b><small>0:00 – 0:05</small></span></button>
+        <button class="scene" aria-current="true"><span class="thumb"><i style="width:70%"></i></span><span><b>02 Cache lookup</b><small>0:05 – 0:11</small></span></button>
+        <button class="scene"><span class="thumb"><i style="width:45%"></i></span><span><b>03 Origin fetch</b><small>0:11 – 0:18</small></span></button>
+        <button class="scene"><span class="thumb"><i style="width:55%"></i></span><span><b>04 Deliver</b><small>0:18 – 0:24</small></span></button>
+      </div>
+    </section>
+
+    <section class="preview card" aria-label="Story preview">
+      <div class="pbar">
+        <span class="seg" role="group" aria-label="View"><span aria-pressed="true">Preview</span><span class="editonly">Canvas</span></span>
+        <span class="seg" role="group" aria-label="Aspect ratio"><span aria-pressed="true">16:9</span><span>9:16</span><span>1:1</span></span>
+      </div>
+      <div class="screen">
+        <div class="page">
+          <span class="k">ARCHLOOM</span>
+          <h2>Check the cache</h2>
+          <div class="flowcard">
+            <div class="ft">CDN REQUEST FLOW</div>
+            <div class="nodes"><span class="node">Client</span><span class="arrow">→</span><span class="node on">Edge</span><span class="arrow">→</span><span class="node">Origin</span></div>
+          </div>
+          <span class="caption">The edge checks its cache.</span>
+        </div>
+        <div class="empty">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/></svg>
+          <b>No story yet</b>
+          <span class="note">Choose New story, or ask in AI Chat and turn an answer into a story with Create visual story.</span>
+          <span class="btn primary">+ New story</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="timeline card" aria-label="Playback">
+      <button class="play" aria-label="Play"><svg width="16" height="16" viewBox="0 0 12 12" fill="currentColor"><path d="M3 1.8v8.4L10 6z"/></svg></button>
+      <span class="time">0:09 / 0:24</span>
+      <div class="track" aria-label="Timeline: seek">
+        <span style="flex:5">01 Request</span><span class="cur" style="flex:6">02 Cache lookup</span><span style="flex:7">03 Origin fetch</span><span style="flex:6">04 Deliver</span>
+        <i class="playhead"></i>
+      </div>
+      <span class="btn line cc" title="Captions">CC</span>
+    </section>
+
+    <aside class="inspector card" aria-label="Inspector">
+      <div class="panel-h">Inspector</div>
+      <p class="viewnote note">View only: you can watch, play and export stories.</p>
+      <p class="emptyi note">Select an object in the preview to change its look.</p>
+      <div class="sel"><b>Edge</b><span class="note">Card · scene 02 Cache lookup</span></div>
+      <span class="btn line opener">Open ▴</span>
+      <div class="group"><h3>Text</h3>
+        <div class="row">Font <span class="field">Sans <span>▾</span></span></div>
+        <div class="row">Size <span class="field">M <span>▾</span></span></div>
+      </div>
+      <div class="group"><h3>Colour</h3>
+        <div class="row">Stroke <span class="sw"><i style="background:#2f6f62" class="on"></i><i style="background:#172454"></i><i style="background:#fc575b"></i><i style="background:#2463eb"></i></span></div>
+        <div class="row">Fill <span class="sw"><i style="background:#dcebe6" class="on"></i><i style="background:#ffffff"></i><i style="background:#fde2e2"></i><i style="background:#e0e8ff"></i></span></div>
+        <div class="row">Opacity <span class="slider"></span></div>
+      </div>
+      <div class="reserved"><b>Reserved · AI scene editing (C3)</b>Placement only. Nothing is built here until C3 is approved: no input, no buttons.</div>
+    </aside>
+
+    <div class="drawers">
+      <span class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="7" height="6" rx="1"/><rect x="14" y="5" width="7" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/></svg> Scenes · 4</span>
+      <span class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg> Inspector</span>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="exp-t">
+  <div class="dialog">
+    <h2 id="exp-t">Export story</h2>
+    <div class="row">Format <span class="seg"><span aria-pressed="true">MP4</span><span>PNG</span><span>PDF</span></span></div>
+    <div class="row">Aspect <span class="seg"><span aria-pressed="true">16:9</span><span>9:16</span><span>1:1</span></span></div>
+    <div class="row">Captions <span class="field" style="min-width:72px">On <span>▾</span></span></div>
+    <div class="row">Watermark <span class="field" style="min-width:72px">On <span>▾</span></span></div>
+    <p class="note">Exporting 0:24 · frame 252 of 600</p>
+    <div class="bar"><i></i></div>
+    <footer><span class="btn line">Cancel</span><span class="btn primary" style="opacity:.5">Exporting…</span></footer>
+  </div>
+</div>
+
+<div class="scrim"></div>
+<div class="sheet" role="dialog" aria-label="Inspector">
+  <div class="grip"></div>
+  <div class="panel-h">Inspector <span>Close ✕</span></div>
+  <div class="sel"><b>Edge</b><span class="note">Card · scene 02 Cache lookup</span></div>
+  <div class="group"><h3>Colour</h3>
+    <div class="row">Stroke <span class="sw"><i style="background:#2f6f62" class="on"></i><i style="background:#172454"></i><i style="background:#fc575b"></i><i style="background:#2463eb"></i></span></div>
+    <div class="row">Fill <span class="sw"><i style="background:#dcebe6" class="on"></i><i style="background:#ffffff"></i><i style="background:#fde2e2"></i><i style="background:#e0e8ff"></i></span></div>
+    <div class="row">Opacity <span class="slider"></span></div>
+  </div>
+  <div class="group"><h3>Text</h3><div class="row">Font <span class="field">Sans <span>▾</span></span></div></div>
+  <div class="reserved"><b>Reserved · AI scene editing (C3)</b>Placement only.</div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  if (q.get('state')) document.body.dataset.state = q.get('state');
+</script>
+</body>
+</html>

@@ -69,6 +69,7 @@ One node-redis 6.4.0 client per Express process (`apps/express-api/src/app/redis
 `projects.service.ts` calls the sliding-window-log limiter (`redis/sliding-window-limiter.ts`, key `archloom:ratelimit:recipient-lookup-v1:<ownerId>`, 10 per 60 s, across projects) after validation and owner authorization and before the Clerk lookup. One Lua script per decision, using Redis `TIME`, unique members, `PEXPIRE` one window after the last accepted request; rejected calls add nothing. Redis problems give 503 `RATE_LIMIT_UNAVAILABLE`; only `POST /api/projects/:id/collaborators` depends on Redis.
 
 Verified with two real Express processes on one Redis and one isolated database (tracker 3H):
+
 - One shared quota: alternating requests and a 25-request concurrent burst across both instances admitted exactly 10; owners are independent; projects share one owner quota; the per-owner set never exceeded 10 and keys expire by themselves.
 - Restarting one Express process does not reset the quota; a rolling window releases slots as entries age out.
 - Redis outage: both instances return 503 for lookups while all other routes stay 200; the same processes reconnect when Redis returns; no local fallback exists. A graceful Redis restart keeps the quota (AOF) and its TTL.
@@ -100,3 +101,7 @@ The Project Service stays authoritative for roles. The Diagram Service verifies 
 Compose service `redis-cache` (optional profile `caching`, `127.0.0.1:6380`, in-network `redis-cache:6379`) is a second Redis instance, independent of the rate-limiter `redis`. It is disposable: 64 MiB `maxmemory` with `allkeys-lfu` under a 128 MiB container limit, AOF and RDB off, no volume (tmpfs `/data`), non-root, own credential `DIAGRAM_CACHE_REDIS_PASSWORD` with no default, passed to the server on stdin. PostgreSQL stays authoritative; nothing may depend on cached data surviving.
 
 The two instances must never be merged: the limiter needs `noeviction` and persistence, the cache needs eviction. The launcher does not start the cache and no application connects to it yet (client and cache-aside are 13A.02 onward, see `feature-specs/13a-redis-caching/overview.md`). Commands and evidence: `feature-specs/13a-redis-caching/01-cache-infrastructure.report.md`.
+
+## Engineering standards
+
+Scalability, reliability, security and architecture rules for all work: `engineering-standards.md`.

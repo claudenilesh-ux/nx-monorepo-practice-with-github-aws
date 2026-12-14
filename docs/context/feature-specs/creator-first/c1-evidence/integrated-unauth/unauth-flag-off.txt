@@ -1,0 +1,3 @@
+flag-off GET /                307 -> http://localhost:3000/sign-in
+flag-off GET /ui-v2/editor    307 -> http://localhost:3000/sign-in
+flag-off GET /editor          307 -> http://localhost:3000/sign-in

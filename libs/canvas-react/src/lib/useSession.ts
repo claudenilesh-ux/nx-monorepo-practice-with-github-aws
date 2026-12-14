@@ -4,8 +4,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Session, type Options } from "@nx-learning/canvas-core";
 
-export function useSession(options: () => Options): Session {
-  const [session] = useState(() => new Session(options()));
+// Kind: the session class (CanvasSession keeps the canvas as one document, V2.03C-U2); default: today's Session
+export function useSession(options: () => Options, Kind: new (opts: Options) => Session = Session): Session {
+  const [session] = useState(() => new Kind(options()));
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   useEffect(() => { void session.load(); return () => session.stop(); }, [session]);
   return session;

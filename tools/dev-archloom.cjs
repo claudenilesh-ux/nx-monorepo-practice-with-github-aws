@@ -151,6 +151,15 @@ const EXCESS_PRIVILEGE = `SELECT c.relname AS "table", p AS privilege FROM pg_cl
   LIMIT 1`;
 const API_UPDATE_COLUMNS = ['snapshot','schemaVersion','revision','updatedAt','updatedBy'];
 const BOARD_UPDATE_COLUMNS = ['document','schemaVersion','revision','updatedAt','updatedBy']; // V2.03 unit 05
+// V2.03C-U3: checked only where the canvas migration is applied (until then the database has no such tables, and the
+// /canvas routes must stay off). The API role reads the write authority and never changes it (U3-Q2).
+const CANVAS_UPDATE_COLUMNS = ['document','schemaVersion','revision','identity','updatedAt','updatedBy'];
+const CANVAS_PRIVILEGES = {
+  archloom_diagrams_dev: { CanvasDocument:['SELECT','INSERT'], CanvasSaveOperation:['SELECT','INSERT','DELETE'], CanvasVersion:['SELECT','INSERT'], CanvasWriteAuthority:['SELECT'] },
+  archloom_diagrams_cleanup_dev: { CanvasDocument:['SELECT','DELETE'], CanvasSaveOperation:['SELECT','DELETE'], CanvasVersion:['SELECT','DELETE'], CanvasWriteAuthority:['SELECT','DELETE'] },
+};
+// EXECUTE, effective (through inherited roles too): only the API role may run the new-project initialisation.
+const CANVAS_FUNCTIONS = { 'public.canvas_authority_init(uuid)': 'archloom_diagrams_dev', 'public.canvas_set_authority(uuid,text,text,text)': null };
 
 // 13.07 R8-R10: every configuration, signing identity, live database identity, privilege and migration check of local
 // diagram persistence, before any application starts. It changes nothing. Reasons are fixed text, never values.
@@ -201,12 +210,22 @@ async function prepareDiagramPersistence(project, Client) {
     [runtime.url, 'archloom_diagrams', 'archloom_diagrams_dev', { Diagram:['SELECT','INSERT'], DiagramSaveOperation:['SELECT','INSERT','DELETE'], DiagramVersion:['SELECT','INSERT'], DiagramDeletionTombstone:['SELECT'], Board:['SELECT','INSERT'], BoardSaveOperation:['SELECT','INSERT','DELETE'] }, null],
     [cleanupUrl, 'archloom_diagrams', 'archloom_diagrams_cleanup_dev', { Diagram:['SELECT','DELETE'], DiagramSaveOperation:['SELECT','DELETE'], DiagramVersion:['SELECT','DELETE'], DiagramDeletionTombstone:['SELECT','INSERT'], DiagramDeletionQuarantine:['SELECT','INSERT'], Board:['SELECT','DELETE'], BoardSaveOperation:['SELECT','DELETE'] }, null],
   ];
-  for (const [url, database, role, required, only] of databases) {
+  let canvasTables = false;
+  for (const [url, database, role, listed, only] of databases) {
     const db = new Client({ connectionString:url, connectionTimeoutMillis:2000 });
+    let required = listed;
     try {
       await db.connect();
       const identity = await db.query('SELECT current_database() AS database, current_user AS role');
       if (identity.rows.length !== 1 || identity.rows[0].database !== database || identity.rows[0].role !== role) fail(`unexpected live identity for ${role}`);
+      if (CANVAS_PRIVILEGES[role] && (await db.query(`SELECT to_regclass('public."CanvasDocument"') IS NOT NULL AS present`)).rows[0].present) {
+        canvasTables = true;
+        required = { ...listed, ...CANVAS_PRIVILEGES[role] };
+        for (const [fn, owner] of Object.entries(CANVAS_FUNCTIONS)) {
+          const { allowed } = (await db.query('SELECT has_function_privilege(current_user, $1, \'EXECUTE\') AS allowed', [fn])).rows[0];
+          if (allowed !== (owner === role)) fail(`${allowed ? 'excess' : 'missing'} EXECUTE privilege on ${fn.split('(')[0]} for ${role}`);
+        }
+      }
       const attributes = (await db.query(ADMINISTRATIVE_ROLE)).rows[0];
       if (attributes.administrative !== false) fail(`administrative role attribute on ${role}`);
       if (attributes.member !== false) fail(`role membership on ${role}`);
@@ -217,12 +236,12 @@ async function prepareDiagramPersistence(project, Client) {
           if (result.rows[0].allowed !== true) fail(`wrong ${privilege} privilege on ${table} for ${role}`);
         }
       }
-      const allowed = role === 'archloom_diagrams_dev' ? { ...required, Diagram:[...required.Diagram, 'UPDATE'], Board:[...required.Board, 'UPDATE'] } : required;
+      const allowed = role === 'archloom_diagrams_dev' ? { ...required, Diagram:[...required.Diagram, 'UPDATE'], Board:[...required.Board, 'UPDATE'], ...(required.CanvasDocument ? { CanvasDocument:[...required.CanvasDocument, 'UPDATE'] } : {}) } : required;
       const excess = (await db.query(EXCESS_PRIVILEGE, [JSON.stringify(allowed), only])).rows[0];
       if (excess) fail(`excess ${excess.privilege} privilege on ${excess.table} for ${role}`);
       if (role === 'archloom_diagrams_dev') {
         // Saves lock and replace the row through column grants, which table privilege checks do not report.
-        for (const [table, updatable] of [['Diagram', API_UPDATE_COLUMNS], ['Board', BOARD_UPDATE_COLUMNS]]) {
+        for (const [table, updatable] of [['Diagram', API_UPDATE_COLUMNS], ['Board', BOARD_UPDATE_COLUMNS], ...(required.CanvasDocument ? [['CanvasDocument', CANVAS_UPDATE_COLUMNS]] : [])]) {
           const columns = (await db.query(`SELECT bool_and(has_column_privilege(current_user, attrelid, attnum, 'UPDATE')) FILTER (WHERE attname = ANY($1::text[])) AS columns_ok,
             bool_or(has_column_privilege(current_user, attrelid, attnum, 'UPDATE')) FILTER (WHERE attname <> ALL($1::text[])) AS columns_excess
             FROM pg_attribute WHERE attrelid = to_regclass('public.' || quote_ident($2)) AND attnum > 0 AND NOT attisdropped`, [updatable, table])).rows[0];
@@ -239,6 +258,9 @@ async function prepareDiagramPersistence(project, Client) {
       fail(`database check failed for ${role}; verify its migrations, grants and credentials`);
     } finally { await db.end().catch(() => undefined); }
   }
+  check('invalid ARCHLOOM_CANVAS_DOCUMENT', () => require('../apps/diagram-service/src/activation.ts').canvasDocumentEnabled(diagram));
+  // U3 builds delete from the canvas tables: without them every project deletion would fail (the worker refuses too).
+  if (!canvasTables) fail('the canvas migration and its grants are missing; apply them first (U3 runbook)');
   Object.assign(project, { ARCHLOOM_LIFECYCLE_MODE:'local-development', PROJECT_LIFECYCLE_OUTBOX_ENABLED:'true', PROJECT_LIFECYCLE_TOPIC:LIFECYCLE_TOPIC });
   delete project.PROJECT_LIFECYCLE_REPLAY_SINCE;
   // Group initialization is a one-time operator step of the runbook, never passed through here.

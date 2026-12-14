@@ -2,6 +2,7 @@ import { PrismaClient } from './generated/client';
 import { ClassifiedDeletion, SourceRecord, coordinateId } from './deletion-record';
 import { LOCK_NAMESPACE, Tx, guardedTransaction } from './diagram-store';
 import { Identity } from './probe';
+import { deleteProjectRows } from './project-tables';
 
 export type DeletionResult =
   | { outcome: 'DELETED'; diagrams: number; versions: number; receipts: number }
@@ -46,12 +47,9 @@ export function createDeletionStore(prisma: PrismaClient, expected: Identity) {
       await tx.$executeRaw`
         INSERT INTO "DiagramDeletionTombstone" ("projectId", "eventId", "fingerprint", "deletedAt", "processedAt", "provenance", "sourceTopic", "sourcePartition", "sourceOffset")
         VALUES (${event.projectId}::uuid, ${event.eventId}::uuid, ${fingerprint}, ${event.occurredAt}::timestamptz, clock_timestamp(), ${provenance}, ${source.topic}, ${source.partition}::int, ${source.offset})`;
-      const versions = await tx.$executeRaw`DELETE FROM "DiagramVersion" WHERE "projectId" = ${event.projectId}::uuid`;
-      const receipts = await tx.$executeRaw`DELETE FROM "DiagramSaveOperation" WHERE "projectId" = ${event.projectId}::uuid`;
-      const diagrams = await tx.$executeRaw`DELETE FROM "Diagram" WHERE "projectId" = ${event.projectId}::uuid`;
-      // V2.03 unit 05: the board goes in the same transaction, under the same marker.
-      await tx.$executeRaw`DELETE FROM "BoardSaveOperation" WHERE "projectId" = ${event.projectId}::uuid`;
-      await tx.$executeRaw`DELETE FROM "Board" WHERE "projectId" = ${event.projectId}::uuid`;
+      // Every project table (project-tables.ts: diagram, board, canvas, write authority), same transaction, same marker.
+      const deleted = await deleteProjectRows(tx, event.projectId);
+      const { Diagram: diagrams, DiagramVersion: versions, DiagramSaveOperation: receipts } = deleted;
       return { outcome: 'DELETED', diagrams, versions, receipts };
     }),
   };

@@ -3,14 +3,16 @@
 // flow) and the camera follows the page being drawn; the drawing tools stay hidden so nothing interrupts the lesson.
 // When the tutor is done, the toolbar and properties panel appear and every shape can be selected, moved, resized,
 // restyled (colours, font, size), written on or erased, and new shapes drawn. Changes go to session.edit().
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DEFAULT, ENTER, after, fontWeight, fitPoints, isLine, move, newId, pick, resize, shiftEnds, tieAt, type El, type Font, type Kind, type Pen, type Pt } from "@nx-learning/canvas-core";
-import type { Rect, Session } from "@nx-learning/canvas-core";
+import { canConnect, connection, drawPorts, isNode, placeNode, removeNodes, type Component, type NodeLook } from "@nx-learning/canvas-core";
+import { CanvasSession, type Rect, type Session } from "@nx-learning/canvas-core";
 import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 import { fit, paint, seen, viewOf, type Cam, type World } from "./frame";
 import { stopSpeaking } from "./platform";
-import { Properties, SHAPES, TextBox, TOOLS, Toolbar, type Look, type Tool } from "./Tools";
+import { CREATOR_TOOLS, DESIGN_TOOLS, Properties, SHAPES, TextBox, TOOLS, Toolbar, UNIFIED_TOOLS, type Look, type Tool } from "./Tools";
 
 type Drag =
   | { kind: "pan" }
@@ -22,20 +24,40 @@ type Drag =
 type Editing = { id: string; cell?: [number, number] };
 
 // the host's V2 theme (CSS variables on [data-ui="v2"]), read from the canvas; light tokens when there is no host theme
-type BoardLook = World & { select: string; handle: string };
+type BoardLook = World & { select: string; handle: string; node: NodeLook };
 const L = tokens.color.light;
 function lookOf(el: Element): BoardLook {
   const css = getComputedStyle(el), v = (name: string, or: string) => css.getPropertyValue(name).trim() || or;
-  return { canvas: v("--canvas-bg", L.canvas), dot: v("--canvas-dot", L.canvasDot), edge: v("--border-default", L.divider), select: v("--learning", L.learning), handle: v("--bg-surface", L.surface) };
+  return { canvas: v("--canvas-bg", L.canvas), dot: v("--canvas-dot", L.canvasDot), edge: v("--border-default", L.divider), select: v("--learning", L.learning), handle: v("--bg-surface", L.surface),
+    node: { surface: v("--bg-surface", L.surface), border: v("--border-default", L.divider), ink: v("--text-primary", L.textPrimary), accent: v("--accent-primary", L.primary) } };
 }
 const union = (rs: Rect[]): Rect => { const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y)); return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y }; };
 const box = (e: El) => ({ x1: Math.min(e.x, e.x + e.w), y1: Math.min(e.y, e.y + e.h), x2: Math.max(e.x, e.x + e.w), y2: Math.max(e.y, e.y + e.h) });
 
+// Design mode (V2.03C): an architecture diagram. Catalog components (nodes) and connections only, with V1's rules
+// (canvas-core catalog.ts); id: makes the UUIDs the snapshot needs. Off on lesson boards, whose Board document has no nodes
+// unified (V2.03C-U5, default off): components and connections on the full drawing canvas: every tool, free text and
+// shapes; an arrow from node to node is a connection (V1's rule), any other arrow is a drawing
+export type Design = { components: readonly Component[]; id: () => string; unified?: boolean };
+// addNode: keyboard placement, the node lands in the view centre (each next one 24px further down-right, so they do not stack).
+// connect: a keyboard connection (V1's Connect panel); false when refused. keepClear: a panel now covers this screen rect
+// (client pixels): the view pans so the selection is left of it
+export type Panel = { left: number; right: number; top: number; bottom: number };
+// select: replace the selection (C2b: [] when the Studio switches story); frame: show a world rect whole (a Studio scene)
+export type BoardApi = { addNode: (component: string) => void; connect: (source: string, target: string) => boolean; keepClear: (panel: Panel) => void; select: (ids: string[]) => void; frame: (r: Rect) => void };
+export const NODE_MIME = "application/x-archloom-component"; // V1's drag data: a component id
+const NODE_STYLE = { ...DEFAULT, rough: 0 as const };
+const REJECT = "Choose different nodes without an existing connection."; // V1's words
+
 // readOnly (an Archloom Viewer): look around and watch lessons play; no tool, edit, undo or text entry
-export default function Whiteboard({ session, fonts, readOnly = false }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean }) {
+// inspector (C2b Creator Studio): the element the properties go to, beside the board instead of floating over it
+// (undefined: floating, as before); onSelection: the selected ids, whenever they change
+// authoring false (C1 Q4, the creator Studio): select, restyle (font, colours, fill, stroke, opacity), edit an object's
+// text, pan/zoom, undo/redo; no new shapes, move, resize, delete, duplicate or layer order (the internal flag restores them)
+export default function Whiteboard({ session, fonts, readOnly = false, design, authoring = true, inspector, onSelection, ref: api }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean; design?: Design; authoring?: boolean; inspector?: HTMLElement | null; onSelection?: (ids: string[]) => void; ref?: React.Ref<BoardApi> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef({ cam: { x: 450, y: 340, z: 0.8 } as Cam, follow: true, dirty: true });
-  const ui = useRef<{ sel: string[]; marquee?: [Pt, Pt]; hidden?: string }>({ sel: [] }); // what the render loop draws on top
+  const ui = useRef<{ sel: string[]; marquee?: [Pt, Pt]; hidden?: string; ports?: boolean; handles?: boolean }>({ sel: [] }); // what the render loop draws on top
   const [zoom, setZoom] = useState(80);
   const [tool, setTool] = useState<Tool>("select");
   const [locked, setLocked] = useState(false);
@@ -44,16 +66,24 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
   const [sel, setSel] = useState<string[]>([]);
   const [editing, setEditing] = useState<Editing>();
   const [draft, setDraft] = useState("");
+  const [chosen, setChosen] = useState<string>(); // design: the component the node tool places (the last one added)
+  const [notice, setNotice] = useState(""); // design: why a connection was not made
   const drag = useRef<Drag | undefined>(undefined);
-  const past = useRef<El[][]>([]), future = useRef<El[][]>([]);
+  const past = useRef<El[][]>([]), future = useRef<El[][]>([]); // legacy Session; a CanvasSession keeps one history for human and AI changes (U2)
+  const doc = session instanceof CanvasSession ? session : undefined;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const cascade = useRef(0); // U5 F5: click placements step down-right from the view centre, wrapping after 5
 
   const editable = !readOnly && !session.busy, els = session.scene().els;
   const all = () => session.scene().els;
   ui.current.sel = sel;
   ui.current.hidden = editing && !editing.cell ? editing.id : undefined;
-  useEffect(() => { view.current.dirty = true; }, [sel, editing]);
+  ui.current.ports = !!design && tool === "arrow"; // connecting: every node shows its ports
+  ui.current.handles = authoring; // resize handles only where resizing is allowed
+  useEffect(() => { view.current.dirty = true; }, [sel, editing, tool]);
   useEffect(() => { if (!editable) { setSel([]); setEditing(undefined); drag.current = undefined; } }, [editable]); // the tutor took the pen
+  const selected$ = useRef(onSelection); selected$.current = onSelection;
+  useEffect(() => { selected$.current?.(sel); }, [sel]);
 
   // ---- render loop ----
   useEffect(() => {
@@ -70,6 +100,7 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
     Promise.all(Object.values(fonts).flatMap((f) => [`400 30px ${f}`, `700 30px ${f}`].map((s) => document.fonts.load(s)))).finally(() => { v.dirty = true; });
 
     let lastWash = 0, look = lookOf(canvas);
+    pen.node = look.node;
     // UI-18 reduced motion: each lesson state shows at once (camera jumps, shapes appear together, flow and wash hold still)
     const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)"), FROZEN = 1e7;
     const frame = () => {
@@ -85,18 +116,20 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
       const view = viewOf(c, w, h), flowing = !calm && scene.els.some((e) => (e.flow || e.type === "anim" || e.move) && seen(view, e.x, e.y, e.w, e.h)), // only what is on screen keeps the canvas repainting
          appearing = queued + Math.max(APPEAR, ...Object.values(ENTER)) > now; // the longest entrance (a number rolling up)
       const washing = !calm && scene.pages.some((p) => p.wash && seen(view, p.x, p.y, p.w, p.h)) && now - lastWash > 1 / 30; // the colour behind the cards drifts: a frame now and then
-      const next = lookOf(canvas); if (next.canvas !== look.canvas || next.select !== look.select) { look = next; v.dirty = true; } // the host switched theme
+      const next = lookOf(canvas); if (next.canvas !== look.canvas || next.select !== look.select || next.node.surface !== look.node.surface) { look = next; pen.node = look.node; v.dirty = true; } // the host switched theme
       if (!moving && !flowing && !appearing && !v.dirty && !washing && canvas.width === Math.round(w * dpr)) return; // nothing changed: skip the frame
       if (washing) lastWash = now;
       v.dirty = false;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
 
-      paint(ctx, scene.pages, scene.els, c, w, h, dpr, pen, (e) => (e.id === ui.current.hidden ? undefined : born.get(e.id)), calm ? FROZEN : now, look); // the text box shows a shape while it is being written
+      const play = session instanceof CanvasSession ? session.playing?.born : undefined; // Play in place: the lesson's own shapes appear again on its film's timing
+      paint(ctx, scene.pages, scene.els, c, w, h, dpr, pen, (e) => (e.id === ui.current.hidden ? undefined : play?.get(e.id) ?? born.get(e.id)), calm ? FROZEN : now, look); // the text box shows a shape while it is being written
       // selection: a box around each picked shape, corner handles when there is one
       const picked = scene.els.filter((e) => ui.current.sel.includes(e.id)), pad = 4 / c.z;
       ctx.setLineDash([]); ctx.strokeStyle = look.select; ctx.lineWidth = 1 / c.z;
       for (const e of picked) { const b = box(e); ctx.strokeRect(b.x1 - pad, b.y1 - pad, b.x2 - b.x1 + 2 * pad, b.y2 - b.y1 + 2 * pad); }
-      if (picked.length === 1) for (const [hx, hy] of corners(picked[0], c.z)) { ctx.fillStyle = look.handle; ctx.fillRect(hx - pad, hy - pad, 2 * pad, 2 * pad); ctx.strokeRect(hx - pad, hy - pad, 2 * pad, 2 * pad); }
+      for (const e of scene.els) if (isNode(e) && (ui.current.ports || ui.current.sel.includes(e.id))) drawPorts(ctx, e, look.node, c.z);
+      if (ui.current.handles && picked.length === 1 && !isNode(picked[0])) for (const [hx, hy] of corners(picked[0], c.z)) { ctx.fillStyle = look.handle; ctx.fillRect(hx - pad, hy - pad, 2 * pad, 2 * pad); ctx.strokeRect(hx - pad, hy - pad, 2 * pad, 2 * pad); }
       const m = ui.current.marquee;
       if (m) { const [[ax, ay], [bx, by]] = m; ctx.fillStyle = look.select; ctx.globalAlpha = 0.08; ctx.fillRect(ax, ay, bx - ax, by - ay); ctx.globalAlpha = 1; ctx.strokeRect(ax, ay, bx - ax, by - ay); }
       setZoom(Math.round(c.z * 100));
@@ -134,9 +167,9 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
   });
 
   // ---- editing ----
-  const remember = () => { past.current.push(all()); future.current = []; if (past.current.length > 100) past.current.shift(); };
-  const undo = () => { const prev = past.current.pop(); if (prev) { future.current.push(all()); session.edit(prev); setSel([]); } };
-  const redo = () => { const next = future.current.pop(); if (next) { past.current.push(all()); session.edit(next); setSel([]); } };
+  const remember = () => { if (doc) return doc.checkpoint(); past.current.push(all()); future.current = []; if (past.current.length > 100) past.current.shift(); };
+  const undo = () => { if (doc) { if (doc.undo()) setSel([]); return; } const prev = past.current.pop(); if (prev) { future.current.push(all()); session.edit(prev); setSel([]); } };
+  const redo = () => { if (doc) { if (doc.redo()) setSel([]); return; } const next = future.current.pop(); if (next) { past.current.push(all()); session.edit(next); setSel([]); } };
   const update = (fn: (e: El, list: El[]) => El | El[]) => { const list = all(); session.edit(list.flatMap((e) => fn(e, list))); };
   const withGroup = (e: El) => (e.group ? all().filter((o) => o.group === e.group).map((o) => o.id) : [e.id]);
   const corners = (e: El, z: number): Pt[] => { const b = box(e), p = 4 / z; return [[b.x1 - p, b.y1 - p], [b.x2 + p, b.y1 - p], [b.x2 + p, b.y2 + p], [b.x1 - p, b.y2 + p]]; };
@@ -153,33 +186,60 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
     update((e) => {
       if (e.id !== id) return e;
       if (cell) return { ...e, cells: e.cells!.map((row, r) => row.map((v, c) => (r === cell[0] && c === cell[1] ? draft : v))) };
-      if (e.type === "text") return draft.trim() ? measure({ ...e, text: draft }) : []; // empty text disappears
+      if (e.type === "text") return draft.trim() ? measure({ ...e, text: draft }) : authoring ? [] : e; // empty text disappears (creator: nothing is deleted)
       return { ...e, text: draft };
     });
     setEditing(undefined);
   };
   const afterCreate = () => { if (!locked && tool !== "draw") setTool("select"); }; // the pen keeps drawing, stroke after stroke
-  const erase = (p: Pt) => { const gone = pick(all(), p, 8 / view.current.cam.z); if (gone) update((e) => ((gone.group ? e.group === gone.group : e.id === gone.id) ? [] : e)); };
+  const erase = (p: Pt) => { const gone = pick(all(), p, 8 / view.current.cam.z); if (gone) { if (design && (!design.unified || isNode(gone))) session.edit(removeNodes(all(), [gone.id])); else update((e) => ((gone.group ? e.group === gone.group : e.id === gone.id) ? [] : e)); } }; // a node takes its connections
+  const place = (component: string, p: Pt) => { // design: a node centred on p
+    if (!design?.components.some((c) => c.id === component)) return;
+    remember(); const e = placeNode(component, p, design.id(), NODE_STYLE); session.edit([...all(), e]); setSel([e.id]); setChosen(component);
+  };
+  useImperativeHandle(api, () => ({
+    addNode: (component) => { if (!editable) return; const c = view.current.cam, d = ((cascade.current++ % 5) * 24) / c.z; place(component, [c.x + d, c.y + d]); },
+    connect: (source, target) => {
+      const list = all(), s = list.find((e) => e.id === source), t = list.find((e) => e.id === target);
+      const canvas = ref.current;
+      if (!design || !editable || !canvas || !s || !t || !canConnect(list, source, target)) return false;
+      remember(); const c = connection(s, t, design.id(), { ...NODE_STYLE, stroke: lookOf(canvas).node.accent }); session.edit([...list, c]); setSel([c.id]); return true;
+    },
+    keepClear: (panel) => { // U5 F6: the Connect panel must not hide the selected node
+      const canvas = ref.current, b = all().filter((e) => sel.includes(e.id)).map(box);
+      if (!canvas || !b.length) return;
+      const r = canvas.getBoundingClientRect();
+      const [x1, y1] = toScreen(Math.min(...b.map((q) => q.x1)), Math.min(...b.map((q) => q.y1))), [x2, y2] = toScreen(Math.max(...b.map((q) => q.x2)), Math.max(...b.map((q) => q.y2)));
+      const over = r.left + x2 + 16 - panel.left;
+      if (over > 0 && r.left + x1 < panel.right && r.top + y1 < panel.bottom && r.top + y2 > panel.top) pan(-over, 0);
+    },
+    select: (ids) => setSel(ids),
+    frame: (r) => { const [w, h] = size(); if (!w || !h) return; Object.assign(view.current.cam, fit(r, w, h)); view.current.follow = false; view.current.dirty = true; },
+  }));
 
   function down(ev: React.PointerEvent) {
     ref.current!.setPointerCapture(ev.pointerId);
     pointers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pointers.current.size > 1) { drag.current = undefined; ui.current.marquee = undefined; return; } // second finger: pinch
-    if (!editable || tool === "hand" || ev.button === 1) { drag.current = { kind: "pan" }; return; }
+    if (!editable || tool === "hand" || ev.button === 1 || (!authoring && tool !== "select")) { drag.current = { kind: "pan" }; return; }
     if (editing) finishEditing();
+    setNotice("");
     const p = toWorld(ev.nativeEvent.offsetX, ev.nativeEvent.offsetY), z = view.current.cam.z, list = all();
     if (tool === "eraser") { remember(); drag.current = { kind: "erase" }; erase(p); return; }
     if (tool === "select") {
       const picked = list.filter((e) => sel.includes(e.id)), one = picked.length === 1 ? picked[0] : undefined;
-      const corner = one ? corners(one, z).findIndex(([hx, hy]) => Math.abs(hx - p[0]) < 8 / z && Math.abs(hy - p[1]) < 8 / z) : -1;
+      const corner = authoring && one && !isNode(one) ? corners(one, z).findIndex(([hx, hy]) => Math.abs(hx - p[0]) < 8 / z && Math.abs(hy - p[1]) < 8 / z) : -1;
       if (one && corner >= 0) { remember(); drag.current = { kind: "resize", corner, orig: one }; return; }
       const under = pick(list, p, 6 / z);
       if (!under) { if (!ev.shiftKey) setSel([]); drag.current = { kind: "marquee", start: p, now: p }; return; }
       const ids = withGroup(under), next = ev.shiftKey ? (sel.includes(under.id) ? sel.filter((i) => !ids.includes(i)) : [...sel, ...ids]) : sel.includes(under.id) ? sel : ids;
-      setSel(next); remember();
+      setSel(next);
+      if (!authoring) return; // creator: a click selects, nothing moves
+      remember();
       drag.current = { kind: "move", start: p, orig: list.filter((e) => next.includes(e.id)), tied: list.filter((e) => !next.includes(e.id) && ((e.start && next.includes(e.start)) || (e.end && next.includes(e.end)))) };
       return;
     }
+    if (tool === "node") { place(chosen ?? design?.components[0]?.id ?? "", p); afterCreate(); return; }
     // a drawing tool: make the shape now, size it while dragging
     remember();
     const id = newId(), base: El = { ...look, id, type: tool as Kind, x: p[0], y: p[1], w: 0, h: 0, seed: Math.floor(Math.random() * 1e6) + 1 };
@@ -240,6 +300,16 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
       ui.current.marquee = undefined; view.current.dirty = true;
     }
     if (d?.kind !== "create") return;
+    const drawn = all().find((e) => e.id === d.id);
+    if (design && drawn?.type === "arrow") { // design: a connection from node to node, on their ports, or nothing
+      const rest = all().filter((e) => e.id !== d.id), nodes = rest.filter(isNode), abs = drawn.points!.map(([px, py]) => [drawn.x + px, drawn.y + py] as Pt);
+      const s = tieAt(nodes, abs[0]), t = tieAt(nodes, abs[abs.length - 1]), click = Math.hypot(abs[1][0] - abs[0][0], abs[1][1] - abs[0][1]) < 4;
+      if (!design.unified || (s && t && !click)) { // unified: only an arrow from node to node is a connection
+        if (!click && s && t && canConnect(rest, s.id, t.id)) { const c = connection(s, t, design.id(), { ...NODE_STYLE, stroke: lookOf(ref.current!).node.accent }); session.edit([...rest, c]); setSel([c.id]); }
+        else { session.edit(rest); if (doc) doc.discard(); else past.current.pop(); if (!click) setNotice(REJECT); } // nothing changed, so nothing to undo
+        afterCreate(); return;
+      }
+    }
     update((e, list) => {
       if (e.id !== d.id) return e;
       if (isLine(e)) { // a click with a line tool draws nothing; arrow and line ends tie to the shapes they touch
@@ -255,6 +325,7 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
   function doubleClick(ev: React.MouseEvent) {
     if (!editable) return;
     const p = toWorld(ev.nativeEvent.offsetX, ev.nativeEvent.offsetY), e = pick(all(), p, 6 / view.current.cam.z);
+    if (!e && ((design && !design.unified) || !authoring)) return; // no free text on a diagram or in the creator Studio
     if (!e) { const t: El = { ...look, id: newId(), type: "text", x: p[0], y: p[1] - look.size * 0.6, w: 10, h: look.size * 1.2, text: "", seed: 1 }; remember(); session.edit([...all(), t]); startEditing(t); return; }
     if (e.type === "table") { const r = Math.min(e.cells!.length - 1, Math.floor(((p[1] - e.y) / e.h) * e.cells!.length)), c = Math.min(e.cells![0].length - 1, Math.floor(((p[0] - e.x) / e.w) * e.cells![0].length)); remember(); startEditing(e, [r, c]); return; }
     if (["text", "note", "rect", "diamond", "ellipse"].includes(e.type)) { remember(); startEditing(e); }
@@ -273,22 +344,27 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
   };
 
   useEffect(() => {
-    if (!editable) return;
     const key = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement;
       if (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.tagName === "SELECT" || t.isContentEditable) return; // typing in the chat
+      if (ref.current?.closest("[hidden]")) return; // a board the host has hidden (the other workspace mode) does not act on keys
       const mod = ev.metaKey || ev.ctrlKey, k = ev.key.toLowerCase();
+      // R5 (V1 parity): with nothing selected, arrow keys pan the view 20px, for viewers too
+      const arrow = ({ arrowleft: [-20, 0], arrowright: [20, 0], arrowup: [0, -20], arrowdown: [0, 20] } as Record<string, [number, number]>)[k];
+      if (arrow && !sel.length && !mod && !ev.altKey) { ev.preventDefault(); pan(...arrow); return; }
+      if (!editable) return;
       if (mod && k === "z") { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
       if (mod && k === "y") { ev.preventDefault(); redo(); return; }
       if (mod && k === "a") { ev.preventDefault(); setSel(all().map((e) => e.id)); return; }
-      if (mod && k === "d" && sel.length) { ev.preventDefault(); remember(); const copies = all().filter((e) => sel.includes(e.id)).map((e) => ({ ...move(e, 20, 20), id: newId(), group: e.group && `${e.group}c` })); session.edit([...all(), ...copies]); setSel(copies.map((c) => c.id)); return; }
-      if ((k === "delete" || k === "backspace") && sel.length) { remember(); session.edit(all().filter((e) => !sel.includes(e.id))); setSel([]); return; }
+      if (!authoring && (k === "delete" || k === "backspace" || (mod && k === "d"))) return; // creator: nothing is deleted or copied
+      if (mod && k === "d" && sel.length) { ev.preventDefault(); remember(); const copies = all().filter((e) => sel.includes(e.id) && (!design || isNode(e) || (!!design.unified && e.type !== "arrow"))).map((e) => ({ ...move(e, 20, 20), id: design ? design.id() : newId(), group: e.group && `${e.group}c` })); session.edit([...all(), ...copies]); setSel(copies.map((c) => c.id)); return; } // design: nodes only (a copied connection would be tied to the originals)
+      if ((k === "delete" || k === "backspace") && sel.length) { remember(); session.edit(design ? removeNodes(all(), sel) : all().filter((e) => !sel.includes(e.id))); setSel([]); return; } // design: a node takes its connections
       if (k === "escape") { setSel([]); setTool("select"); return; }
       const only = sel.length === 1 && all().find((e) => e.id === sel[0]);
       if (k === "enter" && only && ["text", "note", "rect", "diamond", "ellipse"].includes(only.type)) { ev.preventDefault(); remember(); startEditing(only); return; } // Enter: type in the selected shape
       if (mod) return;
       if (k === "q") { setLocked((l) => !l); return; }
-      const found = TOOLS.find((x) => x.key === k); if (found) { setTool(found.id); setOpen(true); } // a shortcut opens the tools
+      const found = (!authoring ? CREATOR_TOOLS : design?.unified ? UNIFIED_TOOLS : design ? DESIGN_TOOLS : TOOLS).find((x) => x.key === k); if (found) { setTool(found.id); setOpen(true); } // a shortcut opens the tools
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -296,7 +372,8 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
   useEffect(() => { if (tool !== "select") setSel([]); }, [tool]);
 
   const selected = els.filter((e) => sel.includes(e.id)), word = selected.find((e) => e.type === "text") ?? selected[0];
-  const kinds = new Set<string>(selected.length ? selected.map((e) => e.type) : SHAPES.has(tool) ? [tool] : []);
+  // U5 F6: on the unified canvas a picked tool alone does not open the properties card over the board's left edge
+  const kinds = new Set<string>(selected.length ? selected.map((e) => e.type) : SHAPES.has(tool) && !design?.unified ? [tool] : []);
   const current: Look = word ? { ...word, font: word.font ?? "hand", size: word.size ?? 22 } : look;
   const editingEl = editing && els.find((e) => e.id === editing.id);
   const titles = session.scene().pages.map((p) => p.title).filter((x, i, a) => a.indexOf(x) === i);
@@ -305,21 +382,26 @@ export default function Whiteboard({ session, fonts, readOnly = false }: { sessi
   return (
     <div className="tutor-board">
       <canvas ref={ref} role="img" aria-label={titles.length ? `Whiteboard: ${titles.join(", ")}` : "Empty whiteboard"} style={{ cursor }}
-        onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={up} onDoubleClick={doubleClick} />
+        onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={up} onDoubleClick={doubleClick}
+        onDragOver={(ev) => { if (design && editable && ev.dataTransfer.types.includes(NODE_MIME)) ev.preventDefault(); }}
+        onDrop={(ev) => { if (!design || !editable) return; ev.preventDefault(); const r = ref.current!.getBoundingClientRect(); place(ev.dataTransfer.getData(NODE_MIME), toWorld(ev.clientX - r.left, ev.clientY - r.top)); }} />
       <div className="tutor-dock">
-        <button onClick={() => { setOpen((o) => !o); setTool("select"); }} aria-expanded={open} aria-label={open ? "Hide tools" : "Show tools"} title={open ? "Hide tools" : "Drawing and view tools"}>
+        <button onClick={() => { setOpen((o) => !o); setTool("select"); }} aria-expanded={open} aria-label={open ? "Hide tools" : "Show tools"} title={open ? "Hide tools" : authoring ? "Drawing and view tools" : "Select and view tools"}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d={open ? "M6 6l12 12 M18 6L6 18" : "M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3 M14 20h6"} /></svg>
         </button>
         {open && !(readOnly && !session.busy) && (editable
-          ? <Toolbar tool={tool} locked={locked} onTool={setTool} onLock={() => setLocked((l) => !l)} />
+          ? <Toolbar tool={tool} locked={locked} onTool={setTool} onLock={authoring ? () => setLocked((l) => !l) : undefined} tools={!authoring ? CREATOR_TOOLS : design?.unified ? UNIFIED_TOOLS : design ? DESIGN_TOOLS : TOOLS} />
           : <div className="tutor-drawing" role="status">
-              <span>{session.paused ? "Paused" : "Tutor is drawing… tools come back when it is done"}</span>
+              <span>{session.paused ? "Paused" : "Creating your story… tools come back when it is done"}</span>
               <button onClick={() => session.pause()} aria-label={session.paused ? "Resume" : "Pause"} title={session.paused ? "Resume" : "Pause"}>{session.paused ? "▶" : "❚❚"}</button>
               <button onClick={() => { session.stop(); stopSpeaking(); }} aria-label="Stop" title="Stop">■</button>
             </div>)}
+        {notice && <div className="tutor-drawing" role="status"><span>{notice}</span></div>}
       </div>
-      {open && editable && kinds.size > 0 && <Properties kinds={kinds} current={current} selected={sel.length} fonts={fonts} onStyle={restyle} onLayer={layer} />}
+      {inspector === undefined
+        ? open && editable && (!design || design.unified) && kinds.size > 0 && <Properties kinds={kinds} current={current} selected={sel.length} fonts={fonts} onStyle={restyle} onLayer={authoring ? layer : undefined} />
+        : inspector && editable && selected.length > 0 && createPortal(<Properties kinds={kinds} current={current} selected={sel.length} fonts={fonts} onStyle={restyle} onLayer={authoring ? layer : undefined} />, inspector)}
       {editingEl && <TextBox el={editingEl} cell={editing!.cell} z={view.current.cam.z} at={toScreen} fonts={fonts} value={draft} onChange={setDraft} onDone={finishEditing} />}
       {open && <div className="tutor-zoom" role="toolbar" aria-label="View">
         <button onClick={() => zoomAt(1 / 1.2)} aria-label="Zoom out" title="Zoom out">−</button>

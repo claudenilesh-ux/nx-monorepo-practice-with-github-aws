@@ -44,3 +44,25 @@ export function assertModeAccess(mode: PersistenceMode, { clerk, project }: Mode
     throw new Error('Local diagram persistence requires the development Project Service and a local-development signing key');
   }
 }
+
+/**
+ * V2.03C-U3 (U3-Q6): ARCHLOOM_CANVAS_DOCUMENT=1 mounts the /canvas routes beside the others; unset, empty or 0 leaves
+ * them off (the default). It never grants a write: the database's write authority decides that per project.
+ */
+export function canvasDocumentEnabled(env: NodeJS.ProcessEnv): boolean {
+  const value = env.ARCHLOOM_CANVAS_DOCUMENT;
+  if (value === undefined || value === '' || value === '0') return false;
+  if (value === '1') return true;
+  throw new Error('Invalid ARCHLOOM_CANVAS_DOCUMENT');
+}
+
+/**
+ * C2a §9.1 (R-3): the canvas write format W, read once at startup. Unset: 1 (today). Exactly "1" or "2"; anything else
+ * (empty, " 2", "02", "3") stops startup before listening. Every instance of one environment must use the same value.
+ */
+export function canvasWriteFormat(env: NodeJS.ProcessEnv): 1 | 2 {
+  const value = env.DIAGRAM_CANVAS_WRITE_FORMAT;
+  if (value === undefined || value === '1') return 1;
+  if (value === '2') return 2;
+  throw new Error('Invalid DIAGRAM_CANVAS_WRITE_FORMAT');
+}

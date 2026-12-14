@@ -2,7 +2,7 @@
 
 ## Approach
 
-Spec-driven incremental development. Read all six context documents before work. Treat proposed requirements as requiring developer approval; do not invent behavior or silently change architecture. If documents conflict, identify the conflict and request a decision before implementing the affected scope.
+Spec-driven incremental development. Read all seven context documents before work. Treat proposed requirements as requiring developer approval; do not invent behavior or silently change architecture. If documents conflict, identify the conflict and request a decision before implementing the affected scope.
 
 ## Scoping
 

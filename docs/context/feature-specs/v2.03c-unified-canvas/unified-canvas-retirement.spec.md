@@ -10,6 +10,11 @@
   React Flow deletion, permanent redirects, dependency removal, commits, pushes and merges each need separate approval.
 - Approval record: amended spec approved by the developer 2026-12-08 ("Approve as amended"). Same day: Outsider test account authorised for U03-D4 and unit 06 non-member checks; D11 / spec 05b deferred (needs migrations).
 - Depends on: P0 (V2.03 web milestone accepted, all mandatory V2.03 acceptance requirements closed)
+- **Amended 2026-12-08 by `unified-canvas-document.spec.md` (direction approved):** one canonical canvas document per
+  project replaces the two-document (Diagram + Board) design. Superseded here and marked inline: O2, "Key finding: no
+  data migration", the P3 row, O4, A6, A15 (new DB migrations), R13, R14 and "Diagram Service dependencies". A5 is
+  amended (legacy persistence is transitional). Still binding: P0, P4, P5 approval rules, DD1, IG1-IG3, R1-R12 and
+  R15-R20 (re-pointed to the canvas document where they name `/diagram`), security, accessibility, visual parity.
 
 ## Objective
 
@@ -27,8 +32,8 @@ Immediate priority remains completing the existing migration without scope expan
 | A2 | Formally amend DD1 to the single-editor decision | Done: `v2.03-magic-canvas/overview.md` DD1 amended 2026-12-08 |
 | A3 | Reconcile numbering with the streaming/AI roadmap | Done: V2.03C (see "Numbering") |
 | A4 | Complete source inventory verification against the current branch revision | Done at `4c9901f` (see "Inventory") |
-| A5 | Preserve all Diagram Service APIs, stored snapshots, version history, Board documents, permissions and deletion | R8, R9, R10, R11, R13 |
-| A6 | Mode switching cannot lose pending saves, apply stale responses or corrupt the other document | R14 |
+| A5 | Preserve all Diagram Service APIs, stored snapshots, version history, Board documents, permissions and deletion | R8, R9, R10, R11, R13. **Amended 2026-12-08**: legacy data preserved as transitional read-only sources until P5, not permanent parallel persistence |
+| A6 | Mode switching cannot lose pending saves, apply stale responses or corrupt the other document | R14. **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation"): no modes |
 | A7 | Canonical snapshot equivalence; no autosave after a no-op conversion | R10, R15 |
 | A8 | Reject unsupported or invalid graph elements; never drop data silently | R16 |
 | A9 | Verify the actual shared usage of `editor.tsx` before proposing removal | Inventory: `editor.tsx` is shared by V1 and V2 and is **not** deleted |
@@ -37,7 +42,7 @@ Immediate priority remains completing the existing migration without scope expan
 | A12 | Preserve platform-independent canvas-core | R19 |
 | A13 | Preserve Lucide attribution and existing dependency boundaries | R20 |
 | A14 | 13.07a and 13.07b recorded as required integration gates before final rollout | Gates IG1, IG2 |
-| A15 | No Redis caching, new DB migrations, snapshot v2 or real-time collaboration in this milestone | Out of scope; P6 moved out of this milestone |
+| A15 | No Redis caching, new DB migrations, snapshot v2 or real-time collaboration in this milestone | Out of scope; P6 moved out of this milestone. **Amended 2026-12-08**: controlled additive DB migrations approved for the canvas document; Redis, snapshot v2 and real-time collaboration stay out |
 | A16 | Once P0 is accepted, prepare the detailed P1 implementation spec for approval | After P0 |
 
 ## Numbering (A3)
@@ -48,7 +53,7 @@ V2.06 real AI, V2.06A (proposed) persistent whiteboard, V2.07 export/monetizatio
 This work completes the V2.03 Magic Canvas migration (same branch, same canvas, same documents), so it takes
 the next free V2.03 letter: **V2.03C**. V2.03B (native) is unaffected and independent. No existing tracker ID changes.
 
-## Key finding: no data migration is needed for parity
+## Key finding: no data migration is needed for parity — **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation")
 
 The stored architecture graph is small and strict (`apps/diagram-service/src/snapshot.ts`):
 
@@ -131,7 +136,7 @@ Each phase gets its own approval and independent acceptance. Sizes: S < 300 line
 | P0 | Close V2.03: U03-D4 (Outsider authorised 2026-12-08), D11 (deferred 2026-12-08, limitation recorded), unit 06 web acceptance, A6 Gemini bad-key, 05 matrix D7-D11, G3/G4 | No | — | V2.03 accepted (A1) |
 | P1 | canvas-core: `node` element type (`component`, fixed size, ports), connection rules, `graphErrors()`, renderer draws catalog icon + label; canvas-web node tool + library drop. Platform-free | No | M | Unit tests; renders in gallery; R19, R20 |
 | P2 | Adapter `fromSnapshot(snapshot) -> El[] or errors`, `toSnapshot(El[]) -> Snapshot or errors` next to `diagram-mapper.ts` | No | S | R10, R15, R16 unit tests incl. live dev snapshot export |
-| P3 | V2 workspace **Design** mode behind flag `ARCHLOOM_UNIFIED_DESIGN`: loads and saves through the existing `/diagram` API with `use-diagram` (autosave, conflict, revision), version history and restore, viewer read-only. Board (Learn) unchanged | No (same API) | M | Browser DoD; R14 |
+| P3 | V2 workspace **Design** mode behind flag `ARCHLOOM_UNIFIED_DESIGN`: loads and saves through the existing `/diagram` API with `use-diagram` (autosave, conflict, revision), version history and restore, viewer read-only. Board (Learn) unchanged | No (same API) | M | Browser DoD; R14 | **← **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation"); replaced by phases U0-U6.** **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation")
 | P4 | Parity acceptance: V1 matrix run on Design mode; V1 `/editor` stays live; specs rewritten against the new canvas | No | M | Every parity row PASS |
 | P5 | Retirement (**separate approval**, each item separately: route switch, React Flow deletion, dependency removal). `/editor` and `/editor/[id]` switch to V2 via a **temporary, flag-controlled** redirect (reversible, R18); delete `project-canvas.*`, React Flow branches of `editor.tsx`, React Flow CSS, `@xyflow/react`; keep `Diagram*` tables and routes | No | ~−400 source lines; 992 spec lines rewritten in P4 | Build, tests, regression of Features 08-13 on V2; IG1, IG2 |
 | Final | Retirement acceptance; only then a **permanent** redirect, with its own approval | No | S | Developer acceptance |
@@ -139,7 +144,7 @@ Each phase gets its own approval and independent acceptance. Sizes: S < 300 line
 Out of this milestone (A15): snapshot `schemaVersion 2` (labels, sizes, more components, DB CHECK migration),
 Simulate, Present, AI graph reading, mobile Design mode. Each gets its own spec and approval later.
 
-Unified workspace (Design / Learn) is one route and one canvas with two documents: the architecture graph
+**SUPERSEDED 2026-12-08 (one document):** Unified workspace (Design / Learn) is one route and one canvas with two documents: the architecture graph
 (Diagram) and the lesson board (Board). Each saves and conflicts on its own revision. Modes switch what is
 editable and which tools show; they never copy data between documents.
 
@@ -167,8 +172,8 @@ editable and which tools show; they never copy data between documents.
 | R10 | Canonical equivalence: `toSnapshot(fromSnapshot(s))` equals `canonical(s)` for every fixture and a live dev export; a diagram saved by V1 opens unchanged in Design mode and vice versa (same snapshot after a no-op) | Unit + API diff |
 | R11 | Project delete still clears Diagram and Board (worker), GET/PUT 404 | DB + API |
 | R12 | 1440/1000/390, light/dark, no overflow | Browser |
-| R13 | No Diagram Service API, route, table or stored row changes; existing versions readable and restorable | API + `git diff` on `apps/diagram-service` (empty) |
-| R14 | Mode switch (Design <-> Learn) and project switch: pending saves of either document are flushed or the switch waits; responses are bound to document, project and epoch so stale responses are ignored; a Diagram write never touches Board state and vice versa | Unit + two browsers with throttled network |
+| R13 | No Diagram Service API, route, table or stored row changes; existing versions readable and restorable | API + `git diff` on `apps/diagram-service` (empty) | **← **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation")**
+| R14 | Mode switch (Design <-> Learn) and project switch: pending saves of either document are flushed or the switch waits; responses are bound to document, project and epoch so stale responses are ignored; a Diagram write never touches Board state and vice versa | Unit + two browsers with throttled network | **← **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation")**
 | R15 | Loading and idling (or a no-op convert) issues **zero** `PUT /diagram`; dirty only after a real edit | Browser network log |
 | R16 | Unknown `componentId`, unknown element/field, dangling or wrong-handle edge, out-of-limit data: rejected with a visible error, document read-only, nothing saved; never silently dropped | Unit + browser |
 | R17 | `/editor` (no project ID) and `/ui-v2/editor` show a valid landing (project list / empty state with Create Project) in every phase | Browser |
@@ -178,7 +183,7 @@ editable and which tools show; they never copy data between documents.
 
 ## Diagram Service dependencies
 
-- P1-P5: **none**. Reuses existing routes and tables unchanged (R13).
+- P1-P5: **none**. Reuses existing routes and tables unchanged (R13). **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation"): U3 adds canvas tables, routes and write authority
 - Integration gates IG1-IG3 above.
 
 ## Open decisions
@@ -186,9 +191,9 @@ editable and which tools show; they never copy data between documents.
 | ID | Question | Decision / recommendation |
 |---|---|---|
 | O1 | Node size and label | Approved: fixed size, catalog label (V1 parity). Custom labels/sizes wait for snapshot v2 (later milestone) |
-| O2 | One document or two | Approved: two (Diagram + Board). No data copy, no migration, separate revisions |
+| O2 | One document or two | Approved: two (Diagram + Board). No data copy, no migration, separate revisions. **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation"): **one** |
 | O3 | Icons on canvas | Approved: convert the 12 catalog lucide icons to `path` data at build time in canvas-core (no new dependency, attribution kept) |
-| O4 | Where Design mode lives | Approved: inside `/ui-v2/editor/[projectId]` as a mode tab, behind `ARCHLOOM_UNIFIED_DESIGN` until P5 |
+| O4 | Where Design mode lives | Approved: inside `/ui-v2/editor/[projectId]` as a mode tab, behind `ARCHLOOM_UNIFIED_DESIGN` until P5. **SUPERSEDED 2026-12-08** by `unified-canvas-document.spec.md` (one canonical canvas document; see its "Reconciliation"): no mode tab; one canvas in the V2 workspace |
 | O5 | V1 URLs after retirement | **Amended:** temporary, flag-controlled redirect until final retirement acceptance; a permanent redirect needs separate approval |
 | O6 | Feature number | **Amended:** V2.03C (V2.04 is reserved for streaming) |
 | O7 | Mobile | Approved: out of scope; canvas-core changes stay platform-free so mobile can follow |
@@ -196,5 +201,5 @@ editable and which tools show; they never copy data between documents.
 
 ## Out of scope (this milestone)
 
-Real-time collaboration, Redis snapshot caching, new DB migrations, snapshot v2, removing or altering any table,
+Real-time collaboration, Redis snapshot caching, ~~new DB migrations~~ (amended 2026-12-08: additive canvas migrations approved), snapshot v2, removing or altering any existing table,
 Board version history, AI-generated architecture, video export changes.

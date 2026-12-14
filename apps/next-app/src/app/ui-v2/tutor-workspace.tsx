@@ -17,12 +17,13 @@ import { SessionStore, type BoardState, type Loaded } from './board-sync';
 export const BOARD_PREFIX = 'archloom.v2.board:';
 export const boardKey = (userId: string, projectId: string) => `${BOARD_PREFIX}${userId}:${projectId}`;
 
-/** Removes every saved board in this browser except the given user's (all of them when no user is given). */
+/** U5: the canvas route's tutor memory and unsaved drafts (canvas-workspace CANVAS_PREFIX, canvas-sync DRAFT_PREFIX; literals, as canvas-workspace imports this module). */
+const PRUNED = [BOARD_PREFIX, 'archloom.v2.canvas:', 'archloom.v2.canvas-draft:', 'archloom.v3.canvas-draft:'];
+/** Removes every saved board, canvas memory and canvas draft in this browser except the given user's (all of them when no user is given). */
 export function pruneBoards(keepUserId?: string) {
   try {
-    const keep = keepUserId ? `${BOARD_PREFIX}${keepUserId}:` : null;
     const stale = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '')
-      .filter((key) => key.startsWith(BOARD_PREFIX) && !(keep && key.startsWith(keep)));
+      .filter((key) => PRUNED.some((prefix) => key.startsWith(prefix) && !(keepUserId && key.startsWith(`${prefix}${keepUserId}:`))));
     for (const key of stale) localStorage.removeItem(key);
   } catch { /* storage blocked: nothing was saved either */ }
 }
@@ -31,15 +32,17 @@ export const NOTICE = {
   writer: 'This board is kept in this browser only — not saved to your account or shared.', viewer: 'View only. Boards are not shared yet.',
   savedWriter: 'Saved to this project. Members can view it. Your chat is private to you.', savedViewer: 'View only.',
 };
-export const DISABLED = { viewer: "Viewers can't ask the tutor.", offline: 'The AI tutor is not running. Start the stack with --tutor.' };
+export const DISABLED = { viewer: 'View only: you can watch and play stories.', offline: 'AI Chat is not running. Start the stack with --tutor.' };
 export const BOARD_TEXT = {
   offer: "Save this browser's board to the project?",
   discard: "Discard this browser's board? This cannot be undone.",
   conflict: 'This board was changed elsewhere.',
-  tooLarge: 'This board is too large to save. Start a new project for new lessons.',
+  tooLarge: 'This board is too large to save. Start a new project for new stories.',
   invalid: 'This board cannot be saved',
   loadError: 'Unable to load the board.',
   unsupported: 'This board was saved by a newer version of Archloom. Update this page to open it.',
+  moved: 'This project is edited on the canvas now',
+  movedText: 'Changes made here were not saved. Open the project with the canvas turned on to edit it.',
 };
 
 interface Props {
@@ -57,6 +60,10 @@ interface Props {
   boards?: BoardApi | null;
   /** Unit 05: save status for the title and the leave guard; null when there is none. */
   onBoardState?: (state: BoardState | null) => void;
+  /** C1 Q4: the internal authoring tools; off (default): the creator Studio set. */
+  authoring?: boolean;
+  /** C1: New story from the workspace header; pending opens the story dialog once. */
+  newStory?: { pending: boolean; done: () => void };
 }
 
 export default function TutorWorkspace(props: Props) {
@@ -67,7 +74,7 @@ const readLocal = (key: string) => { try { return localStorage.getItem(key); } c
 const removeLocal = (key: string) => { try { localStorage.removeItem(key); } catch { /* storage blocked */ } };
 
 type Phase =
-  | { kind: 'loading' } | { kind: 'error'; unsupported: boolean }
+  | { kind: 'loading' } | { kind: 'error'; unsupported: boolean } | { kind: 'moved' }
   | { kind: 'offer'; local: string; confirmDiscard: boolean; board: Loaded; chat: Loaded }
   | { kind: 'ready'; generation: number; board: Loaded; chat: Loaded; upload?: string };
 const IDLE: BoardState = { status: 'idle', unsafe: false };
@@ -119,6 +126,8 @@ function SavedBoard(props: Props & { boards: BoardApi }) {
       onUploaded: () => removeLocal(key),
       onUnauthorized: () => callbacks.current.onUnauthorized(),
       onAccessLost: () => callbacks.current.onAccessLost(),
+      // F10: with the canvas flag off, a project already on the canvas refuses legacy writes; say so instead of "Not saved".
+      onReadOnly: () => setPhase({ kind: 'moved' }),
     });
     setCurrent({ store: made, generation: phase.generation });
     setState(made.state);
@@ -154,6 +163,7 @@ function SavedBoard(props: Props & { boards: BoardApi }) {
 
   const overlay = (children: React.ReactNode) => <div className="diagram-overlay">{children}</div>;
   if (phase.kind === 'loading' || (phase.kind === 'ready' && current?.generation !== phase.generation)) return overlay(<p role="status">Loading board…</p>);
+  if (phase.kind === 'moved') return overlay(<section className="access-card" role="alert"><h1>{BOARD_TEXT.moved}</h1><p>{BOARD_TEXT.movedText}</p></section>);
   if (phase.kind === 'error') return overlay(<section className="access-card" role="alert">
     <h1>{phase.unsupported ? BOARD_TEXT.unsupported : BOARD_TEXT.loadError}</h1>{!phase.unsupported && <p>Check your connection and try again.</p>}
     <button type="button" className="v2-board-action" onClick={() => void load()}>Retry load</button>
@@ -187,7 +197,7 @@ function SavedBoard(props: Props & { boards: BoardApi }) {
     onSession={(s) => { session.current = s; }}>{notice}</TutorBoard>;
 }
 
-function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, onAccessLost, store, notice, onSession, children }: Props & {
+function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, onAccessLost, store, notice, onSession, authoring, newStory, children }: Props & {
   store?: Store; notice?: string; onSession?: (session: Session) => void; children?: React.ReactNode;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
@@ -209,12 +219,12 @@ function TutorBoard({ userId, projectId, role, getToken, panel, onUnauthorized, 
   return <>
     <TutorStyles />
     <TutorFrame fonts={fonts} className="v2-tutor-board">
-      <Whiteboard session={session} fonts={fonts} readOnly={!writer} />
+      <Whiteboard session={session} fonts={fonts} readOnly={!writer} authoring={!!authoring} />
       {children}
       <p className="diagram-notice v2-tutor-notice">{notice ?? (writer ? NOTICE.writer : NOTICE.viewer)}</p>
     </TutorFrame>
     {panel && createPortal(<TutorFrame fonts={fonts} className="v2-tutor-chat">
-      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports={false} disabled={disabled} />
+      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports={false} disabled={disabled} newStory={newStory} />
     </TutorFrame>, panel)}
   </>;
 }

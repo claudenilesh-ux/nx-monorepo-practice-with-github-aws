@@ -15,7 +15,11 @@ const PATHS: Record<BoardDoc, string> = { board: '/board', chat: '/board/chat' }
 
 export type BoardErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'PROJECT_NOT_FOUND' | 'REVISION_CONFLICT' | 'IDEMPOTENCY_KEY_REUSED' | 'PAYLOAD_TOO_LARGE'
-  | 'VALIDATION_ERROR' | 'UNSUPPORTED_FORMAT' | 'UNAVAILABLE';
+  | 'VALIDATION_ERROR' | 'UNSUPPORTED_FORMAT' | 'UNAVAILABLE'
+  /** V2.03C-U5: the canvas is not writable now (authority FROZEN or MAINTENANCE); reason carries the state. */
+  | 'READ_ONLY'
+  /** V2.03C-U5 canvas versions. */
+  | 'VERSION_NOT_FOUND' | 'VERSION_LIMIT_REACHED' | 'CANVAS_NOT_SAVED';
 const STATUSES: Record<string, number> = {
   UNAUTHORIZED: 401, FORBIDDEN: 403, PROJECT_NOT_FOUND: 404, REVISION_CONFLICT: 409, IDEMPOTENCY_KEY_REUSED: 409,
   PAYLOAD_TOO_LARGE: 413, VALIDATION_ERROR: 422,
@@ -35,6 +39,8 @@ function contractError(status: number, body: unknown): BoardApiError {
   if (status === 401) return new BoardApiError('UNAUTHORIZED');
   const error = exactRecord(body, ['error'])?.error as Record<string, unknown> | undefined;
   const code = error?.code;
+  // V2.03C-U5 F10: the project moved to the canvas, so its legacy board refuses every write; that is definitive, not "unknown".
+  if (code === 'LEGACY_READ_ONLY' && status === 409) return new BoardApiError('READ_ONLY', undefined, 'LEGACY');
   if (typeof code !== 'string' || STATUSES[code] !== status) return new BoardApiError('UNAVAILABLE');
   if (code === 'REVISION_CONFLICT') return isRevision(error?.currentRevision) ? new BoardApiError(code, error.currentRevision) : new BoardApiError('UNAVAILABLE');
   return new BoardApiError(code as BoardErrorCode, undefined, typeof error?.reason === 'string' ? error.reason : undefined);

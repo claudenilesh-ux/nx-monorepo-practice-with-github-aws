@@ -4,6 +4,7 @@ import { AccessRequest, isProjectId } from '../../../libs/diagram-access/src';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { AUTH_ERRORS, failWith } from '../../../libs/service-auth/src';
 import { AccessOutcome } from './access-client';
+import { authorityRefusal } from './canvas-document';
 import {
   BOARD_LIMITS, BoardDocument, BoardRejected, BoardSaveRequest, PROJECT_SCOPE, boardFingerprint, validateBoardRequest, validateConversation,
   validateSharedBoard,
@@ -25,6 +26,8 @@ const fail = failWith({
   VALIDATION_ERROR: [422, 'The board cannot be saved'],
   REVISION_CONFLICT: [409, 'The board has changed since it was loaded'],
   IDEMPOTENCY_KEY_REUSED: [409, 'This operation ID was already used for a different save'],
+  LEGACY_READ_ONLY: [409, 'This project is edited on the canvas now'],
+  CANVAS_READ_ONLY: [409, 'This canvas cannot be changed right now'],
   DIAGRAM_UNAVAILABLE: [503, 'Board storage is unavailable'],
 } as const);
 
@@ -41,6 +44,9 @@ const shared: Scope = () => PROJECT_SCOPE;
 const own: Scope = (actorId) => actorId;
 
 function unavailable(response: Response, error: unknown) {
+  // V2.03C-U3: the write-authority trigger refused a legacy write (the project is on the canvas now, or deleted).
+  const refusal = authorityRefusal(error);
+  if (refusal) { fail(response, refusal); return; }
   const code = (error as { code?: unknown } | undefined)?.code;
   console.error(`board persistence unavailable${typeof code === 'string' && /^P\d{4}$/.test(code) ? ` (${code})` : ''}`);
   fail(response, 'DIAGRAM_UNAVAILABLE');

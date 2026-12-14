@@ -15,8 +15,9 @@ const RECEIPT_WINDOW_MS = 24 * 60 * 60 * 1000;
  * unknown: the submitted operation may or may not be committed; only that exact operation may be sent again.
  * conflict and unconfirmed: that operation is over; nothing is saved until the user reloads.
  * rejected: the service refused the content; the draft can be changed and saved again.
+ * moved: the project is edited on the canvas now (409 LEGACY_READ_ONLY): read only, nothing more is sent (spec: read only at cutover).
  */
-type SaveStatus = 'idle' | 'saving' | 'unknown' | 'conflict' | 'unconfirmed' | 'rejected' | 'stale';
+type SaveStatus = 'idle' | 'saving' | 'unknown' | 'conflict' | 'unconfirmed' | 'rejected' | 'stale' | 'moved';
 /** 13.06. One checkpoint or restore operation, kept unchanged for an explicit retry while its outcome is unknown. */
 export interface HistoryOperation { kind: 'create' | 'restore'; operationId: string; expectedRevision: number; name: string; versionId: string; versionNumber: number; startedAt: number; state: 'sending' | 'unknown' }
 /** Feedback about the last history operation; separate from what the diagram now holds. */
@@ -167,7 +168,9 @@ export function useDiagram(options: Options) {
       if (!isLive(started, scope)) return;
       const code = error instanceof DiagramApiError ? error.code : 'UNAVAILABLE';
       if (accessFailure(code)) return;
-      if (code === 'REVISION_CONFLICT') update({ status: 'conflict', operation: null });
+      // The refused draft can never be saved here: show the stored diagram, read only.
+      if (code === 'LEGACY_READ_ONLY') update({ status: 'moved', operation: null, draft: model.current.baseline, dragging: false, epoch: model.current.epoch + 1 });
+      else if (code === 'REVISION_CONFLICT') update({ status: 'conflict', operation: null });
       else if (code === 'IDEMPOTENCY_KEY_REUSED') update({ status: 'unconfirmed', operation: null });
       // Refused before anything was written. After an uncertain attempt that says nothing about the earlier one.
       // A verified access afterwards does not send it again by itself.
@@ -209,7 +212,7 @@ export function useDiagram(options: Options) {
   const dirty = ready && snapshotKey(visible.draft) !== snapshotKey(visible.baseline);
   const invalid = dirty && !isSavable({ operationId: '00000000-0000-4000-8000-000000000000', expectedRevision: visible.revision, schemaVersion: SCHEMA_VERSION, snapshot: visible.draft });
   // 'stale': a confirmed restore whose result could not be loaded stays read-only until Reload latest succeeds (R6).
-  const editable = ready && !visible.suspended && visible.reload !== 'loading' && !visible.abandoned && !visible.preview && !visible.historyOperation && visible.status !== 'stale' && access === 'loaded' && (role === 'OWNER' || role === 'EDITOR');
+  const editable = ready && !visible.suspended && visible.reload !== 'loading' && !visible.abandoned && !visible.preview && !visible.historyOperation && visible.status !== 'stale' && visible.status !== 'moved' && access === 'loaded' && (role === 'OWNER' || role === 'EDITOR');
   const unsettled = ['saving', 'unknown', 'conflict', 'unconfirmed', 'stale'].includes(visible.status);
   const canSave = editable && dirty && !invalid && !visible.dragging && !unsettled;
   /** The live graph is server-confirmed and nothing about it is pending: the only state history may act from. */
@@ -372,7 +375,8 @@ export function useDiagram(options: Options) {
       const was = operation.state === 'unknown';
       if (code === 'UNAUTHORIZED' || code === 'PROJECT_NOT_FOUND') { accessFailure(code); return; }
       if ((code === 'FORBIDDEN' || code === 'ACCESS_UNAVAILABLE') && !was) { accessFailure(code); update({ historyOperation: null, outcome: 'refused' }); return; }
-      if (code === 'REVISION_CONFLICT') update({ historyOperation: null, status: 'conflict' });
+      if (code === 'LEGACY_READ_ONLY') update({ historyOperation: null, status: 'moved' });
+      else if (code === 'REVISION_CONFLICT') update({ historyOperation: null, status: 'conflict' });
       else if (code === 'VERSION_LIMIT_REACHED') { update({ historyOperation: null, outcome: 'limit' }); void loadHistory(); }
       else if (code === 'DIAGRAM_NOT_SAVED') update({ historyOperation: null, outcome: 'not-saved' });
       else if (code === 'VERSION_NOT_FOUND') { update({ historyOperation: null, preview: null, outcome: 'version-missing' }); void loadHistory(); }

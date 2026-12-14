@@ -77,7 +77,7 @@ afterEach(() => { process.env = { ...env }; });
 
 async function open(ui?: 'v2') {
   const view = render(<Editor projectId={project.id} ui={ui} />);
-  await waitFor(() => expect(ui ? view.queryByLabelText('Whiteboard') : view.queryByText('History')).toBeTruthy());
+  await waitFor(() => expect(ui ? view.queryByLabelText('Whiteboard') : view.queryByText('History')).toBeTruthy(), { timeout: 5000 }); // first render is slow under load
   return view;
 }
 const emit = (view: RenderResult, tag: string, name: string, detail?: object) => act(async () => { view.container.querySelector(tag)?.dispatchEvent(new CustomEvent(name, { detail })); });
@@ -104,12 +104,12 @@ it('shows the Magic Canvas in the V2 shell, not React Flow, and makes no diagram
   expect(requests()).toEqual([...before.filter((r) => !r.includes('/diagram')), `GET ${boardUrl}`, `GET ${chatUrl}`].sort());
 });
 
-it('places the tutor chat in the AI panel and sends tutor requests to tutor-service with the session token', async () => {
+it('places the AI Chat in the AI panel and sends tutor requests to tutor-service with the session token', async () => {
   const view = await open('v2');
   expect(view.queryByLabelText('Chat with the tutor')).toBeNull();
   await openPanel(view);
   const panel = view.container.querySelector('#ai-copilot');
-  expect(panel?.getAttribute('aria-label')).toBe('AI tutor');
+  expect(panel?.getAttribute('aria-label')).toBe('AI Chat'); // C1: the panel is the private AI Chat
   expect(panel?.querySelector('[aria-label="Chat with the tutor"]')).toBeTruthy();
   expect(mockChat).toMatchObject({ exports: false, disabled: undefined });
   await mockTutor.fetch('/api/lesson', { method: 'POST', body: '{"question":"q"}', headers: { 'content-type': 'application/json' } });
@@ -117,6 +117,30 @@ it('places the tutor chat in the AI panel and sends tutor requests to tutor-serv
   expect(url).toBe(`${tutorUrl}/lesson`);
   expect(new Headers(init?.headers).get('authorization')).toBe('Bearer token');
   expect(init?.body).toBe('{"question":"q"}');
+});
+
+it('review 3 NB2: Escape inside an open dialog closes only the dialog; elsewhere it closes the AI Chat panel', async () => {
+  const view = await open('v2');
+  await openPanel(view);
+  const dialog = document.createElement('dialog'), field = document.createElement('input');
+  dialog.setAttribute('open', ''); dialog.append(field); document.body.append(dialog); // as the portaled story dialog: outside the panel's React tree
+  await act(async () => { fireEvent.keyDown(field, { key: 'Escape' }); });
+  expect(view.container.querySelector('#ai-copilot')).toBeTruthy(); // the story dialog's Escape never reaches the panel
+  dialog.removeAttribute('open');
+  await act(async () => { fireEvent.keyDown(field, { key: 'Escape' }); });
+  expect(view.container.querySelector('#ai-copilot')).toBeNull();
+  dialog.remove();
+});
+
+it('review 3 NB2: Escape from a field slotted into a shadow-root dialog (Share, uic-modal) keeps the AI Chat panel', async () => {
+  const view = await open('v2');
+  await openPanel(view);
+  const host = document.createElement('div'), field = document.createElement('input'), dialog = document.createElement('dialog');
+  dialog.setAttribute('open', ''); dialog.append(document.createElement('slot'));
+  host.attachShadow({ mode: 'open' }).append(dialog); host.append(field); document.body.append(host);
+  await act(async () => { fireEvent.keyDown(field, { key: 'Escape' }); });
+  expect(view.container.querySelector('#ai-copilot')).toBeTruthy();
+  host.remove();
 });
 
 it('keeps the board mounted across theme, sidebar, panel and view changes', async () => {

@@ -3,7 +3,7 @@
 //   <Tutor endpoint="/api/tutor/lesson" fetch={authedFetch} />   (inside a [data-ui="v2"] element; fonts default to the V2 tokens)
 // The host owns the shell (projects, sharing, theme, settings) and passes `fetch` that signs requests to tutor-service.
 import { useEffect, useMemo, useRef } from "react";
-import type { Font, Store } from "@nx-learning/canvas-core";
+import { CanvasSession, type Font, type Store } from "@nx-learning/canvas-core";
 import { useSession } from "@nx-learning/canvas-react";
 import { tokens } from "@nx-learning/design-tokens";
 import Chat from "./Chat";
@@ -11,7 +11,8 @@ import { webExporter } from "./exporter";
 import { pauseSpeech, speak, webStore } from "./platform";
 import Whiteboard from "./Whiteboard";
 
-export type TutorOptions = { endpoint?: string; referenceUrl?: string; speechUrl?: string; storeKey?: string; store?: Store; fetch?: typeof fetch; voice?: boolean; fonts?: Partial<Record<Font, string>>; exports?: boolean };
+// document: keep the canvas as one canonical document (CanvasSession, V2.03C-U2); off by default: today's Session
+export type TutorOptions = { endpoint?: string; referenceUrl?: string; speechUrl?: string; storeKey?: string; store?: Store; fetch?: typeof fetch; voice?: boolean; fonts?: Partial<Record<Font, string>>; exports?: boolean; document?: boolean };
 type Props = TutorOptions & { transcribeUrl?: string; className?: string };
 // V2 fonts from the tokens (the host loads their files), the rest built into macOS, Windows, iOS and Android, with fallbacks
 const SYSTEM_FONTS = {
@@ -32,10 +33,10 @@ const SYSTEM_FONTS = {
  * exports: false leaves the exporter out, so export requests are answered "not available yet".
  * store: where the board and memory are kept (default: this browser); a host may keep the board on its server.
  */
-export function useTutor({ endpoint = "/api/lesson", referenceUrl, speechUrl = "/api/speech", storeKey = "tutor", store = webStore, fetch: send = fetch, voice = false, fonts: given = {}, exports = true }: TutorOptions = {}) {
+export function useTutor({ endpoint = "/api/lesson", referenceUrl, speechUrl = "/api/speech", storeKey = "tutor", store = webStore, fetch: send = fetch, voice = false, fonts: given = {}, exports = true, document: canvas = false }: TutorOptions = {}) {
   const fonts: Record<Font, string> = useMemo(() => ({ ...SYSTEM_FONTS, ...given }), [JSON.stringify(given)]);
   const voiceRef = useRef(false);
-  const session = useSession(() => ({ endpoint, answer: endpoint.replace(/[^/]*$/, "answer"), reference: referenceUrl, storeKey, store, fetch: send, speak: (t) => (voiceRef.current ? speak(t) : undefined), pauseSpeech, exporter: exports ? webExporter(fonts, speechUrl, send) : undefined }));
+  const session = useSession(() => ({ endpoint, answer: endpoint.replace(/[^/]*$/, "answer"), reference: referenceUrl, storeKey, store, fetch: send, speak: (t) => (voiceRef.current ? speak(t) : undefined), pauseSpeech, exporter: exports ? webExporter(fonts, speechUrl, send) : undefined }), canvas ? CanvasSession : undefined);
   useEffect(() => { voiceRef.current = voice; if (!voice && typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); }, [voice]);
   return { session, fonts };
 }
@@ -221,6 +222,21 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 .tutor .tutor-play:hover:not(:disabled) { background: var(--accent-hover); }
 .tutor-doc { display: inline-block; padding: 4px 10px; border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-default); font-style: normal; font-size: 12px; }
 .tutor-asks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tutor-new-story { align-self: flex-start; margin-top: 8px; }
+.tutor-story { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--border-default); border-radius: var(--radius-panel); background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 8px 32px rgba(23,36,84,.16); }
+.tutor-story::backdrop { background: rgba(10,15,30,.4); }
+.tutor-story form { display: grid; gap: 12px; padding: 20px; border-top: 0; }
+.tutor-story h2 { margin: 0; font-size: 18px; line-height: 26px; }
+.tutor-story label, .tutor-story fieldset { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.tutor-story fieldset { margin: 0; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); }
+.tutor-story legend { padding: 0 4px; }
+.tutor-story .tutor-switch { font-weight: 400; }
+.tutor-story textarea, .tutor-story select { width: 100%; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: 400 14px/20px var(--font-sans), system-ui, sans-serif; resize: vertical; }
+.tutor-story textarea[readonly] { background: var(--bg-base); color: var(--text-muted); }
+.tutor-story-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tutor-story-pic { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tutor-story-pic img { width: 64px; height: 64px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border-default); }
+.tutor-story footer { display: flex; justify-content: flex-end; gap: 8px; }
 .tutor-asks button { min-height: 28px; padding: 0 10px; border-radius: 99px; font-size: 12px; }
 .tutor-file { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 10px; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
 .tutor-file video, .tutor-file img { display: block; width: 100%; max-height: 220px; margin: 0; object-fit: contain; background: var(--bg-base); border-radius: var(--radius-md); }

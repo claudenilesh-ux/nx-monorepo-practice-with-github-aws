@@ -21,8 +21,7 @@ async function realSession(store = memoryStore()) {
   const fetch = (async () => new Response(lines(LESSONS[next++ % LESSONS.length]))) as unknown as typeof globalThis.fetch;
   const session = new Session({ endpoint: '/api/lesson', store, fetch, speak: () => Promise.resolve() });
   for (const question of ['How does a page load?', 'Types of machine learning', 'SQL or NoSQL?', 'Make a video']) {
-    await session.ask(question);
-    await session.ask('draw it');
+    await session.createStory({ brief: question }); // C1: a story is created explicitly; chat never draws
   }
   const els = session.scene().els;
   session.edit([...els.slice(1), { ...els[1], id: 'mine1', x: els[1].x + 400 }]);

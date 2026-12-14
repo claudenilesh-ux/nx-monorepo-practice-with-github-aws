@@ -1,0 +1,158 @@
+/* C2b Creator Studio (UI-15 V01). Existing V2 tokens only; every rule is under .v2-workspace. The layout follows the
+   Studio's own width (container queries), so it adapts to the AI and History panels as well as to the viewport:
+   wide = storyboard | preview + timeline | inspector; medium = preview, timeline, storyboard row, inspector row;
+   narrow = preview, timeline, Scenes and Inspector sheets. */
+.v2-workspace .project-canvas-wrap:has(.v2-studio) { background: transparent; }
+.v2-workspace .v2-studio { position: absolute; inset: 0; container: studio / inline-size; }
+.v2-workspace .v2-studio-in {
+  position: absolute; inset: 0; display: grid; gap: var(--shell-gap); padding: var(--edit-top) var(--inset) var(--inset);
+  grid-template-columns: 232px minmax(0, 1fr) 296px; grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas: "scenes preview inspector" "scenes timeline inspector" "drawers drawers drawers";
+}
+.v2-workspace .v2-studio-card { min-width: 0; min-height: 0; background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
+.v2-workspace .v2-studio-h { margin: 0; font-size: var(--font-size-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.v2-workspace .v2-studio-h span { margin-left: var(--space-2); }
+.v2-workspace .v2-studio-note, .v2-workspace .v2-studio-line { margin: var(--space-2) 0; color: var(--text-muted); font-size: var(--font-size-xs); }
+.v2-workspace .v2-studio button:focus-visible, .v2-workspace .v2-studio-stage:focus-visible, .v2-workspace .v2-studio a:focus-visible,
+.v2-workspace .v2-studio input:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
+
+/* Header: the story selector beside the project name, Export among the actions */
+.v2-workspace .v2-studio-story { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
+.v2-workspace .v2-studio-story select { min-height: 28px; min-width: 0; max-width: 220px; padding: 0 var(--space-2); font: inherit; font-weight: 700; color: var(--text-primary); text-overflow: ellipsis; }
+.v2-workspace .v2-studio-count { flex-shrink: 100; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
+/* a narrow title row (sidebar and AI Chat open): the count gives way first, the selector truncates, the save status clips; nothing overlaps */
+.v2-workspace .v2-subtitle:has(.v2-studio-story) .save-feedback { min-width: 0; overflow: hidden; }
+.v2-workspace .v2-studio-export-toggle:disabled { opacity: .45; cursor: default; }
+
+/* Header slots the editor gives the Studio: empty, they take no room; filled, their button is the header's own child */
+.v2-workspace .v2-studio-slot:empty { display: none; }
+.v2-workspace .v2-studio-slot { display: contents; }
+.v2-workspace .v2-subtitle .v2-studio-slot:not(:empty) ~ .v2-workspace-label { display: none; }
+@media (max-width: 767px) {
+  .v2-workspace .workspace-actions:has(.v2-studio-slot:not(:empty)) > *, .v2-workspace .workspace-actions .v2-studio-slot > * { flex: 1; max-width: none; }
+}
+
+/* Storyboard */
+.v2-workspace .v2-studio-scenes { grid-area: scenes; display: flex; flex-direction: column; }
+.v2-workspace .v2-studio-scenes > .v2-studio-h { padding: var(--space-3) var(--space-3) var(--space-2); }
+.v2-workspace .v2-studio-scene-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0 var(--space-3) var(--space-3); overflow: auto; list-style: none; }
+.v2-workspace .v2-studio-scene { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--space-2); align-items: center; width: 100%; padding: 6px; text-align: left;
+  border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: inherit; cursor: pointer; }
+.v2-workspace .v2-studio-scene:hover { background: var(--bg-hover); }
+.v2-workspace .v2-studio-scene[aria-current="true"] { border-color: var(--accent-primary); box-shadow: 0 0 0 1px var(--accent-primary) inset; background: var(--bg-hover); }
+.v2-workspace .v2-studio-scene b { display: block; overflow: hidden; font-size: 13px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.v2-workspace .v2-studio-scene small { color: var(--text-muted); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.v2-workspace .v2-studio-thumb { display: block; width: 76px; height: auto; max-height: 60px; object-fit: contain; border: var(--border-width) solid var(--border-default); border-radius: 5px; background: var(--bg-base); }
+
+/* Preview */
+.v2-workspace .v2-studio-preview { grid-area: preview; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.v2-workspace .v2-studio-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--border-default); }
+.v2-workspace .v2-studio-seg { display: inline-flex; padding: 2px; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-base); }
+.v2-workspace .v2-studio-seg button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.v2-workspace .v2-studio-seg button[aria-pressed="true"] { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
+.v2-workspace .v2-studio-seg button:disabled { opacity: .45; cursor: default; }
+.v2-workspace .v2-studio-stage { flex: 1; min-height: 0; display: grid; place-items: center; background: var(--bg-hover); }
+.v2-workspace .v2-studio-stage canvas { display: block; border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / 14%); }
+.v2-workspace .v2-studio-canvas { position: relative; flex: 1; min-height: 0; }
+.v2-workspace .v2-studio-canvas[hidden] { display: none; }
+.v2-workspace .v2-studio-canvas > .v2-canvas-board { position: absolute; inset: 0; padding: 0; background: transparent; }
+.v2-workspace .v2-studio .tutor-dock { top: 12px; }
+.v2-workspace .v2-studio .v2-board-card { position: absolute; top: calc(var(--control-height) + var(--space-5)); left: var(--space-3); right: var(--space-3); z-index: 3; }
+.v2-workspace .v2-studio-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--space-2); padding: var(--space-5); text-align: center; background: var(--bg-hover); }
+.v2-workspace .v2-studio-empty h2 { margin: 0; font-size: var(--font-size-lg); }
+.v2-workspace .v2-studio-empty p { max-width: 42ch; margin: 0; color: var(--text-muted); }
+
+/* Timeline */
+.v2-workspace .v2-studio-timeline { grid-area: timeline; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+.v2-workspace .v2-studio-play { display: grid; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--accent-primary); color: var(--text-on-accent); cursor: pointer; }
+.v2-workspace .v2-studio-play:disabled { opacity: .45; cursor: default; }
+.v2-workspace .v2-studio-time { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v2-workspace .v2-studio-track { position: relative; display: flex; gap: 3px; height: 34px; }
+.v2-workspace .v2-studio-track span { flex-basis: 0; min-width: 0; padding: 2px 2px; overflow: hidden; text-align: center; border: var(--border-width) solid var(--border-default); border-radius: 5px; background: var(--bg-hover); color: var(--text-muted); font-size: 11px; text-overflow: clip; white-space: nowrap; }
+.v2-workspace .v2-studio-track span.is-current { border-color: var(--accent-primary); background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-surface)); color: var(--text-primary); font-weight: 600; }
+.v2-workspace .v2-studio-track input[type="range"] { position: absolute; inset: -6px 0; width: 100%; height: auto; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.v2-workspace .v2-studio-track:has(input:focus-visible) { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 3px; border-radius: 5px; }
+.v2-workspace .v2-studio-head { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-primary); pointer-events: none; }
+.v2-workspace .v2-studio-head::before { content: ""; position: absolute; top: -4px; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-primary); }
+.v2-workspace .v2-studio-cc { min-height: 32px; padding: 0 var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
+.v2-workspace .v2-studio-cc[aria-pressed="true"] { color: var(--text-primary); border-color: var(--control-border); }
+.v2-workspace .v2-studio-timeline .v2-canvas-rehearse { position: static; min-height: 32px; }
+
+/* Inspector */
+.v2-workspace .v2-studio-inspector { grid-area: inspector; display: flex; flex-direction: column; overflow: auto; padding: var(--space-3); }
+.v2-workspace .v2-studio-insp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.v2-workspace .v2-studio-open { display: none; }
+.v2-workspace .v2-studio-sel { display: grid; margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-hover); font-size: 13px; }
+.v2-workspace .v2-studio-sel span { color: var(--text-muted); font-size: var(--font-size-xs); }
+.v2-workspace .v2-studio-insp-body { display: flex; flex: 1; flex-direction: column; }
+.v2-workspace .v2-studio-line { margin-top: auto; padding-top: var(--space-3); }
+.v2-workspace .v2-studio-props.tutor { position: static; display: block; padding: 0; background: transparent; }
+.v2-workspace .v2-studio-props .tutor-props { position: static; width: auto; max-height: none; padding: 0; overflow: visible; border: 0; box-shadow: none; background: transparent; }
+
+/* Sheets and export dialog */
+.v2-workspace .v2-studio-drawers { grid-area: drawers; display: none; gap: var(--shell-gap); }
+.v2-workspace .v2-studio-drawers button { flex: 1; min-height: var(--touch-target, 44px); }
+.v2-workspace .v2-studio-sheet { position: absolute; z-index: 6; inset: auto var(--inset) var(--inset); width: auto; max-width: none; max-height: 70%; margin: 0; padding: var(--space-3); overflow: auto; color: var(--text-primary);
+  background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: 0 -8px 32px rgb(0 0 0 / 18%); }
+.v2-workspace .v2-studio-sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+/* the sheet always lists scenes in a column, whatever the width (a dialog sizes to its content) */
+.v2-workspace .v2-studio-in .v2-studio-sheet .v2-studio-scene-list { flex-direction: column; overflow-x: hidden; padding: 0; }
+.v2-workspace .v2-studio-in .v2-studio-sheet .v2-studio-scene-list li { width: auto; }
+.v2-workspace .v2-studio-export { width: min(440px, calc(100% - 2 * var(--space-4))); padding: var(--space-5); color: var(--text-primary); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
+.v2-workspace .v2-studio-export::backdrop { background: var(--bg-overlay); }
+.v2-workspace .v2-studio-export h2 { margin: 0; font-size: var(--font-size-lg); }
+.v2-workspace .v2-studio-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-3) 0; }
+.v2-workspace .v2-studio-field select { min-width: 88px; padding: 0 var(--space-2); font: inherit; }
+.v2-workspace .v2-studio-progress { display: grid; gap: var(--space-2); min-height: 24px; margin: var(--space-3) 0; color: var(--text-muted); font-size: var(--font-size-xs); }
+.v2-workspace .v2-studio-progress progress { width: 100%; height: 6px; accent-color: var(--accent-primary); }
+.v2-workspace .v2-studio-export .v2-board-actions { justify-content: flex-end; }
+.v2-workspace .v2-studio-export a.v2-board-action { display: inline-flex; align-items: center; text-decoration: none; }
+.v2-workspace .v2-board-action:disabled { opacity: .45; cursor: default; }
+
+@container studio (max-width: 879px) {
+  .v2-workspace .v2-studio-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto auto; grid-template-areas: "preview" "timeline" "scenes" "inspector" "drawers"; }
+  .v2-workspace .v2-studio-scenes > .v2-studio-h { display: none; }
+  .v2-workspace .v2-studio-in .v2-studio-scene-list { flex-direction: row; overflow-x: auto; padding: var(--space-2); }
+  .v2-workspace .v2-studio-in .v2-studio-scene-list li { flex: none; width: 168px; }
+  .v2-workspace .v2-studio-inspector { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding: var(--space-2) var(--space-3); overflow: hidden; }
+  .v2-workspace .v2-studio-insp-row { order: 0; }
+  .v2-workspace .v2-studio-inspector .v2-studio-sel { flex: 1; margin: 0; padding: var(--space-1) var(--space-2); }
+  .v2-workspace .v2-studio-inspector .v2-studio-insp-body { display: none; }
+  .v2-workspace .v2-studio-open { display: inline-flex; align-items: center; order: 2; }
+}
+@container studio (max-width: 599px) {
+  .v2-workspace .v2-studio-in { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "preview" "timeline" "drawers"; }
+  .v2-workspace .v2-studio-scenes, .v2-workspace .v2-studio-inspector { display: none; }
+  .v2-workspace .v2-studio-drawers { display: flex; }
+  .v2-workspace .v2-studio-timeline { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "play track cc" "time time time"; row-gap: var(--space-1); }
+  .v2-workspace .v2-studio-play { grid-area: play; width: var(--touch-target, 44px); height: var(--touch-target, 44px); }
+  .v2-workspace .v2-studio-track { grid-area: track; }
+  .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
+  .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
+  .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { display: none; }
+  .v2-workspace .v2-studio-bar .v2-studio-seg button { min-height: var(--touch-target, 44px); }
+}
+/* Short screens (a phone held sideways): stacked rows would leave the preview no height, so the preview takes the left
+   column and the compact timeline and the Scenes/Inspector sheet buttons sit beside it. */
+@media (max-height: 560px) {
+  @container studio (max-width: 879px) {
+    .v2-workspace .v2-studio-in { grid-template-columns: minmax(0, 1fr) minmax(240px, 36%); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "preview timeline" "preview drawers"; }
+    .v2-workspace .v2-studio-scenes, .v2-workspace .v2-studio-inspector { display: none; }
+    .v2-workspace .v2-studio-drawers { display: flex; }
+    .v2-workspace .v2-studio-timeline { align-self: end; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "play track cc" "time time time"; row-gap: var(--space-1); }
+    .v2-workspace .v2-studio-play { grid-area: play; width: var(--touch-target, 44px); height: var(--touch-target, 44px); }
+    .v2-workspace .v2-studio-track { grid-area: track; }
+    .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
+    .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
+    .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { display: none; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-workspace .v2-studio * { transition: none !important; scroll-behavior: auto !important; }
+}
+/* Phones: the header story selector and every segment button keep a 44 px touch target. */
+@media (max-width: 767px) {
+  .v2-workspace .v2-studio-story select { min-height: var(--touch-target, 44px); }
+  .v2-workspace .v2-studio-seg button { min-width: var(--touch-target, 44px); }
+  .v2-workspace .v2-studio-export .v2-studio-seg button, .v2-workspace .v2-studio-export select, .v2-workspace .v2-studio-open { min-height: var(--touch-target, 44px); }
+}

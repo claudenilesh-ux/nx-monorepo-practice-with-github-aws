@@ -1,15 +1,15 @@
-// Chat session self-check with a fake AI stream: a lesson is drawn, a stated preference and the review are remembered
-// and sent with the next question, a follow-up edit replaces the board in place, and everything survives a reload.
+// Chat session self-check with a fake AI stream: Create visual story draws a story and sends only its allowed fields
+// (C1 S2), a chat question is answered privately and never draws (C1 D-6), and everything survives a reload.
 // Run: npm run check
 import assert from "node:assert/strict";
-import { DRAW_IT, Session, blocks, keyLine, repairLine } from "./session";
+import { PICTURE_NOTE, Session, answerSource, blocks, keyLine, repairLine, storyBody } from "./session";
 import { learn, promptNotes, remember, EMPTY } from "./memory";
 
 test('session checks', async () => {
   const lines = (...objs: unknown[]) => objs.map((o) => JSON.stringify(o)).join("\n");
-  const replies: string[] = [], sent: Record<string, unknown>[] = [];
-  const fakeFetch = (async (_url: string, init: { body: string }) => {
-    sent.push(JSON.parse(init.body));
+  const replies: string[] = [], sent: Record<string, unknown>[] = [], urls: string[] = [];
+  const fakeFetch = (async (url: string, init: { body: string }) => {
+    sent.push(JSON.parse(init.body)); urls.push(url);
     const text = replies.shift()!, bytes = new TextEncoder().encode(text);
     // two chunks split mid-line, like a real stream
     return new Response(new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, 40)); c.enqueue(bytes.slice(40)); c.close(); } }));
@@ -17,18 +17,22 @@ test('session checks', async () => {
   const saved = new Map<string, string>(), store = { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) };
   const spoken: string[] = [], quiet = (t: string) => (spoken.push(t), Promise.resolve()); // "spoken" instantly, so the check does not wait reading time
 
-  const s = new Session({ endpoint: "/api/lesson", store, fetch: fakeFetch, speak: quiet });
+  const s = new Session({ endpoint: "/api/lesson", answer: "/api/answer", store, fetch: fakeFetch, speak: quiet });
+  s.memory = { ...s.memory, prefs: ["Keep lessons short"] }; // private memory: never part of a story request
   replies.push(lines(
-    { remember: "Keep lessons short" },
+    { remember: "Keep lessons short" }, // an old model line: ignored, a story stores no preference
     { board: { style: "whiteboard", title: "Kafka", subtitle: "A post office" } },
     { say: "The producer writes.", add: [{ id: "producer", type: "box", at: 0, title: "Producer" }] },
     { say: "The broker stores.", add: [{ id: "broker", type: "box", at: 1, title: "Broker" }, { type: "link", from: "producer", to: "broker", label: "publish" }] },
   ));
-  await s.ask("What is Kafka?");
+  await s.createStory({ brief: "What is Kafka?" });
   assert.equal(s.busy, false);
-  assert.deepEqual(s.messages.map((m) => m.role), ["user", "note", "tutor"], "question, learned note, reply: the layout plan and review stay out of the chat");
-  assert.equal(s.messages[2].title, "Kafka");
-  assert.equal(s.messages[2].text, "The producer writes.\n\nThe broker stores."); // one paragraph per step
+  assert.deepEqual(urls, ["/api/lesson"]);
+  assert.deepEqual(sent[0], { purpose: "story", question: "What is Kafka?" }, "S2: exactly the allowed fields, no history, prefs, notes, design or board");
+  assert.deepEqual(s.messages.map((m) => m.role), ["user", "tutor"], "request and reply: the layout plan and review stay out of the chat");
+  assert.equal(s.messages[1].title, "Kafka");
+  assert.equal(s.messages[1].text, "The producer writes.\n\nThe broker stores."); // one paragraph per step
+  s.messages.unshift({ role: "user", text: "keeps the indexes the checks below use" });
   // a reply shows as blocks: paragraphs, and "## " headings where a new page starts; an old one-line reply stays one paragraph
   assert.deepEqual(blocks("One.\n\n## Page two\n\nTwo.\n\n\nThree."), [{ head: false, text: "One." }, { head: true, text: "Page two" }, { head: false, text: "Two." }, { head: false, text: "Three." }]);
   assert.deepEqual(blocks("A. B."), [{ head: false, text: "A. B." }]);
@@ -41,18 +45,9 @@ test('session checks', async () => {
   assert.deepEqual(repairLine('{"say":"a } in words ]","add":[]}}'), { say: "a } in words ]", add: [] }, "brackets inside words are words; an extra closer at the end goes");
   assert.equal(repairLine('{"say":"cut off'), undefined, "a line cut mid-string stays lost");
   assert.deepEqual(s.memory.prefs, ["Keep lessons short"]);
-  assert.ok(s.messages[2].ready && s.messages[2].asks?.includes("Fill the empty slots"), "a new lesson is a preview: ready to play, with changes to offer");
+  assert.ok(s.messages[2].ready && !s.messages[2].asks, "a new story is a preview, ready to play; no chat-made changes are offered (C3)");
   assert.equal(spoken.length, 0, "the preview is silent; words are said on Play");
-  // the chat answers first: the lesson is prepared out of sight, and drawn only when the learner asks for it
-  assert.equal(s.scene().pages.length, 0, "a new lesson is not drawn before the learner asks");
-  assert.ok(s.held(s.messages[2].lesson), "the reply knows its prepared lesson");
-  for (const w of ["draw it", "Yes, show me the visuals on the board", "draw it please"]) assert.ok(DRAW_IT.test(w), w);
-  for (const w of ["draw a cat", "show how DNS works", "draw the water cycle"]) assert.ok(!DRAW_IT.test(w), `a new question: ${w}`);
-  const calls = sent.length;
-  await s.ask("draw it");
-  assert.ok(!s.held(s.messages[2].lesson) && s.scene().pages.length === 1, "\"draw it\" draws the prepared lesson");
-  assert.equal(sent.length, calls, "without asking the AI");
-  s.messages.splice(-2); // keep the message order the checks below expect
+  assert.ok(!s.held(s.messages[2].lesson) && s.scene().pages.length === 1, "asked for explicitly, a story is drawn at once, never held");
   assert.ok(s.scene().els.some((e) => e.type === "text" && e.text === "The broker stores."), "a missing footer is drawn from the last sentence");
   assert.notEqual(s.latestLesson!.steps.at(-1) && (s.latestLesson!.steps.at(-1) as { say: string }).say, "The broker stores.", "the footer step does not repeat the sentence");
   assert.ok(!s.memory.notes.some((n) => n.kind === "no-footer"), "so the review has nothing to say about it");
@@ -62,18 +57,27 @@ test('session checks', async () => {
   assert.ok(scene.els.some((e) => e.type === "text" && e.text === "Producer") && scene.els.some((e) => e.type === "arrow"));
   assert.deepEqual(scene.focus, scene.pages[0]);
 
-  // the next question carries preferences, notes and the board; a follow-up with keep edits the same board
-  replies.push(lines(
-    { board: { style: "whiteboard", title: "Kafka v2", subtitle: "A post office" }, keep: ["producer", "broker"] },
-    { say: "Add a consumer.", add: [{ id: "consumer", type: "box", at: 2, title: "Consumer" }, { type: "footer", text: "Storage and reading are apart." }] },
-  ));
+  // D-6: a chat question is answered privately (/answer) and never draws, stages or changes the canvas
+  const drawn = JSON.stringify(s.scene()), lessonCalls = urls.filter((u) => u === "/api/lesson").length;
+  replies.push(lines({ h: "Adding a consumer" }, { p: "A consumer reads from the broker." }));
   await s.ask("Add a consumer");
-  assert.deepEqual(sent[1].prefs, ["Keep lessons short"]);
-  assert.ok((sent[1].notes as string[]).some((n) => n.includes("slots")));
-  assert.equal((sent[1].board as unknown[]).length, 3, "current board items go along for edits");
-  assert.equal(s.scene().pages.length, 1, "edit replaces the board in place");
-  assert.ok(s.scene().els.some((e) => e.text === "Consumer") && s.scene().els.some((e) => e.text === "Producer"));
-  assert.equal(s.messages.at(-1)!.role, "tutor", "no review note in the chat");
+  assert.equal(urls.at(-1), "/api/answer");
+  assert.equal(urls.filter((u) => u === "/api/lesson").length, lessonCalls, "no /lesson call from the chat");
+  assert.equal(JSON.stringify(s.scene()), drawn, "the canvas is unchanged");
+  assert.deepEqual(sent.at(-1)!.prefs, ["Keep lessons short"], "the private answer may use private preferences");
+  assert.ok(!("board" in sent.at(-1)!), "but never the board");
+  assert.deepEqual(s.messages.at(-1)!.parts?.map((p) => p.kind), ["h", "p"]);
+  assert.equal(answerSource(s.messages.at(-1)!), "## Adding a consumer\n\nA consumer reads from the broker.", "the source a story would take is the answer as plain text");
+  // Q2: a picture in the chat is not sent anywhere; it is pointed to Create visual story
+  const calls = urls.length;
+  await s.ask("What is this?", "data:image/png;base64,AAAA");
+  assert.equal(urls.length, calls, "no request for a chat picture");
+  assert.equal(s.messages.at(-1)!.text, PICTURE_NOTE);
+  s.messages.splice(-4); // keep the message order the checks below expect
+  // the story body builder: style and picture only when chosen, the source clipped to what the dialog previews
+  assert.deepEqual(storyBody({ brief: " Bees ", style: "creative", source: "x".repeat(5000), shape: "portrait" }), { purpose: "story", question: "Bees", source: "x".repeat(4000), creative: true });
+  assert.deepEqual(storyBody({ brief: "Bees", style: "mindmap", image: "data:image/png;base64,AAAA" }, true), { purpose: "story", question: "Bees", image: "data:image/png;base64,AAAA", style: "mindmap", rehearse: true });
+  assert.deepEqual(storyBody({ brief: "Bees", style: "not-a-style" }), { purpose: "story", question: "Bees" });
 
   // a new topic goes below, and below the learner's own drawing too (it never lands on top of their shapes);
   // errors and empty answers are reported, not drawn
@@ -81,35 +85,30 @@ test('session checks', async () => {
   const { text: _t, ...shape } = s.scene().els[0];
   s.edit([...s.scene().els, { ...shape, id: "doodle", type: "rect", x: 0, y: doodleY, w: 300, h: 200 }]);
   replies.push(lines({ board: { style: "mindmap", title: "Trees" } }, { say: "A root.", add: [{ id: "root", type: "box", at: 0, title: "Root" }] }));
-  await s.ask("What is a tree?");
-  s.draw(); // the learner asks for the drawing
+  await s.createStory({ brief: "What is a tree?" });
   assert.equal(s.scene().pages.length, 2);
   assert.ok(s.scene().pages[1].y > s.scene().pages[0].y, "new lesson goes below");
   assert.ok(s.scene().pages[1].y >= doodleY + 200, "and below the learner's own shapes");
   replies.push(lines({ error: "Too many questions right now. Try again shortly." }));
-  await s.ask("Again");
+  await s.createStory({ brief: "Again" });
   assert.equal(s.messages.at(-1)!.text, "Too many questions right now. Try again shortly.");
   assert.equal(s.messages.at(-1)!.error, true);
 
   // a picture model that skips the header line still gets a board, titled by the question
   replies.push(lines({ say: "I see three boxes.", add: [{ id: "sensor", type: "box", at: 0, title: "Sensor" }] }));
-  await s.ask("My IoT notes", "data:image/png;base64,AAAA");
-  s.draw(); // the learner asks for the drawing
+  await s.createStory({ brief: "My IoT notes", image: "data:image/png;base64,AAAA" });
   assert.equal(s.scene().pages.length, 3);
   assert.equal(s.messages.findLast((m) => m.role === "tutor")!.title, "My IoT notes");
   assert.equal(sent.at(-1)!.image, "data:image/png;base64,AAAA");
 
-  // the learner's own material: sent as source, named in the chat; a lesson that rewords it is noted for next time
+  // a source: sent as previewed; a story that rewords it is noted for next time
   replies.push(lines({ board: { style: "roadmap", title: "Bread" } }, { say: "Mix.", add: [{ id: "mix", type: "box", at: 0, title: "Combine flour", sub: "Stir it" }] }));
-  await s.ask("", undefined, { name: "bread.pdf", text: "Mix flour and water. Knead the dough. Bake it." });
-  s.draw();
+  await s.createStory({ brief: "", source: "Mix flour and water. Knead the dough. Bake it." });
   assert.equal(sent.at(-1)!.source, "Mix flour and water. Knead the dough. Bake it.");
-  assert.equal(s.messages.findLast((m) => m.role === "user")!.doc, "📄 bread.pdf · 9 words");
   assert.ok(s.memory.notes.some((n) => n.kind === "off-source"), "reworded material is noted");
   replies.push(lines({ board: { style: "roadmap", title: "Bread" } }, { say: "Knead.", add: [{ id: "knead", type: "box", at: 0, title: "Knead", sub: "the dough" }, { type: "footer", text: "Mix, knead, bake." }] }));
   const notes = s.memory.notes.find((n) => n.kind === "off-source")!.seen;
-  await s.ask("", undefined, { name: "bread.pdf", text: "Mix flour and water. Knead the dough. Bake it." });
-  s.draw();
+  await s.createStory({ brief: "", source: "Mix flour and water. Knead the dough. Bake it." });
   assert.equal(s.memory.notes.find((n) => n.kind === "off-source")!.seen, notes, "a lesson in the material's words is not");
 
   // the learner's edits sit on top of the AI drawing: change, add, delete, reorder; they survive a reload
@@ -169,7 +168,7 @@ test('session checks', async () => {
     const four = [0, 1, 2, 3].map((i) => ({ say: `Step ${i} explains part ${i}.`, add: [{ id: `b${i}`, type: "box", at: i, title: `Part ${i}` }] }));
     const run = async (...tail: unknown[]) => {
       const body = lines({ board: { style: "whiteboard", title: "W" } }, ...four, ...tail), x = new Session({ endpoint: "/x", fetch: (async () => new Response(body)) as unknown as typeof fetch, speak: quiet });
-      await x.ask("q"); x.draw();
+      await x.createStory({ brief: "q" });
       return { texts: x.scene().els.filter((e) => e.type === "text").map((e) => e.text), review: x.messages.at(-1)!.text };
     };
     const a = await run({ type: "footer", text: "Parts work together." });
@@ -178,16 +177,16 @@ test('session checks', async () => {
     assert.ok(b.texts.includes("Part 4") && b.texts.includes("Step 3 explains part 3."), "a bare last item still ends on the key idea");
     console.log("bare lines: ok");
   }
-  // "Draw it on the board" on a Creative video (one scene per page) plays it scene by scene, aloud; shown on page 1
-  // alone it sat on its first scene (seen on the phone)
+  // a lesson held by an older version: "Draw it on the board" on a Creative video (one scene per page) plays it scene by
+  // scene, aloud; shown on page 1 alone it sat on its first scene (seen on the phone)
   {
     const scene = (i: number) => ({ say: `Scene ${i} says it.`, add: [{ id: `s${i}`, type: "scene", at: 0, kicker: "Step", head: `Scene ${i}`, green: "Scene", bg: "mint", widget: { kind: "words", words: ["one", "two"] } }] });
     const body = lines({ board: { style: "creative", title: "Video" } }, scene(1), scene(2), scene(3)), said: string[] = [];
     const x = new Session({ endpoint: "/x", fetch: (async () => new Response(body)) as unknown as typeof fetch, speak: (t) => (said.push(t), Promise.resolve()) });
-    await x.ask("q");
-    assert.ok(x.held(x.messages.at(-1)!.lesson) && said.length === 0, "a video is prepared silently");
-    x.draw();
-    assert.ok(x.busy, "drawing a video plays it");
+    await x.createStory({ brief: "q", style: "creative" });
+    assert.ok(!x.held(x.messages.at(-1)!.lesson) && said.length === 0, "a video story is drawn silently, never held");
+    x.replay([]);
+    assert.ok(x.busy, "Play story plays it");
     while (x.busy) await new Promise((r) => setTimeout(r, 50));
     assert.ok(["Scene 1 says it.", "Scene 2 says it.", "Scene 3 says it."].every((t) => said.includes(t)), `every scene is told: ${said.join(" | ")}`);
     console.log("draw plays a video: ok");
@@ -203,7 +202,7 @@ test('session checks', async () => {
       speak: (t) => (said.push(t), Promise.resolve()), pauseSpeech: (on) => void speech.push(on),
       exporter: async (lesson) => (made.push(lesson.title), { text: "Done." }),
     });
-    await x.ask("q1"); await x.ask("q2");
+    await x.createStory({ brief: "q1" }); await x.createStory({ brief: "q2" });
     assert.deepEqual(x.lessons.map((l) => l.title), ["First", "Second"]);
     said.length = 0;
     await x.replay();

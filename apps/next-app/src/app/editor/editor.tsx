@@ -20,6 +20,8 @@ import ShareDialog from './share-dialog';
 import WorkspaceShell, { ACCOUNT_APPEARANCE } from '../ui-v2/workspace-shell';
 import TutorWorkspace, { pruneBoards } from '../ui-v2/tutor-workspace';
 import { BoardApi } from '../ui-v2/board-api';
+import { CanvasApi } from '../ui-v2/canvas-api';
+import CanvasWorkspace from '../ui-v2/canvas-workspace';
 import type { BoardState } from '../ui-v2/board-sync';
 import './access-state.css';
 import './diagram-persistence.css';
@@ -103,10 +105,16 @@ const keepFocus = () => requestAnimationFrame(() => {
 export default function Editor({
   projectId = null,
   ui,
+  canvas,
+  authoring = false,
 }: {
   projectId?: string | null;
   /** Presentation only: the V2 workspace around the same editor, under /ui-v2/editor. */
   ui?: "v2";
+  /** V2.03C-U5 (`ARCHLOOM_CANVAS_DOCUMENT`): the one canvas on the project's CanvasDocument. */
+  canvas?: boolean;
+  /** C1 Q4 (`ARCHLOOM_AUTHORING_TOOLS`): the internal authoring tools on the V2 canvas; off: the creator Studio set. */
+  authoring?: boolean;
 }) {
   const base = ui ? "/ui-v2/editor" : "/editor";
   const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
@@ -126,8 +134,13 @@ export default function Editor({
   const [componentsFailed, setComponentsFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [storyPending, setStoryPending] = useState(false); // C1: header New story, opened in the AI Chat panel
   // V2: the open AI panel's body, where the tutor chat is placed
   const [tutorPanel, setTutorPanel] = useState<HTMLDivElement | null>(null);
+  // C2b: where the Creator Studio puts its story selector (title), History (first action) and Export (before AI)
+  const [studioTitle, setStudioTitle] = useState<HTMLSpanElement | null>(null);
+  const [studioStart, setStudioStart] = useState<HTMLSpanElement | null>(null);
+  const [studioEnd, setStudioEnd] = useState<HTMLSpanElement | null>(null);
   const [narrowWorkspace, setNarrowWorkspace] = useState(false);
   const copilotToggle = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -176,9 +189,13 @@ export default function Editor({
     return () => window.removeEventListener('resize', update);
   }, []);
   useEffect(() => { if (narrowWorkspace && (copilotOpen || historyOpen)) setSidebarOpen(false); }, [narrowWorkspace, copilotOpen, historyOpen]);
+  useEffect(() => { if (!copilotOpen) setStoryPending(false); }, [copilotOpen]); // however the panel closes, a New story not yet opened is dropped
   useEffect(() => {
     if (!copilotOpen) return;
-    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } };
+    // An open dialog (Create visual story, Share) closes itself on Escape: the panel stays. React's root is `document`
+    // in the App Router, so a dialog cannot stop this listener; it has to look where the key came from. composedPath, not
+    // closest: Share's <dialog> sits in uic-modal's (open) shadow root, above the slotted fields.
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.composedPath().some(node => node instanceof HTMLDialogElement && node.open)) { event.stopPropagation(); closeCopilot(); } };
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
   }, [copilotOpen]);
@@ -222,6 +239,7 @@ export default function Editor({
   const selected = access.project;
   // V2.03 W2: the V2 route shows the Magic Canvas, which React Flow diagram persistence does not save (unit 05 will).
   const persistence = ui ? null : diagramOrigin();
+  const canvasOn = !!ui && !!canvas && !!diagramOrigin();
   // V2.03 unit 05 (B8): the V2 board is saved to the project where diagram persistence is on, on the same service.
   const boardOrigin = ui ? diagramOrigin() : null;
   const activeIdentity = ready && rejectedIdentity !== identity ? identity : "";
@@ -267,6 +285,10 @@ export default function Editor({
     const token = await getToken({ skipCache: true });
     return currentIdentity.current === identity ? token : null;
   }) : null, [boardOrigin, identity]);
+  const canvasApi = useMemo(() => canvasOn && boardOrigin && identity ? new CanvasApi(boardOrigin, async () => {
+    const token = await getToken({ skipCache: true });
+    return currentIdentity.current === identity ? token : null;
+  }) : null, [canvasOn, boardOrigin, identity]);
   /** Runs an application navigation now, or after confirmation when it would lose edits or an unresolved save. */
   const leave = (proceed: () => void) => {
     const { unsafe, lifecycle } = latestDiagram.current;
@@ -608,6 +630,7 @@ export default function Editor({
   // 13.06: History only exists with persistence; every role that can read the project sees it.
   const showHistory = !!persistence && !!projectId && !!selected && access.status === "loaded" && diagram.phase === "ready";
   const panelOpen = copilotOpen || (historyOpen && showHistory);
+  const newStory = { pending: storyPending, done: () => setStoryPending(false) }; // not a hook: this follows early returns
   const tutorOn = !!ui && !!projectId && !!selected;
   const toggleHistory = () => {
     if (historyOpen) { closeHistory(); return; }
@@ -627,6 +650,8 @@ export default function Editor({
     ? pendingHistory.kind === "restore"
       ? { title: "Restore outcome unknown", text: `We could not confirm whether version V${pendingHistory.versionNumber} was restored. Your current diagram is unchanged here.`, action: "Retry restore", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Reload latest", reconcile: () => { void diagram.reconcileRestore().then(keepFocus); } }
       : { title: "Version creation outcome unknown", text: `We could not confirm whether "${pendingHistory.name}" was created. History does not prove it was not.`, action: "Retry create version", run: () => { diagram.retryHistory(); keepFocus(); }, other: "Check history", reconcile: () => { setHistoryOpen(true); diagram.reconcileHistory(); } }
+    : diagram.status === "moved"
+      ? { title: "This project is edited on the canvas now", text: "Changes made here were not saved. Open the project with the canvas turned on to edit it.", action: null, run: undefined, other: null, reconcile: undefined }
     : diagram.status === "stale"
       ? { title: "Version restored", text: "The restored diagram could not be loaded. Reload to continue editing.", action: "Reload latest", run: () => void latestDiagram.current.load().then(keepFocus), other: null, reconcile: undefined }
     : diagram.status === "unknown"
@@ -653,9 +678,13 @@ export default function Editor({
   const boardStatus = boardState?.status === "saving" ? "Saving…" : boardState?.status === "saved" ? <><Icon name="check" size="sm" aria-hidden="true" />Saved automatically</>
     : boardState && ["error", "conflict", "rejected"].includes(boardState.status) ? "Not saved" : null;
   const saveStatus = !showSave ? boardState && <span className="save-feedback" role="status">{boardStatus}</span> : <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : pendingHistory?.state === "sending" ? (pendingHistory.kind === "create" ? "Creating version…" : "Restoring version…") : transientOutcome(diagram.historyOutcome) && diagram.historyOutcome ? <><Icon name="check" size="sm" aria-hidden="true" />{outcomeText[diagram.historyOutcome]}</> : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>;
+  const startStory = () => { openCopilot(); setStoryPending(true); };
   const actions = <>
+    <span ref={setStudioStart} className="v2-studio-slot" />
     {showHistory && <button ref={historyToggle} type="button" title="History" className="history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggleHistory}>{historyIcon} {navLabel("History")}</button>}
     {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence || ui ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>}
+    {tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" onClick={startStory}><Icon name="plus" /> {navLabel("New story")}</button>}
+    <span ref={setStudioEnd} className="v2-studio-slot" />
     <button ref={copilotToggle} type="button" title={persistence || ui ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>
   </>;
   const saveButton = showSave && <Button className="save-button" title="Save" variant="secondary" disabled={!diagram.canSave} onClick={diagram.save}><Icon name="save" aria-hidden="true" /> {navLabel("Save")}</Button>;
@@ -673,7 +702,7 @@ export default function Editor({
         maxWidth: "none",
       }}
     >
-      {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className={`copilot-panel${tutorOn ? ' v2-tutor-panel' : ''}`} aria-label={tutorOn ? 'AI tutor' : 'AI Copilot'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}>{tutorOn ? <><header><div><strong>AI tutor</strong><span>Ask, and it draws on the board</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI tutor" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></> : <><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></>}</aside></>}
+      {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className={`copilot-panel${tutorOn ? ' v2-tutor-panel' : ''}`} aria-label={tutorOn ? 'AI Chat' : 'AI Copilot'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}>{tutorOn ? <><header><div><strong>AI Chat</strong><span>Ask anything. Create a visual story when you are ready.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></> : <><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></>}</aside></>}
       {historyOpen && showHistory && <VersionHistory diagram={diagram} writer={selected?.accessRole === "OWNER" || selected?.accessRole === "EDITOR"} onClose={closeHistory}
         onCreate={() => openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'create', name: '' })}
         onRestore={version => openHistoryDialog({ lifecycle: diagram.lifecycle, kind: 'restore', version })} />}
@@ -752,8 +781,12 @@ export default function Editor({
             tutorOn && userId ? (
               // V2.03: the Magic Canvas; one tutor session per user, project and role class (writer or viewer)
               <div className="project-canvas-wrap v2-tutor-stage">
-                <TutorWorkspace key={`${identity}:${selected.id}`} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null}
-                  onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} boards={boards} onBoardState={setBoardState} />
+                {/* V2.03C-U5: flag off or no canvas API, CanvasWorkspace renders exactly today's TutorWorkspace */}
+                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
+                  header={{ title: studioTitle, start: studioStart, end: studioEnd }} onNewStory={startStory}
+                  canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState}
+                  legacy={(readOnly) => <TutorWorkspace key={`${identity}:${selected.id}:${readOnly}`} authoring={authoring} userId={userId} projectId={selected.id} role={readOnly ? 'VIEWER' : selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
+                    onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} boards={boards} onBoardState={setBoardState} />} />
               </div>
             ) : persistence ? (
               // A preview is separately loaded, read-only content: its canvas never reports a graph to the draft.
@@ -786,7 +819,7 @@ export default function Editor({
             <div className="project-canvas-wrap editor-home-surface">
               <div className="editor-home-copy">
                 <span className="editor-home-icon" aria-hidden="true"><Icon name="network" /></span>
-                <EmptyState heading="Your architecture workspace" description="Create or select a project to get started.">
+                <EmptyState heading={ui ? "Your stories" : "Your architecture workspace"} description="Create or select a project to get started.">
                   <Button slot="action" onClick={() => openDialog("create")}>
                     <Icon name="plus" size="sm" />
                     Create Project
@@ -840,7 +873,7 @@ export default function Editor({
         <Button slot="footer" disabled={historyConfirm?.kind === "restore" ? !diagram.canRestore : !diagram.canMutateHistory || !versionName(historyConfirm?.kind === "create" ? historyConfirm.name : "")} onClick={submitHistory}>{historyConfirm?.kind === "restore" ? "Restore version" : "Create version"}</Button>
       </Modal>}
       {(access.status === 'loaded' || access.status === 'loading') && selected?.accessRole === 'OWNER' && shareKey === currentShareKey && !!shareKey &&
-        <ShareDialog key={shareKey} projectId={selected.id} projectName={selected.name} api={client()} suspended={access.status !== 'loaded'} onClose={() => { setShareKey(''); queueMicrotask(() => shareButton.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus()); }} onUnauthorized={() => rejectSession(identity)} onAccessLost={() => { setShareKey(''); access.revalidate(); }} />}
+        <ShareDialog key={shareKey} projectId={selected.id} projectName={selected.name} api={client()} suspended={access.status !== 'loaded'} canvas={canvasOn} onClose={() => { setShareKey(''); queueMicrotask(() => shareButton.current?.shadowRoot?.querySelector<HTMLButtonElement>('button')?.focus()); }} onUnauthorized={() => rejectSession(identity)} onAccessLost={() => { setShareKey(''); access.revalidate(); }} />}
     </main>
   );
   if (ui)
@@ -852,7 +885,7 @@ export default function Editor({
         onToggleSidebar={toggleSidebar}
         onShowCanvas={() => { if (copilotOpen) closeCopilot(); if (historyOpen) closeHistory(); }}
         onShowPanel={() => { if (!panelOpen) openCopilot(); }}
-        title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle">Workspace{saveStatus}</span></>}
+        title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle"><span ref={setStudioTitle} className="v2-studio-slot" /><span className="v2-workspace-label">Workspace</span>{saveStatus}</span></>}
         actions={<div className="workspace-actions">{saveButton}{actions}</div>}
         account={<UserButton appearance={ACCOUNT_APPEARANCE} />}
       >

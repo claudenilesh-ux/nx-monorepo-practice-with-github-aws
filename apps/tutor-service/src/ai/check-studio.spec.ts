@@ -129,7 +129,7 @@ test('studio checks', async () => {
     }) as unknown as typeof fetch;
     const store = { getItem: () => null, setItem: () => undefined };
     const s = new Session({ endpoint: "/api/lesson", store, fetch: fake });
-    await s.ask("How to make pizza in 9 concepts");
+    await s.createStory({ brief: "How to make pizza in 9 concepts" });
     assert.ok(!JSON.stringify(s.scene().els).toLowerCase().includes("#c0392b"), "before the studio answers, the board has no picture yet (and is drawn once, as the canvas does)");
     while (urls.filter((u) => u.endsWith("/icons")).length < 2) await new Promise((r) => setTimeout(r, 20));
     await new Promise((r) => setTimeout(r, 50));
@@ -140,11 +140,10 @@ test('studio checks', async () => {
     const by = Object.fromEntries(steps.flatMap((st) => st.add ?? []).map((i) => [i.id, i]));
     assert.ok(by.dough.pic?.length === 8 && !by.dough.anim, "a drawn card has its picture, and no motion");
     assert.ok(!by.bake.pic && by.bake.anim, "a failed card keeps its motion");
-    s.draw(); // pictures were painted into the prepared lesson in the background
     assert.ok(JSON.stringify(s.scene().els).toLowerCase().includes("#c0392b"), "and the board on the canvas shows it");
     assert.equal(bodies.length, 2, "a failed card is asked for once, not again and again");
     // the same lesson asked again (a restyle): pictures drawn before are remembered by idea, so only the card that failed is asked for
-    await s.ask("How to make pizza in 9 concepts, different style");
+    await s.createStory({ brief: "How to make pizza in 9 concepts, different style" });
     while (bodies.length < 3) await new Promise((r) => setTimeout(r, 20));
     await new Promise((r) => setTimeout(r, 80));
     assert.deepEqual(bodies.slice(2).map((b) => b.cards.map((c) => c.id)), [["bake"]], "remembered ideas are not drawn again");

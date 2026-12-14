@@ -29,6 +29,7 @@ References are sanitized copies of the screenshots provided by the user. Generat
 | UI-12 | AI Copilot placeholder | Desktop, tablet and mobile visual layouts approved; existing functional gates remain open | [Contract](contracts/UI-12.md) |
 | UI-13 | Responsive layouts | DRAFT | [Contract](contracts/UI-13.md) |
 | UI-14 | Project dialogs | V01 approved for implementation; visual review pending | [Contract](contracts/UI-14.md) |
+| UI-15 | Creator Studio (C2b) | V01 DRAFT 10 December 2026, developer visual approval pending; implementation not authorized; [desktop](mocks/UI-15-V01-desktop-light.png), [tablet](mocks/UI-15-V01-tablet-light.png), [mobile](mocks/UI-15-V01-mobile-light.png), [source](previews/UI-15-V01-creator-studio.html) | [Contract](contracts/UI-15.md) |
 
 UI-10 is approved for template implementation; its synthetic preview is not a delivery service. UI-11 (real-time collaboration) remains reserved. UI-12 is only an AI placeholder.
 

@@ -1,0 +1,25 @@
+services:
+  postgres:
+    ports: !override
+      - '127.0.0.1:55440:5432'
+    volumes: !override
+      - c1acc-postgres:/var/lib/postgresql/data
+  kafka:
+    environment:
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://127.0.0.1:59092
+    ports: !override
+      - '127.0.0.1:59092:9092'
+    volumes: !override
+      - c1acc-kafka:/var/lib/kafka/data
+  redis:
+    ports: !override
+      - '127.0.0.1:56379:6379'
+    volumes: !override
+      - c1acc-redis:/data
+volumes:
+  c1acc-postgres:
+    name: archloom-c1acc-postgres
+  c1acc-kafka:
+    name: archloom-c1acc-kafka
+  c1acc-redis:
+    name: archloom-c1acc-redis

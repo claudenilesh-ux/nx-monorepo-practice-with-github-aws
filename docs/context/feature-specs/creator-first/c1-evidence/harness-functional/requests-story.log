@@ -1,0 +1,42 @@
+--- fixture empty
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [empty]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty]
+POST /api/v1/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/tutor/answer [empty] 53B
+PUT /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [empty] 470B
+POST /api/v1/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/tutor/lesson [empty] 246B
+    story keys: purpose,question,source
+PUT /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [empty] 747B
+PUT /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty] 10629B
+PUT /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty] 10629B
+--- fixture empty
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [empty]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty]
+--- fixture invalid
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [invalid]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [invalid]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [invalid]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [invalid]
+--- fixture future
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [future]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [future]
+=== restart
+--- fixture empty
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [empty]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty]
+POST /api/v1/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/tutor/lesson [empty] 76B
+    story keys: purpose,question
+PUT /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [empty] 436B
+PUT /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [empty] 10629B
+--- fixture keep
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [keep]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [keep]
+--- fixture keep
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [keep]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [keep]
+--- fixture keep
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/canvas [keep]
+GET /api/projects/eb64dc0b-8f59-40f5-af89-fd356768420d/board/chat [keep]
