@@ -3,12 +3,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { createPortal } from 'react-dom';
 import { CanvasSession, COMPONENTS, parseCanvasDocument2, serializeCanvasDocument2, upgradeCanvasDocument, upgradeToFormat2, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
 import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design } from '@nx-learning/canvas-web';
-import { tutorClient } from '@nx-learning/tutor-api';
+import { editStory, tutorClient, type EditStoryRequest } from '@nx-learning/tutor-api';
 import { BoardApiError, type BoardApi } from './board-api';
 import type { BoardState, Loaded } from './board-sync';
 import type { CanvasApi, LoadedCanvas } from './canvas-api';
 import CanvasHistory from './canvas-history';
 import { CanvasTools } from './canvas-tools';
+import type { PlanEdit } from './studio-edit';
 import CreatorStudio, { ExportDialog, type ExportJob } from './creator-studio';
 import { historyIcon } from '../editor/version-history';
 import { CanvasStore, draftKey, dropLegacy, readDraft, route, writeDraft, type Draft, type Role } from './canvas-sync';
@@ -329,6 +330,11 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     baseUrl, projectId, getToken: () => callbacks.current.getToken(),
     onError: (status) => { if (status === 401) callbacks.current.onUnauthorized(); else if (status === 403 || status === 404) callbacks.current.onAccessLost(); },
   }), [baseUrl, projectId]);
+  // C3.5: the AI edit planner (POST …/tutor/edit with exactly base, scope, summary, instruction: I14); none without the tutor service
+  const planEdit = useMemo<PlanEdit | undefined>(() => (baseUrl ? (request, signal) => editStory({
+    baseUrl, projectId, getToken: () => callbacks.current.getToken(),
+    onError: (status) => { if (status === 401) callbacks.current.onUnauthorized(); else if (status === 403 || status === 404) callbacks.current.onAccessLost(); },
+  }, request as EditStoryRequest, signal) : undefined), [baseUrl, projectId]);
   const { session: tutor, fonts } = useTutor({ storeKey: canvasStoreKey(userId, projectId), store, fetch: send, exports: true, document: true });
   const session = tutor as CanvasSession;
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
@@ -353,7 +359,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     <TutorStyles />
     {/* C2b: the Creator Studio around the one board (storyboard, preview, timeline, inspector, export) */}
     <div className="v2-canvas-main" hidden={!!preview}>
-      <CreatorStudio session={session} fonts={fonts} writable={writable} exporting={exporting} onExport={onExport} board={board} header={header} notices={notice} line={line} onNewStory={onNewStory}
+      <CreatorStudio session={session} fonts={fonts} writable={writable} exporting={exporting} onExport={onExport} board={board} header={header} notices={notice} line={line} onNewStory={onNewStory} planEdit={planEdit}
         history={<button type="button" className="history-toggle" title="History" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>{historyIcon} <span className="nav-label">History</span></button>}
         // U5 F7: development only, the tutor answers from canned replies (no AI call); the tutor-service accepts it only outside production
         extras={process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
