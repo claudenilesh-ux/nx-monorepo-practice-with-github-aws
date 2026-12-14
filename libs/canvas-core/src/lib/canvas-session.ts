@@ -6,7 +6,7 @@
 import { startBoard, ownerOf, type Item } from "./board";
 import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesson2, sameScenes, scriptOf, unedited, type LessonSource } from "./compile";
 import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
-import { fromShot, move, type El } from "./elements";
+import { detachEnds, fromShot, move, type El } from "./elements";
 import { History } from "./history";
 import { loadMemory, recallIcon, rememberIcon } from "./memory";
 import { readMessages, Session, type Base, type Diagram, type DrawnLesson, type Msg, type Options, type Scene, type StoryRequest } from "./session";
@@ -26,14 +26,6 @@ type Stamp = { epoch: number; refs: object[] };
 const sameStamp = (a: Stamp, b: Stamp) => a.epoch === b.epoch && a.refs.length === b.refs.length && a.refs.every((r, i) => r === b.refs[i]);
 const sameRefs = (a: object[], b: object[]) => a.length === b.length && a.every((r, i) => r === b[i]);
 const without = (e: CanvasElement, keys: (keyof CanvasElement)[]): CanvasElement => { const c = { ...e }; for (const k of keys) delete c[k]; return c; };
-// arrows and lines let go of ends that are gone (their ports go with them)
-const detach = (e: CanvasElement, gone: (id: string) => boolean): CanvasElement => {
-  const cut = (["start", "end"] as const).filter((k) => e[k] !== undefined && gone(e[k] as string));
-  if (!cut.length) return e;
-  const c = without(e, cut.flatMap((k) => [k, k === "start" ? "startPort" : "endPort"] as (keyof CanvasElement)[]));
-  const edited = c.edited?.filter((k) => c[k] !== undefined); // S1: `edited` names only keys the element still has
-  return edited?.length === c.edited?.length ? c : edited?.length ? { ...c, edited } : without(c, ["edited"]);
-};
 // C2a S1 (format 2): an element the compiler made records the MADE_KEYS the user changed (sorted union, only keys it
 // still has); a learner's own element never carries `edited`
 // Returns `e` itself whenever nothing changes (structural sharing: no-op edits, history cost and G2 stamps rely on it).
@@ -53,7 +45,7 @@ function share<D extends AnyCanvasDocument>(prev: AnyCanvasDocument, next: D): D
 // a document without these lessons: their frames, entries and elements; arrows tied to those elements let go
 function dropLessons<D extends AnyCanvasDocument>(doc: D, gone: (key: string) => boolean): D {
   const removed = new Set(doc.elements.filter((e) => e.of && gone(e.of[0])).map((e) => e.id));
-  return { ...doc, elements: doc.elements.filter((e) => !removed.has(e.id)).map((e) => detach(e, (id) => removed.has(id))), frames: doc.frames.filter((f) => !gone(f.lesson)), lessons: doc.lessons.filter((l) => !gone(l.key)) };
+  return { ...doc, elements: doc.elements.filter((e) => !removed.has(e.id)).map((e) => detachEnds(e, (id) => removed.has(id))), frames: doc.frames.filter((f) => !gone(f.lesson)), lessons: doc.lessons.filter((l) => !gone(l.key)) };
 }
 type Page = Scene["pages"][number];
 const pages = new WeakMap<Frame, Page>();
@@ -167,7 +159,7 @@ export class CanvasSession extends Session {
       if (was) { if (e.of !== was.of || e.made !== was.made) e = { ...without(e, ["of", "made"]), ...(was.of && { of: was.of }), ...(was.made && { made: was.made }) }; } // only the compiler sets `of`
       else if (e.of || e.made) e = without(e, ["of", "made", "start", "end", "startPort", "endPort"]); // a copy of the AI's shape is the learner's own
       if (prev.format === 2) e = recordEdits(e, was); else if (e.edited) e = without(e, ["edited"]); // S1; format 1 has no `edited`
-      out.push(detach(e, gone));
+      out.push(detachEnds(e, gone));
     }
     out.push(...kept);
     const lessons = removed.size ? prev.lessons.map((l) => {
