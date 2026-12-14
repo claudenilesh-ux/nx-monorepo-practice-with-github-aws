@@ -134,7 +134,9 @@ describe("C3.3 the §6 set through both planners (§6.3)", () => {
     }
     console.log(`C3.3 engine on accepted plans: ${plans.length} plans; refused by the engine: ${report.join(" | ") || "none"}`);
     expect(report.filter((x) => x.includes("INVALID_RESULT"))).toEqual([]);
-    expect(report).toEqual([]); // C3.2b: structural plans are applied too; the engine refuses no accepted plan
+    // C3.2b: structural plans are applied too. The engine refuses one accepted plan: E09 turns navy S4 white under its light
+    // text, which R9 refuses (Codex PR 65 round 3; disclosed in C3.3 evidence)
+    expect(report).toEqual(["E09: LOW_CONTRAST"]);
     expect(wrong).toEqual([]);
   });
 });
