@@ -12,7 +12,12 @@ export interface TutorConfig {
   port: number;
   clerk: ClerkConfig;
   project: { url: string; key: KeyObject; keyId: string };
+  /** C3 §4.8: the /edit planner. A key alone never selects the provider */
+  editPlanner: EditPlanner;
 }
+export type EditPlanner = 'deterministic' | 'provider';
+/** a recorded D-12 authorisation (C3 §4.8): added by the developer after recording the decision in the tracker */
+const D12 = /^D-12-[0-9]{8}-[a-z0-9-]{1,40}$/;
 
 /**
  * Everything the service needs, validated before it listens; there is no partial or unauthenticated mode. G2: local
@@ -44,6 +49,11 @@ export function loadTutorConfig(env: NodeJS.ProcessEnv = process.env, directory 
   const url = checked('TUTOR_ACCESS_URL', (v) => { assertLoopbackUrl(v, TUTOR_RESOLVE_PATH); return v; });
   const keyId = checked('TUTOR_SIGNING_KEY_ID', (v) => { must(isKeyId(v) && !isIsolatedKeyId(v) && !isLocalDevelopmentKeyId(v)); return v; });
   const key = checked('TUTOR_SIGNING_KEY', signingKey);
+  // C3 §4.8: read once at start, fails closed; never a silent fallback to the other planner
+  const planner = env.TUTOR_EDIT_PLANNER?.trim() || 'deterministic';
+  if (planner !== 'deterministic' && planner !== 'provider') throw new Error('Invalid TUTOR_EDIT_PLANNER');
+  if (planner === 'provider' && !llmKey) throw new Error('Missing LLM_API_KEY: required with TUTOR_EDIT_PLANNER=provider');
+  if (planner === 'provider' && !D12.test(env.TUTOR_EDIT_PROVIDER_APPROVAL?.trim() ?? '')) throw new Error('Invalid TUTOR_EDIT_PROVIDER_APPROVAL: a recorded D-12 authorisation is required with TUTOR_EDIT_PLANNER=provider');
   const port = env.PORT ? checked('PORT', (v) => { const n = Number(v); must(Number.isInteger(n) && n > 0 && n < 65536); return n; }) : 3004;
-  return { host: '127.0.0.1', port, clerk: { publishableKey, secretKey, origin }, project: { url, key, keyId } };
+  return { host: '127.0.0.1', port, clerk: { publishableKey, secretKey, origin }, project: { url, key, keyId }, editPlanner: planner };
 }

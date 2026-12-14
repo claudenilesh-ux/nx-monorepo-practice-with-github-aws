@@ -44,7 +44,7 @@ export function bridge(handler: Handler, { limit, tooLarge, deadline, timedOut, 
     const expired = new Promise<typeof TIMEOUT>((done) => { timer = setTimeout(() => { op.expired = true; abort.abort(); done(TIMEOUT); }, deadline); });
     const finish = (outcome: string, status: number) => {
       clearTimeout(timer);
-      usage({ kind: 'operation', route, outcome, status, attempts: op.attempts, latencyMs: Date.now() - started, project: op.project, actor: op.actor });
+      usage({ kind: 'operation', route, outcome, status, attempts: op.attempts, latencyMs: Date.now() - started, project: op.project, actor: op.actor, ...(op.planner && { planner: op.planner, result: op.result }) });
     };
     const type = req.get('content-type');
     const pending = operation.run(op, () => handler(new Request(`http://tutor-service${req.originalUrl}`, {

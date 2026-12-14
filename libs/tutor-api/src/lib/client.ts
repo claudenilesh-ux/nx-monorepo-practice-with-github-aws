@@ -1,6 +1,6 @@
 // The tutor-service client, shared by web and React Native: only fetch and URL, no DOM, no Clerk SDK.
 
-export const TUTOR_OPS = ['lesson', 'answer', 'icons', 'reference', 'speech', 'transcribe'] as const;
+export const TUTOR_OPS = ['lesson', 'answer', 'icons', 'reference', 'speech', 'transcribe', 'edit'] as const;
 export type TutorOp = (typeof TUTOR_OPS)[number];
 
 /** Every refusal from tutor-service (and the auth chain in front of it) has this shape. */
@@ -58,4 +58,27 @@ export function tutorClient({ baseUrl, projectId, getToken, fetch: send = global
     onError?.(response.status, code);
     return new Response(JSON.stringify({ error: refusalText(response.status, response.headers.get('retry-after')) }), { status: response.status, headers: { 'content-type': 'application/json' } });
   };
+}
+
+/**
+ * C3 structured AI editing: the body of `POST …/tutor/edit`. Exactly these four keys (I14: no chat history, messages,
+ * notes or prefs). Shapes are canvas-core's `EditRequest`; this library imports nothing, so they are opaque here.
+ */
+export type EditStoryRequest = { base: { projectId: string; story: string; revision: number; documentHash: string }; scope: unknown; summary: unknown; instruction: string };
+/** The answer as sent: a plan (validate it with canvas-core `parseEditPlan` before use) or a refusal. */
+export type EditStoryResult =
+  | { ok: true; answer: { plan: unknown } | { refusal: { code: string; message: string; scenes?: string[] } } }
+  | { ok: false; status: number; message: string };
+
+/** Ask tutor-service for an edit plan. Never throws for an HTTP refusal; a body that is neither a plan nor a refusal is an error. */
+export async function editStory(options: TutorClientOptions, request: EditStoryRequest, signal?: AbortSignal): Promise<EditStoryResult> {
+  const body = JSON.stringify({ base: request.base, scope: request.scope, summary: request.summary, instruction: request.instruction });
+  const response = await tutorClient(options)('/api/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal });
+  const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) return { ok: false, status: response.status, message: typeof json?.error === 'string' ? json.error : refusalText(response.status, response.headers.get('retry-after')) };
+  const refusal = json?.refusal as { code?: unknown; message?: unknown; scenes?: unknown } | undefined;
+  if (json && 'plan' in json && Object.keys(json).length === 1) return { ok: true, answer: { plan: json.plan } };
+  if (json && Object.keys(json).length === 1 && refusal && typeof refusal.code === 'string' && typeof refusal.message === 'string' && (refusal.scenes === undefined || (Array.isArray(refusal.scenes) && refusal.scenes.every((s) => typeof s === 'string'))))
+    return { ok: true, answer: { refusal: { code: refusal.code, message: refusal.message, ...(refusal.scenes !== undefined && { scenes: refusal.scenes as string[] }) } } };
+  return { ok: false, status: response.status, message: refusalText(500) };
 }

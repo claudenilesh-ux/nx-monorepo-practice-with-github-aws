@@ -57,6 +57,25 @@ describe('tutor-service configuration', () => {
   ])('refuses an invalid %s and names only the variable', (name, value) => {
     expect(() => loadTutorConfig({ ...valid, [name]: value }, directory)).toThrow(`Invalid ${name}`);
   });
+  it('C3 §4.8 (D3.5): the /edit planner is deterministic unless switched, keyed and authorised; anything else stops the start', () => {
+    const approval = 'D-12-20261214-edit-provider';
+    expect(loadTutorConfig({ ...valid }, directory).editPlanner).toBe('deterministic'); // 1. default
+    expect(loadTutorConfig({ ...valid, LLM_API_KEY: 'gsk_example' }, directory).editPlanner).toBe('deterministic'); // 2. a key alone
+    expect(loadTutorConfig({ ...valid, LLM_API_KEY: 'gsk_example', TUTOR_EDIT_PLANNER: 'deterministic', TUTOR_EDIT_PROVIDER_APPROVAL: approval }, directory).editPlanner).toBe('deterministic');
+    expect(loadTutorConfig({ ...valid, LLM_API_KEY: 'gsk_example', TUTOR_EDIT_PLANNER: 'provider', TUTOR_EDIT_PROVIDER_APPROVAL: approval }, directory).editPlanner).toBe('provider');
+    const refused: [Record<string, string>, string][] = [
+      [{ ...valid, TUTOR_EDIT_PLANNER: 'provider', TUTOR_EDIT_PROVIDER_APPROVAL: approval }, 'Missing LLM_API_KEY'], // 3. no key
+      [{ ...valid, LLM_API_KEY: 'gsk_example', TUTOR_EDIT_PLANNER: 'provider' }, 'Invalid TUTOR_EDIT_PROVIDER_APPROVAL'], // 4. no approval
+      [{ ...valid, LLM_API_KEY: 'gsk_example', TUTOR_EDIT_PLANNER: 'provider', TUTOR_EDIT_PROVIDER_APPROVAL: 'replace_with_recorded_D-12_id' }, 'Invalid TUTOR_EDIT_PROVIDER_APPROVAL'], // the .env.example placeholder
+      [{ ...valid, LLM_API_KEY: 'gsk_example', TUTOR_EDIT_PLANNER: 'provider', TUTOR_EDIT_PROVIDER_APPROVAL: 'D-12-2026121-x' }, 'Invalid TUTOR_EDIT_PROVIDER_APPROVAL'],
+      [{ ...valid, TUTOR_EDIT_PLANNER: 'gpt' }, 'Invalid TUTOR_EDIT_PLANNER'], // 5. unknown value
+      [{ ...valid, TUTOR_EDIT_PLANNER: 'Provider' }, 'Invalid TUTOR_EDIT_PLANNER'],
+    ];
+    for (const [env, message] of refused) {
+      expect(() => loadTutorConfig(env, directory)).toThrow(message);
+      try { loadTutorConfig(env, directory); } catch (error) { expect(String(error)).not.toMatch(/gsk_example|D-12-20261214|D-12-2026121-x|\bgpt\b/); }
+    }
+  });
   it('refuses a missing variable', () => {
     expect(() => loadTutorConfig({ ...valid, TUTOR_SIGNING_KEY: '' }, directory)).toThrow('Missing TUTOR_SIGNING_KEY');
   });

@@ -8,12 +8,12 @@ import { createApp } from './service';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { TUTOR_RESOLVE_PATH } from '../../../libs/diagram-access/src';
 
-const { host, port, clerk, project } = loadTutorConfig();
+const { host, port, clerk, project, editPlanner } = loadTutorConfig();
 const resolve = (request: Parameters<typeof signTutorToken>[0]) => resolveServiceAccess(request, {
   url: () => assertLoopbackUrl(project.url, TUTOR_RESOLVE_PATH),
   sign: (r) => signTutorToken(r, project.key, project.keyId),
 });
-const app = createApp(tutorRouter({ clerk, resolve }));
+const app = createApp(tutorRouter({ clerk, resolve, editPlanner }));
 const server = app.listen(port, host, () => console.log(`tutor-service listening on ${host}:${port}`));
 
 let stopping = false;
