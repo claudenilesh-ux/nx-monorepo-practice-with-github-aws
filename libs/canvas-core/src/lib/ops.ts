@@ -168,11 +168,16 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   // R9: ink the compiler draws anew (new words, a redrawn owner) on a paper the member chose: the preset ink was meant for
   // the generated paper, so on the member's own paper it must still read
   {
-    const was = new Map(input.elements.map((e) => [e.id, e.stroke])), frames = framesOf(d, key);
+    // and a recompile (a theme, new words) never turns an owner's readable ink unreadable on its paper, whoever chose it
+    const was = new Map(input.elements.map((e) => [e.id, e.stroke])), frames = framesOf(d, key), frames0 = framesOf(input, key);
+    const paper0 = (e: CanvasElement) => frames0.find((x) => x.id === sceneOf(e, frames0))?.paper ?? DEFAULT_PAPER;
+    const readable = new Set(input.elements.filter((e) => e.of?.[0] === key && INKED.has(e.type) && HEX.test(e.stroke ?? "") && contrast(e.stroke as string, paper0(e)) >= MIN_CONTRAST).map((e) => (e.of as [string, string])[1]));
     for (const e of d.elements) {
       if (!e.of || e.of[0] !== key || !INKED.has(e.type) || !HEX.test(e.stroke ?? "") || e.edited?.includes("stroke") || was.get(e.id) === e.stroke) continue;
-      const f = frames.find((x) => x.id === sceneOf(e, frames));
-      if (f?.edited?.includes("paper") && contrast(e.stroke as string, f.paper ?? DEFAULT_PAPER) < MIN_CONTRAST) no("LOW_CONTRAST", `elements[${e.id}]`);
+      const f = frames.find((x) => x.id === sceneOf(e, frames)), low = contrast(e.stroke as string, f?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST;
+      const before = input.elements.find((x) => x.id === e.id);
+      const lost = before ? HEX.test(before.stroke ?? "") && contrast(before.stroke as string, paper0(before)) >= MIN_CONTRAST : readable.has(e.of[1]); // it read before (a new word: its owner did)
+      if (low && (f?.edited?.includes("paper") || lost)) no("LOW_CONTRAST", `elements[${e.id}]`);
     }
   }
   // a reset ink that was readable and no longer is (compiled ink meant for its own card is not the reset's doing)
