@@ -56,6 +56,7 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   if (!input.lessons.some((l) => l.key === key) || !input.frames.some((f) => f.lesson === key)) no("UNKNOWN_STORY");
   let d: CanvasDocument2 = structuredClone(input); // R2: the input is never written
   const scope = inScope(d, key, plan.scope), losses: Loss[] = [], written = new Map<string, string>(), issued: string[] = [], retired: string[] = [], relocated: string[] = [];
+  const inked: [string, string][] = [];
   const lose = (l: Loss) => { if (!losses.some((x) => x.kind === l.kind && x.target === l.target && x.property === l.property)) losses.push(l); };
   // R8: one value per key and target across the plan
   const write = (target: string, k: string, v: unknown) => { const id = `${target}\u0000${k}`, was = written.get(id), now = json(v); if (was !== undefined && was !== now) no("OP_CONFLICT", `${target}.${k}`); written.set(id, now); };
@@ -69,11 +70,10 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
         if (!els.length) no("UNKNOWN_TARGET", `${at}.target`);
         for (const k of Object.keys(op.style) as (keyof PlanStyle)[]) if (els.some((e) => !STYLE_FOR[k].includes(e.type))) no("UNSUPPORTED_TARGET", `${at}.style.${k}`);
         for (const e of els) {
-          const paper = frameOf(d, key, e)?.paper ?? DEFAULT_PAPER;
           for (const [k, raw] of Object.entries(op.style) as [keyof PlanStyle, unknown][]) {
             const v = k === "opacity" ? Math.round((raw as number) * 100) : raw; // the plan says 0.1..1; elements store 0-100
             write(e.id, k, v);
-            if (k === "stroke" && e.type === "text" && contrast(v as string, paper) < MIN_CONTRAST) no("LOW_CONTRAST", `${at}.style.stroke`); // R9
+            if (k === "stroke" && e.type === "text") inked.push([e.id, `${at}.style.stroke`]); // R9: checked on the final surface
             setKey(d, e.id, k, v, lose);
           }
         }
@@ -150,6 +150,11 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
     }
   });
 
+  // R9: every text ink the plan sets, against its scene's surface after the whole plan (a background op may come later)
+  for (const [id, at] of inked) {
+    const e = d.elements.find((x) => x.id === id);
+    if (e && contrast(e.stroke, frameOf(d, key, e)?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST) no("LOW_CONTRAST", at);
+  }
   // R11: a valid document, identities kept, losses, and a real change
   const parsed = parseCanvasDocument2(d);
   if (!parsed.ok) no("INVALID_RESULT", (parsed as { at: string }).at);
