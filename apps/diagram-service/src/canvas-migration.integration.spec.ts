@@ -136,7 +136,7 @@ const graph = (y: number) => {
     // the transaction dry-run uses refuses a write at the database, whatever the code tries
     expect(await state(guardedTransaction(api, API)(async (tx) => { await tx.$executeRaw`SET TRANSACTION READ ONLY`; await tx.$executeRaw`UPDATE "Board" SET "updatedBy" = "updatedBy" WHERE "projectId" = ${projectId}::uuid`; }))).toBe('25006');
     expect(await everything()).toBe(before);
-  });
+  }, 60_000); // C3.0 P5: whole-database hashes grow with accumulated test data (5 s default was exceeded)
 
   it('U4.5, U4.6: apply only by the owner and only in FROZEN; legacy and chat rows untouched; read-back equal; FROZEN after; rerun UNCHANGED', async () => {
     await seed();
