@@ -496,6 +496,20 @@ describe('C3.4 review 3 (Codex PR 66 head 954b437)', () => {
     await remote(w, (d) => { d.elements = d.elements.map((e) => (e.of?.[1] === 'hook' && e.type === 'text' ? { ...e, bold: true, edited: [...new Set([...(e.edited ?? []), 'bold' as const])].sort() } : e)); });
     expect((await w.s.revalidate()).ok).toBe(true);
   });
+  it('a heading colour preview survives a bold change to the same heading (round 7: element dependencies only)', async () => {
+    const w = await world();
+    await staged(w, 'make the heading red', one(1));
+    const heads = new Set(w.s.staged?.report.changed.elements);
+    await remote(w, (d) => { d.elements = d.elements.map((e) => (heads.has(e.id) ? { ...e, bold: true, edited: [...new Set([...(e.edited ?? []), 'bold' as const])].sort() } : e)); });
+    expect((await w.s.revalidate()).ok).toBe(true);
+  });
+  it('a heading colour preview is dropped when that heading was recoloured elsewhere', async () => {
+    const w = await world();
+    await staged(w, 'make the heading red', one(1));
+    const heads = new Set(w.s.staged?.report.changed.elements);
+    await remote(w, (d) => { d.elements = d.elements.map((e) => (heads.has(e.id) ? { ...e, stroke: '#1d4ed8', edited: [...new Set([...(e.edited ?? []), 'stroke' as const])].sort() } : e)); });
+    expect((await w.s.revalidate() as { reason?: string }).reason).toBe('VALUES_CHANGED');
+  });
   it('a story that finishes while an AI edit is open never lands', async () => {
     const w = await world();
     await staged(w, 'make the heading red', one(1));
