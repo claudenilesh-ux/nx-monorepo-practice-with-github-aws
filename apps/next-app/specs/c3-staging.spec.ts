@@ -433,3 +433,35 @@ describe('C3.4 review 2 (Codex PR 66 head e78316f): revalidation keeps footer an
     expect((await w.s.revalidate()).ok).toBe(true);
   });
 });
+
+describe('C3.4 review 3 (Codex PR 66 head 954b437)', () => {
+  const remote = async (w: World, change: (d: CanvasDocument2) => void) => {
+    const d = structuredClone(w.s.doc) as CanvasDocument2;
+    change(d);
+    w.s.recover(d);
+    w.store.canvas.flushNow();
+    await w.store.canvas.quiet(1000);
+  };
+  it('a heading colour preview survives an unrelated duration change in the same scene (only written frame keys are preconditions)', async () => {
+    const w = await world();
+    await staged(w, 'make the heading red', one(1));
+    await remote(w, (d) => { d.frames[1] = { ...d.frames[1], durationMs: 9000 }; });
+    const r = await w.s.revalidate();
+    expect(r.ok).toBe(true);
+  });
+  it('a duration preview is still dropped when that duration changed elsewhere', async () => {
+    const w = await world();
+    await staged(w, 'hold this scene for 8 seconds', one(1));
+    await remote(w, (d) => { d.frames[1] = { ...d.frames[1], durationMs: 9000 }; });
+    expect((await w.s.revalidate()).ok).toBe(false);
+  });
+  it('a story that finishes while an AI edit is open never lands', async () => {
+    const w = await world();
+    await staged(w, 'make the heading red', one(1));
+    const before = docText(w), reply = { role: 'tutor' as const, text: 'done' };
+    const landed = (w.s as unknown as { land(d: unknown, r: unknown, c: boolean): boolean }).land({ header: {}, steps: [] }, reply, true);
+    expect(landed).toBe(false);
+    expect(docText(w)).toBe(before);
+    expect(w.s.stageState).toBe('staged');
+  });
+});

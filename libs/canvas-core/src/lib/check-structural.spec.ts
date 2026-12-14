@@ -9,6 +9,7 @@ import { canonical, parseCanvasDocument2, SCENE_OWNER, type CanvasDocument2, typ
 import { sceneOf, scopeSummary, type Base, type EditPlan, type Op, type Scope } from "./edit-plan";
 import { applyOps, type OpsResult } from "./ops";
 import { scopeGuard, type Authorised } from "./guard";
+import { filmOf, STORY_MAX_SECONDS } from "./timeline";
 
 type Ok = Extract<Compiled, { ok: true }>;
 type Done = Extract<OpsResult, { ok: true }>;
@@ -331,4 +332,39 @@ test("C3.2 review 2: setNarration does not authorise restyling an element", () =
   const e = bad.elements.find((x) => x.of?.[1] === OWN[1] && x.type === "text") as CanvasElement;
   e.stroke = "#d62828"; e.edited = [...new Set([...(e.edited ?? []), "stroke" as const])].sort();
   assert.equal(scopeGuard(D, bad, auth(p)).ok, false);
+});
+
+// ---- Codex review round 3 (PR 64 head 38559ef, PR 65 head 370ef8b) ----
+test("C3.2 review 3: a member's moved word travels with its frame on insert and move; its offset and edited keys stay", () => {
+  const d = structuredClone(D), word = d.elements.find((e) => e.of?.[1] === "crops" && e.type === "text" && e.text === "third") as CanvasElement;
+  word.x += 30; word.y += 12; word.edited = ["stroke", "x", "y"];
+  assert.ok(parseCanvasDocument2(d).ok);
+  for (const p of [plan([{ op: "insertScene", after: null, step: INSERT }]), plan([{ op: "moveScene", scene: S[2], before: S[0] }])]) {
+    const r = run(p, d), n = el(r, word.id), s0 = frameOf(d, S[2]) as { x: number }, s1 = frameOf(r.document, S[2]) as { x: number };
+    eq([n.x, n.y, n.edited, n.stroke], [word.x + s1.x - s0.x, word.y, word.edited, word.stroke]);
+  }
+});
+
+test("C3.2 review 3: moving a held last scene into the middle is held to the story length limit", () => {
+  const d = structuredClone(D);
+  d.frames = d.frames.map((f, i) => (f.lesson === "cr" ? { ...f, durationMs: i === 4 ? 120_000 : 119_000 } : f));
+  const r = applyOps(d, plan([{ op: "moveScene", scene: S[4], before: S[2] }])), was = filmOf(d, "cr")?.duration ?? 0;
+  assert.ok(was <= STORY_MAX_SECONDS, `fixture under the cap: ${was}`);
+  if (r.ok === false) assert.equal(r.reason, "STORY_TOO_LONG");
+  else { const now = filmOf(r.document, "cr")?.duration ?? 0; assert.ok(now <= STORY_MAX_SECONDS || now <= was, `a reorder never lands over the cap: ${was} -> ${now}`); }
+  console.log("C3.2 review 3 held last scene moved:", r.ok ? "ok" : (r as { reason: string }).reason, was);
+});
+
+test("C3.2 review 3: a paper that makes the scene's readable text unreadable is refused", () => {
+  const ink = els(D, OWN[0]).find((e) => e.type === "text")?.stroke as string;
+  refused(plan([{ op: "setSceneSurface", scene: S[0], surface: { paper: ink } }], { scenes: [S[0]] }), "LOW_CONTRAST");
+});
+
+test("C3.2 review 3: a setText edit may change only the item's text fields (the guard)", () => {
+  const p = plan([{ op: "setText", item: OWN[1], field: "head", text: "Pollen rides along" }], { scenes: [S[1]] }), bad = structuredClone(run(p).document);
+  const it = bad.lessons[0].items.find((x) => (x as Rec).id === OWN[1]) as Rec;
+  it.bg = it.bg === "navy" ? "lilac" : "navy";
+  const g = scopeGuard(D, bad, auth(p));
+  assert.equal(g.ok, false);
+  assert.match((g as { at: string }).at, /^lessons\[cr\]\.items/);
 });
