@@ -48,6 +48,7 @@ const answer = async (body: unknown, planner?: "deterministic" | "provider") => 
 // ---- the fake provider: replays one recorded reply per call (the same reply again for the repair) ----
 const realFetch = globalThis.fetch;
 let replies: unknown[] = [], calls = 0;
+const DROP = Symbol("drop");
 const log = console.log.bind(console);
 beforeAll(() => {
   jest.spyOn(console, "log").mockImplementation((...a: unknown[]) => { if (!String(a[0]).includes('"ai_usage"')) log(...a); }); // usage lines: checked in routes.spec.ts
@@ -55,6 +56,7 @@ beforeAll(() => {
   globalThis.fetch = (async () => {
     calls++;
     const r = replies.length > 1 ? replies.shift() : replies[0];
+    if (r === DROP) throw new TypeError("fetch failed"); // a transport failure (DNS, reset) before any reply
     return Response.json({ choices: [{ message: { content: typeof r === "string" ? r : JSON.stringify(r) } }] });
   }) as typeof fetch;
 });
@@ -182,6 +184,18 @@ describe("C3.3 request validation and the fake-provider faults (§6.2 X1-X8)", (
     const a = await answer(requestOf(S1), "provider");
     expect(a.json.plan?.ops).toEqual([{ op: "setDuration", scene: C.frames[0].id, durationMs: 5000 }]);
     expect(calls).toBe(4); // the unknown code was an invalid reply: one repair (2 calls), then the second case's 2
+  });
+  it("a provider transport failure, first call or repair, is an INVALID_PLAN refusal, never a 500 (§4.8, Codex PR 65)", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    replies = [DROP];
+    const first = await answer(requestOf(S1), "provider");
+    expect(first.status).toBe(200);
+    expect(first.json.refusal?.code).toBe("INVALID_PLAN");
+    replies = ["not json", DROP];
+    const repair = await answer(requestOf(S1), "provider");
+    expect(repair.status).toBe(200);
+    expect(repair.json.refusal?.code).toBe("INVALID_PLAN");
+    expect(calls).toBe(3);
   });
 });
 
