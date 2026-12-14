@@ -368,3 +368,36 @@ test("C3.2 review 3: a setText edit may change only the item's text fields (the 
   assert.equal(g.ok, false);
   assert.match((g as { at: string }).at, /^lessons\[cr\]\.items/);
 });
+
+// ---- Codex review round 4 (PR 64 head fa16b9e, PR 65 head 6a53631) ----
+// S2 is navy paper with light text; a member made it light paper with dark text
+const LIGHTENED = () => {
+  const text = els(D, OWN[1]).filter((e) => e.type === "text").map((e) => e.id);
+  return run(plan([{ op: "setSceneSurface", scene: S[1], surface: { paper: "#ffffff" } }, { op: "setStyle", target: { elements: text }, style: { stroke: "#111827" } }], { scenes: [S[1]] })).document;
+};
+test("C3.2 review 4: resetting only the ink (or only the paper) never leaves readable text unreadable (R9)", () => {
+  const d = LIGHTENED();
+  refused(plan([{ op: "resetToGenerated", target: { scene: S[1] }, keys: ["stroke"] }], { scenes: [S[1]] }), "LOW_CONTRAST", d);
+  refused(plan([{ op: "resetToGenerated", target: { scene: S[1] }, keys: ["paper"] }], { scenes: [S[1]] }), "LOW_CONTRAST", d);
+  run(plan([{ op: "resetToGenerated", target: { scene: S[1] }, keys: ["stroke", "paper"] }], { scenes: [S[1]] }), d); // both back: readable again
+});
+
+test("C3.2 review 4: a line's stroke is held to R9 too (white on white is refused)", () => {
+  const d = structuredClone(D), f = d.frames[0], src = d.elements.find((e) => e.type === "text") as CanvasElement;
+  const line = { ...src, id: "learner-line", type: "line" as const, x: f.x + 20, y: f.y + 20, w: 80, h: 0, points: [[0, 0], [80, 0]], stroke: "#111827" } as CanvasElement & Rec;
+  delete line.of; delete line.edited; delete line.text; delete line.size; delete line.font; delete line.bold; delete line.center; delete line.group;
+  d.elements.push(line);
+  assert.ok(parseCanvasDocument2(d).ok, JSON.stringify(parseCanvasDocument2(d)));
+  refused(plan([{ op: "setStyle", target: { elements: ["learner-line"] }, style: { stroke: "#fffaf3" } }], { scenes: [S[0]], elements: ["learner-line"] }), "LOW_CONTRAST", d);
+});
+
+test("C3.2 review 4: a theme op never lets a member's own drawing change (the guard)", () => {
+  const d = structuredClone(D), f = d.frames[2], src = d.elements.find((e) => e.type === "rect") as CanvasElement;
+  const mine = { ...src, id: "learner-box", x: f.x + 20, y: f.y + 20, w: 40, h: 40 } as CanvasElement & Rec;
+  delete mine.of; delete mine.edited;
+  d.elements.push(mine);
+  const p = plan([{ op: "setSceneTheme", scene: S[2], theme: { accent: "#d62828" } }], { scenes: [S[2]] }), bad = structuredClone(run(p, d).document);
+  const e = bad.elements.find((x) => x.id === "learner-box") as CanvasElement;
+  e.x += 50;
+  assert.equal(scopeGuard(d, bad, auth(p)).ok, false);
+});
