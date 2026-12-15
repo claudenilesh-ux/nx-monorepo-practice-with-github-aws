@@ -471,8 +471,9 @@ function clause(c: string, q: string[], req: Req): Clause {
   else if ((m = c.match(new RegExp(String.raw`^(?:make|turn) (?:the )?(.+?) (?:in(?:to)? )?${hue}(?: colou?r)?$`))) && colourOf(m[2]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
   else if ((m = c.match(/^make (?:the )?(.+?) (bold|bigger|larger|smaller)$/)) && !/\d ?(?:x|times)$/.test(m[1]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
   // text size by a factor (developer, 2026-12-15): "increase the font size of <words> by 4x", "make <words> 2 times bigger"
+  if ((m = c.match(/^(make|scale) (?:the )?(.+?) (bigger|larger|smaller)[.,;:]? (?:by )?(\d+(?:\.\d+)?) ?(?:x|times)\.?$/))) c = `${m[1]} ${m[2]} ${m[4]}x ${m[3]}`; // "make the heading bigger. 2x", "bigger by 2x"
   const sized = c.match(/^(?:change )?(increase|raise|grow|decrease|reduce|shrink) (?:the )?(?:font |text )?size of (?:the )?(.+?)(?: by (\d+(?:\.\d+)?) ?(?:x|times))?$/);
-  const scaled = sized ? null : c.match(/^(?:make|scale) (?:the )?(.+?) (\d+(?:\.\d+)?) ?(?:x|times) (bigger|larger|smaller)$/);
+  const scaled = sized ? null : c.match(/^(?:make|scale) (?:the )?(.+?) (\d+(?:\.\d+)?) ?(?:x|times) (bigger|larger|smaller)\.?$/);
   if (sized || scaled) {
     const words = (sized ? sized[2] : scaled?.[1] ?? "").replace(/ (?:text|words?)$/, ""), up = sized ? /^(?:increase|raise|grow)$/.test(sized[1]) : scaled?.[3] !== "smaller";
     const by = Number((sized ? sized[3] : scaled?.[2]) ?? 1.25);

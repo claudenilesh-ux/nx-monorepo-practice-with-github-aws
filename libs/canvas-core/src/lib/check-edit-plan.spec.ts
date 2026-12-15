@@ -397,6 +397,8 @@ test("text size by a factor, and bold, for a text named by its words or the sele
   eq(sizes(ask(`make ${word} 2 times bigger`, req)), sized(2));
   eq(sizes(ask(`reduce the text size of ${word} by 2x`, req)), sized(0.5));
   eq(sizes(ask(`increase the size of ${word}`, req)), sized(1.25));
+  const heading = (f: number) => [Math.min(200, Math.round(sizeOf(heads(1)[0]) * f))];
+  for (const said of ["make heading bigger. 2x", "make the heading bigger by 2x", "make the heading bigger, 2 times", "make the heading 2x bigger."]) eq(sizes(ask(said, req)), heading(2), said);
   const sel = at({ scenes: [S[1]], elements: [heads(1)[0]] });
   eq(sizes(ask("increase the font size of this by 3x", sel)), [Math.min(200, Math.round(sizeOf(heads(1)[0]) * 3))]);
   const bold = ask(`make ${word} bold`, req);
