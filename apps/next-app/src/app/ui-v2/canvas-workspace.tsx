@@ -12,6 +12,7 @@ import { CanvasTools } from './canvas-tools';
 import type { PlanEdit } from './studio-edit';
 import CreatorStudio, { ExportDialog, type ExportJob } from './creator-studio';
 import { historyIcon } from '../editor/version-history';
+import { announcePanel, useOtherPanel } from './workspace-shell';
 import { CanvasStore, draftKey, dropLegacy, readDraft, route, writeDraft, type Draft, type Role } from './canvas-sync';
 import { DISABLED, pruneBoards } from './tutor-workspace';
 import './canvas-workspace.css';
@@ -150,6 +151,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   const [lost, setLost] = useState(false);
   const [confirmKeep, setConfirmKeep] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  useOtherPanel(['studio-history'], () => setHistoryOpen(false)); // UI-20: one panel at a time
   const [preview, setPreview] = useState<AnyCanvasDocument | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [historyMessage, setHistoryMessage] = useState<string | null>(null);
@@ -300,7 +302,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
 
   return <>
     <CanvasBoard key={phase.generation} {...props} store={store ?? undefined} writable={writable} preview={preview} access={access}
-      onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => setHistoryOpen((open) => !open)} notice={notice} line={line} />
+      onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => { if (!historyOpen) announcePanel('studio-history'); setHistoryOpen(!historyOpen); }} notice={notice} line={line} />
     {historyOpen && store && <CanvasHistory api={canvasApi} projectId={projectId} writer={phase.route.writable && !lost} sync={store.canvas} state={state}
       message={historyMessage} onMessage={setHistoryMessage}
       onClose={() => { setHistoryOpen(false); setHistoryMessage(null); }} onPreview={setPreview} onBusy={setRestoring}

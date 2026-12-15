@@ -2,6 +2,7 @@ import { act, fireEvent, render, type RenderResult } from '@testing-library/reac
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { CanvasSession, KAFKA, SAMPLES, compileLesson, filmOf, scenesOf, serializeAnyCanvasDocument, serializeCanvasDocument, storiesOf, upgradeToFormat2, type AnyCanvasDocument, type CanvasDocument2, type Board, type CanvasDocument, type Compiled } from '@nx-learning/canvas-core';
 import type { BoardApi } from '@nx-learning/canvas-web';
+import { announcePanel } from '../src/app/ui-v2/workspace-shell';
 import CreatorStudio, { ExportDialog, selectionOf, sizeOf, STUDIO_TEXT, type ExportJob } from '../src/app/ui-v2/creator-studio';
 
 // C2b Creator Studio (c2b-studio-ui.spec.md §6): the real CanvasSession and scenesOf; the 2D drawing and the encoder are
@@ -161,8 +162,10 @@ describe('S4/S6 inspector and roles', () => {
     const view = await open(docOf(CREATIVE));
     expect(inspectors.at(-1)).toBe(view.container.querySelector('.v2-studio-inspector .v2-studio-props'));
     const head = scenesOf(session.doc, 'creative')[1], f = head.frame, el = session.doc.elements.find((e) => e.type === 'text' && e.x + e.w / 2 > f.x && e.x + e.w / 2 < f.x + f.w && e.y + e.h / 2 > f.y && e.y + e.h / 2 < f.y + f.h)!;
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Canvas' })); }); // UI-20: the inspector shows with a canvas selection
     await act(async () => { report([el.id]); });
     expect(view.container.querySelector('.v2-studio-sel')!.textContent).toContain(`Text · Scene 02 · ${head.title}`);
+    expect(view.getByRole('region', { name: 'Inspector' })).toBeTruthy();
     await act(async () => { fireEvent.click(view.getAllByText('Inspector').at(-1)!); });
     expect(inspectors.at(-1)).toBe(view.container.querySelector('.v2-studio-sheet .v2-studio-props'));
     await act(async () => { fireEvent.keyDown(view.getByRole('dialog', { name: 'Inspector' }), { key: 'Escape' }); });
@@ -307,5 +310,31 @@ describe('C2a.4 format-2 scenes', () => {
     const view = await open(doc);
     expect(time(view)).toContain(`/ ${Math.floor(f1.duration / 60)}:`);
     expect(serializeAnyCanvasDocument(session.doc)).toBe(serializeAnyCanvasDocument(doc)); // opening never changes the document
+  });
+});
+
+describe('UI-20 focus layout', () => {
+  it('starts with the storyboard and inspector closed; they open one at a time and close for another panel', async () => {
+    const view = await open(docOf(CREATIVE));
+    const board = () => view.queryByRole('region', { name: 'Storyboard' });
+    const inspector = () => view.queryByRole('region', { name: 'Inspector' });
+    expect(board()).toBeNull();
+    expect(inspector()).toBeNull();
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Storyboard' })); });
+    expect(board()).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Storyboard' }).getAttribute('aria-expanded')).toBe('true');
+    // a canvas selection opens the inspector and closes the storyboard
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Canvas' })); });
+    const el = session.doc.elements.find((e) => e.type === 'text')!;
+    await act(async () => { report([el.id]); });
+    expect(inspector()).toBeTruthy();
+    expect(board()).toBeNull();
+    // the storyboard again: the inspector closes, the selection stays
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Storyboard' })); });
+    expect(board()).toBeTruthy();
+    expect(inspector()).toBeNull();
+    // another panel (AI Chat) opens: the storyboard closes
+    await act(async () => { announcePanel('chat'); });
+    expect(board()).toBeNull();
   });
 });

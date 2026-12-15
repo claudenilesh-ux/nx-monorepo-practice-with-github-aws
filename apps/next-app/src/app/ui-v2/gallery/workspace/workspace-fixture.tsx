@@ -46,15 +46,16 @@ export default function WorkspaceFixture() {
   if (!ready) return <p role="status">Loading fixture…</p>;
   return <WorkspaceShell sidebarOpen={sidebarOpen} panelOpen={!!panel}
     onToggleSidebar={() => { if (narrow) setPanel(null); setSidebarOpen(value => !value); }}
-    onShowCanvas={() => setPanel(null)} onShowPanel={() => { if (!panel) open('ai'); }}
     title={<><strong>Kafka fundamentals</strong><span className="v2-subtitle">Fixture · nothing is saved</span></>}
     account={<UserButton appearance={ACCOUNT_APPEARANCE} />}
-    actions={<div className="workspace-actions">
-      <Button className="save-button" title="Save (shows the unknown-outcome card)" variant="secondary" onClick={() => setUnknown(true)}><Icon name="save" aria-hidden="true" /> <span className="nav-label">Save</span></Button>
+    actions={<>
       <button type="button" title="History" className="history-toggle" aria-expanded={panel === 'history'} aria-controls="version-history" onClick={() => open('history')}>{historyIcon} <span className="nav-label">History</span></button>
-      <Button variant="secondary" title="Share is not part of this fixture" disabled><Icon name="share-2" /> <span className="nav-label">Share</span></Button>
       <button type="button" title="AI" className="copilot-toggle" aria-expanded={panel === 'ai'} aria-controls="ai-copilot" onClick={() => open('ai')}><Icon name="sparkles" /> <span className="nav-label">AI</span></button>
-    </div>}>
+    </>}
+    more={<>
+      <Button className="save-button" title="Save (shows the unknown-outcome card)" variant="secondary" onClick={() => setUnknown(true)}><Icon name="save" aria-hidden="true" /> <span className="nav-label">Save</span></Button>
+      <Button variant="secondary" title="Share is not part of this fixture" disabled><Icon name="share-2" /> <span className="nav-label">Share</span></Button>
+    </>}>
     <main className={`editor-workspace${sidebarOpen ? ' has-sidebar' : ''}${panel ? ' has-copilot' : ''}${panel === 'history' ? ' has-history' : ''}`}
       style={{ position: 'relative', flex: 1, minHeight: 0, margin: 0, padding: 0, maxWidth: 'none' }}>
       {panel === 'ai' && <><div className="copilot-backdrop" aria-hidden="true" onClick={() => setPanel(null)} /><aside id="ai-copilot" className="copilot-panel" aria-label="AI Copilot"><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={() => setPanel(null)}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div></aside></>}

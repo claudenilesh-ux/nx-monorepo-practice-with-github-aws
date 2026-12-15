@@ -147,10 +147,15 @@ it('keeps the board mounted across theme, sidebar, panel and view changes', asyn
   const view = await open('v2');
   const mounts = mockBoardMounts;
   for (const label of ['AI', 'AI']) await act(async () => { fireEvent.click(view.getByText(label)); });
-  await act(async () => { fireEvent.click(view.getByText('Panel')); });
-  expect(view.container.querySelector('#ai-copilot')).toBeTruthy();
-  await act(async () => { fireEvent.click(view.getByText('Canvas')); });
   expect(view.container.querySelector('#ai-copilot')).toBeNull();
+  // UI-20: one panel at a time, at every width: the projects drawer closes AI Chat and AI Chat closes the drawer
+  await act(async () => { fireEvent.click(view.getByText('AI')); });
+  expect(view.container.querySelector('#ai-copilot')).toBeTruthy();
+  await act(async () => { fireEvent.click(view.container.querySelector('.v2-sidebar-toggle') as Element); });
+  expect(view.container.querySelector('#ai-copilot')).toBeNull();
+  expect(view.container.querySelector('.editor-workspace')?.classList.contains('has-sidebar')).toBe(true);
+  await act(async () => { fireEvent.click(view.getByText('AI')); });
+  expect(view.container.querySelector('.editor-workspace')?.classList.contains('has-sidebar')).toBe(false);
   await act(async () => { fireEvent.click(view.container.querySelector('.v2-theme-toggle') as Element); });
   await act(async () => { fireEvent.click(view.container.querySelector('.v2-sidebar-toggle') as Element); });
   expect(mockBoardMounts).toBe(mounts);
@@ -213,7 +218,8 @@ it("keeps only the signed-in user's boards in this browser and removes them all 
   expect(localStorage.getItem('unrelated')).toBe('kept');
 });
 
-it.each([[1024, false], [1440, true]])('opens the V2 projects drawer at %ipx only when docked; V1 is unchanged', async (width, docked) => {
+// UI-20: with a project open the V2 drawer starts closed at every width
+it.each([[1024, false], [1440, false]])('opens the V2 projects drawer at %ipx: %s; V1 is unchanged', async (width, docked) => {
   const original = window.innerWidth; window.innerWidth = width;
   const drawer = (view: RenderResult) => view.container.querySelector('.editor-workspace')?.classList.contains('has-sidebar');
   const v2 = await open('v2');
