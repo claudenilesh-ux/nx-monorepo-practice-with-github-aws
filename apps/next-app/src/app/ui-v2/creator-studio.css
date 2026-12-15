@@ -22,7 +22,13 @@
 
 /* Header: the story selector beside the project name, Export among the actions */
 .v2-workspace .v2-studio-story { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
-.v2-workspace .v2-studio-story select { min-height: 28px; min-width: 0; max-width: 220px; padding: 0 var(--space-2); font: inherit; font-weight: 700; color: var(--text-primary); text-overflow: ellipsis; }
+/* UI-20: the story picker reads as the title, not a form field: no box until hover, a ring inside the card on focus */
+.v2-workspace .v2-studio-story select { appearance: none; min-height: 28px; min-width: 0; max-width: 220px; padding: 0 22px 0 var(--space-2); border: var(--border-width) solid transparent; border-radius: 6px; font: inherit; font-weight: 700; color: var(--text-primary); text-overflow: ellipsis; cursor: pointer;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center; }
+.v2-workspace .v2-studio-story select:hover:not(:disabled) { background-color: var(--bg-hover); border-color: var(--border-default); }
+.v2-workspace .v2-studio-story select:focus { outline: none; }
+.v2-workspace .v2-studio-story select:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-ring, var(--accent-primary)); outline-offset: -2px; }
+.v2-workspace .v2-studio-story select option { color: var(--text-primary); background: var(--bg-surface); }
 .v2-workspace .v2-studio-count { flex-shrink: 100; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
 /* a narrow title row (sidebar and AI Chat open): the count gives way first, the selector truncates, the save status clips; nothing overlaps */
 .v2-workspace .v2-subtitle:has(.v2-studio-story) .save-feedback { min-width: 0; overflow: hidden; }
@@ -77,7 +83,7 @@
 .v2-workspace .v2-studio-head::before { content: ""; position: absolute; top: -4px; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-primary); }
 .v2-workspace .v2-studio-cc { min-height: 32px; padding: 0 var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
 .v2-workspace .v2-studio-cc[aria-pressed="true"] { color: var(--text-primary); border-color: var(--control-border); }
-.v2-workspace .v2-studio-timeline .v2-canvas-rehearse { position: static; min-height: 32px; }
+.v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { position: static; min-height: 32px; }
 
 /* Inspector */
 .v2-workspace .v2-studio-inspector { grid-area: inspector; display: flex; flex-direction: column; overflow: auto; padding: var(--space-3); }
@@ -124,7 +130,7 @@
   .v2-workspace .v2-studio-track { grid-area: track; }
   .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
-  .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { display: none; }
+  .v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { display: none; }
   .v2-workspace .v2-studio-bar .v2-studio-seg button { min-height: var(--touch-target, 44px); }
 }
 /* Short screens (a phone held sideways): stacked rows would leave the preview no height, so the preview takes the left
@@ -139,7 +145,7 @@
     .v2-workspace .v2-studio-track { grid-area: track; }
     .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
     .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
-    .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { display: none; }
+    .v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { display: none; }
   }
 }
 @media (prefers-reduced-motion: reduce) {

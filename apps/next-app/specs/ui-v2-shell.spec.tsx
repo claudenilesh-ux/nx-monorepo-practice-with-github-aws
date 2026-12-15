@@ -51,3 +51,28 @@ it('UI-20: one panel at a time, across the editor and the Studio', () => {
   expect(closeTheirs).toHaveBeenCalledTimes(1);
   expect(closeMine).toHaveBeenCalledTimes(1);
 });
+
+it('UI-20: the open panel resizes from its edge with the keyboard, keeps the width and resets on double-click', () => {
+  localStorage.removeItem('archloom:panel-width');
+  const shell = (panelOpen: boolean) => <V2Theme initial="light"><WorkspaceShell onToggleSidebar={jest.fn()} sidebarOpen={false} panelOpen={panelOpen} title="Title"
+    actions={<button type="button">AI</button>} account="account"><main /></WorkspaceShell></V2Theme>;
+  const view = render(shell(false));
+  expect(view.queryByRole('separator')).toBeNull(); // no panel, no edge
+  view.rerender(shell(true));
+  Object.defineProperty(view.container.querySelector('.v2-stage') as HTMLElement, 'clientWidth', { value: 1400 });
+  const edge = view.getByRole('separator', { name: 'Resize panel' });
+  const root = view.container.querySelector('.v2-workspace') as HTMLElement;
+  fireEvent.keyDown(edge, { key: 'ArrowRight' });
+  expect(root.style.getPropertyValue('--panel-width')).toBe('316px');
+  fireEvent.keyDown(edge, { key: 'End' });
+  expect(edge.getAttribute('aria-valuenow')).toBe('720'); // capped, the canvas keeps its room
+  fireEvent.keyDown(edge, { key: 'Home' });
+  expect(root.style.getPropertyValue('--panel-width')).toBe('300px');
+  expect(localStorage.getItem('archloom:panel-width')).toBe('300');
+  view.unmount();
+  const again = render(shell(true));
+  expect((again.container.querySelector('.v2-workspace') as HTMLElement).style.getPropertyValue('--panel-width')).toBe('300px');
+  fireEvent.doubleClick(again.getByRole('separator'));
+  expect((again.container.querySelector('.v2-workspace') as HTMLElement).style.getPropertyValue('--panel-width')).toBe('');
+  expect(localStorage.getItem('archloom:panel-width')).toBeNull();
+});

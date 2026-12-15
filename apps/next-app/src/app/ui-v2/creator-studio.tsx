@@ -222,9 +222,10 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
           <button type="button" aria-pressed={showCanvas} onClick={() => showView('canvas')}>Canvas</button>
         </div> : <span className="v2-studio-h">Preview</span>}
         {!header?.start && <>{boardButton}{history}</>}
-        {!showCanvas && <div className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
+        {!showCanvas && !empty && <div className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
           {ASPECTS.map((a) => <button key={a} type="button" aria-pressed={aspect === a} onClick={() => setAspect(a)}>{a}</button>)}
         </div>}
+        {empty && extras}
       </div>
       {notices}
       {writable && <EditBanner edit={edit} before={doc} narrow={layout === 'narrow'} />}
@@ -236,7 +237,8 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       {editing && <div className="v2-studio-cmdbar">{panel(true)}</div>}
     </section>
 
-    <section className="v2-studio-card v2-studio-timeline" aria-label="Timeline">
+    {/* UI-20: no story means nothing to play, so no timeline */}
+    {!empty && <section className="v2-studio-card v2-studio-timeline" aria-label="Timeline">
       <button type="button" className="v2-studio-play" aria-label={playing ? 'Pause' : 'Play'} disabled={!film} onClick={toggle}>
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">{playing ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}</svg>
       </button>
@@ -250,7 +252,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       </div>
       <button type="button" className="v2-studio-cc" aria-pressed={captions} aria-label="Captions" title="Captions" onClick={() => setCaptions((c) => !c)}>CC</button>
       {extras}
-    </section>
+    </section>}
 
     <section className="v2-studio-card v2-studio-inspector" aria-label="Inspector" hidden={!hasInspector}>
       <div className="v2-studio-insp-row">

@@ -358,3 +358,23 @@ test("C3.1 review: a selected heading is checked against its own scene's surface
   assert.ok("plan" in ask("make the selected word white", sel()), "white on a dark scene is readable");
   assert.equal((ask("make the selected word black", sel()) as { refusal: { code: string } }).refusal?.code, "LOW_CONTRAST");
 });
+
+// UI-20 follow-up (developer, 2026-12-15): "Make phone text Yellow color" was refused with no way forward
+test("a text named by its own words, any capitalisation, with a trailing colour word", () => {
+  const req = at(one(1)), els = req.summary.elements ?? [];
+  const h = els.find((e) => heads(1).includes(e.id) && e.text);
+  assert.ok(h?.text, "scene 2 has a heading with words");
+  const word = (h.text as string).split(/\s+/).find((w) => w.length > 3) as string;
+  const want = els.filter((e) => e.type === "text" && (e.text ?? "").toLowerCase().includes(word.toLowerCase())).map((e) => e.id);
+  const r = ask(`Make ${word} text Yellow color`, req);
+  assert.ok("plan" in r, JSON.stringify(r));
+  eq(r.plan.ops, [setStyle(want, { stroke: NAMED_COLOURS.yellow })]);
+  const q = ask(`make the "${word}" words yellow`, req);
+  assert.ok("plan" in q && JSON.stringify(q.plan.ops) === JSON.stringify(r.plan.ops), "quoted words name the same text");
+  const opsOf = (x: EditResponse) => ("plan" in x ? x.plan.ops : x);
+  eq(opsOf(ask("make the heading red colour", at(one(1)))), opsOf(ask("make the heading red", at(one(1)))));
+  const none = ask("make zebra text yellow", req);
+  assert.ok("refusal" in none && none.refusal.code === "EDIT_UNSUPPORTED" && /zebra/.test(none.refusal.message), "says which words were not found");
+  const other = ask("dance the scene", req);
+  assert.ok("refusal" in other && /make the heading yellow/.test(other.refusal.message), "an unknown edit suggests wording");
+});

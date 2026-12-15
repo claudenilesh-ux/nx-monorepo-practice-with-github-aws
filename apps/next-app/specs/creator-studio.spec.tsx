@@ -104,11 +104,13 @@ describe('S1 storyboard and story selection', () => {
     expect((view.getByLabelText('Story') as HTMLSelectElement).value).toBe('creative');
     expect(scenes(view)).toHaveLength(scenesOf(session.doc, 'creative').length);
   });
-  it('empty state: New story for writers, a plain line for viewers; play and export disabled', async () => {
+  it('empty state: New story for writers, a plain line for viewers; no timeline or aspect ratio (UI-20)', async () => {
     let view = await open(docOf());
     await act(async () => { fireEvent.click(view.getByText('New story')); });
     expect(signals.newStory).toHaveBeenCalledTimes(1);
-    expect((view.getByLabelText('Play') as HTMLButtonElement).disabled).toBe(true);
+    expect(view.queryByRole('region', { name: 'Timeline' })).toBeNull();
+    expect(view.queryByLabelText('Play')).toBeNull();
+    expect(view.queryByRole('group', { name: 'Aspect ratio' })).toBeNull();
     view.unmount();
     view = await open(docOf(), false);
     expect(view.getByText(STUDIO_TEXT.emptyViewer)).toBeTruthy();

@@ -542,11 +542,13 @@ function clause(c: string, q: string[], req: Req): Clause {
     return style(m[3], m[2], { font }, req, mentions);
   }
   if (/^change (?:the )?colou?rs?$/.test(c)) return no("EDIT_AMBIGUOUS", "Say which colour.");
-  if ((m = c.match(new RegExp(String.raw`^(make|fill|colou?r|turn) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(${PART}|it) (.+)$`)))) {
+  // a text named by what it says ("make the phone text yellow", "make the "every year" words blue"): its own words, in the scope
+  if ((m = c.match(new RegExp(String.raw`^(make|fill|colou?r|turn) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(${PART}|it|(?:q\d+|[a-z0-9'-]+(?: [a-z0-9'-]+){0,3}) (?:text|words?)) (.+)$`)))) {
+    if (!PARTS[m[3]] && m[3] !== "it") { const said = m[3].replace(/ (?:text|words?)$/, ""); m[3] = `text:${/^q\d+$/.test(said) ? q[Number(said.slice(1))] : said}`; }
     const want: Extract<Op, { op: "setStyle" }>["style"] = {}, fill = m[1] === "fill";
     let colours = 0, size: "bigger" | "smaller" | undefined;
     for (const w of m[4].split(/\s*(?:,|\band\b)\s*/).map((x) => x.trim()).filter(Boolean)) {
-      const k = colourOf(w.replace(/^(?:in |to )/, ""));
+      const k = colourOf(w.replace(/^(?:in |to )/, "").replace(/ colou?r$/, "")); // "yellow color" is yellow
       if (k) { colours++; if (colours > 1) return no("EDIT_CONFLICTING", "That asks for two colours at once."); if (fill) want.fill = k; else want.stroke = k; }
       else if (w === "bold") want.bold = true;
       else if (w === "bigger" || w === "larger") { if (size === "smaller") return no("EDIT_CONFLICTING", "That asks for bigger and smaller."); size = "bigger"; }
@@ -557,7 +559,7 @@ function clause(c: string, q: string[], req: Req): Clause {
     if (m[3] === "it" && !(!("story" in req.scope) && req.scope.elements)) return no("EDIT_AMBIGUOUS", "Say what to change."); // after the words: "bigger and smaller" is a conflict wherever it points
     return style(m[3] === "it" ? "selected" : m[3], m[2], want, req, mentions, size);
   }
-  return no("EDIT_UNSUPPORTED", "That edit is not supported yet.");
+  return no("EDIT_UNSUPPORTED", 'Try one change in plain words, such as "make the heading yellow", "make the phone text blue" or "change the background to white".');
 }
 
 // structural ops need the whole-story scope (§4.4 S2) and an eligible story (S1)
@@ -568,14 +570,15 @@ function structural(req: Req, affected: SceneId[]): Refusal | undefined {
 
 // the elements a part names, in the named scene or the scope: the selection, or every element of that role in exactly one scene
 function targets(part: string, ref: string | undefined, req: Req): { ids: string[]; scene?: Sum } | Refusal {
-  const els = req.summary.elements ?? [], role = PARTS[part] ?? (part === "it" ? "selected" : undefined);
+  const els = req.summary.elements ?? [], said = part.startsWith("text:") ? part.slice(5).toLowerCase().trim() : undefined, role = PARTS[part] ?? (part === "it" ? "selected" : undefined);
   if (role === "selected") return !("story" in req.scope) && req.scope.elements ? { ids: [...req.scope.elements] } : no("EDIT_AMBIGUOUS", "Select what to change first.");
   const sceneOfEl = (e: (typeof els)[number]) => { const s = scenesOfEl(e, req.summary); return s?.length === 1 ? s[0] : undefined; };
   let scenes: Sum[];
   if (ref) { const s = sceneRef(ref, req); if (isRefusal(s)) return s; scenes = [s]; }
   else scenes = req.summary.scenes.filter((s) => inScope(req, s.id));
-  const hits = scenes.map((s) => ({ s, ids: els.filter((e) => e.role === role && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
-  if (hits.length !== 1) return no(hits.length ? "EDIT_AMBIGUOUS" : "EDIT_UNSUPPORTED", hits.length ? "That matches more than one scene. Say which." : "There is nothing like that here.");
+  const named = (e: (typeof els)[number]) => (said ? e.type === "text" && (e.text ?? "").toLowerCase().includes(said) : e.role === role);
+  const hits = scenes.map((s) => ({ s, ids: els.filter((e) => named(e) && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
+  if (hits.length !== 1) return no(hits.length ? "EDIT_AMBIGUOUS" : "EDIT_UNSUPPORTED", hits.length ? "That matches more than one scene. Say which." : said ? `No text in ${"story" in req.scope ? "this story" : "this scene"} says "${said}".` : "There is nothing like that here.");
   return { ids: hits[0].ids, scene: hits[0].s };
 }
 function style(part: string, ref: string | undefined, want: Extract<Op, { op: "setStyle" }>["style"], req: Req, mentions: SceneId[], size?: "bigger" | "smaller"): Clause {
