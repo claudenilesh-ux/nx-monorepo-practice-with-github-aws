@@ -12,6 +12,7 @@ import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 import { fit, paint, seen, viewOf, type Cam, type World } from "./frame";
 import { stopSpeaking } from "./platform";
+import { snap, type Guide } from "./snap";
 import { CREATOR_TOOLS, DESIGN_TOOLS, Properties, SHAPES, TextBox, TOOLS, Toolbar, UNIFIED_TOOLS, type Look, type Tool } from "./Tools";
 
 type Drag =
@@ -57,7 +58,7 @@ const REJECT = "Choose different nodes without an existing connection."; // V1's
 export default function Whiteboard({ session, fonts, readOnly = false, design, authoring = true, inspector, onSelection, ref: api }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean; design?: Design; authoring?: boolean; inspector?: HTMLElement | null; onSelection?: (ids: string[]) => void; ref?: React.Ref<BoardApi> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef({ cam: { x: 450, y: 340, z: 0.8 } as Cam, follow: true, dirty: true });
-  const ui = useRef<{ sel: string[]; marquee?: [Pt, Pt]; hidden?: string; ports?: boolean; handles?: boolean }>({ sel: [] }); // what the render loop draws on top
+  const ui = useRef<{ sel: string[]; marquee?: [Pt, Pt]; guides?: Guide[]; hidden?: string; ports?: boolean; handles?: boolean }>({ sel: [] }); // what the render loop draws on top
   const [zoom, setZoom] = useState(80);
   const [tool, setTool] = useState<Tool>("select");
   const [locked, setLocked] = useState(false);
@@ -131,6 +132,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
       for (const e of scene.els) if (isNode(e) && (ui.current.ports || ui.current.sel.includes(e.id))) drawPorts(ctx, e, look.node, c.z);
       if (ui.current.handles && picked.length === 1 && !isNode(picked[0])) for (const [hx, hy] of corners(picked[0], c.z)) { ctx.fillStyle = look.handle; ctx.fillRect(hx - pad, hy - pad, 2 * pad, 2 * pad); ctx.strokeRect(hx - pad, hy - pad, 2 * pad, 2 * pad); }
       const m = ui.current.marquee;
+      for (const g of ui.current.guides ?? []) { ctx.save(); ctx.strokeStyle = look.select; ctx.lineWidth = 1 / c.z; ctx.setLineDash([4 / c.z, 3 / c.z]); ctx.beginPath(); if (g.x !== undefined) { ctx.moveTo(g.x, g.from - 12 / c.z); ctx.lineTo(g.x, g.to + 12 / c.z); } else { ctx.moveTo(g.from - 12 / c.z, g.y!); ctx.lineTo(g.to + 12 / c.z, g.y!); } ctx.stroke(); ctx.restore(); }
       if (m) { const [[ax, ay], [bx, by]] = m; ctx.fillStyle = look.select; ctx.globalAlpha = 0.08; ctx.fillRect(ax, ay, bx - ax, by - ay); ctx.globalAlpha = 1; ctx.strokeRect(ax, ay, bx - ax, by - ay); }
       setZoom(Math.round(c.z * 100));
     };
@@ -266,7 +268,14 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
     if (d.kind === "erase") { erase(p); return; }
     if (d.kind === "marquee") { d.now = p; ui.current.marquee = [d.start, p]; view.current.dirty = true; return; }
     if (d.kind === "move") {
-      const dx = p[0] - d.start[0], dy = p[1] - d.start[1], ids = d.orig.map((o) => o.id);
+      let dx = p[0] - d.start[0], dy = p[1] - d.start[1];
+      const ids = d.orig.map((o) => o.id);
+      if (!ev.altKey && d.orig.length) { // alignment guides; Alt drags freely
+        const bs = d.orig.map(box), b = { x1: Math.min(...bs.map((q) => q.x1)), y1: Math.min(...bs.map((q) => q.y1)), x2: Math.max(...bs.map((q) => q.x2)), y2: Math.max(...bs.map((q) => q.y2)) };
+        const tied = new Set(d.tied.map((t) => t.id)), z = view.current.cam.z;
+        const others = all().filter((e) => !ids.includes(e.id) && !tied.has(e.id) && !isLine(e) && e.type !== "draw").map(box).filter((o) => Math.abs(o.x1 - b.x1) < 1600 && Math.abs(o.y1 - b.y1) < 1200);
+        const r = snap(b, others, dx, dy, 6 / z); dx = r.dx; dy = r.dy; ui.current.guides = r.guides; view.current.dirty = true;
+      }
       update((e) => {
         const o = d.orig.find((x) => x.id === e.id); if (o) return move(o, dx, dy);
         const t = d.tied.find((x) => x.id === e.id); return t ? shiftEnds(t, ids.includes(t.start ?? ""), ids.includes(t.end ?? ""), dx, dy) : e; // arrows follow their shapes
@@ -293,6 +302,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
   function up(ev: React.PointerEvent) {
     pointers.current.delete(ev.pointerId);
     const d = drag.current; drag.current = undefined;
+    if (ui.current.guides) { ui.current.guides = undefined; view.current.dirty = true; }
     if (d?.kind === "marquee") {
       const [ax, ay] = d.start, [bx, by] = d.now, x1 = Math.min(ax, bx), x2 = Math.max(ax, bx), y1 = Math.min(ay, by), y2 = Math.max(ay, by);
       if (x2 - x1 > 3 || y2 - y1 > 3) setSel(all().filter((e) => { const b = box(e); return b.x1 >= x1 && b.y1 >= y1 && b.x2 <= x2 && b.y2 <= y2; }).flatMap(withGroup));
