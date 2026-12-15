@@ -72,12 +72,16 @@ export function projectsRouter() {
     delete req.headers.cookie;
     next();
   });
-  router.use(
-    clerkMiddleware({ publishableKey, secretKey, authorizedParties: [origin] }),
-  );
+  // Browsers send Origin on these cross-origin calls, so the azp check stays for them. Native clients send no
+  // Origin and Clerk gives their tokens no azp; a Bearer token (cookies are dropped above) is never ambient, so no CSRF.
+  const browser = clerkMiddleware({ publishableKey, secretKey, authorizedParties: [origin] });
+  const native = clerkMiddleware({ publishableKey, secretKey });
+  router.use((req, res, next) => (req.get("Origin") === undefined ? native : browser)(req, res, next));
   router.use((req, res, next) => {
     const auth = getAuth(req, { acceptsToken: "session_token" });
-    if (!auth.isAuthenticated || !auth.userId) {
+    // Without Origin a token may only lack azp (native) or carry ours: a token minted for another party stays refused.
+    const azp = auth.isAuthenticated ? auth.sessionClaims?.azp : undefined;
+    if (!auth.isAuthenticated || !auth.userId || (azp !== undefined && azp !== origin)) {
       res
         .status(401)
         .json({
