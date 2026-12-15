@@ -30,6 +30,7 @@ References are sanitized copies of the screenshots provided by the user. Generat
 | UI-13 | Responsive layouts | DRAFT | [Contract](contracts/UI-13.md) |
 | UI-14 | Project dialogs | V01 approved for implementation; visual review pending | [Contract](contracts/UI-14.md) |
 | UI-15 | Creator Studio (C2b) | V01 DRAFT 10 December 2026, developer visual approval pending; implementation not authorized; [desktop](mocks/UI-15-V01-desktop-light.png), [tablet](mocks/UI-15-V01-tablet-light.png), [mobile](mocks/UI-15-V01-mobile-light.png), [source](previews/UI-15-V01-creator-studio.html) | [Contract](contracts/UI-15.md) |
+| UI-19 | AI scene editing (C3.5) | V01 r2 APPROVED with corrections 14 December 2026 (renamed from UI-16, which collides with UI-16-V02 in the V02 index); C3.5 authorised; [desktop](mocks/UI-19-V01-desktop-light-losses.png), [tablet](mocks/UI-19-V01-tablet-light-losses.png), [mobile](mocks/UI-19-V01-mobile-light-losses.png), [source](previews/UI-19-V01-ai-scene-editing.html) | [Contract](contracts/UI-19.md) |
 
 UI-10 is approved for template implementation; its synthetic preview is not a delivery service. UI-11 (real-time collaboration) remains reserved. UI-12 is only an AI placeholder.
 

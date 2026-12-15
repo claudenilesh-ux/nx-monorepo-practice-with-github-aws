@@ -1,0 +1,528 @@
+<!doctype html>
+<!-- UI-19 V01 AI scene editing in the Creator Studio — static visual mock (DRAFT). Not product code: no script talks to
+     any service. Built on UI-15 V01 (same tokens, from libs/design-tokens/src/v2.scss); the AI edit panel takes the slot UI-15
+     reserved for C3. Query: ?theme=dark  ?state=idle|settling|planning|refused|preview|losses|stale|values|story|scenemenu|
+     conflict|viewer|maintenance|sheet|applying|saved   Contract: docs/context/ui-design/contracts/UI-19.md -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-19 V01 — AI scene editing (mock)</title>
+<style>
+:root {
+  --bg-base: #f7f7f8; --bg-surface: #ffffff; --bg-hover: #eef0f6; --bg-overlay: rgb(23 36 84 / 44%);
+  --accent-primary: #fc575b; --accent-hover: #ff777a; --accent-copilot: #6d28d9; --focus-ring: #2463eb;
+  --text-primary: #172454; --text-muted: #5d6b82; --text-on-accent: #172454; --border-default: #e8eaec;
+  --state-success: #15803d; --canvas-bg: #ffffff; --canvas-dot: #c5cbd4; --control-border: #7c879c;
+  --stage: #eef0f4; --paper: #fbf8f2; --paper-ink: #1e2b3c; --paper-line: #e6e1d6; --flow: #dcebe6; --flow-ink: #2f6f62;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --radius-md: 8px; --radius-lg: 12px; --radius-panel: 14px; --border-width: 1px;
+  --font-size-xs: 12px; --font-size-md: 14px; --font-size-lg: 20px; --control-height: 36px;
+  --rail-width: 46px; --shell-gap: 10px;
+  --font-sans: "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+[data-theme="dark"] {
+  --bg-base: #252525; --bg-surface: #181818; --bg-hover: #303030; --bg-overlay: rgb(0 0 0 / 60%);
+  --focus-ring: #80aaff; --text-primary: #f5f5f5; --text-muted: #a8b0be; --border-default: #363636;
+  --state-success: #22c55e; --canvas-bg: #0d0d0d; --canvas-dot: #555555; --control-border: #737373; --stage: #111111;
+}
+@media (max-width: 767px) { :root { --control-height: 44px; --shell-gap: 8px; --rail-width: 44px; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg-base); color: var(--text-primary); font: 400 var(--font-size-md)/1.5 var(--font-sans); }
+button, select { font: inherit; color: inherit; }
+.app { display: flex; height: 100dvh; overflow: hidden; }
+
+/* rail (existing V2 shell) */
+.rail { flex: none; width: var(--rail-width); margin: var(--shell-gap) 0 var(--shell-gap) var(--shell-gap); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+.mark { width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--accent-primary); color: var(--text-on-accent); display: grid; place-items: center; font-weight: 800; }
+.rail .ico { width: 40px; height: 40px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--text-muted); }
+.rail .bottom { margin-top: auto; }
+
+.stage { flex: 1; min-width: 0; display: grid; gap: var(--shell-gap); padding: var(--shell-gap);
+  grid-template-columns: 232px minmax(0, 1fr) 296px; grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top top top" "scenes preview inspector" "scenes timeline inspector"; }
+.card { background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
+
+/* header */
+.top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: var(--shell-gap); }
+.title { display: flex; align-items: center; gap: var(--space-3); padding: 6px var(--space-3); min-width: 0; }
+.title .crumb { color: var(--text-muted); white-space: nowrap; }
+.story-pick { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); padding: 0 var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); font-weight: 700; white-space: nowrap; }
+.sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
+.sub .ok { color: var(--state-success); }
+.actions { display: flex; align-items: center; gap: 6px; padding: 5px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); padding: 0 10px; border: var(--border-width) solid transparent; border-radius: var(--radius-md); background: transparent; white-space: nowrap; }
+.btn.line { border-color: var(--border-default); background: var(--bg-surface); }
+.btn.primary { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--text-on-accent); font-weight: 700; }
+.btn:focus-visible, .scene:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+svg { flex: none; }
+
+/* scenes / storyboard */
+.scenes { grid-area: scenes; display: flex; flex-direction: column; min-height: 0; }
+.panel-h { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-3) var(--space-2); font-size: var(--font-size-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.scene-list { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3); overflow: auto; }
+.scene { display: grid; grid-template-columns: 76px 1fr; gap: var(--space-2); align-items: center; padding: 6px; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); text-align: left; }
+.scene[aria-current="true"] { border-color: var(--accent-primary); box-shadow: 0 0 0 1px var(--accent-primary) inset; background: var(--bg-hover); }
+.thumb { aspect-ratio: 16 / 9; border-radius: 5px; background: var(--paper); border: 1px solid var(--paper-line); display: grid; place-items: center; overflow: hidden; }
+.thumb i { display: block; width: 60%; height: 22%; border-radius: 3px; background: var(--flow); }
+.scene b { display: block; font-size: 13px; line-height: 1.3; }
+.scene small { color: var(--text-muted); font-size: var(--font-size-xs); }
+
+/* preview */
+.preview { grid-area: preview; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.pbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--border-default); }
+.seg { display: inline-flex; padding: 2px; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-base); }
+.seg span { padding: 4px 10px; border-radius: 6px; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+.seg span[aria-pressed="true"] { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
+.screen { flex: 1; min-height: 0; display: grid; place-items: center; padding: var(--space-4); background: var(--stage); }
+.page { width: min(100%, calc((100dvh - 290px) * 16 / 9)); aspect-ratio: 16 / 9; background: var(--paper); background-image: linear-gradient(var(--paper-line) 1px, transparent 1px), linear-gradient(90deg, var(--paper-line) 1px, transparent 1px); background-size: 22px 22px; border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / 14%); color: var(--paper-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%; position: relative; padding: 4%; }
+.page .k { font-size: clamp(9px, 1vw, 12px); letter-spacing: .3em; color: var(--flow-ink); font-weight: 700; }
+.page h2 { margin: 0; font-size: clamp(16px, 2.4vw, 30px); }
+.flowcard { width: 72%; background: #fff; border: 1px solid var(--paper-line); border-radius: 10px; padding: 3% 4%; }
+.flowcard .ft { text-align: center; font-size: clamp(9px, .9vw, 12px); letter-spacing: .08em; color: #5d6b82; margin-bottom: 4%; }
+.nodes { display: flex; align-items: center; justify-content: center; gap: 3%; }
+.node { flex: 1; max-width: 26%; aspect-ratio: 1.2; border: 1px solid #c9d6d1; border-radius: 8px; background: #f2f6f4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8%; font-size: clamp(9px, 1vw, 13px); font-weight: 600; }
+.node::before { content: ""; width: 34%; aspect-ratio: 1; border-radius: 4px; background: #7fb3a5; }
+.node.on { background: var(--flow); border-color: #7fb3a5; outline: 2px dashed var(--focus-ring); outline-offset: 3px; }
+.arrow { color: var(--flow-ink); font-weight: 800; }
+.caption { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); padding: .5em 1em; border-radius: 8px; background: rgb(23 36 84 / 82%); color: #fff; font-size: clamp(10px, 1.1vw, 15px); white-space: nowrap; }
+
+/* timeline */
+.timeline { grid-area: timeline; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+.play { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--accent-primary); color: var(--text-on-accent); display: grid; place-items: center; }
+.time { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+.track { position: relative; display: flex; gap: 3px; height: 34px; align-items: stretch; }
+.track span { border-radius: 5px; background: var(--bg-hover); border: 1px solid var(--border-default); font-size: 11px; color: var(--text-muted); padding: 2px 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.track span.cur { background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-surface)); border-color: var(--accent-primary); color: var(--text-primary); font-weight: 600; }
+.playhead { position: absolute; top: -5px; bottom: -5px; left: 37%; width: 2px; background: var(--text-primary); border-radius: 1px; }
+.playhead::before { content: ""; position: absolute; top: -4px; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-primary); }
+.cc { min-height: 32px; }
+
+/* inspector */
+.inspector { grid-area: inspector; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.sel { margin: 0 var(--space-3) var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-hover); font-size: 13px; }
+.sel b { display: block; }
+.group { padding: var(--space-2) var(--space-3) var(--space-3); border-top: var(--border-width) solid var(--border-default); }
+.group h3 { margin: var(--space-2) 0; font-size: var(--font-size-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 6px 0; font-size: 13px; }
+.field { min-height: 32px; min-width: 120px; padding: 0 var(--space-2); display: flex; align-items: center; justify-content: space-between; border: var(--border-width) solid var(--control-border); border-radius: var(--radius-md); background: var(--bg-surface); }
+.sw { display: flex; gap: 6px; }
+.sw i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-default); display: block; }
+.sw i.on { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.slider { width: 120px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-primary) 80%, var(--bg-hover) 80%); position: relative; }
+.slider::after { content: ""; position: absolute; left: 78%; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg-surface); border: 2px solid var(--accent-primary); }
+.reserved { margin: auto var(--space-3) var(--space-3); padding: var(--space-3); border: 1.5px dashed var(--accent-copilot); border-radius: var(--radius-md); color: var(--text-muted); font-size: 12px; }
+.reserved b { color: var(--accent-copilot); display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.note { color: var(--text-muted); font-size: 12px; }
+
+/* mobile-only parts */
+.drawers, .mob-only, .opener { display: none; }
+
+/* tablet: preview first, horizontal storyboard, inspector as a sheet */
+@media (max-width: 1100px) {
+  .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "top" "preview" "timeline" "scenes" "inspector"; }
+  .scene-list { flex-direction: row; overflow-x: auto; padding-bottom: var(--space-3); }
+  .scene { grid-template-columns: 1fr; min-width: 150px; }
+  .title .crumb, .sub .count { display: none; }
+  /* the inspector is a sheet: closed, it is one row naming the selection; open, it is the mobile sheet below */
+  .inspector { flex-direction: row; align-items: center; justify-content: space-between; overflow: hidden; }
+  .inspector > :not(.panel-h, .sel, .opener) { display: none; }
+  .inspector .sel { margin: var(--space-2) var(--space-3); flex: 1; display: flex; gap: var(--space-2); align-items: baseline; }
+  .opener { display: inline-flex; margin-right: var(--space-3); }
+  .page { width: min(100%, calc((100dvh - 470px) * 16 / 9)); }
+}
+/* mobile: icon-only actions, scenes and inspector become drawers */
+@media (max-width: 767px) {
+  .rail { display: none; }
+  .stage { padding: var(--shell-gap); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "top" "preview" "timeline" "drawers"; }
+  .top { flex-direction: column; align-items: stretch; }
+  .title { justify-content: space-between; }
+  .title .crumb { display: none; }
+  .actions { justify-content: space-between; }
+  .actions .btn { flex: 1; justify-content: center; padding: 0; }
+  .actions .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scenes, .inspector { display: none; }
+  .timeline { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .timeline .time { grid-column: 1 / -1; order: 3; text-align: center; }
+  .pbar { flex-wrap: wrap; }
+  .page { width: 100%; }
+  .drawers { grid-area: drawers; display: grid; grid-template-columns: 1fr 1fr; gap: var(--shell-gap); }
+  .drawers .btn { justify-content: center; min-height: 44px; border-color: var(--border-default); background: var(--bg-surface); }
+  .mob-only { display: initial; }
+}
+/* states */
+.overlay { position: fixed; inset: 0; background: var(--bg-overlay); display: none; align-items: center; justify-content: center; z-index: 9; }
+.dialog { width: min(440px, calc(100vw - 32px)); padding: var(--space-5); border-radius: var(--radius-panel); background: var(--bg-surface); border: 1px solid var(--border-default); }
+.dialog h2 { margin: 0 0 var(--space-3); font-size: var(--font-size-lg); }
+.dialog .row { margin: 10px 0; }
+.dialog footer { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+.bar { height: 6px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; margin-top: var(--space-3); }
+.bar i { display: block; width: 42%; height: 100%; background: var(--accent-primary); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; display: none; max-height: 62dvh; overflow: auto; border-radius: 16px 16px 0 0; background: var(--bg-surface); border-top: 1px solid var(--border-default); padding-bottom: var(--space-3); }
+.sheet .grip { width: 40px; height: 4px; border-radius: 2px; background: var(--border-default); margin: 8px auto; }
+.empty { display: none; }
+body[data-state="export"] .overlay { display: flex; }
+body[data-state="drawer"] .sheet, body[data-state="drawer"] .scrim { display: block; }
+.scrim { position: fixed; inset: 0; background: var(--bg-overlay); z-index: 8; display: none; }
+body[data-state="empty"] .scene-list, body[data-state="empty"] .page, body[data-state="empty"] .track, body[data-state="empty"] .inspector > :not(.panel-h, .reserved, .emptyi) { display: none; }
+body[data-state="empty"] :is(.story-pick, .sub .count, .scenes .panel-h span, .time, .cc, .actions .export) { display: none; }
+body[data-state="empty"] .play { opacity: .35; }
+body[data-state="empty"] .title::after { content: "My project"; font-weight: 700; order: 1; }
+body[data-state="empty"] .title .sub { order: 2; }
+body[data-state="viewer"] .actions .share { display: none; }
+body[data-state="empty"] .empty { display: grid; justify-items: center; gap: var(--space-2); text-align: center; max-width: 360px; }
+body[data-state="empty"] .emptyi { display: block; }
+.emptyi { display: none; margin: 0 var(--space-3); }
+body[data-state="viewer"] .editonly { display: none; }
+body[data-state="viewer"] .inspector .field, body[data-state="viewer"] .inspector .sw, body[data-state="viewer"] .inspector .slider { opacity: .45; }
+.viewnote { display: none; }
+body[data-state="viewer"] .viewnote { display: block; margin: 0 var(--space-3) var(--space-3); }
+
+/* ===== UI-19: AI scene editing ===== */
+:root { --warn-bg: #fff4e5; --warn-ink: #8a4b00; --warn-line: #f5c27a; --danger: #b42318; --danger-bg: #fdecea; --ai-tint: color-mix(in srgb, var(--accent-copilot) 8%, var(--bg-surface)); }
+[data-theme="dark"] { --warn-bg: #3a2a12; --warn-ink: #f8c77a; --warn-line: #7a5520; --danger: #ff8a80; --danger-bg: #3b1715; }
+.ai { margin: auto var(--space-3) var(--space-3); padding: var(--space-3); border: 1px solid color-mix(in srgb, var(--accent-copilot) 40%, var(--border-default)); border-radius: var(--radius-md); background: var(--ai-tint); display: grid; gap: var(--space-2); }
+.ai h3 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--font-size-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-copilot); }
+.scope { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-default); background: var(--bg-surface); font-size: 12px; color: var(--text-muted); }
+.chip[aria-pressed="true"] { border-color: var(--accent-copilot); color: var(--text-primary); font-weight: 700; box-shadow: 0 0 0 1px var(--accent-copilot) inset; }
+.cmd { min-height: 64px; padding: var(--space-2); border: 1px solid var(--control-border); border-radius: var(--radius-md); background: var(--bg-surface); font-size: 13px; color: var(--text-primary); }
+.cmd.ph { color: var(--text-muted); }
+.ai footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ai .note { font-size: 11px; }
+.btn.ai-go { background: var(--accent-copilot); border-color: var(--accent-copilot); color: #fff; font-weight: 700; }
+.btn[aria-disabled="true"] { opacity: .5; }
+.status { display: none; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--text-muted); }
+.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-default); border-top-color: var(--accent-copilot); animation: sp 1s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; border-top-color: var(--accent-copilot); } }
+.refusal { display: none; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-bg); color: var(--danger); font-size: 12px; }
+.refusal b { display: block; }
+
+/* preview banner over the stage */
+.screen { position: relative; }
+.banner { display: none; position: absolute; left: var(--space-3); right: var(--space-3); top: var(--space-3); z-index: 2; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--accent-copilot); box-shadow: 0 8px 24px rgb(0 0 0 / 16%); gap: var(--space-2); }
+.banner .bh { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.banner .tag { padding: 2px 8px; border-radius: 999px; background: var(--accent-copilot); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.banner .what { flex: 1; min-width: 160px; font-size: 13px; }
+.banner .what small { display: block; color: var(--text-muted); font-size: 12px; }
+.banner .acts { display: flex; gap: 6px; margin-left: auto; }
+.losses { display: none; border-top: 1px solid var(--border-default); padding-top: var(--space-2); }
+.losses .lh { display: flex; align-items: center; gap: 6px; color: var(--warn-ink); font-size: 12px; font-weight: 700; }
+.losses table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 12px; }
+.losses th { text-align: left; color: var(--text-muted); font-weight: 600; padding: 3px 6px; }
+.losses td { padding: 3px 6px; border-top: 1px solid var(--border-default); vertical-align: middle; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--border-default); vertical-align: -1px; margin-right: 4px; }
+.confirm { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius-md); background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink); font-size: 12px; }
+.box { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--warn-ink); }
+.confirm { min-height: 44px; cursor: pointer; }
+.ld summary { cursor: pointer; list-style: none; min-height: 32px; }
+.ld summary::-webkit-details-marker { display: none; }
+.ld .tog { margin-left: auto; font-weight: 600; text-decoration: underline; }
+.ld[open] .tog::after { content: " ▴"; } .ld:not([open]) .tog::after { content: " ▾"; }
+.ld summary:focus-visible, .confirm:focus-within, .btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.stalemsg { display: none; padding: 6px 8px; border-radius: var(--radius-md); background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink); font-size: 12px; }
+.sub .ps, .sub .ap, .sub .cf { display: none; }
+.sub .ps { color: var(--accent-copilot); font-weight: 700; } .sub .ap { color: var(--text-muted); font-weight: 700; } .sub .cf { color: var(--danger); font-weight: 700; }
+body:is([data-state="preview"], [data-state="losses"], [data-state="stale"], [data-state="values"]) .sub .sv { display: none; }
+body:is([data-state="preview"], [data-state="losses"], [data-state="stale"], [data-state="values"]) .sub .ps { display: inline; }
+body[data-state="applying"] .sub .sv, body[data-state="conflict"] .sub .sv { display: none; }
+body[data-state="applying"] .sub .ap, body[data-state="conflict"] .sub .cf { display: inline; }
+.banner .t-apply, .banner .t-saved, .applymsg, .savedmsg { display: none; }
+.banner .t-apply { background: var(--text-muted); } .banner .t-saved { background: var(--state-success); }
+.applymsg, .savedmsg { align-items: center; gap: var(--space-2); font-size: 12px; }
+.savedmsg { color: var(--state-success); font-weight: 700; } .savedmsg .btn { margin-left: auto; min-height: 32px; }
+.banner .unsaved { color: var(--accent-copilot); }
+body:is([data-state="applying"], [data-state="saved"]) .banner { display: grid; }
+body:is([data-state="applying"], [data-state="saved"]) :is(.banner .tag:first-child, .banner .acts, .banner .seg-ba, .banner .unsaved) { display: none; }
+body[data-state="applying"] .banner .t-apply, body[data-state="saved"] .banner .t-saved { display: inline; }
+body[data-state="applying"] .applymsg, body[data-state="saved"] .savedmsg { display: flex; }
+body[data-state="applying"] .inspector .group { opacity: .45; } body[data-state="applying"] .lock { display: block; }
+body[data-state="saved"] .lcnt { display: none; }
+.page.after .node.on { background: #fde7d6; border-color: #ea580c; color: #9a3412; }
+
+/* scene actions */
+.scene { position: relative; }
+.more { position: absolute; right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--text-muted); background: var(--bg-surface); border: 1px solid var(--border-default); font-weight: 800; line-height: 1; }
+.menu { display: none; position: absolute; z-index: 4; left: 150px; top: 96px; width: 236px; padding: 6px; border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-default); box-shadow: 0 12px 32px rgb(0 0 0 / 18%); }
+.menu .mi { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: 6px; font-size: 13px; }
+.menu .mi:hover, .menu .mi.focus { background: var(--bg-hover); outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.menu .mi.danger { color: var(--danger); }
+.menu hr { border: 0; border-top: 1px solid var(--border-default); margin: 4px 0; }
+.dur { display: flex; align-items: center; gap: 6px; }
+.dur .field { min-width: 0; width: 64px; }
+.menu .note { padding: 2px 8px 6px; font-size: 11px; }
+.insert-hint { display: none; height: 0; border-top: 2px dashed var(--accent-copilot); margin: 2px 4px; }
+
+/* notices */
+.notice { display: none; grid-column: 1 / -1; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-size: 13px; align-items: center; gap: var(--space-2); }
+.notice.conflict { background: var(--danger-bg); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
+.notice.maint { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+.notice .btn { margin-left: auto; }
+.preview .notice { margin: var(--space-2) var(--space-3) 0; }
+
+/* states */
+body[data-state="settling"] .st-settling, body[data-state="planning"] .st-planning { display: flex; }
+body:is([data-state="settling"], [data-state="planning"]) .ai-go { opacity: .5; }
+body[data-state="refused"] .refusal { display: block; }
+body[data-state="refused"] .cmd { color: transparent; position: relative; }
+body[data-state="refused"] .cmd::after { content: "Make the heading orange"; color: var(--text-primary); position: absolute; left: var(--space-2); top: var(--space-2); }
+body:is([data-state="preview"], [data-state="losses"], [data-state="stale"], [data-state="values"]) .banner { display: grid; }
+body[data-state="losses"] .losses { display: block; }
+body:not([data-state="losses"]) .lcnt { display: none; }
+body[data-state="stale"] .stalemsg.s1, body[data-state="values"] .stalemsg.s2 { display: block; }
+body:is([data-state="stale"], [data-state="values"]) .apply { display: none; }
+body:not([data-state="stale"]) .reval { display: none; }
+body[data-state="values"] :is(.reval, .apply, .seg-ba) { display: none; }
+body:is([data-state="preview"], [data-state="losses"], [data-state="stale"]) .ai .cmd { opacity: .6; }
+body[data-state="story"] .chip.c-story { border-color: var(--accent-copilot); color: var(--text-primary); font-weight: 700; box-shadow: 0 0 0 1px var(--accent-copilot) inset; }
+body[data-state="story"] .chip.c-sel { border-color: var(--border-default); color: var(--text-muted); font-weight: 400; box-shadow: none; }
+body[data-state="story"] .storywarn { display: block; }
+.storywarn { display: none; }
+body[data-state="scenemenu"] .menu { display: block; }
+body[data-state="scenemenu"] .insert-hint { display: block; }
+body[data-state="conflict"] .notice.conflict, body[data-state="maintenance"] .notice.maint { display: flex; }
+body:is([data-state="conflict"]) .ai-go { opacity: .5; }
+body:is([data-state="viewer"], [data-state="maintenance"]) :is(.ai, .more, .editonly) { display: none; }
+body[data-state="maintenance"] .inspector .field, body[data-state="maintenance"] .inspector .sw, body[data-state="maintenance"] .inspector .slider { opacity: .45; }
+body[data-state="maintenance"] .viewnote.m { display: block; margin: 0 var(--space-3) var(--space-3); }
+body[data-state="viewer"] .viewnote.m { display: none; }
+.viewnote.m { display: none; }
+/* edit lock while a preview is shown */
+body:is([data-state="preview"], [data-state="losses"], [data-state="stale"], [data-state="values"]) .inspector .group { opacity: .45; }
+.lock { display: none; margin: 0 var(--space-3) var(--space-2); font-size: 12px; }
+body:is([data-state="preview"], [data-state="losses"], [data-state="stale"], [data-state="values"]) .lock { display: block; }
+@media (max-width: 1100px) {
+  .inspector .ai { display: none; }
+  .menu { left: 40px; top: 150px; }
+  .more { top: 4px; right: 4px; }
+  .aibar { display: grid; }
+}
+.aibar { display: none; grid-column: 1 / -1; }
+@media (max-width: 767px) {
+  .banner { position: static; margin: 0 0 var(--space-2); }
+  .screen { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: var(--space-2); }
+  .banner .acts { width: 100%; position: sticky; bottom: 0; background: var(--bg-surface); padding-top: 6px; order: 9; }
+  .banner .bh { flex-direction: column; align-items: stretch; }
+  .banner .bh > .tag { align-self: flex-start; }
+  .banner .acts .btn { min-height: 44px; }
+  .banner .acts .btn { flex: 1; justify-content: center; }
+  .losses table th:nth-child(2), .losses table td:nth-child(2) { display: none; }
+  .drawers { grid-template-columns: 1fr 1fr 1fr; }
+  .aibar { display: none; }
+  .menu { left: 16px; right: 16px; top: auto; bottom: 16px; width: auto; position: fixed; z-index: 9; }
+  body[data-state="scenemenu"] .scrim { display: block; }
+  .menu .mi, .chip, .ld summary { min-height: 44px; }
+}
+body[data-state="sheet"] .sheet.aisheet, body[data-state="sheet"] .scrim { display: block; }
+.sheet.aisheet .ai { display: grid; margin-top: var(--space-2); }
+.sheet.aisheet .ai > h3 { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Main">
+    <div class="mark">A</div>
+    <span class="ico" title="Projects"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z"/></svg></span>
+    <span class="ico bottom" title="Theme"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z"/></svg></span>
+  </nav>
+
+  <main class="stage">
+    <header class="top">
+      <div class="title card">
+        <span class="crumb">Archloom&nbsp;/</span>
+        <span class="story-pick" title="Choose a story">CDN story <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></span>
+        <span class="sub"><span class="count">3 stories · </span><span class="ok sv">✓ Saved automatically</span><span class="ps">● Preview not applied · last saved 0:42 ago</span><span class="ap">Saving AI edit…</span><span class="cf">✕ Not saved: changed elsewhere</span></span>
+      </div>
+      <div class="actions card">
+        <span class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2"/></svg><span class="lbl">History</span></span>
+        <span class="btn share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-3.8M8.2 13l7.6 3.8"/></svg><span class="lbl">Share</span></span>
+        <span class="btn line editonly"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">New story</span></span>
+        <span class="btn line export"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span class="lbl">Export</span></span>
+        <span class="btn primary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg><span class="lbl">AI Chat</span></span>
+      </div>
+    </header>
+
+    <section class="scenes card" aria-label="Scenes">
+      <div class="panel-h">Storyboard <span>4 scenes · 0:24</span></div>
+      <div class="scene-list">
+        <button class="scene"><span class="thumb"><i></i></span><span><b>01 Request</b><small>0:00 – 0:05</small></span><span class="more" aria-label="Scene 01 actions">⋯</span></button>
+        <button class="scene" aria-current="true"><span class="thumb"><i style="width:70%"></i></span><span><b>02 Cache lookup</b><small>0:05 – 0:11 · 6 s</small></span><span class="more" aria-label="Scene 02 actions" aria-expanded="false">⋯</span></button>
+        <i class="insert-hint" aria-hidden="true"></i>
+        <button class="scene"><span class="thumb"><i style="width:45%"></i></span><span><b>03 Origin fetch</b><small>0:11 – 0:18</small></span><span class="more" aria-label="Scene 03 actions">⋯</span></button>
+        <button class="scene"><span class="thumb"><i style="width:55%"></i></span><span><b>04 Deliver</b><small>0:18 – 0:24</small></span><span class="more" aria-label="Scene 04 actions">⋯</span></button>
+      </div>
+      <div class="menu" role="menu" aria-label="Scene 02 actions">
+        <div class="mi">Duration <span class="dur"><span class="field">6</span><span class="note" style="padding:0">1–120 s</span></span></div>
+        <div class="mi" style="color:var(--text-muted);font-size:12px">Automatic duration <span>Reset</span></div>
+        <hr>
+        <div class="mi focus" role="menuitem">Insert scene after</div>
+        <div class="mi" role="menuitem">Move up <span class="note" style="padding:0">Alt ↑</span></div>
+        <div class="mi" role="menuitem">Move down <span class="note" style="padding:0">Alt ↓</span></div>
+        <hr>
+        <div class="mi danger" role="menuitem">Remove scene…</div>
+        <p class="note">Insert, move and remove open an AI edit preview first; nothing changes until you Apply.</p>
+      </div>
+    </section>
+
+    <section class="preview card" aria-label="Story preview">
+      <div class="pbar">
+        <span class="seg" role="group" aria-label="View"><span aria-pressed="true">Preview</span><span class="editonly">Canvas</span></span>
+        <span class="seg" role="group" aria-label="Aspect ratio"><span aria-pressed="true">16:9</span><span>9:16</span><span>1:1</span></span>
+      </div>
+      <div class="notice conflict" role="alert"><b>This canvas was changed elsewhere.</b> Your AI edit was not applied and nothing was saved. <button class="btn line">Load latest</button><button class="btn line">Keep mine</button></div>
+      <div class="notice maint" role="status"><b>This canvas is under maintenance.</b> It is view only for now: AI editing is unavailable.</div>
+      <div class="screen">
+        <div class="banner" role="region" aria-label="AI edit preview">
+          <div class="bh">
+            <span class="tag">Preview</span><span class="tag t-apply">Applying</span><span class="tag t-saved">Applied · saved</span>
+            <span class="what"><b>Make this card orange</b><small>Selection · Edge (scene 02) · <span class="cnt">2 changes</span><span class="lcnt"> · 1 replaces your own change</span><b class="unsaved"> · not applied, not saved</b></small></span>
+            <span class="seg seg-ba" role="group" aria-label="Compare"><span>Before</span><span aria-pressed="true">After</span></span>
+            <span class="acts"><button class="btn line cancel">Cancel <kbd style="font-size:11px;color:var(--text-muted)">Esc</kbd></button><button class="btn line reval">Revalidate</button><button class="btn primary apply">Apply</button></span>
+          </div>
+          <div class="applymsg" role="status"><span class="spin"></span> Applying and saving… Do not close this tab.</div>
+          <div class="savedmsg" role="status">✓ Applied and saved as one change. <button class="btn line">Undo</button></div>
+          <div class="stalemsg s1"><b>The canvas changed since this preview.</b> Revalidate checks it against the current canvas and builds a new preview. Nothing is applied until you choose Apply again.</div>
+          <div class="stalemsg s2"><b>The values this edit was based on changed.</b> Ask again so the edit starts from the current values (a size change is never applied twice). <span class="btn line" style="margin-left:6px">Ask again</span></div>
+          <div class="losses">
+            <details class="ld" open>
+              <summary class="lh"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3z M12 10v4 M12 17v.5"/></svg> This replaces 1 of your own changes <span class="tog">Details</span></summary>
+              <table>
+                <thead><tr><th>Object</th><th>Property</th><th>Yours → New</th></tr></thead>
+                <tbody>
+                  <tr><td>Card “Edge”</td><td>Fill</td><td><i class="dot" style="background:#fde2e2"></i>#fde2e2 → <i class="dot" style="background:#fde7d6"></i>#fde7d6</td></tr>
+                </tbody>
+              </table>
+              <p class="note" style="margin:0 0 6px">Also changes: Card “Edge” stroke (not one of your changes).</p>
+            </details>
+            <label class="confirm"><input type="checkbox" class="box"> I understand my 1 change above will be replaced. Undo brings it back.</label>
+          </div>
+        </div>
+        <div class="page after">
+          <span class="k">ARCHLOOM</span>
+          <h2>Check the cache</h2>
+          <div class="flowcard">
+            <div class="ft">CDN REQUEST FLOW</div>
+            <div class="nodes"><span class="node">Client</span><span class="arrow">→</span><span class="node on">Edge</span><span class="arrow">→</span><span class="node">Origin</span></div>
+          </div>
+          <span class="caption">The edge checks its cache.</span>
+        </div>
+        <div class="empty">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/></svg>
+          <b>No story yet</b>
+          <span class="note">Choose New story, or ask in AI Chat and turn an answer into a story with Create visual story.</span>
+          <span class="btn primary">+ New story</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="timeline card" aria-label="Playback">
+      <button class="play" aria-label="Play"><svg width="16" height="16" viewBox="0 0 12 12" fill="currentColor"><path d="M3 1.8v8.4L10 6z"/></svg></button>
+      <span class="time">0:09 / 0:24</span>
+      <div class="track" aria-label="Timeline: seek">
+        <span style="flex:5">01 Request</span><span class="cur" style="flex:6">02 Cache lookup</span><span style="flex:7">03 Origin fetch</span><span style="flex:6">04 Deliver</span>
+        <i class="playhead"></i>
+      </div>
+      <span class="btn line cc" title="Captions">CC</span>
+    </section>
+
+    <aside class="inspector card" aria-label="Inspector">
+      <div class="panel-h">Inspector</div>
+      <p class="viewnote note">View only: you can watch, play and export stories.</p>
+      <p class="emptyi note">Select an object in the preview to change its look.</p>
+      <div class="sel"><b>Edge</b><span class="note">Card · scene 02 Cache lookup</span></div>
+      <span class="btn line opener">Open ▴</span>
+      <div class="group"><h3>Text</h3>
+        <div class="row">Font <span class="field">Sans <span>▾</span></span></div>
+        <div class="row">Size <span class="field">M <span>▾</span></span></div>
+      </div>
+      <div class="group"><h3>Colour</h3>
+        <div class="row">Stroke <span class="sw"><i style="background:#2f6f62" class="on"></i><i style="background:#172454"></i><i style="background:#fc575b"></i><i style="background:#2463eb"></i></span></div>
+        <div class="row">Fill <span class="sw"><i style="background:#dcebe6" class="on"></i><i style="background:#ffffff"></i><i style="background:#fde2e2"></i><i style="background:#e0e8ff"></i></span></div>
+        <div class="row">Opacity <span class="slider"></span></div>
+      </div>
+      <p class="note viewnote m">Under maintenance: view only.</p>
+      <p class="note lock">Preview shown: the canvas is read-only until you Apply or Cancel.</p>
+      <section class="ai" aria-label="Edit with AI">
+        <h3><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg> Edit with AI</h3>
+        <div class="scope" role="group" aria-label="What to edit"><span class="chip c-sel" aria-pressed="true">Selection · Edge</span><span class="chip">Scene 02</span><span class="chip c-story">Whole story</span></div>
+        <p class="note storywarn">Whole story: every scene of “CDN story” may change. Other stories never do.</p>
+        <div class="cmd">Make this card orange</div>
+        <div class="status st-settling" role="status"><span class="spin"></span> Saving your last change first…</div>
+        <div class="status st-planning" role="status"><span class="spin"></span> Planning the edit… <span class="btn line" style="margin-left:auto;min-height:28px">Stop</span></div>
+        <div class="refusal" role="alert"><b>That is outside what you selected.</b>“Make the heading orange” changes the heading, which is not part of the Edge card. Select the heading, or choose Scene 02.</div>
+        <footer><span class="note">Edits this story only: text, colours, fonts, backgrounds, durations and scenes. Separate from AI Chat. Nothing is applied until you choose Apply.</span><button class="btn ai-go">Preview edit</button></footer>
+      </section>
+    </aside>
+
+    <section class="aibar card" aria-label="Edit with AI" style="padding:var(--space-2) var(--space-3);grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-2);align-items:center">
+      <span class="chip" aria-pressed="true" style="border-color:var(--accent-copilot);color:var(--text-primary);font-weight:700">Scene 02</span>
+      <span class="cmd" style="min-height:36px;display:flex;align-items:center">Make this card orange</span>
+      <span class="btn ai-go">Preview edit</span>
+    </section>
+    <div class="drawers">
+      <span class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="7" height="6" rx="1"/><rect x="14" y="5" width="7" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/></svg> Scenes · 4</span>
+      <span class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg> Inspector</span>
+      <span class="btn editonly" style="color:var(--accent-copilot)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg> Edit</span>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="exp-t">
+  <div class="dialog">
+    <h2 id="exp-t">Export story</h2>
+    <div class="row">Format <span class="seg"><span aria-pressed="true">MP4</span><span>PNG</span><span>PDF</span></span></div>
+    <div class="row">Aspect <span class="seg"><span aria-pressed="true">16:9</span><span>9:16</span><span>1:1</span></span></div>
+    <div class="row">Captions <span class="field" style="min-width:72px">On <span>▾</span></span></div>
+    <div class="row">Watermark <span class="field" style="min-width:72px">On <span>▾</span></span></div>
+    <p class="note">Exporting 0:24 · frame 252 of 600</p>
+    <div class="bar"><i></i></div>
+    <footer><span class="btn line">Cancel</span><span class="btn primary" style="opacity:.5">Exporting…</span></footer>
+  </div>
+</div>
+
+<div class="scrim"></div>
+<div class="sheet" role="dialog" aria-label="Inspector">
+  <div class="grip"></div>
+  <div class="panel-h">Inspector <span>Close ✕</span></div>
+  <div class="sel"><b>Edge</b><span class="note">Card · scene 02 Cache lookup</span></div>
+  <div class="group"><h3>Colour</h3>
+    <div class="row">Stroke <span class="sw"><i style="background:#2f6f62" class="on"></i><i style="background:#172454"></i><i style="background:#fc575b"></i><i style="background:#2463eb"></i></span></div>
+    <div class="row">Fill <span class="sw"><i style="background:#dcebe6" class="on"></i><i style="background:#ffffff"></i><i style="background:#fde2e2"></i><i style="background:#e0e8ff"></i></span></div>
+    <div class="row">Opacity <span class="slider"></span></div>
+  </div>
+  <div class="group"><h3>Text</h3><div class="row">Font <span class="field">Sans <span>▾</span></span></div></div>
+</div>
+<div class="sheet aisheet" role="dialog" aria-label="Edit with AI">
+  <div class="grip"></div>
+  <div class="panel-h">Edit with AI <span>Close ✕</span></div>
+  
+      <section class="ai" aria-label="Edit with AI">
+        <h3><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg> Edit with AI</h3>
+        <div class="scope" role="group" aria-label="What to edit"><span class="chip c-sel" aria-pressed="true">Selection · Edge</span><span class="chip">Scene 02</span><span class="chip c-story">Whole story</span></div>
+        <p class="note storywarn">Whole story: every scene of “CDN story” may change. Other stories never do.</p>
+        <div class="cmd">Make this card orange</div>
+        <div class="status st-settling" role="status"><span class="spin"></span> Saving your last change first…</div>
+        <div class="status st-planning" role="status"><span class="spin"></span> Planning the edit… <span class="btn line" style="margin-left:auto;min-height:28px">Stop</span></div>
+        <div class="refusal" role="alert"><b>That is outside what you selected.</b>“Make the heading orange” changes the heading, which is not part of the Edge card. Select the heading, or choose Scene 02.</div>
+        <footer><span class="note">Edits this story only: text, colours, fonts, backgrounds, durations and scenes. Separate from AI Chat. Nothing is applied until you choose Apply.</span><button class="btn ai-go">Preview edit</button></footer>
+      </section>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  document.body.dataset.state = q.get('state') || 'losses';
+  const st = document.body.dataset.state;
+  if (['idle','settling','planning','refused','story','scenemenu','conflict','viewer','maintenance'].includes(st)) document.querySelector('.page').classList.remove('after');
+  // Apply stays disabled until the loss confirmation is ticked (contract rule); ticking it enables Apply.
+  const apply = document.querySelector('.banner .apply'), box = document.querySelector('.confirm input');
+  if (st === 'losses') { apply.disabled = true; apply.setAttribute('aria-disabled', 'true'); box.addEventListener('change', () => { apply.disabled = !box.checked; apply.setAttribute('aria-disabled', String(!box.checked)); }); }
+  // Phone: the loss details start collapsed so the whole visual preview stays inspectable; Apply/Cancel stay reachable.
+  if (matchMedia('(max-width: 767px)').matches) document.querySelector('.ld').open = q.get('details') === 'open';
+  // Phone: the storyboard rail is a drawer, so the scene menu opens as a bottom sheet over the scrim.
+  if (document.body.dataset.state === 'scenemenu' && matchMedia('(max-width: 767px)').matches) document.body.append(document.querySelector('.menu'));
+</script>
+</body>
+</html>
