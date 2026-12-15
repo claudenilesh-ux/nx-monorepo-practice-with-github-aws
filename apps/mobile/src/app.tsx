@@ -60,8 +60,8 @@ function Gate() {
     return () => sub.remove();
   }, []);
   useEffect(() => { // A3/A4: the runtime checks on this engine, development builds only (Metro log + console)
-    if (!__DEV__ || !isSignedIn) return;
-    void runChecks(() => streamCheck(token)).then((r) => { for (const c of r) console.log(`[hermes] ${c.ok ? "PASS" : "FAIL"} ${c.name}: ${c.detail}`); });
+    if (!__DEV__) return;
+    void runChecks(isSignedIn ? () => streamCheck(token) : undefined).then((r) => { for (const c of r) console.log(`[hermes] ${c.ok ? "PASS" : "FAIL"} ${c.name}: ${c.detail}`); });
   }, [isSignedIn, token]);
   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: C.base }} />;
   if (!isSignedIn) return <SignIn />;
@@ -82,7 +82,7 @@ async function streamCheck(token: () => Promise<string | null>): Promise<string 
   const c = new AbortController();
   const p = streamingFetch(`${API_ORIGIN}/api/projects`, { headers: { Authorization: `Bearer ${t}` }, signal: c.signal });
   c.abort();
-  try { await p; return "cancelled request completed"; } catch (e) { return (e as Error).name === "AbortError" ? true : `cancel threw ${(e as Error).name}`; }
+  try { await p; return "cancelled request completed"; } catch { return c.signal.aborted ? true : "rejected without abort"; } // Expo fetch rejects with a plain Error, not AbortError: callers test signal.aborted
 }
 
 // the keyboard's height (0: closed); the chat lays out round it itself (no KeyboardAvoidingView), with the
