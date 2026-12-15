@@ -211,6 +211,18 @@ describe('S5 export', () => {
     await act(async () => { fireEvent.click(view.getByText('Close')); });
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:file');
   });
+  it('a finished file is withdrawn when an option changes: choosing PDF after a PNG offers Export, not the PNG', async () => {
+    const view = await open(docOf(CREATIVE));
+    await exportOpen(view);
+    await act(async () => { fireEvent.click(view.getByText('PNG')); });
+    await act(async () => { fireEvent.click(view.getByText('Export', { selector: 'button.primary' })); });
+    expect(view.getByText('Download')).toBeTruthy();
+    await act(async () => { fireEvent.click(view.getByText('PDF')); });
+    expect(view.queryByText('Download')).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:file');
+    await act(async () => { fireEvent.click(view.getByText('Export', { selector: 'button.primary' })); });
+    expect(mockRun.mock.calls.at(-1)?.[1]).toMatchObject({ kind: 'pdf' });
+  });
   it('Cancel aborts: nothing is offered and the document is unchanged', async () => {
     const view = await open(docOf(CREATIVE)), before = session.doc;
     mockRun = jest.fn((_s, _a, _p, signal: AbortSignal) => new Promise((_ok, no) => signal.addEventListener('abort', () => no(new DOMException('Export stopped.', 'AbortError')))));

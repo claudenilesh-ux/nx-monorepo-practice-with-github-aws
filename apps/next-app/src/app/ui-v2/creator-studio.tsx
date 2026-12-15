@@ -379,6 +379,8 @@ export function ExportDialog({ session, storyKey, title, fonts, aspect: initial,
   const forget = () => { if (url.current) URL.revokeObjectURL(url.current); url.current = null; };
   const finish = () => { abort.current?.abort(); forget(); onClose(); };
   useEffect(() => () => { abort.current?.abort(); forget(); }, []);
+  // a finished file belongs to the options it was made with: change one and Export comes back (a PDF asked for never downloads the PNG)
+  useEffect(() => { setState((s) => { if (s.kind !== 'done') return s; forget(); return { kind: 'idle' }; }); }, [kind, aspect, captions, watermark]);
 
   const start = async () => {
     forget();
