@@ -153,6 +153,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   const [historyOpen, setHistoryOpen] = useState(false);
   useOtherPanel(['studio-history'], () => setHistoryOpen(false)); // UI-20: one panel at a time
   const [preview, setPreview] = useState<AnyCanvasDocument | null>(null);
+  useEffect(() => { if (!historyOpen) setPreview(null); }, [historyOpen]); // a version preview lives only while History is open, however History closes
   const [restoring, setRestoring] = useState(false);
   const [historyMessage, setHistoryMessage] = useState<string | null>(null);
   const session = useRef<CanvasSession | null>(null);

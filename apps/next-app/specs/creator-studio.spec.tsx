@@ -351,4 +351,13 @@ describe('UI-20 focus layout', () => {
     await act(async () => { announcePanel('chat'); });
     expect(board()).toBeNull();
   });
+  it('Escape on the Storyboard rail button closes the storyboard it just opened (Codex PR 69)', async () => {
+    const view = await open(docOf(CREATIVE));
+    const button = view.getByRole('button', { name: 'Storyboard' });
+    await act(async () => { fireEvent.click(button); });
+    expect(view.queryByRole('region', { name: 'Storyboard' })).toBeTruthy();
+    await act(async () => { fireEvent.keyDown(button, { key: 'Escape' }); });
+    expect(view.queryByRole('region', { name: 'Storyboard' })).toBeNull();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
 });
