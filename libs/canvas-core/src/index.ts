@@ -2,6 +2,7 @@
 export * from './lib/anim';
 export * from './lib/answer';
 export * from './lib/board';
+export * from './lib/camera';
 export * from './lib/canvas-session';
 export * from './lib/catalog';
 export * from './lib/catalog-icons';

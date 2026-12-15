@@ -47,6 +47,9 @@
       ],
       "@nx-learning/design-tokens": [
         "./libs/design-tokens/src/index.ts"
+      ],
+      "@nx-learning/canvas-sync": [
+        "./libs/canvas-sync/src/index.ts"
       ]
     }
   },

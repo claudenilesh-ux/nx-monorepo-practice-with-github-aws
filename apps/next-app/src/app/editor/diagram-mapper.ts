@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/react'; // Types only: the API client must not pull in the canvas library.
+import { exactRecord, isUuid } from '@nx-learning/canvas-sync';
 import { componentCatalog } from './component-catalog';
 
 // The limits and rules of apps/diagram-service/src/snapshot.ts, which stays the authority.
@@ -14,15 +15,7 @@ export interface SnapshotEdge { readonly id: string; readonly source: string; re
 export interface Snapshot { readonly nodes: readonly SnapshotNode[]; readonly edges: readonly SnapshotEdge[] }
 export interface SaveRequest { readonly operationId: string; readonly expectedRevision: number; readonly schemaVersion: number; readonly snapshot: Snapshot }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
-
-/** A plain object with exactly these fields, or null. */
-export function exactRecord(value: unknown, keys: readonly string[]): Record<string, unknown> | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  return Object.keys(record).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(record, key)) ? record : null;
-}
+export { exactRecord, isUuid } from '@nx-learning/canvas-sync';
 
 const coordinate = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE;
 
