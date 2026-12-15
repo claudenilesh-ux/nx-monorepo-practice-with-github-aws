@@ -367,8 +367,10 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
         extras={process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
           <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
         canvas={({ inspector, onSelection }) => <>
+          {/* developer, 2026-12-15: editors draw in Canvas view (shapes, arrows, text, freehand, eraser); Viewers stay read-only.
+              The internal authoring flag still adds the architecture components (UNIFIED) and their panel. */}
           <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-board">
-            <Whiteboard session={session} fonts={fonts} readOnly={!writable || session.editLocked} design={authoring ? UNIFIED : undefined} authoring={authoring} inspector={inspector} onSelection={onSelection} ref={board} />
+            <Whiteboard session={session} fonts={fonts} readOnly={!writable || session.editLocked} design={authoring ? UNIFIED : undefined} authoring inspector={inspector} onSelection={onSelection} ref={board} />
           </TutorFrame>
           {writable && authoring && <CanvasTools board={board} els={session.scene().els} />}
         </>} />

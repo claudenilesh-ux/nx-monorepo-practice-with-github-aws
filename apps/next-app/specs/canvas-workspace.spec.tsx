@@ -29,7 +29,7 @@ jest.mock('@nx-learning/canvas-web', () => {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,
     TutorFrame: ({ className, children }: { className: string; children: React.ReactNode }) => <div className={className}>{children}</div>,
-    Whiteboard: (props: { readOnly: boolean }) => { mockBoards.push(props); return <div aria-label="Whiteboard" data-readonly={String(props.readOnly)} />; },
+    Whiteboard: (props: { readOnly: boolean; authoring?: boolean }) => { mockBoards.push(props); return <div aria-label="Whiteboard" data-readonly={String(props.readOnly)} />; },
     Chat: (props: typeof mockChat) => { mockChat = props; return <section aria-label="Chat with the tutor" />; },
   };
 });
@@ -150,6 +150,7 @@ describe('U5.1 one canvas, viewer', () => {
     expect(view.getAllByLabelText('Whiteboard')).toHaveLength(1);
     expect(board(view).dataset.readonly).toBe('false');
     expect(mockBoards[0].design).toBeUndefined(); // creator Studio: no architecture authoring
+    expect((mockBoards[0] as { authoring?: boolean }).authoring).toBe(true); // developer, 2026-12-15: editors draw (shapes, arrows, text, pen); Viewers stay read only
     expect(view.queryByLabelText('Component library')).toBeNull();
     view.unmount();
     let internal!: RenderResult;
