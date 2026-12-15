@@ -9,6 +9,7 @@ import { HISTORY_TEXT } from '../src/app/ui-v2/canvas-history';
 import { draftKey, readDraft, writeDraft, type Role } from '../src/app/ui-v2/canvas-sync';
 import CanvasWorkspace, { CANVAS_TEXT, canvasStoreKey } from '../src/app/ui-v2/canvas-workspace';
 import { pruneBoards } from '../src/app/ui-v2/tutor-workspace';
+import { announcePanel } from '../src/app/ui-v2/workspace-shell';
 
 // V2.03C-U5: the workspace around the one canvas: G2 routing and load failures, the viewer, G1 drafts and Keep mine,
 // G5 role downgrade, G3 history/restore through the U3 API. The engine draws on a 2D canvas jsdom lacks, so the
@@ -29,7 +30,7 @@ jest.mock('@nx-learning/canvas-web', () => {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,
     TutorFrame: ({ className, children }: { className: string; children: React.ReactNode }) => <div className={className}>{children}</div>,
-    Whiteboard: (props: { readOnly: boolean }) => { mockBoards.push(props); return <div aria-label="Whiteboard" data-readonly={String(props.readOnly)} />; },
+    Whiteboard: (props: { readOnly: boolean; authoring?: boolean }) => { mockBoards.push(props); return <div aria-label="Whiteboard" data-readonly={String(props.readOnly)} />; },
     Chat: (props: typeof mockChat) => { mockChat = props; return <section aria-label="Chat with the tutor" />; },
   };
 });
@@ -150,6 +151,7 @@ describe('U5.1 one canvas, viewer', () => {
     expect(view.getAllByLabelText('Whiteboard')).toHaveLength(1);
     expect(board(view).dataset.readonly).toBe('false');
     expect(mockBoards[0].design).toBeUndefined(); // creator Studio: no architecture authoring
+    expect((mockBoards[0] as { authoring?: boolean }).authoring).toBe(true); // developer, 2026-12-15: editors draw (shapes, arrows, text, pen); Viewers stay read only
     expect(view.queryByLabelText('Component library')).toBeNull();
     view.unmount();
     let internal!: RenderResult;
@@ -366,6 +368,14 @@ describe('G3 version history', () => {
     await act(async () => { fireEvent.click(view.getByText('v1')); });
     expect(view.getByText(/Preview\. Close it in History/)).toBeTruthy();
     expect(mockBoards.at(-1)?.readOnly).toBe(true);
+  });
+  it('another panel closing History also closes its version preview (Codex PR 69)', async () => {
+    const view = await open('VIEWER');
+    await click(view, 'History');
+    await act(async () => { fireEvent.click(view.getByText('v1')); });
+    expect(view.getByText(/Preview\. Close it in History/)).toBeTruthy();
+    await act(async () => { announcePanel('chat'); });
+    expect(view.queryByText(/Preview\. Close it in History/)).toBeNull();
   });
 });
 

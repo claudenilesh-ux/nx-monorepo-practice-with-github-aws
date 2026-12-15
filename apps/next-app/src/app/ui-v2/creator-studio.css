@@ -6,9 +6,13 @@
 .v2-workspace .v2-studio { position: absolute; inset: 0; container: studio / inline-size; }
 .v2-workspace .v2-studio-in {
   position: absolute; inset: 0; display: grid; gap: var(--shell-gap); padding: var(--edit-top) var(--inset) var(--inset);
-  grid-template-columns: 232px minmax(0, 1fr) 296px; grid-template-rows: minmax(0, 1fr) auto auto;
-  grid-template-areas: "scenes preview inspector" "scenes timeline inspector" "drawers drawers drawers";
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas: "preview" "timeline" "drawers";
 }
+/* UI-20: the storyboard and the inspector are panels, closed at first and never both: the preview keeps the room */
+.v2-workspace .v2-studio-card[hidden] { display: none; }
+.v2-workspace .v2-studio.has-board .v2-studio-in { grid-template-columns: 264px minmax(0, 1fr); grid-template-areas: "scenes preview" "scenes timeline" "drawers drawers"; }
+.v2-workspace .v2-studio.has-inspector .v2-studio-in { grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: "preview inspector" "timeline inspector" "drawers drawers"; }
 .v2-workspace .v2-studio-card { min-width: 0; min-height: 0; background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
 .v2-workspace .v2-studio-h { margin: 0; font-size: var(--font-size-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
 .v2-workspace .v2-studio-h span { margin-left: var(--space-2); }
@@ -18,19 +22,31 @@
 
 /* Header: the story selector beside the project name, Export among the actions */
 .v2-workspace .v2-studio-story { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
-.v2-workspace .v2-studio-story select { min-height: 28px; min-width: 0; max-width: 220px; padding: 0 var(--space-2); font: inherit; font-weight: 700; color: var(--text-primary); text-overflow: ellipsis; }
+/* UI-20: the story picker reads as the title, not a form field: no box until hover, a ring inside the card on focus */
+.v2-workspace .v2-studio-story select { appearance: none; min-height: 28px; min-width: 0; max-width: 220px; padding: 0 22px 0 var(--space-2); border: var(--border-width) solid transparent; border-radius: 6px; font: inherit; font-weight: 700; color: var(--text-primary); text-overflow: ellipsis; cursor: pointer;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center; }
+.v2-workspace .v2-studio-story select:hover:not(:disabled) { background-color: var(--bg-hover); border-color: var(--border-default); }
+.v2-workspace .v2-studio-story select:focus { outline: none; }
+.v2-workspace .v2-studio-story select:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-ring, var(--accent-primary)); outline-offset: -2px; }
+.v2-workspace .v2-studio-story select option { color: var(--text-primary); background: var(--bg-surface); }
 .v2-workspace .v2-studio-count { flex-shrink: 100; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
 /* a narrow title row (sidebar and AI Chat open): the count gives way first, the selector truncates, the save status clips; nothing overlaps */
 .v2-workspace .v2-subtitle:has(.v2-studio-story) .save-feedback { min-width: 0; overflow: hidden; }
 .v2-workspace .v2-studio-export-toggle:disabled { opacity: .45; cursor: default; }
 
+/* UI-20: the Studio title is one slim line (project / story · count · saved), so the preview starts higher. Phones keep the 44 px picker. */
+@media (min-width: 768px) {
+  .v2-workspace:has(.v2-studio-story) { --card: calc(var(--control-height) + 4px); }
+  .v2-workspace .v2-title:has(.v2-studio-story) { display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2) 0 var(--space-3); }
+  .v2-workspace .v2-title:has(.v2-studio-story) > strong { flex: 0 1 auto; min-width: 0; max-width: 24ch; }
+  .v2-workspace .v2-title:has(.v2-studio-story) > strong::after { content: '/'; margin-left: var(--space-2); color: var(--text-muted); font-weight: 400; }
+  .v2-workspace .v2-title:has(.v2-studio-story) > .v2-subtitle { flex: 1 1 auto; min-width: 0; }
+}
+
 /* Header slots the editor gives the Studio: empty, they take no room; filled, their button is the header's own child */
 .v2-workspace .v2-studio-slot:empty { display: none; }
 .v2-workspace .v2-studio-slot { display: contents; }
 .v2-workspace .v2-subtitle .v2-studio-slot:not(:empty) ~ .v2-workspace-label { display: none; }
-@media (max-width: 767px) {
-  .v2-workspace .workspace-actions:has(.v2-studio-slot:not(:empty)) > *, .v2-workspace .workspace-actions .v2-studio-slot > * { flex: 1; max-width: none; }
-}
 
 /* Storyboard */
 .v2-workspace .v2-studio-scenes { grid-area: scenes; display: flex; flex-direction: column; }
@@ -76,12 +92,13 @@
 .v2-workspace .v2-studio-head::before { content: ""; position: absolute; top: -4px; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-primary); }
 .v2-workspace .v2-studio-cc { min-height: 32px; padding: 0 var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
 .v2-workspace .v2-studio-cc[aria-pressed="true"] { color: var(--text-primary); border-color: var(--control-border); }
-.v2-workspace .v2-studio-timeline .v2-canvas-rehearse { position: static; min-height: 32px; }
+.v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { position: static; min-height: 32px; }
 
 /* Inspector */
 .v2-workspace .v2-studio-inspector { grid-area: inspector; display: flex; flex-direction: column; overflow: auto; padding: var(--space-3); }
 .v2-workspace .v2-studio-insp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.v2-workspace .v2-studio-open { display: none; }
+.v2-workspace .v2-studio-x { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }
+.v2-workspace .v2-studio-x:hover { background: var(--bg-hover); color: var(--text-primary); }
 .v2-workspace .v2-studio-sel { display: grid; margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-hover); font-size: 13px; }
 .v2-workspace .v2-studio-sel span { color: var(--text-muted); font-size: var(--font-size-xs); }
 .v2-workspace .v2-studio-insp-body { display: flex; flex: 1; flex-direction: column; }
@@ -110,18 +127,11 @@
 .v2-workspace .v2-board-action:disabled { opacity: .45; cursor: default; }
 
 @container studio (max-width: 879px) {
-  .v2-workspace .v2-studio-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto auto; grid-template-areas: "preview" "timeline" "scenes" "inspector" "drawers"; }
-  .v2-workspace .v2-studio-scenes > .v2-studio-h { display: none; }
-  .v2-workspace .v2-studio-in .v2-studio-scene-list { flex-direction: row; overflow-x: auto; padding: var(--space-2); }
-  .v2-workspace .v2-studio-in .v2-studio-scene-list li { flex: none; width: 168px; }
-  .v2-workspace .v2-studio-inspector { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding: var(--space-2) var(--space-3); overflow: hidden; }
-  .v2-workspace .v2-studio-insp-row { order: 0; }
-  .v2-workspace .v2-studio-inspector .v2-studio-sel { flex: 1; margin: 0; padding: var(--space-1) var(--space-2); }
-  .v2-workspace .v2-studio-inspector .v2-studio-insp-body { display: none; }
-  .v2-workspace .v2-studio-open { display: inline-flex; align-items: center; order: 2; }
+  .v2-workspace .v2-studio.has-board .v2-studio-in { grid-template-columns: 220px minmax(0, 1fr); }
+  .v2-workspace .v2-studio.has-inspector .v2-studio-in { grid-template-columns: minmax(0, 1fr) 240px; }
 }
 @container studio (max-width: 599px) {
-  .v2-workspace .v2-studio-in { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "preview" "timeline" "drawers"; }
+  .v2-workspace .v2-studio .v2-studio-in, .v2-workspace .v2-studio:is(.has-board, .has-inspector) .v2-studio-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "preview" "timeline" "drawers"; }
   .v2-workspace .v2-studio-scenes, .v2-workspace .v2-studio-inspector { display: none; }
   .v2-workspace .v2-studio-drawers { display: flex; }
   .v2-workspace .v2-studio-timeline { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "play track cc" "time time time"; row-gap: var(--space-1); }
@@ -129,14 +139,14 @@
   .v2-workspace .v2-studio-track { grid-area: track; }
   .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
-  .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { display: none; }
+  .v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { display: none; }
   .v2-workspace .v2-studio-bar .v2-studio-seg button { min-height: var(--touch-target, 44px); }
 }
 /* Short screens (a phone held sideways): stacked rows would leave the preview no height, so the preview takes the left
    column and the compact timeline and the Scenes/Inspector sheet buttons sit beside it. */
 @media (max-height: 560px) {
   @container studio (max-width: 879px) {
-    .v2-workspace .v2-studio-in { grid-template-columns: minmax(0, 1fr) minmax(240px, 36%); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "preview timeline" "preview drawers"; }
+    .v2-workspace .v2-studio .v2-studio-in, .v2-workspace .v2-studio:is(.has-board, .has-inspector) .v2-studio-in { grid-template-columns: minmax(0, 1fr) minmax(240px, 36%); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "preview timeline" "preview drawers"; }
     .v2-workspace .v2-studio-scenes, .v2-workspace .v2-studio-inspector { display: none; }
     .v2-workspace .v2-studio-drawers { display: flex; }
     .v2-workspace .v2-studio-timeline { align-self: end; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "play track cc" "time time time"; row-gap: var(--space-1); }
@@ -144,7 +154,7 @@
     .v2-workspace .v2-studio-track { grid-area: track; }
     .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
     .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
-    .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { display: none; }
+    .v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { display: none; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -154,7 +164,7 @@
 @media (max-width: 767px) {
   .v2-workspace .v2-studio-story select { min-height: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-seg button { min-width: var(--touch-target, 44px); }
-  .v2-workspace .v2-studio-export .v2-studio-seg button, .v2-workspace .v2-studio-export select, .v2-workspace .v2-studio-open { min-height: var(--touch-target, 44px); }
+  .v2-workspace .v2-studio-export .v2-studio-seg button, .v2-workspace .v2-studio-export select { min-height: var(--touch-target, 44px); }
 }
 
 /* C3.5 AI scene editing (UI-19 V01 r2). The AI accent (--accent-copilot) is limited to the panel, the PREVIEW badge and
@@ -227,6 +237,7 @@
 
 /* the scene action menu (… on a storyboard card) */
 .v2-workspace .v2-studio-scene-list li { position: relative; }
+.v2-workspace .v2-studio-scene-list li:has(.v2-studio-more) .v2-studio-scene > span { min-width: 0; padding-right: 30px; } /* the title clears the … button */
 .v2-workspace .v2-studio-more { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: var(--border-width) solid var(--border-default); border-radius: 6px;
   background: var(--bg-surface); color: var(--text-muted); font: inherit; font-weight: 800; line-height: 1; cursor: pointer; }
 .v2-workspace .v2-studio-more[aria-expanded="true"] { color: var(--text-primary); border-color: var(--control-border); }
@@ -257,8 +268,30 @@
   .v2-workspace .v2-studio-chip, .v2-workspace .v2-studio-mi, .v2-workspace .v2-studio-losses summary, .v2-workspace .v2-studio-acts .v2-board-action, .v2-workspace .v2-studio-ai-go,
   .v2-workspace .v2-studio-banner .v2-studio-seg button, .v2-workspace .v2-studio-more { min-height: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-more { min-width: var(--touch-target, 44px); }
+  .v2-workspace .v2-studio-scene-list li:has(.v2-studio-more) .v2-studio-scene > span { padding-right: calc(var(--touch-target, 44px) + 4px); }
   .v2-workspace .v2-studio-menu { position: fixed; z-index: 8; inset: auto var(--inset) var(--inset); width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .v2-workspace .v2-studio-spin { animation: none; }
+}
+
+
+/* UI-20: on a wide Studio the AI edit command is one row under the stage (scope · instruction · Preview edit); notes,
+   progress and refusals take the full row below it */
+@container studio (min-width: 700px) {
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > * { grid-column: 1 / -1; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-scope { grid-column: 1; grid-row: 1; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-cmd { grid-column: 2; grid-row: 1; height: 40px; min-height: 40px; resize: none; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-cmd::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-ai-foot { grid-column: 3; grid-row: 1; }
+  /* UI-20 (developer, 15 Dec): one slim row, no box inside the bar, so the preview keeps its height */
+  .v2-workspace .v2-studio-cmdbar { padding: 6px var(--space-3); }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact { gap: 6px var(--space-2); padding: 0; border: 0; background: none; box-shadow: none; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-cmd { height: 34px; min-height: 34px; padding-block: 6px; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact .v2-studio-ai-go { min-height: 34px; }
+  .v2-workspace .v2-studio-timeline { padding: 4px var(--space-3); gap: var(--space-2); }
+  .v2-workspace .v2-studio-play { width: 32px; height: 32px; min-height: 32px; }
+  .v2-workspace .v2-studio-track { height: 26px; }
+  .v2-workspace .v2-studio-cc, .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { min-height: 28px; }
 }

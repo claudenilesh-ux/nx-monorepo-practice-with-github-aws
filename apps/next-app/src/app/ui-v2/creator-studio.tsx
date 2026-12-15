@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { canExport, drawFilm, drawPage, webExporter, type BoardApi } from '@nx-learning/canvas-web';
 import { filmOf, sceneIndexAt, scenesOf, storiesOf, type AnyCanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
 import { EDIT_TEXT, EditBanner, EditPanel, SceneMenu, useStudioEdit, type PlanEdit } from './studio-edit';
+import { announcePanel, useOtherPanel } from './workspace-shell';
 import './creator-studio.css';
 
 /**
@@ -93,7 +94,11 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const [view, setView] = useState<'preview' | 'canvas'>('preview');
   const [aspect, setAspect] = useState<Aspect>(() => aspectOf(baseScenes[0]?.frame));
   const [captions, setCaptions] = useState(true);
-  const [drawer, setDrawer] = useState<'scenes' | 'inspector' | 'edit' | null>(null);
+  const [drawer, setDrawer] = useState<'scenes' | 'inspector' | null>(null);
+  // UI-20: the storyboard and the inspector are panels like Projects, AI Chat and History: closed at first, one at a time
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [inspectorOff, setInspectorOff] = useState(false);
+  useOtherPanel(['storyboard', 'inspector'], () => { setBoardOpen(false); setInspectorOff(true); setDrawer(null); });
   const [menu, setMenu] = useState<string | null>(null);
   const exportButton = useRef<HTMLButtonElement>(null);
   const wasExporting = useRef(false);
@@ -106,7 +111,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const film = useMemo(() => (shown === doc ? baseFilm : key ? filmOf(shown, key) : undefined), [shown, doc, baseFilm, key]);
   const scenes = useMemo(() => (shown === doc ? baseScenes : key ? scenesOf(shown, key, film) : []), [shown, doc, baseScenes, key, film]);
   const root = useRef<HTMLDivElement>(null), layout = useLayout(root);
-  useEffect(() => { if (edit.stage === 'none') return; setMenu(null); setView('preview'); setDrawer((d) => (d === 'edit' ? null : d)); }, [edit.stage]); // the preview is what the stage shows
+  useEffect(() => { if (edit.stage === 'none') return; setMenu(null); setView('preview'); }, [edit.stage]); // the preview is what the stage shows
   const [inspectorEl, setInspectorEl] = useState<HTMLElement | null>(null);
   const [sheetEl, setSheetEl] = useState<HTMLElement | null>(null);
   const pen = useMemo(() => penOf(fonts), [fonts]);
@@ -144,6 +149,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const chooseStory = (next: string) => { board.current?.select([]); setPicked(next); };
   const onSelection = (ids: string[]) => {
     setSelection(ids);
+    if (ids.length) { setInspectorOff(false); setBoardOpen(false); announcePanel('inspector'); } // a selection opens the inspector
     const k = ids.map((id) => doc.elements.find((e) => e.id === id)?.of?.[0]).find(Boolean);
     if (k && k !== key && stories.some((s) => s.key === k)) setPicked(k); // an object of another story: show that story
   };
@@ -156,7 +162,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
     edit.setChoice('story');
     const text = `Add a scene after scene ${s.index + 1} titled ""`;
     edit.setInstruction(text);
-    if (layout === 'narrow') setDrawer('edit');
+    setDrawer(null);
     setTimeout(() => { const f = edit.input.current; if (f) { f.focus(); f.setSelectionRange(text.length - 1, text.length - 1); } }, 0);
   };
   const panel = (compact = false) => <EditPanel edit={edit} compact={compact} selectionName={selected?.name} />;
@@ -181,19 +187,31 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   </ol>;
 
   const empty = !story;
-  return <div ref={root} className={`v2-studio${showCanvas ? ' is-canvas' : ''}`}><div className="v2-studio-in">
+  const hasInspector = showCanvas && !!selected && !inspectorOff;
+  const toggleBoard = () => {
+    if (layout === 'narrow') { if (drawer === 'scenes') setDrawer(null); else { announcePanel('storyboard'); setDrawer('scenes'); } return; }
+    if (!boardOpen) { announcePanel('storyboard'); setInspectorOff(true); }
+    setBoardOpen(!boardOpen);
+  };
+  const boardShown = layout === 'narrow' ? drawer === 'scenes' : boardOpen;
+  const boardButton = <button type="button" className="v2-rail-btn" title="Storyboard" aria-label="Storyboard" aria-expanded={boardShown} aria-controls="studio-storyboard" onClick={toggleBoard}
+    onKeyDown={(event) => { if (event.key === 'Escape' && boardShown) { event.stopPropagation(); toggleBoard(); } }}>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1" /><rect x="14" y="4" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
+  </button>;
+  return <div ref={root} className={`v2-studio${showCanvas ? ' is-canvas' : ''}${boardOpen ? ' has-board' : ''}${hasInspector ? ' has-inspector' : ''}`}><div className="v2-studio-in">
     {header?.title && createPortal(<span className="v2-studio-story">
       {stories.length ? <select aria-label="Story" value={key} disabled={edit.stage !== 'none' || edit.busy.kind === 'planning' || edit.busy.kind === 'settling'} onChange={(event) => chooseStory(event.target.value)}>
         {stories.map((s, i) => <option key={s.key} value={s.key}>{s.title}{stories.filter((o) => o.title === s.title).length > 1 ? ` (${i + 1})` : ''}</option>)}
       </select> : null}
       <span className="v2-studio-count">{stories.length ? `${stories.length} ${stories.length === 1 ? 'story' : 'stories'}` : STUDIO_TEXT.emptyTitle}</span>
     </span>, header.title)}
-    {header?.start && history && createPortal(history, header.start)}
+    {header?.start && createPortal(<>{boardButton}{history}</>, header.start)}
     {header?.end && createPortal(<button type="button" className="new-story-toggle v2-studio-export-toggle" title="Export" ref={exportButton} disabled={!film} onClick={() => story && onExport({ session, storyKey: story.key, title: story.title, fonts, aspect, captions })}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
       <span className="nav-label">Export</span></button>, header.end)}
 
-    <section className="v2-studio-card v2-studio-scenes" aria-label="Storyboard">
+    <section id="studio-storyboard" className="v2-studio-card v2-studio-scenes" aria-label="Storyboard" hidden={!boardOpen || layout === 'narrow'}
+      onKeyDown={(event) => { if (event.key === 'Escape' && !menu) { event.stopPropagation(); setBoardOpen(false); } }}>
       <h2 className="v2-studio-h">Storyboard <span>{film ? `${scenes.length} ${scenes.length === 1 ? 'scene' : 'scenes'} · ${clock(duration)}` : ''}</span></h2>
       {storyboard}
     </section>
@@ -204,10 +222,11 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
           <button type="button" aria-pressed={!showCanvas} disabled={busy} onClick={() => showView('preview')}>Preview</button>
           <button type="button" aria-pressed={showCanvas} onClick={() => showView('canvas')}>Canvas</button>
         </div> : <span className="v2-studio-h">Preview</span>}
-        {!header?.start && history}
-        {!showCanvas && <div className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
+        {!header?.start && <>{boardButton}{history}</>}
+        {!showCanvas && !empty && <div className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
           {ASPECTS.map((a) => <button key={a} type="button" aria-pressed={aspect === a} onClick={() => setAspect(a)}>{a}</button>)}
         </div>}
+        {empty && extras}
       </div>
       {notices}
       {writable && <EditBanner edit={edit} before={doc} narrow={layout === 'narrow'} />}
@@ -216,10 +235,11 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
         ? <div className="v2-studio-empty"><h2>{STUDIO_TEXT.emptyTitle}</h2><p>{writable ? STUDIO_TEXT.emptyWriter : STUDIO_TEXT.emptyViewer}</p>
             {writable && onNewStory && <button type="button" className="v2-board-action primary" onClick={onNewStory}>New story</button>}</div>
         : film && <Stage film={film} t={t} aspect={aspect} captions={captions} pen={pen} redraw={fontsReady} onKey={(k) => (k === ' ' ? toggle() : seek(t + (k === 'ArrowLeft' ? -1 : 1)))} />)}
-      {editing && layout === 'medium' && <div className="v2-studio-cmdbar">{panel(true)}</div>}
+      {editing && <div className="v2-studio-cmdbar">{panel(true)}</div>}
     </section>
 
-    <section className="v2-studio-card v2-studio-timeline" aria-label="Timeline">
+    {/* UI-20: no story means nothing to play, so no timeline */}
+    {!empty && <section className="v2-studio-card v2-studio-timeline" aria-label="Timeline">
       <button type="button" className="v2-studio-play" aria-label={playing ? 'Pause' : 'Play'} disabled={!film} onClick={toggle}>
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">{playing ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}</svg>
       </button>
@@ -233,29 +253,27 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       </div>
       <button type="button" className="v2-studio-cc" aria-pressed={captions} aria-label="Captions" title="Captions" onClick={() => setCaptions((c) => !c)}>CC</button>
       {extras}
-    </section>
+    </section>}
 
-    <section className="v2-studio-card v2-studio-inspector" aria-label="Inspector">
+    <section className="v2-studio-card v2-studio-inspector" aria-label="Inspector" hidden={!hasInspector}>
       <div className="v2-studio-insp-row">
         <h2 className="v2-studio-h">Inspector</h2>
-        <button type="button" className="v2-board-action v2-studio-open" onClick={() => setDrawer('inspector')}>Open</button>
+        <button type="button" className="v2-studio-x" aria-label="Close inspector" onClick={() => setInspectorOff(true)}>✕</button>
       </div>
       {summary}
       <div className="v2-studio-insp-body">
         {inspectorBody}
         <div ref={setInspectorEl} className={`tutor v2-studio-props${locked ? ' is-locked' : ''}`} />
-        {editing && layout === 'wide' && panel()}
         <p className="v2-studio-line">{locked ? `${edit.stage === 'applying' ? EDIT_TEXT.applyingHead : EDIT_TEXT.pending} · ` : ''}{line}</p>
       </div>
     </section>
 
-    <div className="v2-studio-drawers">
-      <button type="button" className="v2-board-action" onClick={() => setDrawer('scenes')}>Scenes · {scenes.length}</button>
-      <button type="button" className="v2-board-action" onClick={() => setDrawer('inspector')}>Inspector</button>
-      {editing && layout === 'narrow' && <button type="button" className="v2-board-action" disabled={edit.stage !== 'none'} onClick={() => setDrawer('edit')}>Edit</button>}
-    </div>
-    {drawer && <Sheet title={drawer === 'scenes' ? 'Scenes' : drawer === 'edit' ? EDIT_TEXT.title : 'Inspector'} onClose={() => setDrawer(null)}>
-      {drawer === 'scenes' ? storyboard : drawer === 'edit' ? panel() : <>{summary}{inspectorBody}<div ref={setSheetEl} className={`tutor v2-studio-props${locked ? ' is-locked' : ''}`} /></>}
+    {/* phones: the inspector is a sheet, offered when something is selected on the canvas */}
+    {showCanvas && selected && <div className="v2-studio-drawers">
+      <button type="button" className="v2-board-action" onClick={() => { announcePanel('inspector'); setDrawer('inspector'); }}>Inspector</button>
+    </div>}
+    {drawer && <Sheet title={drawer === 'scenes' ? 'Scenes' : 'Inspector'} onClose={() => setDrawer(null)}>
+      {drawer === 'scenes' ? storyboard : <>{summary}{inspectorBody}<div ref={setSheetEl} className={`tutor v2-studio-props${locked ? ' is-locked' : ''}`} /></>}
     </Sheet>}
   </div></div>;
 }
@@ -362,6 +380,8 @@ export function ExportDialog({ session, storyKey, title, fonts, aspect: initial,
   const forget = () => { if (url.current) URL.revokeObjectURL(url.current); url.current = null; };
   const finish = () => { abort.current?.abort(); forget(); onClose(); };
   useEffect(() => () => { abort.current?.abort(); forget(); }, []);
+  // a finished file belongs to the options it was made with: change one and Export comes back (a PDF asked for never downloads the PNG)
+  useEffect(() => { setState((s) => { if (s.kind !== 'done') return s; forget(); return { kind: 'idle' }; }); }, [kind, aspect, captions, watermark]);
 
   const start = async () => {
     forget();

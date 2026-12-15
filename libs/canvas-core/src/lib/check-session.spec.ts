@@ -2,7 +2,7 @@
 // (C1 S2), a chat question is answered privately and never draws (C1 D-6), and everything survives a reload.
 // Run: npm run check
 import assert from "node:assert/strict";
-import { PICTURE_NOTE, Session, answerSource, blocks, keyLine, repairLine, storyBody } from "./session";
+import { PICTURE_NOTE, Session, answerSource, blocks, keyLine, readMessages, repairLine, storyBody } from "./session";
 import { learn, promptNotes, remember, EMPTY } from "./memory";
 
 test('session checks', async () => {
@@ -243,4 +243,15 @@ test('session checks', async () => {
     assert.ok(x.scene().pages.every((p) => p.key === second) && x.scene().els.every((e) => e.id.startsWith(`${second}p`)), "only the second lesson is left");
     console.log("pick + pause: ok");
   }
+});
+
+test('a saved answer made of parts stays an answer after reload; only an empty one was interrupted', () => {
+  const [answer, cut] = readMessages([
+    { role: "tutor", text: "", parts: [{ type: "text", text: "A CDN keeps copies near users." }] },
+    { role: "tutor", text: "" },
+  ]);
+  assert.equal(answer.error, undefined, "a parts answer is not an error (it was drawn in red)");
+  assert.equal(answer.text, "");
+  assert.equal(cut.error, true);
+  assert.equal(cut.text, "Interrupted. Please ask again.");
 });

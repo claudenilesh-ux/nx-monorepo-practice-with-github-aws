@@ -117,7 +117,7 @@ export const build = (s: Source): Diagram => {
 
 // the saved chat, with notes of older versions left out and an answer cut off by a closed page marked
 export const readMessages = (raw: unknown): Msg[] => (Array.isArray(raw) ? raw.filter((m: Msg) => m && typeof m.text === "string" && ["user", "tutor", "note"].includes(m.role) && !/^(Layout plan|Review:)/.test(m.text)) // old debug notes saved by earlier versions
-  .map((m: Msg) => (m.role === "tutor" && !m.text ? { ...m, text: "Interrupted. Please ask again.", error: true } : m)) : []); // the page closed mid-answer
+  .map((m: Msg) => (m.role === "tutor" && !m.text && !m.parts?.length ? { ...m, text: "Interrupted. Please ask again.", error: true } : m)) : []); // the page closed mid-answer
 
 // Seams (V2.03C-U2): the protected members and the overridable points below let CanvasSession keep lessons in the
 // canonical document instead of `diagrams`/`edits`. Session's own behaviour is unchanged.

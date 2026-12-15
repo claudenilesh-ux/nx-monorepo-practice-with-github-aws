@@ -12,6 +12,7 @@ import { CanvasTools } from './canvas-tools';
 import type { PlanEdit } from './studio-edit';
 import CreatorStudio, { ExportDialog, type ExportJob } from './creator-studio';
 import { historyIcon } from '../editor/version-history';
+import { announcePanel, useOtherPanel } from './workspace-shell';
 import { CanvasStore, draftKey, dropLegacy, readDraft, route, writeDraft, type Draft, type Role } from './canvas-sync';
 import { DISABLED, pruneBoards } from './tutor-workspace';
 import './canvas-workspace.css';
@@ -150,7 +151,9 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   const [lost, setLost] = useState(false);
   const [confirmKeep, setConfirmKeep] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  useOtherPanel(['studio-history'], () => setHistoryOpen(false)); // UI-20: one panel at a time
   const [preview, setPreview] = useState<AnyCanvasDocument | null>(null);
+  useEffect(() => { if (!historyOpen) setPreview(null); }, [historyOpen]); // a version preview lives only while History is open, however History closes
   const [restoring, setRestoring] = useState(false);
   const [historyMessage, setHistoryMessage] = useState<string | null>(null);
   const session = useRef<CanvasSession | null>(null);
@@ -300,7 +303,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
 
   return <>
     <CanvasBoard key={phase.generation} {...props} store={store ?? undefined} writable={writable} preview={preview} access={access}
-      onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => setHistoryOpen((open) => !open)} notice={notice} line={line} />
+      onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => { if (!historyOpen) announcePanel('studio-history'); setHistoryOpen(!historyOpen); }} notice={notice} line={line} />
     {historyOpen && store && <CanvasHistory api={canvasApi} projectId={projectId} writer={phase.route.writable && !lost} sync={store.canvas} state={state}
       message={historyMessage} onMessage={setHistoryMessage}
       onClose={() => { setHistoryOpen(false); setHistoryMessage(null); }} onPreview={setPreview} onBusy={setRestoring}
@@ -365,8 +368,10 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
         extras={process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
           <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
         canvas={({ inspector, onSelection }) => <>
+          {/* developer, 2026-12-15: editors draw in Canvas view (shapes, arrows, text, freehand, eraser); Viewers stay read-only.
+              The internal authoring flag still adds the architecture components (UNIFIED) and their panel. */}
           <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-board">
-            <Whiteboard session={session} fonts={fonts} readOnly={!writable || session.editLocked} design={authoring ? UNIFIED : undefined} authoring={authoring} inspector={inspector} onSelection={onSelection} ref={board} />
+            <Whiteboard session={session} fonts={fonts} readOnly={!writable || session.editLocked} design={authoring ? UNIFIED : undefined} authoring inspector={inspector} onSelection={onSelection} ref={board} />
           </TutorFrame>
           {writable && authoring && <CanvasTools board={board} els={session.scene().els} />}
         </>} />
