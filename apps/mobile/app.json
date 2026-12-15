@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Archloom",
+    "slug": "archloom-mobile",
+    "scheme": "archloom",
+    "version": "0.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "dev.archloom.mobile",
+      "supportsTablet": true,
+      "infoPlist": { "NSMicrophoneUsageDescription": "Ask the tutor a question by voice.", "NSPhotoLibraryUsageDescription": "Attach a picture to teach from." }
+    },
+    "android": { "package": "dev.archloom.mobile", "permissions": ["RECORD_AUDIO"] },
+    "plugins": ["expo-secure-store", "@clerk/expo"]
+  }
+}

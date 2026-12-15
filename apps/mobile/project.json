@@ -1,0 +1,14 @@
+{
+  "name": "mobile",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/mobile/src",
+  "tags": ["scope:mobile", "type:app"],
+  "implicitDependencies": ["canvas-core", "canvas-sync", "canvas-react", "tutor-api", "design-tokens"],
+  "targets": {
+    "start": { "executor": "nx:run-commands", "options": { "cwd": "apps/mobile", "command": "npx expo start" } },
+    "ios": { "executor": "nx:run-commands", "options": { "cwd": "apps/mobile", "command": "npx expo run:ios" } },
+    "android": { "executor": "nx:run-commands", "options": { "cwd": "apps/mobile", "command": "npx expo run:android" } },
+    "typecheck": { "executor": "nx:run-commands", "options": { "cwd": "apps/mobile", "command": "tsc --noEmit -p tsconfig.json" } }
+  }
+}

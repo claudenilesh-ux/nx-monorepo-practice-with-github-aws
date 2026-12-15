@@ -1,0 +1,108 @@
+// Core draws with a small Canvas2D-style API (Surface in @tutor/core/elements.ts). Skia has no current path or
+// style state, so this keeps that state and turns each stroke()/fill()/fillText() into one Skia draw call.
+import { Platform } from "react-native";
+import { ClipOp, PaintStyle, Skia, StrokeCap, StrokeJoin, type SkCanvas, type SkFont, type SkPath, type SkPathBuilder, type SkTypeface } from "@shopify/react-native-skia";
+import type { Font, Pen, Surface } from "@nx-learning/canvas-core";
+
+// Font -> the family name a Surface's font string carries; faces() turns it into a typeface
+export const FONT_KEYS: Record<Font, string> = { hand: "hand", sans: "sans", code: "code", codebold: "code", serif: "serif", italic: "serif", rounded: "rounded", marker: "marker", display: "display" };
+// platform faces for every key (no download); "hand" is replaced by Excalifont once it loads
+const SYSTEM: Record<string, string> = Platform.OS === "ios"
+  ? { hand: "Chalkboard SE", sans: "Helvetica Neue", code: "Menlo", serif: "Georgia", rounded: "Avenir Next", marker: "Marker Felt", display: "Avenir Next Condensed" }
+  : { hand: "casual", sans: "sans-serif", code: "monospace", serif: "serif", rounded: "sans-serif", marker: "casual", display: "sans-serif-condensed" };
+
+const typefaces = new Map<string, SkTypeface>(), skFonts = new Map<string, SkFont>();
+let hand: SkTypeface | null = null;
+export function setHandFace(t: SkTypeface | null) { hand = t; skFonts.clear(); }
+function face(key: string, weight: number): SkTypeface {
+  if (key === "hand" && hand) return hand;
+  const id = `${key}/${weight}`;
+  let t = typefaces.get(id);
+  if (!t) typefaces.set(id, (t = Skia.FontMgr.System().matchFamilyStyle(SYSTEM[key] ?? SYSTEM.sans, { weight })));
+  return t;
+}
+// "700 24px sans" -> SkFont (cached: a frame asks for the same few fonts hundreds of times)
+function fontOf(css: string): SkFont {
+  let f = skFonts.get(css);
+  if (f) return f;
+  const m = /(?:(\d{3})\s+)?([\d.]+)px\s+(.+)$/.exec(css), key = (m?.[3] ?? "sans").trim();
+  f = Skia.Font(face(SYSTEM[key] ? key : "sans", Number(m?.[1] ?? 400)), Number(m?.[2] ?? 16));
+  skFonts.set(css, f);
+  return f;
+}
+const width = (f: SkFont, text: string) => f.getGlyphWidths(f.getGlyphIDs(text)).reduce((a, b) => a + b, 0);
+export const measureText = (css: string, text: string) => width(fontOf(css), text);
+
+type State = { globalAlpha: number; lineWidth: number; font: string; strokeStyle: unknown; fillStyle: unknown; lineCap: unknown; lineJoin: unknown; textAlign: unknown; textBaseline: unknown; shadowColor: unknown; shadowBlur: number; shadowOffsetY: number; filter?: string; dash: number[] };
+const KEYS: (keyof State)[] = ["globalAlpha", "lineWidth", "font", "strokeStyle", "fillStyle", "lineCap", "lineJoin", "textAlign", "textBaseline", "shadowColor", "shadowBlur", "shadowOffsetY", "filter", "dash"];
+
+export function skiaSurface(c: SkCanvas): Surface {
+  let b: SkPathBuilder = Skia.PathBuilder.Make(), built: SkPath | undefined;
+  const path = () => (built ??= b.build()); // build once per beginPath, however many times it is stroked/filled
+  const stack: unknown[][] = [];
+  const s: State = { globalAlpha: 1, lineWidth: 1, font: "400 16px sans", strokeStyle: "#000", fillStyle: "#000", lineCap: "butt", lineJoin: "miter", textAlign: "start", textBaseline: "alphabetic", shadowColor: "transparent", shadowBlur: 0, shadowOffsetY: 0, filter: "none", dash: [] };
+  const color = (v: unknown) => Skia.Color(typeof v === "string" ? v : "#000");
+  const paint = (style: "fill" | "stroke") => {
+    const p = Skia.Paint();
+    p.setAntiAlias(true);
+    p.setColor(color(style === "fill" ? s.fillStyle : s.strokeStyle));
+    p.setAlphaf(p.getAlphaf() * Math.max(0, Math.min(1, s.globalAlpha)));
+    if (style === "stroke") {
+      p.setStyle(PaintStyle.Stroke); p.setStrokeWidth(s.lineWidth);
+      p.setStrokeCap(s.lineCap === "round" ? StrokeCap.Round : s.lineCap === "square" ? StrokeCap.Square : StrokeCap.Butt);
+      p.setStrokeJoin(s.lineJoin === "round" ? StrokeJoin.Round : s.lineJoin === "bevel" ? StrokeJoin.Bevel : StrokeJoin.Miter);
+      if (s.dash.length) p.setPathEffect(Skia.PathEffect.MakeDash(s.dash.length % 2 ? [...s.dash, ...s.dash] : s.dash, 0));
+    }
+    const blur = /blur\(([\d.]+)px\)/.exec(s.filter ?? "")?.[1]; // the "blur" entrance
+    if (blur && Number(blur) > 0) p.setImageFilter(Skia.ImageFilter.MakeBlur(Number(blur), Number(blur), 0 /* TileMode.Clamp */, null));
+    else if (s.shadowBlur > 0 && s.shadowColor !== "transparent") p.setImageFilter(Skia.ImageFilter.MakeDropShadow(0, s.shadowOffsetY, s.shadowBlur / 2, s.shadowBlur / 2, color(s.shadowColor), null));
+    return p;
+  };
+  const ctx = Object.assign(s, {
+    save() { c.save(); stack.push(KEYS.map((k) => s[k])); },
+    restore() { c.restore(); const v = stack.pop(); if (v) KEYS.forEach((k, i) => ((s as Record<string, unknown>)[k] = v[i])); },
+    translate: (x: number, y: number) => c.translate(x, y),
+    scale: (x: number, y: number) => c.scale(x, y),
+    rotate: (a: number) => c.rotate((a * 180) / Math.PI, 0, 0), // Skia turns by degrees about a point
+    clip() { c.clipPath(path(), ClipOp.Intersect, true); }, // to the current path, until restore()
+    beginPath() { b = Skia.PathBuilder.Make(); built = undefined; },
+    closePath() { b.close(); built = undefined; },
+    moveTo(x: number, y: number) { b.moveTo(x, y); built = undefined; },
+    lineTo(x: number, y: number) { b.lineTo(x, y); built = undefined; },
+    quadraticCurveTo(cx: number, cy: number, x: number, y: number) { b.quadTo(cx, cy, x, y); built = undefined; },
+    // Canvas2D arc, clockwise: a sweep of a full turn or more is a whole circle
+    arc(x: number, y: number, r: number, a0: number, a1: number) {
+      const oval = Skia.XYWHRect(x - r, y - r, 2 * r, 2 * r), turn = 2 * Math.PI;
+      if (a1 - a0 >= turn) b.addOval(oval);
+      else b.arcToOval(oval, (a0 * 180) / Math.PI, ((((a1 - a0) % turn) + turn) % turn * 180) / Math.PI, false);
+      built = undefined;
+    },
+    stroke(p?: unknown) { c.drawPath((p as SkPath) ?? path(), paint("stroke")); },
+    fill(p?: unknown) { c.drawPath((p as SkPath) ?? path(), paint("fill")); },
+    setLineDash(d: number[]) { s.dash = d; },
+    measureText: (text: string) => ({ width: width(fontOf(s.font), text) }),
+    fillText(text: string, x: number, y: number, maxWidth?: number) {
+      const f = fontOf(s.font), w = width(f, text), m = f.getMetrics(); // Skia: ascent < 0, descent > 0
+      const k = maxWidth && w > maxWidth ? maxWidth / w : 1, tw = w * k;
+      const dx = s.textAlign === "center" ? -tw / 2 : s.textAlign === "right" || s.textAlign === "end" ? -tw : 0;
+      const dy = s.textBaseline === "middle" ? -(m.ascent + m.descent) / 2 : s.textBaseline === "top" || s.textBaseline === "hanging" ? -m.ascent : s.textBaseline === "bottom" ? -m.descent : 0;
+      // weight the face cannot give (Excalifont has one weight; system faces stop at bold) is drawn as an outline
+      const wt = Number(/^(\d{3})\s/.exec(s.font)?.[1] ?? 400), handFace = !!hand && / hand$/.test(s.font);
+      const over = wt - (handFace ? 400 : 700), extra = over > 0 ? (over / 500) * f.getSize() * 0.08 : 0;
+      const ink = (px: number, py: number) => {
+        c.drawText(text, px, py, paint("fill"), f);
+        if (extra > 0) { const p = paint("fill"); p.setStyle(PaintStyle.Stroke); p.setStrokeWidth(extra); p.setStrokeJoin(StrokeJoin.Round); c.drawText(text, px, py, p, f); }
+      };
+      if (k === 1) return ink(x + dx, y + dy);
+      c.save(); c.translate(x + dx, y + dy); c.scale(k, 1); ink(0, 0); c.restore();
+    },
+  });
+  return ctx as unknown as Surface;
+}
+
+// SVG path strings (lesson pictures, icons) parsed once
+const parsed = new Map<string, SkPath>();
+export const skiaPen: Pen = {
+  fonts: FONT_KEYS,
+  path: (d) => { let p = parsed.get(d); if (!p) parsed.set(d, (p = Skia.Path.MakeFromSVGString(d) ?? Skia.Path.Make())); return p; },
+};
