@@ -53,7 +53,7 @@ const REJECT = "Choose different nodes without an existing connection."; // V1's
 // inspector (C2b Creator Studio): the element the properties go to, beside the board instead of floating over it
 // (undefined: floating, as before); onSelection: the selected ids, whenever they change
 // authoring false (C1 Q4, the creator Studio): select, restyle (font, colours, fill, stroke, opacity), edit an object's
-// text, pan/zoom, undo/redo; no new shapes, move, resize, delete, duplicate or layer order (the internal flag restores them)
+// text, move (developer, 2026-12-15), pan/zoom, undo/redo; no new shapes, resize, delete, duplicate or layer order (the internal flag restores them)
 export default function Whiteboard({ session, fonts, readOnly = false, design, authoring = true, inspector, onSelection, ref: api }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean; design?: Design; authoring?: boolean; inspector?: HTMLElement | null; onSelection?: (ids: string[]) => void; ref?: React.Ref<BoardApi> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef({ cam: { x: 450, y: 340, z: 0.8 } as Cam, follow: true, dirty: true });
@@ -234,7 +234,6 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
       if (!under) { if (!ev.shiftKey) setSel([]); drag.current = { kind: "marquee", start: p, now: p }; return; }
       const ids = withGroup(under), next = ev.shiftKey ? (sel.includes(under.id) ? sel.filter((i) => !ids.includes(i)) : [...sel, ...ids]) : sel.includes(under.id) ? sel : ids;
       setSel(next);
-      if (!authoring) return; // creator: a click selects, nothing moves
       remember();
       drag.current = { kind: "move", start: p, orig: list.filter((e) => next.includes(e.id)), tied: list.filter((e) => !next.includes(e.id) && ((e.start && next.includes(e.start)) || (e.end && next.includes(e.end)))) };
       return;
@@ -332,7 +331,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
   }
 
   // style changes go to the selection and become the default for new shapes
-  const restyle = (patch: Partial<Look>) => { setLook((s) => ({ ...s, ...patch })); if (sel.length) { remember(); update((e) => (sel.includes(e.id) ? (e.type === "text" && (patch.size || patch.font) ? measure({ ...e, ...patch }) : { ...e, ...patch }) : e)); } };
+  const restyle = (patch: Partial<Look>) => { setLook((s) => ({ ...s, ...patch })); if (sel.length) { remember(); update((e) => (sel.includes(e.id) ? (e.type === "text" && (patch.size || patch.font || patch.bold !== undefined) ? measure({ ...e, ...patch }) : { ...e, ...patch }) : e)); } };
   const layer = (how: "back" | "down" | "up" | "front") => {
     if (!sel.length) return;
     remember();

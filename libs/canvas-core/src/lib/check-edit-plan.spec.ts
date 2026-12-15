@@ -384,3 +384,22 @@ test("a text named by its own words, any capitalisation, with a trailing colour 
   const other = ask("dance the scene", req);
   assert.ok("refusal" in other && /make the heading yellow/.test(other.refusal.message), "an unknown edit suggests wording");
 });
+
+// developer, 2026-12-15: "Change increase font size of 6 concept by 4X" was refused
+test("text size by a factor, and bold, for a text named by its words or the selection", () => {
+  const req = at(one(1)), els = req.summary.elements ?? [];
+  const h = els.find((e) => heads(1).includes(e.id) && e.text) as (typeof els)[number];
+  const word = (h.text as string).split(/\s+/).find((w) => w.length > 3) as string;
+  const want = els.filter((e) => e.type === "text" && (e.text ?? "").toLowerCase().includes(word.toLowerCase()));
+  const sized = (f: number) => [...new Set(want.map((e) => Math.min(200, Math.max(8, Math.round((e.style.size as number) * f)))))];
+  const sizes = (x: EditResponse) => ("plan" in x ? x.plan.ops.map((o) => (o as { style: { size: number } }).style.size) : x);
+  eq(sizes(ask(`Change increase font size of ${word} by 4X`, req)), sized(4));
+  eq(sizes(ask(`make ${word} 2 times bigger`, req)), sized(2));
+  eq(sizes(ask(`reduce the text size of ${word} by 2x`, req)), sized(0.5));
+  eq(sizes(ask(`increase the size of ${word}`, req)), sized(1.25));
+  const sel = at({ scenes: [S[1]], elements: [heads(1)[0]] });
+  eq(sizes(ask("increase the font size of this by 3x", sel)), [Math.min(200, Math.round(sizeOf(heads(1)[0]) * 3))]);
+  const bold = ask(`make ${word} bold`, req);
+  assert.ok("plan" in bold && bold.plan.ops.every((o) => (o as { style: { bold: boolean } }).style.bold === true), JSON.stringify(bold));
+  assert.ok("refusal" in ask(`increase the font size of ${word} by 1x`, req), "a factor of 1 changes nothing");
+});

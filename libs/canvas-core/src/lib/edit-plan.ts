@@ -469,6 +469,18 @@ function clause(c: string, q: string[], req: Req): Clause {
   if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r (?:to |of text to )?${hue} (?:of|for|on) (?:the )?(.+?)(?: text| words?)?$`))) && colourOf(m[1])) c = `make ${m[2]} text ${m[1]}`;
   else if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r of (?:the )?(.+?)(?: text| words?)? (?:to|into) ${hue}$`))) && colourOf(m[2])) c = `make ${m[1]} text ${m[2]}`;
   else if ((m = c.match(new RegExp(String.raw`^(?:make|turn) (?:the )?(.+?) (?:in(?:to)? )?${hue}(?: colou?r)?$`))) && colourOf(m[2]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
+  else if ((m = c.match(/^make (?:the )?(.+?) (bold|bigger|larger|smaller)$/)) && !/\d ?(?:x|times)$/.test(m[1]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
+  // text size by a factor (developer, 2026-12-15): "increase the font size of <words> by 4x", "make <words> 2 times bigger"
+  const sized = c.match(/^(?:change )?(increase|raise|grow|decrease|reduce|shrink) (?:the )?(?:font |text )?size of (?:the )?(.+?)(?: by (\d+(?:\.\d+)?) ?(?:x|times))?$/);
+  const scaled = sized ? null : c.match(/^(?:make|scale) (?:the )?(.+?) (\d+(?:\.\d+)?) ?(?:x|times) (bigger|larger|smaller)$/);
+  if (sized || scaled) {
+    const words = (sized ? sized[2] : scaled?.[1] ?? "").replace(/ (?:text|words?)$/, ""), up = sized ? /^(?:increase|raise|grow)$/.test(sized[1]) : scaled?.[3] !== "smaller";
+    const by = Number((sized ? sized[3] : scaled?.[2]) ?? 1.25);
+    if (!(by > 1)) return no("EDIT_AMBIGUOUS", "Say how many times bigger or smaller, such as 2x.");
+    const part = PARTS[words] || words === "it" ? words : /^(?:this|selection|selected|the selection)$/.test(words) ? "it" : `text:${/^q\d+$/.test(words) ? q[Number(words.slice(1))] : words}`;
+    if (part === "it" && !(!("story" in req.scope) && req.scope.elements)) return no("EDIT_AMBIGUOUS", "Select what to change first.");
+    return style(part === "it" ? "selection" : part, undefined, {}, req, mentions, up ? by : 1 / by);
+  }
   if (/^swap\b/.test(c)) return no("EDIT_AMBIGUOUS", "Say which scene moves where.");
   if (/^keep (?:the )?scene (?:overrides|colou?rs|themes)$/.test(c)) return done([], { modifier: "keep" });
   if (/^replace (?:the )?scene (?:overrides|colou?rs|themes)$/.test(c)) return done([], { modifier: "replace" });
@@ -587,7 +599,7 @@ function targets(part: string, ref: string | undefined, req: Req): { ids: string
   if (hits.length !== 1) return no(hits.length ? "EDIT_AMBIGUOUS" : "EDIT_UNSUPPORTED", hits.length ? "That matches more than one scene. Say which." : said ? `No text in ${"story" in req.scope ? "this story" : "this scene"} says "${said}".` : "There is nothing like that here.");
   return { ids: hits[0].ids, scene: hits[0].s };
 }
-function style(part: string, ref: string | undefined, want: Extract<Op, { op: "setStyle" }>["style"], req: Req, mentions: SceneId[], size?: "bigger" | "smaller"): Clause {
+function style(part: string, ref: string | undefined, want: Extract<Op, { op: "setStyle" }>["style"], req: Req, mentions: SceneId[], size?: "bigger" | "smaller" | number): Clause {
   const t = targets(part, ref, req);
   if (isRefusal(t)) return t;
   const els = new Map((req.summary.elements ?? []).map((e) => [e.id, e])), chosen = t.ids.map((id) => els.get(id));
@@ -605,12 +617,12 @@ function style(part: string, ref: string | undefined, want: Extract<Op, { op: "s
     return no("LOW_CONTRAST", `That colour is hard to read on this background.${ok.length ? ` Colours that read well here: ${ok.join(", ")}.` : ""}`);
   }
   if (!size) return Object.keys(want).length ? { ops: [{ op: "setStyle", target: { elements: t.ids }, style: want }], mentions } : no("EDIT_AMBIGUOUS", "Say what to change.");
-  // "bigger" ×1.25 and "smaller" ×0.8 against the summary values, rounded and clamped: one op per resulting size
+  // "bigger" ×1.25, "smaller" ×0.8 or a said factor against the summary values, rounded and clamped: one op per resulting size
   const by = new Map<number, string[]>();
   for (const e of chosen) {
     const cur = e?.style.size;
     if (typeof cur !== "number") return no("EDIT_UNSUPPORTED", "That text has no size to change.");
-    const n = Math.min(200, Math.max(8, Math.round(cur * (size === "bigger" ? 1.25 : 0.8))));
+    const n = Math.min(200, Math.max(8, Math.round(cur * (typeof size === "number" ? size : size === "bigger" ? 1.25 : 0.8))));
     by.set(n, [...(by.get(n) ?? []), e?.id as string]);
   }
   return { ops: [...by].map(([n, ids]) => ({ op: "setStyle", target: { elements: ids }, style: { ...want, size: n } }) as Op), mentions };
