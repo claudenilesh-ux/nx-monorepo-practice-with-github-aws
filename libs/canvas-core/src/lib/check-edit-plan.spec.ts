@@ -405,3 +405,13 @@ test("text size by a factor, and bold, for a text named by its words or the sele
   assert.ok("plan" in bold && bold.plan.ops.every((o) => (o as { style: { bold: boolean } }).style.bold === true), JSON.stringify(bold));
   assert.ok("refusal" in ask(`increase the font size of ${word} by 1x`, req), "a factor of 1 changes nothing");
 });
+
+// developer, 2026-12-15: "make the heading bigger, 2x" on a board-style story found no heading
+test("on a board-style page, the heading is the page title", () => {
+  const req = at({ scenes: [W.frames[0].id] }, W, BW), els = req.summary.elements ?? [];
+  assert.ok(!els.some((e) => e.role === "head"), "a board page has no scene head (the case this covers)");
+  const r = ask("make the heading bigger, 2x", req);
+  assert.ok("plan" in r, JSON.stringify(r));
+  const ids = r.plan.ops.flatMap((o) => (o as { target: { elements: string[] } }).target.elements), texts = ids.map((id) => els.find((e) => e.id === id)?.text ?? "");
+  assert.ok(texts.length && texts.every((t) => (req.summary.title ?? "").toLowerCase().includes(t.trim().toLowerCase()) || req.summary.scenes.some((s) => (s.title ?? "").toLowerCase().includes(t.trim().toLowerCase()))), JSON.stringify(texts));
+});

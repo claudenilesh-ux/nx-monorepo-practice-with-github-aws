@@ -596,7 +596,12 @@ function targets(part: string, ref: string | undefined, req: Req): { ids: string
   if (ref) { const s = sceneRef(ref, req); if (isRefusal(s)) return s; scenes = [s]; }
   else scenes = req.summary.scenes.filter((s) => inScope(req, s.id));
   const named = (e: (typeof els)[number]) => (said ? e.type === "text" && (e.text ?? "").toLowerCase().includes(said) : e.role === role);
-  const hits = scenes.map((s) => ({ s, ids: els.filter((e) => named(e) && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
+  let hits = scenes.map((s) => ({ s, ids: els.filter((e) => named(e) && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
+  // a board-style page has no scene head: "the heading" is then the page title, the texts that spell the story's or the page's title
+  if (!hits.length && role === "head") {
+    const spells = (e: (typeof els)[number], s: Sum) => { const t = (e.text ?? "").trim().toLowerCase(); return e.type === "text" && e.role === "other" && t.length > 1 && [req.summary.title, s.title].some((x) => (x ?? "").toLowerCase().includes(t)); };
+    hits = scenes.map((s) => ({ s, ids: els.filter((e) => sceneOfEl(e) === s.id && spells(e, s)).map((e) => e.id) })).filter((x) => x.ids.length);
+  }
   if (hits.length !== 1) return no(hits.length ? "EDIT_AMBIGUOUS" : "EDIT_UNSUPPORTED", hits.length ? "That matches more than one scene. Say which." : said ? `No text in ${"story" in req.scope ? "this story" : "this scene"} says "${said}".` : "There is nothing like that here.");
   return { ids: hits[0].ids, scene: hits[0].s };
 }
