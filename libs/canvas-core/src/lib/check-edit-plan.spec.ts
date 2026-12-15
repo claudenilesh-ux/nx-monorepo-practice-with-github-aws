@@ -204,7 +204,7 @@ test("C3.1 scopeSummary: role is exact on SAMPLES.creative", () => {
   eq(roles(2, "crops"), ["kicker:WHY IT MATTERS", "head:A", "head:third", "head:of", "head:our", "head:food", "panel:rect", "widget:anim"]);
   eq(roles(0, "hook"), ["kicker:DID YOU KNOW", "head:Millions", "head:of", "head:flowers", "head:a", "head:day", "other:2,000,000", "other:FLOWERS PER COLONY"]);
   eq(roles(4, "footer"), ["footer:Protect the bees, protect your plate."]);
-  assert.ok(!(SUM.elements ?? []).some((e) => e.role === "other" && e.type === "text" && !SUM.scenes.some((s) => s.title.toLowerCase().includes((e.text ?? "").trim().toLowerCase()))), "whole story: only elements a plan can name by role, or texts of a title");
+  assert.ok(!(SUM.elements ?? []).some((e) => e.role === "other" && e.type !== "text"), "whole story: only elements a plan can name by role, and texts");
   eq(SUM.scenes.map((s) => [s.n, s.title]), [[1, "Millions of flowers a day"], [2, "Bees carry pollen"], [3, "A third of our food"], [4, "Numbers keep falling"], [5, "Plant a bee garden"]]);
   assert.equal(SUM.scenes[1].durationMs, 6000);
   eq(SUM.scenes[2].theme, { accent: "#0f766e" });
@@ -419,4 +419,11 @@ test("on a board-style page, the heading is the page title", () => {
   // (before, the whole-story summary held no title text and the answer was "There is nothing like that here.")
   const whole = ask("make the heading bigger by 2x", at({ story: true }, W, BW));
   assert.equal("refusal" in whole && whole.refusal.code, "EDIT_AMBIGUOUS", JSON.stringify(whole));
+  // and a body text named by its words, not a title (Codex PR 69 round 3): found in the whole story as in its scene
+  const body = (at({ scenes: [W.frames[1].id] }, W, BW).summary.elements ?? []).find((e) => e.type === "text" && e.role === "other" && (e.text ?? "").trim().length > 3 && !W.frames.some((f) => (f.title ?? "").toLowerCase().includes((e.text ?? "").trim().toLowerCase())));
+  assert.ok(body, "a non-title body text on a board page");
+  const word = body.text!.toLowerCase().match(/[a-z]{4,}/)![0], inScene = ask(`make ${word} text blue`, at({ scenes: [W.frames[1].id] }, W, BW));
+  const named = ask(`make ${word} text blue`, at({ story: true }, W, BW));
+  assert.ok("plan" in inScene, JSON.stringify(inScene));
+  assert.ok("plan" in named || ("refusal" in named && named.refusal.code === "EDIT_AMBIGUOUS"), JSON.stringify(named));
 });
