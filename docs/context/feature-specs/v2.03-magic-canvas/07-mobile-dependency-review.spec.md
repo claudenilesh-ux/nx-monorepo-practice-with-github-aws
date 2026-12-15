@@ -175,3 +175,40 @@ flowchart LR
 | N3 | MP4 export on mobile in the first milestone? | No (R7); PNG/PDF only |
 | N4 | Bundle id | `dev.archloom.mobile` |
 | N5 | Voice (hold-to-talk) in the first milestone? | Off with Gemini; port the code behind a flag |
+
+## 10. Developer decisions and required amendments (2026-12-15)
+
+Decisions: **N1** approved (Expo SDK 58 / RN 0.88 / React 19.3 / Skia / Clerk Expo, subject to the exact checks in A5). **N2** approved (M1 extraction, PR 71). **N3** MP4 deferred; PNG and PDF only. **N4** `dev.archloom.mobile`. **N5** voice off at start, ported behind a flag, no paid calls. Baseline reconciled with `dev` at `fe97e1e` (PRs 61–69).
+
+| ID | Amendment | Resolution |
+|---|---|---|
+| A1 | `CanvasStore` reads storage synchronously; AsyncStorage is asynchronous | `canvas-sync` `DeviceCache`: hydrated synchronous cache. Every key under the draft/memory prefixes is read once before any store is built; reads are served from memory; writes go to AsyncStorage in order, coalesced to the newest value; a failed write stays dirty (memory keeps it), is retried by the next change or `flush()`, and `onError` lets the app warn that the device copy is behind. `flush()` runs on `AppState` → background. |
+| A2 | No browser defaults in the shared lib | Done in M1: `canvas-sync` never touches `localStorage` or `NEXT_PUBLIC_*`; next-app keeps thin modules at the old paths that inject them; `apps/mobile` injects `DeviceCache` and wires `AppState`. |
+| A3 | Hermes checks | `crypto.randomUUID` (DocumentSync operation IDs) added to `crypto.subtle.digest`, `structuredClone`, `TextDecoder` (and `TextEncoder`, `AbortSignal.timeout`, `ReadableStream` body reader). Result recorded per item. A missing API is supplied by an injected seam in the mobile entry (`globalThis.crypto` backed by `expo-crypto` if needed, an Expo SDK 58 module, MIT) and reported before commit; never a silent behaviour change in `canvas-core`. |
+| A4 | Runtime behaviour on Hermes | Smoke screen in the dev build runs: authenticated streaming (tutor-api with a Clerk token), cancellation (AbortController mid-stream), SHA-256 equal to the Node value for a fixed text, a v4 UUID per operation, and `canonical()` / `serializeAnyCanvasDocument` byte-identical to Node for a fixture. |
+| A5 | Exact versions, peers, licences, toolchain | Resolved from `expo@58.1.3` `bundledNativeModules.json` and `npm view` on 2026-12-15 (table below). `npx expo install --check` and `npm ls` of the app tree are run after install and reported. Toolchain: Node 22.23, Xcode 26.5, iOS 26.5 simulator. |
+| A6 | Clerk dependencies from official docs | Clerk Expo quickstart (custom flow): `@clerk/expo` + `expo-secure-store` only; `tokenCache` from `@clerk/expo/token-cache`; key in `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. Email-code sign-in uses `useSignIn()` (`signIn.emailCode.sendCode/verifyCode`, `finalize()`), names checked against the installed SDK. Not installed: `expo-web-browser`, `expo-auth-session`, `expo-crypto` for auth, `react-native-webview`, Expo Router or any navigation package (all optional peers of `@clerk/expo`). Current major is **4.x** (§4 said 3.x: corrected). |
+| A7 | Offline draft isolation | Drafts keyed `archloom.v3.canvas-draft:<clerkUserId>:<projectId>` (same as web). Tests (M4): logout keeps the draft under that user and never shows it to another; account switch reads only the new user's keys; expired session stops writes (DocumentSync UNAUTHORIZED) and keeps the draft; permission revoked (403/404) stops writes and keeps the draft; app termination after `flush()` restores it; reconnect conflict shows Load latest / Keep mine; a storage failure keeps the draft in memory and shows the warning. |
+| A8 | Native PNG/PDF | PNG: Skia `makeImageSnapshot().encodeToBase64()`; PDF: `canvas-core` `pdf()` bytes. Both written with `expo-file-system` (`File` in the cache directory) and shared with `expo-sharing` (iOS share sheet; Android content URI). `expo-file-system` added to the set for this. |
+| A9 | Reconcile with `dev` | `dev` merged into this branch (no conflicts); §2/§3 paths now point at `libs/canvas-sync` after PR 71. |
+
+### Exact dependency set (replaces §4 versions)
+
+| Package | Version | Licence | Note |
+|---|---|---|---|
+| `expo` | ~58.1.3 | MIT | latest stable (59 is `next`) |
+| `react-native` | 0.88.2 | MIT | pinned by SDK 58 (0.89 is not supported by SDK 58) |
+| `react` (app-local) | 19.3.0 | MIT | web stays on 19.3.1 (R1) |
+| `@shopify/react-native-skia` | 2.14.0 | MIT | reanimated/worklets peers are optional: not installed |
+| `@react-native-async-storage/async-storage` | 2.2.0 | MIT | SDK 58 pin (3.x not used) |
+| `react-native-safe-area-context` | ~5.11.1 | MIT | |
+| `expo-blur` | ~58.0.6 | MIT | |
+| `expo-speech` | ~58.0.4 | MIT | |
+| `expo-image-picker` | ~58.0.10 | MIT | |
+| `expo-image-manipulator` | ~58.0.16 | MIT | |
+| `expo-audio` | ~58.0.12 | MIT | N5: compiled, voice flag off |
+| `@clerk/expo` | 4.18.8 | MIT | new |
+| `expo-secure-store` | ~58.0.4 | MIT | new, Clerk token cache |
+| `expo-sharing` | ~58.0.24 | MIT | new, export |
+| `expo-file-system` | ~58.0.18 | MIT | new, export (A8) |
+| `expo-crypto` | ~58.0.9 | MIT | only if A3 shows a Hermes gap; reported first |
