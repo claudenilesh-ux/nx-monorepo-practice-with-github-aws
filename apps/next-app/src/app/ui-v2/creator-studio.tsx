@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { createPortal } from 'react-dom';
 import { canExport, drawFilm, drawPage, webExporter, type BoardApi } from '@nx-learning/canvas-web';
 import { filmOf, sceneIndexAt, scenesOf, storiesOf, type AnyCanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
+import { EDIT_TEXT, EditBanner, EditPanel, SceneMenu, useStudioEdit, type PlanEdit } from './studio-edit';
 import './creator-studio.css';
 
 /**
@@ -71,9 +72,11 @@ interface Props {
   line: string;
   extras?: ReactNode;
   onNewStory?: () => void;
+  /** C3.5: asks the tutor for an edit plan (Owner/Editor on a writable canvas only); absent, no AI edit command is shown. */
+  planEdit?: PlanEdit;
 }
 
-export default function CreatorStudio({ session, fonts, writable, exporting, onExport, board, canvas, header, history, notices, line, extras, onNewStory }: Props) {
+export default function CreatorStudio({ session, fonts, writable, exporting, onExport, board, canvas, header, history, notices, line, extras, onNewStory, planEdit }: Props) {
   const doc = session.doc;
   const stories = useMemo(() => storiesOf(doc), [doc]);
   const [picked, setPicked] = useState<string>();
@@ -81,21 +84,29 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const latest = stories.at(-1)?.key;
   const seenLatest = useRef(latest);
   useEffect(() => { if (latest !== seenLatest.current) { seenLatest.current = latest; if (latest) setPicked(latest); } }, [latest]); // a new story lands: show it
-  const film = useMemo(() => (key ? filmOf(doc, key) : undefined), [doc, key]);
-  const scenes = useMemo(() => (key ? scenesOf(doc, key, film) : []), [doc, key, film]);
+  const baseFilm = useMemo(() => (key ? filmOf(doc, key) : undefined), [doc, key]);
+  const baseScenes = useMemo(() => (key ? scenesOf(doc, key, baseFilm) : []), [doc, key, baseFilm]);
   const story = stories.find((s) => s.key === key);
 
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [view, setView] = useState<'preview' | 'canvas'>('preview');
-  const [aspect, setAspect] = useState<Aspect>(() => aspectOf(scenes[0]?.frame));
+  const [aspect, setAspect] = useState<Aspect>(() => aspectOf(baseScenes[0]?.frame));
   const [captions, setCaptions] = useState(true);
-  const [drawer, setDrawer] = useState<'scenes' | 'inspector' | null>(null);
+  const [drawer, setDrawer] = useState<'scenes' | 'inspector' | 'edit' | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
   const exportButton = useRef<HTMLButtonElement>(null);
   const wasExporting = useRef(false);
   // the modal made the header inert while open: focus goes back to Export once it has closed
   useEffect(() => { if (wasExporting.current && !exporting) exportButton.current?.focus(); wasExporting.current = !!exporting; }, [exporting]);
   const [selection, setSelection] = useState<string[]>([]);
+  // C3.5: one AI edit state for the Studio; while a stage is open the preview shows its result (After) or the document (Before)
+  const edit = useStudioEdit({ session, storyKey: key, scenes: baseScenes, current: baseScenes[sceneIndexAt(baseScenes, t)]?.id, selection, planEdit: writable ? planEdit : undefined });
+  const shown = edit.staged && edit.view === 'after' && edit.stage !== 'applying' ? edit.staged.preview : doc;
+  const film = useMemo(() => (shown === doc ? baseFilm : key ? filmOf(shown, key) : undefined), [shown, doc, baseFilm, key]);
+  const scenes = useMemo(() => (shown === doc ? baseScenes : key ? scenesOf(shown, key, film) : []), [shown, doc, baseScenes, key, film]);
+  const root = useRef<HTMLDivElement>(null), layout = useLayout(root);
+  useEffect(() => { if (edit.stage === 'none') return; setMenu(null); setView('preview'); setDrawer((d) => (d === 'edit' ? null : d)); }, [edit.stage]); // the preview is what the stage shows
   const [inspectorEl, setInspectorEl] = useState<HTMLElement | null>(null);
   const [sheetEl, setSheetEl] = useState<HTMLElement | null>(null);
   const pen = useMemo(() => penOf(fonts), [fonts]);
@@ -140,26 +151,39 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   useEffect(() => { if (showCanvas && scenes[current]) board.current?.frame(scenes[current].frame); }, [showCanvas]);
 
   const selected = selectionOf(doc, selection);
+  const editing = writable && !!story && !!planEdit, locked = writable && edit.stage !== 'none';
+  const insertAfter = (s: SceneInfo) => {
+    edit.setChoice('story');
+    const text = `Add a scene after scene ${s.index + 1} titled ""`;
+    edit.setInstruction(text);
+    if (layout === 'narrow') setDrawer('edit');
+    setTimeout(() => { const f = edit.input.current; if (f) { f.focus(); f.setSelectionRange(text.length - 1, text.length - 1); } }, 0);
+  };
+  const panel = (compact = false) => <EditPanel edit={edit} compact={compact} selectionName={selected?.name} />;
   const summary = selected ? <div className="v2-studio-sel"><b>{selected.name}</b><span>{selected.kind} · {selected.scene}</span></div> : null;
   const inspectorBody = <>
+    {locked && <p className="v2-studio-note v2-studio-lock" role="status">{EDIT_TEXT.lock}</p>}
     {!writable ? <p className="v2-studio-note" role="status">View only: you can watch and play stories.</p>
       : !selected ? <><p className="v2-studio-note">{STUDIO_TEXT.pickHint}</p>{!showCanvas && story && <button type="button" className="v2-board-action" onClick={() => showView('canvas')}>Open Canvas view</button>}</>
       : selection.some((id) => doc.elements.find((e) => e.id === id && ['text', 'note', 'rect', 'diamond', 'ellipse'].includes(e.type))) && <p className="v2-studio-note">{STUDIO_TEXT.textHint}</p>}
   </>;
   const storyboard = <ol className="v2-studio-scene-list" aria-label="Scenes">
-    {film && scenes.map((s) => <li key={s.id} data-scene={s.id}>
+    {film && scenes.map((s) => <li key={s.id} data-scene={s.id} className={menu === s.id ? 'is-menu' : undefined}>
       <button type="button" className="v2-studio-scene" aria-current={s.id === currentId ? 'true' : undefined} onClick={() => goTo(s)}
         aria-label={`Scene ${two(s.index)}: ${s.title}, ${clock(s.start)} to ${clock(s.end)}${timing(s)}`}>
         <Thumb film={film} index={s.index} pen={pen} redraw={fontsReady} />
         <span><b>{two(s.index)} {s.title}</b><small>{clock(s.start)} – {clock(s.end)}{timing(s)}</small></span>
       </button>
+      {editing && edit.format2 && edit.stage === 'none' && <button type="button" className="v2-studio-more" aria-haspopup="menu" aria-expanded={menu === s.id} aria-label={`Scene ${two(s.index)} actions`}
+        onClick={() => setMenu((m) => (m === s.id ? null : s.id))}>…</button>}
+      {menu === s.id && <SceneMenu edit={edit} scene={s} count={scenes.length} onClose={() => setMenu(null)} onInsert={() => insertAfter(s)} />}
     </li>)}
   </ol>;
 
   const empty = !story;
-  return <div className={`v2-studio${showCanvas ? ' is-canvas' : ''}`}><div className="v2-studio-in">
+  return <div ref={root} className={`v2-studio${showCanvas ? ' is-canvas' : ''}`}><div className="v2-studio-in">
     {header?.title && createPortal(<span className="v2-studio-story">
-      {stories.length ? <select aria-label="Story" value={key} onChange={(event) => chooseStory(event.target.value)}>
+      {stories.length ? <select aria-label="Story" value={key} disabled={edit.stage !== 'none' || edit.busy.kind === 'planning' || edit.busy.kind === 'settling'} onChange={(event) => chooseStory(event.target.value)}>
         {stories.map((s, i) => <option key={s.key} value={s.key}>{s.title}{stories.filter((o) => o.title === s.title).length > 1 ? ` (${i + 1})` : ''}</option>)}
       </select> : null}
       <span className="v2-studio-count">{stories.length ? `${stories.length} ${stories.length === 1 ? 'story' : 'stories'}` : STUDIO_TEXT.emptyTitle}</span>
@@ -186,11 +210,13 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
         </div>}
       </div>
       {notices}
+      {writable && <EditBanner edit={edit} before={doc} narrow={layout === 'narrow'} />}
       <div className="v2-studio-canvas" hidden={!showCanvas}>{canvas({ inspector: drawer === 'inspector' ? sheetEl : inspectorEl, onSelection })}</div>
       {!showCanvas && (empty
         ? <div className="v2-studio-empty"><h2>{STUDIO_TEXT.emptyTitle}</h2><p>{writable ? STUDIO_TEXT.emptyWriter : STUDIO_TEXT.emptyViewer}</p>
             {writable && onNewStory && <button type="button" className="v2-board-action primary" onClick={onNewStory}>New story</button>}</div>
         : film && <Stage film={film} t={t} aspect={aspect} captions={captions} pen={pen} redraw={fontsReady} onKey={(k) => (k === ' ' ? toggle() : seek(t + (k === 'ArrowLeft' ? -1 : 1)))} />)}
+      {editing && layout === 'medium' && <div className="v2-studio-cmdbar">{panel(true)}</div>}
     </section>
 
     <section className="v2-studio-card v2-studio-timeline" aria-label="Timeline">
@@ -217,19 +243,40 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       {summary}
       <div className="v2-studio-insp-body">
         {inspectorBody}
-        <div ref={setInspectorEl} className="tutor v2-studio-props" />
-        <p className="v2-studio-line">{line}</p>
+        <div ref={setInspectorEl} className={`tutor v2-studio-props${locked ? ' is-locked' : ''}`} />
+        {editing && layout === 'wide' && panel()}
+        <p className="v2-studio-line">{locked ? `${edit.stage === 'applying' ? EDIT_TEXT.applyingHead : EDIT_TEXT.pending} · ` : ''}{line}</p>
       </div>
     </section>
 
     <div className="v2-studio-drawers">
       <button type="button" className="v2-board-action" onClick={() => setDrawer('scenes')}>Scenes · {scenes.length}</button>
       <button type="button" className="v2-board-action" onClick={() => setDrawer('inspector')}>Inspector</button>
+      {editing && layout === 'narrow' && <button type="button" className="v2-board-action" disabled={edit.stage !== 'none'} onClick={() => setDrawer('edit')}>Edit</button>}
     </div>
-    {drawer && <Sheet title={drawer === 'scenes' ? 'Scenes' : 'Inspector'} onClose={() => setDrawer(null)}>
-      {drawer === 'scenes' ? storyboard : <>{summary}{inspectorBody}<div ref={setSheetEl} className="tutor v2-studio-props" /></>}
+    {drawer && <Sheet title={drawer === 'scenes' ? 'Scenes' : drawer === 'edit' ? EDIT_TEXT.title : 'Inspector'} onClose={() => setDrawer(null)}>
+      {drawer === 'scenes' ? storyboard : drawer === 'edit' ? panel() : <>{summary}{inspectorBody}<div ref={setSheetEl} className={`tutor v2-studio-props${locked ? ' is-locked' : ''}`} /></>}
     </Sheet>}
   </div></div>;
+}
+
+/**
+ * Where the AI edit command sits (UI-19): the inspector (wide), a command bar under the stage (medium), the Edit sheet
+ * (narrow), following the same Studio widths as the CSS container queries. Unmeasured (tests, first paint): wide.
+ */
+function useLayout(root: RefObject<HTMLElement | null>): 'wide' | 'medium' | 'narrow' {
+  const [size, setSize] = useState({ w: 0, short: false });
+  useEffect(() => {
+    const el = root.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setSize({ w: el.clientWidth, short: window.innerHeight <= 560 });
+    measure();
+    const o = new ResizeObserver(measure); o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  if (!size.w) return 'wide';
+  if (size.w < 600 || (size.short && size.w <= 879)) return 'narrow';
+  return size.w <= 879 ? 'medium' : 'wide';
 }
 
 /** A scene's finished page, drawn by the engine (`drawPage`), about 152 device pixels wide. */
