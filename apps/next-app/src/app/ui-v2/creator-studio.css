@@ -34,6 +34,15 @@
 .v2-workspace .v2-subtitle:has(.v2-studio-story) .save-feedback { min-width: 0; overflow: hidden; }
 .v2-workspace .v2-studio-export-toggle:disabled { opacity: .45; cursor: default; }
 
+/* UI-20: the Studio title is one slim line (project / story · count · saved), so the preview starts higher. Phones keep the 44 px picker. */
+@media (min-width: 768px) {
+  .v2-workspace:has(.v2-studio-story) { --card: calc(var(--control-height) + 4px); }
+  .v2-workspace .v2-title:has(.v2-studio-story) { display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2) 0 var(--space-3); }
+  .v2-workspace .v2-title:has(.v2-studio-story) > strong { flex: 0 1 auto; min-width: 0; max-width: 24ch; }
+  .v2-workspace .v2-title:has(.v2-studio-story) > strong::after { content: '/'; margin-left: var(--space-2); color: var(--text-muted); font-weight: 400; }
+  .v2-workspace .v2-title:has(.v2-studio-story) > .v2-subtitle { flex: 1 1 auto; min-width: 0; }
+}
+
 /* Header slots the editor gives the Studio: empty, they take no room; filled, their button is the header's own child */
 .v2-workspace .v2-studio-slot:empty { display: none; }
 .v2-workspace .v2-studio-slot { display: contents; }
