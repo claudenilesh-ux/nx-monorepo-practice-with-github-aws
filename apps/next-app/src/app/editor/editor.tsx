@@ -782,7 +782,7 @@ export default function Editor({
               // V2.03: the Magic Canvas; one tutor session per user, project and role class (writer or viewer)
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03C-U5: flag off or no canvas API, CanvasWorkspace renders exactly today's TutorWorkspace */}
-                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
+                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
                   header={{ title: studioTitle, start: studioStart, end: studioEnd }} onNewStory={startStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState}
                   legacy={(readOnly) => <TutorWorkspace key={`${identity}:${selected.id}:${readOnly}`} authoring={authoring} userId={userId} projectId={selected.id} role={readOnly ? 'VIEWER' : selected.accessRole} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}

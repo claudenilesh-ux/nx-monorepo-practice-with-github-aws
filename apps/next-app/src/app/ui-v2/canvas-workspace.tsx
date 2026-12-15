@@ -46,6 +46,7 @@ export const CANVAS_TEXT = {
   viewer: 'View only.',
   saved: 'Saved to this project. Members can view it. Your chat is private to you.',
   chatReadOnly: 'View only: you can watch and play stories.',
+  editLocked: 'An AI edit preview is open: apply or cancel it first.',
   accessLost: 'Your access to this project changed. Nothing more is saved.',
 };
 
@@ -58,6 +59,8 @@ interface Props {
   userId: string;
   projectId: string;
   role: Role;
+  /** C3 §4.7 V-b: the member's role as the server says now (the project detail); revalidation re-checks it. */
+  currentRole?: () => Promise<Role | null>;
   getToken: () => Promise<string | null>;
   panel: HTMLElement | null;
   /** C1: New story from the workspace header; pending opens the story dialog once. */
@@ -152,8 +155,21 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   const session = useRef<CanvasSession | null>(null);
   const callbacks = useRef(props);
   callbacks.current = props;
-  const loads = useRef(0), generation = useRef(0), roleNow = useRef(role), live = useRef(true);
-  roleNow.current = role;
+  const loads = useRef(0), generation = useRef(0), roleNow = useRef(role), live = useRef(true), lostNow = useRef(lost);
+  roleNow.current = role; lostNow.current = lost;
+  /**
+   * C3 §4.7 V-b: the G5 check again, at the server: the member's current role (the project detail, not the cached prop)
+   * is still Owner/Editor, and the canvas is writable (fail closed). Without `currentRole` (tests) the prop is used.
+   */
+  const access = useRef(async () => {
+    if (roleNow.current === 'VIEWER' || lostNow.current) return false;
+    try {
+      const now = callbacks.current.currentRole ? await callbacks.current.currentRole() : roleNow.current;
+      if (now !== 'OWNER' && now !== 'EDITOR') return false;
+      const r = route(true, await canvasApi.load(projectId), now);
+      return r.kind === 'canvas' && r.writable;
+    } catch { return false; }
+  }).current;
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []); // StrictMode remounts: set again
 
   const ready = (canvas: LoadedCanvas, chat: Loaded, r: CanvasRoute, resume?: Offer, kept?: boolean) =>
@@ -282,7 +298,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
     : phase.route.writable ? CANVAS_TEXT.saved : CANVAS_TEXT.viewer;
 
   return <>
-    <CanvasBoard key={phase.generation} {...props} store={store ?? undefined} writable={writable} preview={preview}
+    <CanvasBoard key={phase.generation} {...props} store={store ?? undefined} writable={writable} preview={preview} access={access}
       onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => setHistoryOpen((open) => !open)} notice={notice} line={line} />
     {historyOpen && store && <CanvasHistory api={canvasApi} projectId={projectId} writer={phase.route.writable && !lost} sync={store.canvas} state={state}
       message={historyMessage} onMessage={setHistoryMessage}
@@ -303,8 +319,8 @@ const chatNow = (store: CanvasStore): Loaded => {
 const UNIFIED: Design & { unified?: boolean } = { components: COMPONENTS, id: () => crypto.randomUUID(), unified: true };
 const refuse = (async () => { throw new Error('A preview has no tutor'); }) as unknown as typeof fetch;
 
-function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, onSession, historyOpen, onHistory, authoring = false, newStory, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
-  store?: CanvasStore; writable: boolean; preview: AnyCanvasDocument | null; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;
+function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, access, onSession, historyOpen, onHistory, authoring = false, newStory, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
+  store?: CanvasStore; writable: boolean; preview: AnyCanvasDocument | null; access: () => Promise<boolean>; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
   const callbacks = useRef({ getToken, onUnauthorized, onAccessLost });
@@ -320,10 +336,18 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
   useEffect(() => pruneBoards(userId), [userId]); // U5: another account's boards, canvas memory and drafts leave this browser
   const lesson = useRef(onLesson); lesson.current = onLesson;
   useEffect(() => { let was = session.busy; return session.subscribe(() => { if (session.busy && !was) lesson.current?.(); was = session.busy; }); }, [session]);
-  // G5: not writable (Viewer, closed authority, lost access, a restore being committed): nothing more is drawn.
-  useEffect(() => { if (!writable) session.stop(); }, [writable, session]);
+  // G5: not writable (Viewer, closed authority, lost access, a restore being committed): nothing more is drawn, and a
+  // staged AI edit is dropped (C3 §4.7, fail closed).
+  useEffect(() => { if (!writable) { session.stop(); session.cancelStaged(); } }, [writable, session]);
+  // C3.4: AI edits plan and apply only on a settled document of this sync (§4.6); the draft offer is resolved before this board exists
+  const canWrite = useRef(writable); canWrite.current = writable;
+  useEffect(() => {
+    if (!store) return;
+    session.attachEdits({ sync: store.canvas, identity: () => ({ projectId, user: userId }), writable: () => canWrite.current, draftPending: () => false, access });
+    return () => { session.cancelStaged(); session.attachEdits(undefined); };
+  }, [session, store, projectId, userId, access]);
   const board = useRef<WhiteboardApi>(null);
-  const disabled = !writable ? CANVAS_TEXT.chatReadOnly : !baseUrl ? DISABLED.offline : undefined;
+  const disabled = !writable ? CANVAS_TEXT.chatReadOnly : !baseUrl ? DISABLED.offline : session.editLocked ? CANVAS_TEXT.editLocked : undefined;
 
   return <>
     <TutorStyles />
@@ -336,7 +360,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
           <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
         canvas={({ inspector, onSelection }) => <>
           <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-board">
-            <Whiteboard session={session} fonts={fonts} readOnly={!writable} design={authoring ? UNIFIED : undefined} authoring={authoring} inspector={inspector} onSelection={onSelection} ref={board} />
+            <Whiteboard session={session} fonts={fonts} readOnly={!writable || session.editLocked} design={authoring ? UNIFIED : undefined} authoring={authoring} inspector={inspector} onSelection={onSelection} ref={board} />
           </TutorFrame>
           {writable && authoring && <CanvasTools board={board} els={session.scene().els} />}
         </>} />

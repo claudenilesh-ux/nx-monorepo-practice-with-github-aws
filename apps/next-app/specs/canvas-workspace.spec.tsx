@@ -20,9 +20,10 @@ let mockTutor: MockTutor;
 let mockBoards: { readOnly: boolean; design?: unknown }[];
 let mockChat: { disabled?: string };
 const mockStop = jest.fn();
+let mockHost: unknown;
 const mockRehearse = jest.fn();
 jest.mock('@nx-learning/canvas-web', () => {
-  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: (on: boolean) => mockRehearse(on), busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }) };
+  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: (on: boolean) => mockRehearse(on), busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: (h: unknown) => { mockHost = h; }, cancelStaged: () => undefined, editLocked: false }; // C3.4 seams
   return {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,
@@ -234,6 +235,16 @@ describe('G1 drafts and conflicts', () => {
 });
 
 describe('G5 role and access', () => {
+  it('C3.4 V-b: revalidation asks the server for the current role; a downgrade not yet in the prop is ACCESS_LOST (Codex PR 66)', async () => {
+    let now: Role | null = 'VIEWER';
+    await act(async () => { render(<CanvasWorkspace {...props('EDITOR')} currentRole={async () => now} />); });
+    const host = mockHost as { access(): Promise<boolean> };
+    expect(await host.access()).toBe(false); // the server says Viewer, the cached prop still says Editor
+    now = 'EDITOR';
+    expect(await host.access()).toBe(true);
+    now = null; // the detail could not be read: fail closed
+    expect(await host.access()).toBe(false);
+  });
   it('a downgrade to Viewer stops autosave and the tutor at once, keeps the draft, and reopens read only', async () => {
     jest.useFakeTimers();
     const view = await open('EDITOR');
