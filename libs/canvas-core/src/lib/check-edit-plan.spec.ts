@@ -204,7 +204,7 @@ test("C3.1 scopeSummary: role is exact on SAMPLES.creative", () => {
   eq(roles(2, "crops"), ["kicker:WHY IT MATTERS", "head:A", "head:third", "head:of", "head:our", "head:food", "panel:rect", "widget:anim"]);
   eq(roles(0, "hook"), ["kicker:DID YOU KNOW", "head:Millions", "head:of", "head:flowers", "head:a", "head:day", "other:2,000,000", "other:FLOWERS PER COLONY"]);
   eq(roles(4, "footer"), ["footer:Protect the bees, protect your plate."]);
-  assert.ok(!(SUM.elements ?? []).some((e) => e.role === "other"), "whole story: only elements a plan can name by role");
+  assert.ok(!(SUM.elements ?? []).some((e) => e.role === "other" && e.type === "text" && !SUM.scenes.some((s) => s.title.toLowerCase().includes((e.text ?? "").trim().toLowerCase()))), "whole story: only elements a plan can name by role, or texts of a title");
   eq(SUM.scenes.map((s) => [s.n, s.title]), [[1, "Millions of flowers a day"], [2, "Bees carry pollen"], [3, "A third of our food"], [4, "Numbers keep falling"], [5, "Plant a bee garden"]]);
   assert.equal(SUM.scenes[1].durationMs, 6000);
   eq(SUM.scenes[2].theme, { accent: "#0f766e" });
@@ -414,4 +414,9 @@ test("on a board-style page, the heading is the page title", () => {
   assert.ok("plan" in r, JSON.stringify(r));
   const ids = r.plan.ops.flatMap((o) => (o as { target: { elements: string[] } }).target.elements), texts = ids.map((id) => els.find((e) => e.id === id)?.text ?? "");
   assert.ok(texts.length && texts.every((t) => (req.summary.title ?? "").toLowerCase().includes(t.trim().toLowerCase()) || req.summary.scenes.some((s) => (s.title ?? "").toLowerCase().includes(t.trim().toLowerCase()))), JSON.stringify(texts));
+
+  // the whole-story scope finds the same titles (Codex PR 69): this sample has several pages, so it asks which one
+  // (before, the whole-story summary held no title text and the answer was "There is nothing like that here.")
+  const whole = ask("make the heading bigger by 2x", at({ story: true }, W, BW));
+  assert.equal("refusal" in whole && whole.refusal.code, "EDIT_AMBIGUOUS", JSON.stringify(whole));
 });

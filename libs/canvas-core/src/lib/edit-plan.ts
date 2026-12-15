@@ -378,11 +378,14 @@ export function scopeSummary(doc: CanvasDocument2, base: Base, scope: Scope): Su
   const items = all.map((i) => ({ id: ownerOf(i), kind: i.type, fields: FIELDS_OF(i), scenes: order(placed.get(ownerOf(i))) }));
   const byOwner = new Map(all.map((i) => [ownerOf(i), i]));
   const want = isStory(scope) ? undefined : new Set(scope.scenes), picked = isStory(scope) ? undefined : scope.elements && new Set(scope.elements);
+  const sceneOfId = new Map(doc.elements.map((e) => [e.id, sceneOf(e, frames)]));
+  const spellsTitle = (e: { id: string; type: string; text?: string }) => { const t = (e.text ?? "").trim().toLowerCase(), s = sceneOfId.get(e.id); return e.type === "text" && t.length > 1 && [frames[0].title, s && titles.get(s)].some((x) => (x ?? "").toLowerCase().includes(t)); };
   const elements = doc.elements.filter((e) => (picked ? picked.has(e.id) : e.of?.[0] === key && (!want || want.has(sceneOf(e, frames) ?? ""))) && e.of?.[2] !== "pic").map((e) => {
     const style = Object.fromEntries(PLAN_STYLE.flatMap((k) => (e[k] !== undefined ? [[k, e[k]]] : []))) as Partial<Record<StyleKey, unknown>>;
     const owner = e.of?.[0] === key ? e.of[1] : undefined;
     return { id: e.id, type: e.type, ...(owner !== undefined && { owner }), role: roleOf(e, owner === undefined ? undefined : byOwner.get(owner)), ...(e.type === "text" && e.text !== undefined && { text: e.text.slice(0, EDIT_LIMITS.text) }), style, ...(e.edited && { edited: [...e.edited] }) };
-  }).filter((e) => !isStory(scope) || e.role !== "other"); // whole story: only elements a plan can name by role (scene scope keeps all, for selections)
+  }).filter((e) => !isStory(scope) || e.role !== "other" || spellsTitle(e)); // whole story: only elements a plan can name by role, or the
+  // texts that spell the story's or their page's title (a board-style page's heading; Codex PR 69); scene scope keeps all, for selections
   const summary: ScopeSummary = { title: frames[0].title, kind: creative ? "creative" : "whiteboard", structural: eligibility(doc, key) === "ok", scenes, items, elements };
   return utf8(JSON.stringify(summary)) > EDIT_LIMITS.summaryBytes ? { ok: false, reason: "SUMMARY_TOO_LARGE" } : { ok: true, summary };
 }

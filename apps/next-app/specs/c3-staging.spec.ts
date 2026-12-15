@@ -2,7 +2,7 @@
 // C3.4 (03-c3-structured-ai-editing.spec.md revision 3, §4.6, §4.7, §5 C3.4, §6.2 R01-R06): settled staging, safe
 // revalidation and one logical save, on the real CanvasSession, CanvasStore and DocumentSync with a fake server.
 import {
-  CanvasSession, canonical, compileLesson, parseCanvasDocument2, parseInstruction, scopeSummary, serializeCanvasDocument2, SAMPLES,
+  CanvasSession, canonical, compileLesson, parseCanvasDocument2, parseInstruction, sceneOf, scopeSummary, serializeCanvasDocument2, SAMPLES,
   type Authorised, type Board, type CanvasDocument2, type EditBase, type EditHost, type EditPlan, type Scope,
 } from '@nx-learning/canvas-core';
 import { BoardApiError, type DocumentSave } from '../src/app/ui-v2/board-api';
@@ -430,6 +430,14 @@ describe('C3.4 review 2 (Codex PR 66 head e78316f): revalidation keeps footer an
     await remote(w, (d) => { const f = d.frames[1], src = d.elements.find((e) => e.type === 'rect') as CanvasDocument2['elements'][number]; const mine = { ...src, id: 'learner-box', x: f.x + 20, y: f.y + 20, w: 40, h: 40 } as Record<string, unknown>; delete mine.of; delete mine.edited; d.elements.push(mine as never); });
     await stage(w, [{ op: 'setStyle', target: { elements: ['learner-box'] }, style: { stroke: '#d62828' } }], { scenes: [S[1]], elements: ['learner-box'] });
     await remote(w, (d) => { d.frames[0] = { ...d.frames[0], paper: '#fefce8' }; });
+    expect((await w.s.revalidate()).ok).toBe(true);
+  });
+  it('a scene-target style edit in a selection scope keeps its preview when an unselected element of that scene changes (Codex PR 66 delta)', async () => {
+    const w = await world();
+    const doc = w.s.doc as CanvasDocument2, frames = doc.frames.filter((f) => f.lesson === 'cr');
+    const [picked, other] = doc.elements.filter((e) => e.of?.[0] === 'cr' && !e.of[2] && sceneOf(e, frames) === S[1]).map((e) => e.id);
+    await stage(w, [{ op: 'setStyle', target: { scene: S[1] }, style: { stroke: '#d62828' } }], { scenes: [S[1]], elements: [picked] });
+    await remote(w, (d) => { const i = d.elements.findIndex((e) => e.id === other); d.elements[i] = { ...d.elements[i], stroke: '#2563eb' } as never; });
     expect((await w.s.revalidate()).ok).toBe(true);
   });
 });
