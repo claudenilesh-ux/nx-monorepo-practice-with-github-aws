@@ -276,4 +276,13 @@
   .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-cmd { grid-column: 2; grid-row: 1; height: 40px; min-height: 40px; resize: none; }
   .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-cmd::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-ai-foot { grid-column: 3; grid-row: 1; }
+  /* UI-20 (developer, 15 Dec): one slim row, no box inside the bar, so the preview keeps its height */
+  .v2-workspace .v2-studio-cmdbar { padding: 6px var(--space-3); }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact { gap: 6px var(--space-2); padding: 0; border: 0; background: none; box-shadow: none; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact > .v2-studio-cmd { height: 34px; min-height: 34px; padding-block: 6px; }
+  .v2-workspace .v2-studio-cmdbar .v2-studio-ai.is-compact .v2-studio-ai-go { min-height: 34px; }
+  .v2-workspace .v2-studio-timeline { padding: 4px var(--space-3); gap: var(--space-2); }
+  .v2-workspace .v2-studio-play { width: 32px; height: 32px; min-height: 32px; }
+  .v2-workspace .v2-studio-track { height: 26px; }
+  .v2-workspace .v2-studio-cc, .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { min-height: 28px; }
 }
