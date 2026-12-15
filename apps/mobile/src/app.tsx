@@ -135,6 +135,7 @@ function Main({ project, token, onProjects, onUnauthorized }: MainProps) {
     }).catch((e) => {
       if (!live) return;
       const code = e instanceof BoardApiError ? e.code : "UNAVAILABLE";
+      if (__DEV__) console.warn("[canvas] load failed", code, e instanceof Error ? e.message : String(e));
       if (code === "UNAUTHORIZED") return onUnauthorized();
       setLoaded({ error: code === "FORBIDDEN" || code === "PROJECT_NOT_FOUND" ? "You do not have access to this project." : code === "UNSUPPORTED_FORMAT" ? "This story uses a newer format. Update the app." : "The story could not be loaded. Check that the Archloom services are running." });
     });

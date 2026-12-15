@@ -29,6 +29,9 @@ export async function runChecks(stream?: () => Promise<string | true>): Promise<
       const c = new AbortController(); c.abort();
       try { await fetch("http://localhost:9/", { signal: c.signal }); return "not aborted"; } catch { return c.signal.aborted ? true : "rejected without abort"; } // Expo fetch rejects with Error("fetch failed: The operation was aborted."), not AbortError
     }),
+    one("fetch with canvas-sync options", async () => {
+      try { const r = await fetch("http://localhost:3003/health", { credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout?.(15_000) }); return r.ok ? true : `status ${r.status}`; } catch (e) { return `threw ${(e as Error).name}: ${(e as Error).message}`; }
+    }),
     one("DOMException", () => typeof DOMException === "function" && new DOMException("x", "AbortError").name === "AbortError" ? true : `typeof ${typeof DOMException}`),
     one("canonical serialization", () => { const t = canonical({ b: 1, a: { d: [2, { f: 1, e: 0 }], c: null } }); return t === '{"a":{"c":null,"d":[2,{"e":0,"f":1}]},"b":1}' ? true : `got ${t}`; }),
     one("format-2 parse/serialize", () => { const p = parseAnyCanvasDocument(FIXTURE); if (!p.ok) return "parse refused"; const t = serializeAnyCanvasDocument(p.document); return t === FIXTURE_TEXT ? true : `got ${t}`; }),
