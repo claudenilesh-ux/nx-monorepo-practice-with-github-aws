@@ -199,6 +199,7 @@ describe('C3.5 D5.1 the edit command (UI-19)', () => {
 describe('C3.5 scene menu', () => {
   it('duration takes 1–120 s; Set opens a preview of setDuration, nothing changes until Apply', async () => {
     const view = await open();
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Storyboard' })); }); // UI-20: the storyboard starts closed
     await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Scene 02 actions' })); });
     const field = view.getByLabelText(/Duration/) as HTMLInputElement, set = view.getByRole('button', { name: 'Set' }) as HTMLButtonElement;
     for (const bad of ['0', '121']) { await act(async () => { fireEvent.change(field, { target: { value: bad } }); }); expect(set.disabled).toBe(true); }
@@ -212,6 +213,7 @@ describe('C3.5 scene menu', () => {
   });
   it('Move down stages a whole-story moveScene preview', async () => {
     const view = await open();
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Storyboard' })); }); // UI-20: the storyboard starts closed
     await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Scene 01 actions' })); });
     await act(async () => { fireEvent.click(view.getByRole('menuitem', { name: 'Move down' })); });
     await settle();

@@ -17,7 +17,7 @@ import { DiagramApi, diagramOrigin, versionName, MAX_VERSION_NAME, type VersionM
 import { SAVED_FEEDBACK_MS, useDiagram } from './use-diagram';
 import VersionHistory, { historyIcon, outcomeText, transientOutcome } from './version-history';
 import ShareDialog from './share-dialog';
-import WorkspaceShell, { ACCOUNT_APPEARANCE } from '../ui-v2/workspace-shell';
+import WorkspaceShell, { ACCOUNT_APPEARANCE, announcePanel, useOtherPanel } from '../ui-v2/workspace-shell';
 import TutorWorkspace, { pruneBoards } from '../ui-v2/tutor-workspace';
 import { BoardApi } from '../ui-v2/board-api';
 import { CanvasApi } from '../ui-v2/canvas-api';
@@ -178,8 +178,8 @@ export default function Editor({
   }, [isLoaded, isSignedIn, router]);
   useEffect(() => {
     import("@nx-learning/shared-sections").then(() => {
-      // V2 tablet: with a project open the drawer starts closed so the canvas is uncovered (UI-13).
-      setSidebarOpen(window.innerWidth >= (ui && projectId ? 1200 : 768));
+      // V2: with a project open every panel starts closed so the canvas has the room (UI-13, UI-20).
+      setSidebarOpen(!(ui && projectId) && window.innerWidth >= 768);
       setReady(true);
     }).catch(() => setComponentsFailed(true));
   }, []);
@@ -189,6 +189,8 @@ export default function Editor({
     return () => window.removeEventListener('resize', update);
   }, []);
   useEffect(() => { if (narrowWorkspace && (copilotOpen || historyOpen)) setSidebarOpen(false); }, [narrowWorkspace, copilotOpen, historyOpen]);
+  // UI-20: the Studio's storyboard or inspector opened, so this side's panel closes
+  useOtherPanel(['projects', 'chat', 'history'], () => { if (!ui) return; setSidebarOpen(false); setCopilotOpen(false); setHistoryOpen(false); });
   useEffect(() => { if (!copilotOpen) setStoryPending(false); }, [copilotOpen]); // however the panel closes, a New story not yet opened is dropped
   useEffect(() => {
     if (!copilotOpen) return;
@@ -635,7 +637,8 @@ export default function Editor({
   const toggleHistory = () => {
     if (historyOpen) { closeHistory(); return; }
     setCopilotOpen(false);
-    if (narrowWorkspace) setSidebarOpen(false);
+    if (narrowWorkspace || ui) setSidebarOpen(false);
+    announcePanel('history');
     setHistoryOpen(true);
     void diagram.loadHistory();
   };
@@ -670,8 +673,10 @@ export default function Editor({
       : diagram.status === "rejected" || diagram.invalid
         ? { title: "Diagram cannot be saved", text: "It is too large or contains invalid items. Your draft is kept. Remove some items, then save again.", action: null, run: undefined, other: null, reconcile: undefined }
         : null;
-  const toggleSidebar = () => { if (narrowWorkspace && copilotOpen) setCopilotOpen(false); if (narrowWorkspace) setHistoryOpen(false); setSidebarOpen((value) => !value); };
-  const openCopilot = () => { if (narrowWorkspace) setSidebarOpen(false); setHistoryOpen(false); setCopilotOpen(true); };
+  // UI-20: in V2 one panel at a time at every width (projects, AI Chat, History, and the Studio's storyboard and inspector)
+  const exclusive = narrowWorkspace || !!ui;
+  const toggleSidebar = () => { if (exclusive && copilotOpen) setCopilotOpen(false); if (exclusive) setHistoryOpen(false); if (!sidebarOpen) announcePanel('projects'); setSidebarOpen((value) => !value); };
+  const openCopilot = () => { if (exclusive) setSidebarOpen(false); setHistoryOpen(false); announcePanel('chat'); setCopilotOpen(true); };
   const titled = !!selected || !projectId;
   const projectName = selected?.name ?? 'Archloom';
   // A1.7: a board that is not on the server says so until it is
@@ -679,13 +684,17 @@ export default function Editor({
     : boardState && ["error", "conflict", "rejected"].includes(boardState.status) ? "Not saved" : null;
   const saveStatus = !showSave ? boardState && <span className="save-feedback" role="status">{boardStatus}</span> : <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : pendingHistory?.state === "sending" ? (pendingHistory.kind === "create" ? "Creating version…" : "Restoring version…") : transientOutcome(diagram.historyOutcome) && diagram.historyOutcome ? <><Icon name="check" size="sm" aria-hidden="true" />{outcomeText[diagram.historyOutcome]}</> : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>;
   const startStory = () => { openCopilot(); setStoryPending(true); };
+  const historyButton = showHistory && <button ref={historyToggle} type="button" title="History" className="history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggleHistory}>{historyIcon} {navLabel("History")}</button>;
+  const shareAction = access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence || ui ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>;
+  const newStoryAction = tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" onClick={startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
+  const copilotButton = <button ref={copilotToggle} type="button" title={ui ? (tutorOn ? "AI Chat" : "AI") : persistence ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>;
   const actions = <>
     <span ref={setStudioStart} className="v2-studio-slot" />
-    {showHistory && <button ref={historyToggle} type="button" title="History" className="history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggleHistory}>{historyIcon} {navLabel("History")}</button>}
-    {access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence || ui ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>}
-    {tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" onClick={startStory}><Icon name="plus" /> {navLabel("New story")}</button>}
+    {historyButton}
+    {shareAction}
+    {newStoryAction}
     <span ref={setStudioEnd} className="v2-studio-slot" />
-    <button ref={copilotToggle} type="button" title={persistence || ui ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>
+    {copilotButton}
   </>;
   const saveButton = showSave && <Button className="save-button" title="Save" variant="secondary" disabled={!diagram.canSave} onClick={diagram.save}><Icon name="save" aria-hidden="true" /> {navLabel("Save")}</Button>;
   const workspace = (
@@ -883,10 +892,9 @@ export default function Editor({
         panelOpen={panelOpen}
         sidebarToggle={v2SidebarToggle}
         onToggleSidebar={toggleSidebar}
-        onShowCanvas={() => { if (copilotOpen) closeCopilot(); if (historyOpen) closeHistory(); }}
-        onShowPanel={() => { if (!panelOpen) openCopilot(); }}
         title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle"><span ref={setStudioTitle} className="v2-studio-slot" /><span className="v2-workspace-label">Workspace</span>{saveStatus}</span></>}
-        actions={<div className="workspace-actions">{saveButton}{actions}</div>}
+        actions={<><span ref={setStudioStart} className="v2-studio-slot" />{historyButton}{copilotButton}</>}
+        more={<>{saveButton}{shareAction}{newStoryAction}<span ref={setStudioEnd} className="v2-studio-slot" /></>}
         account={<UserButton appearance={ACCOUNT_APPEARANCE} />}
       >
         {workspace}

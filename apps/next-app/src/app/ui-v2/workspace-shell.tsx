@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type FunctionComponent, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FunctionComponent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { useV2Theme } from './theme';
 import './workspace.css';
 
@@ -18,40 +18,90 @@ interface Props {
   sidebarToggle?: Ref<HTMLElement>;
   /** History or AI is showing. One panel at a time. */
   panelOpen: boolean;
-  onShowCanvas: () => void;
-  onShowPanel: () => void;
   title: ReactNode;
+  /** UI-20: the panel buttons (Storyboard, History, AI Chat), icons in the rail. */
   actions: ReactNode;
+  /** UI-20: the other actions (Share, New story, Export, Save): in the rail on wider screens, behind More on phones. */
+  more?: ReactNode;
   account: ReactNode;
   /** The existing workspace element. It stays mounted across every theme, sidebar, panel and view change. */
   children: ReactNode;
 }
 
+/** UI-20: the panels that share the one panel place. The editor owns projects, chat and history; the Studio the rest. */
+export type PanelName = 'projects' | 'chat' | 'history' | 'studio-history' | 'storyboard' | 'inspector';
+const PANEL_EVENT = 'archloom:panel';
+/** Say a panel is opening, so whichever other panel is open closes. */
+export const announcePanel = (name: PanelName) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<PanelName>(PANEL_EVENT, { detail: name })); };
+/** Close `mine` when a panel that is not one of them opens. */
+export function useOtherPanel(mine: PanelName[], close: () => void) {
+  const latest = useRef(close); latest.current = close;
+  const key = mine.join();
+  useEffect(() => {
+    const own = key.split(',');
+    const on = (event: Event) => { if (!own.includes((event as CustomEvent<PanelName>).detail)) latest.current(); };
+    window.addEventListener(PANEL_EVENT, on);
+    return () => window.removeEventListener(PANEL_EVENT, on);
+  }, [key]);
+}
+
+/** UI-20: the open panel's width, dragged or keyed on its edge; kept per browser. */
+const WIDTH_KEY = 'archloom:panel-width', MIN_WIDTH = 300, MAX_WIDTH = 720, CANVAS_MIN = 480, STEP = 16;
+const readWidth = () => { try { const n = Number(localStorage.getItem(WIDTH_KEY)); return n >= MIN_WIDTH && n <= MAX_WIDTH ? n : null; } catch { return null; } };
+
+function PanelResize({ width, onWidth, stage }: { width: number | null; onWidth: (w: number | null) => void; stage: () => HTMLElement | null }) {
+  const max = () => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, (stage()?.clientWidth ?? MAX_WIDTH + CANVAS_MIN) - CANVAS_MIN));
+  const current = () => width ?? (stage()?.querySelector<HTMLElement>('.copilot-panel')?.offsetWidth || MIN_WIDTH);
+  const set = (w: number, keep = false) => { const n = Math.round(Math.min(max(), Math.max(MIN_WIDTH, w))); onWidth(n); if (keep) try { localStorage.setItem(WIDTH_KEY, String(n)); } catch { /* private mode: the width lasts this visit */ } };
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const box = stage()?.getBoundingClientRect(), gap = parseFloat(getComputedStyle(event.currentTarget).getPropertyValue('--shell-gap')) || 10;
+    if (box) set(event.clientX - box.left - gap * 1.5, event.type === 'pointerup');
+  };
+  const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    const to = event.key === 'ArrowLeft' ? current() - STEP : event.key === 'ArrowRight' ? current() + STEP : event.key === 'Home' ? MIN_WIDTH : event.key === 'End' ? max() : null;
+    if (to === null) return;
+    event.preventDefault(); set(to, true);
+  };
+  return <div className="v2-panel-resize" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize. Double-click to reset."
+    tabIndex={0} aria-valuemin={MIN_WIDTH} aria-valuemax={MAX_WIDTH} aria-valuenow={Math.round(current())}
+    onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); }}
+    onPointerMove={drag} onPointerUp={drag} onKeyDown={key}
+    onDoubleClick={() => { onWidth(null); try { localStorage.removeItem(WIDTH_KEY); } catch { /* nothing kept */ } }} />;
+}
+
 /** V2 chrome around the existing editor: presentation only, no project, diagram or access logic. */
-export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, onShowCanvas, onShowPanel, title, actions, account, children }: Props) {
+export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, title, actions, more, account, children }: Props) {
   const { theme, toggle } = useV2Theme();
   const sidebarLabel = sidebarOpen ? 'Close projects sidebar' : 'Open projects sidebar';
-  const root = useRef<HTMLDivElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => setWidth(readWidth()), []);
   // The mobile panel view hides the canvas and header cards (CSS), so keyboard focus moves into the panel.
   useEffect(() => { if (panelOpen && window.innerWidth < 768) root.current?.querySelector<HTMLElement>('.copilot-close')?.focus(); }, [panelOpen]);
-  return <div ref={root} className={`v2-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-panel' : ''}`}>
-    <div className="v2-rail">
+  return <div ref={root} className={`v2-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-panel' : ''}`} style={width ? { '--panel-width': `${width}px` } as CSSProperties : undefined}>
+    {/* UI-20: the rail holds every panel and action; panels open one at a time beside it */}
+    <nav className="v2-rail" aria-label="Workspace">
       <span className="v2-mark" aria-hidden="true">A</span>
-      <IconButton className="v2-sidebar-toggle" ref={sidebarToggle} icon={sidebarOpen ? 'panel-left-close' : 'panel-left-open'} label={sidebarLabel} title={sidebarLabel} expanded={String(sidebarOpen)} onClick={onToggleSidebar} />
-      {/* Mobile only; CSS hides it on wider screens. */}
-      <div className="v2-views" role="group" aria-label="Workspace view">
-        <button type="button" aria-pressed={!panelOpen} onClick={onShowCanvas}>Canvas</button>
-        <button type="button" aria-pressed={panelOpen} onClick={onShowPanel}>Panel</button>
-      </div>
+      <IconButton className="v2-sidebar-toggle" ref={sidebarToggle} icon="folder" label={sidebarLabel} title="Projects" expanded={String(sidebarOpen)} onClick={onToggleSidebar} />
+      <div className="v2-rail-group">{actions}</div>
+      {more && <div className={`v2-rail-more${moreOpen ? ' is-open' : ''}`}>
+        {/* Phones only (CSS); on wider screens the items always show. */}
+        <button type="button" className="v2-rail-more-toggle" aria-label="More actions" title="More" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+        </button>
+        <div className="v2-rail-group v2-rail-more-items" onClick={() => setMoreOpen(false)}>{more}</div>
+      </div>}
       <IconButton className="v2-theme-toggle" icon={theme === 'dark' ? 'sun' : 'moon'} label="Dark theme" title="Dark theme" pressed={String(theme === 'dark')} onClick={toggle} />
       {account}
-    </div>
-    <div className="v2-stage">
+    </nav>
+    <div ref={stage} className="v2-stage">
       <div className="v2-top"><div className="v2-top-row">
         <header className="v2-title">{title}</header>
-        <div className="v2-actions">{actions}</div>
       </div></div>
       {children}
+      {panelOpen && <PanelResize width={width} onWidth={setWidth} stage={() => stage.current} />}
     </div>
   </div>;
 }

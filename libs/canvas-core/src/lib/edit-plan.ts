@@ -378,12 +378,20 @@ export function scopeSummary(doc: CanvasDocument2, base: Base, scope: Scope): Su
   const items = all.map((i) => ({ id: ownerOf(i), kind: i.type, fields: FIELDS_OF(i), scenes: order(placed.get(ownerOf(i))) }));
   const byOwner = new Map(all.map((i) => [ownerOf(i), i]));
   const want = isStory(scope) ? undefined : new Set(scope.scenes), picked = isStory(scope) ? undefined : scope.elements && new Set(scope.elements);
-  const elements = doc.elements.filter((e) => (picked ? picked.has(e.id) : e.of?.[0] === key && (!want || want.has(sceneOf(e, frames) ?? ""))) && e.of?.[2] !== "pic").map((e) => {
+  const sceneOfId = new Map(doc.elements.map((e) => [e.id, sceneOf(e, frames)]));
+  const spellsTitle = (e: { id: string; text?: string }) => { const t = (e.text ?? "").trim().toLowerCase(), s = sceneOfId.get(e.id); return t.length > 1 && [frames[0].title, s && titles.get(s)].some((x) => (x ?? "").toLowerCase().includes(t)); };
+  const all2 = doc.elements.filter((e) => (picked ? picked.has(e.id) : e.of?.[0] === key && (!want || want.has(sceneOf(e, frames) ?? ""))) && e.of?.[2] !== "pic").map((e) => {
     const style = Object.fromEntries(PLAN_STYLE.flatMap((k) => (e[k] !== undefined ? [[k, e[k]]] : []))) as Partial<Record<StyleKey, unknown>>;
     const owner = e.of?.[0] === key ? e.of[1] : undefined;
     return { id: e.id, type: e.type, ...(owner !== undefined && { owner }), role: roleOf(e, owner === undefined ? undefined : byOwner.get(owner)), ...(e.type === "text" && e.text !== undefined && { text: e.text.slice(0, EDIT_LIMITS.text) }), style, ...(e.edited && { edited: [...e.edited] }) };
-  }).filter((e) => !isStory(scope) || e.role !== "other"); // whole story: only elements a plan can name by role (scene scope keeps all, for selections)
-  const summary: ScopeSummary = { title: frames[0].title, kind: creative ? "creative" : "whiteboard", structural: eligibility(doc, key) === "ok", scenes, items, elements };
+  });
+  // whole story: elements a plan can name by role, and the texts a request can name by their words (Codex PR 69); when every
+  // text does not fit the summary cap, only the texts of a story or page title stay (a board-style page's heading). ponytail:
+  // a long story then names body text only in its scene scope; the refusal says so. Scene scope keeps all, for selections
+  const make = (texts: (e: (typeof all2)[number]) => boolean): ScopeSummary => ({ title: frames[0].title, kind: creative ? "creative" : "whiteboard", structural: eligibility(doc, key) === "ok", scenes, items,
+    elements: all2.filter((e) => !isStory(scope) || e.role !== "other" || (e.type === "text" && texts(e))) });
+  let summary = make(() => true);
+  if (isStory(scope) && utf8(JSON.stringify(summary)) > EDIT_LIMITS.summaryBytes) summary = make(spellsTitle);
   return utf8(JSON.stringify(summary)) > EDIT_LIMITS.summaryBytes ? { ok: false, reason: "SUMMARY_TOO_LARGE" } : { ok: true, summary };
 }
 
@@ -463,6 +471,25 @@ const durationOf = (n: string, unit: string) => Math.round(Number(n) * (/^m/.tes
 function clause(c: string, q: string[], req: Req): Clause {
   const mentions = mentionsIn(c, req), done = (ops: Op[], extra: Partial<Exclude<Clause, Refusal>> = {}): Clause => ({ ops, mentions, ...extra });
   let m: RegExpMatchArray | null;
+  // other word orders for one text colour, said as "make the <words> text <colour>" (developer, 2026-12-15):
+  // "make text color yellow of ai chips", "change the colour of ai chips to yellow", "make ai chips yellow"
+  const hue = String.raw`(#[0-9a-f]{3,8}|[a-z]+)`;
+  if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r (?:to |of text to )?${hue} (?:of|for|on) (?:the )?(.+?)(?: text| words?)?$`))) && colourOf(m[1])) c = `make ${m[2]} text ${m[1]}`;
+  else if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r of (?:the )?(.+?)(?: text| words?)? (?:to|into) ${hue}$`))) && colourOf(m[2])) c = `make ${m[1]} text ${m[2]}`;
+  else if ((m = c.match(new RegExp(String.raw`^(?:make|turn) (?:the )?(.+?) (?:in(?:to)? )?${hue}(?: colou?r)?$`))) && colourOf(m[2]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
+  else if ((m = c.match(/^make (?:the )?(.+?) (bold|bigger|larger|smaller)$/)) && !/\d ?(?:x|times)$/.test(m[1]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
+  // text size by a factor (developer, 2026-12-15): "increase the font size of <words> by 4x", "make <words> 2 times bigger"
+  if ((m = c.match(/^(make|scale) (?:the )?(.+?) (bigger|larger|smaller)[.,;:]? (?:by )?(\d+(?:\.\d+)?) ?(?:x|times)\.?$/))) c = `${m[1]} ${m[2]} ${m[4]}x ${m[3]}`; // "make the heading bigger. 2x", "bigger by 2x"
+  const sized = c.match(/^(?:change )?(increase|raise|grow|decrease|reduce|shrink) (?:the )?(?:font |text )?size of (?:the )?(.+?)(?: by (\d+(?:\.\d+)?) ?(?:x|times))?$/);
+  const scaled = sized ? null : c.match(/^(?:make|scale) (?:the )?(.+?) (\d+(?:\.\d+)?) ?(?:x|times) (bigger|larger|smaller)\.?$/);
+  if (sized || scaled) {
+    const words = (sized ? sized[2] : scaled?.[1] ?? "").replace(/ (?:text|words?)$/, ""), up = sized ? /^(?:increase|raise|grow)$/.test(sized[1]) : scaled?.[3] !== "smaller";
+    const by = Number((sized ? sized[3] : scaled?.[2]) ?? 1.25);
+    if (!(by > 1)) return no("EDIT_AMBIGUOUS", "Say how many times bigger or smaller, such as 2x.");
+    const part = PARTS[words] || words === "it" ? words : /^(?:this|selection|selected|the selection)$/.test(words) ? "it" : `text:${/^q\d+$/.test(words) ? q[Number(words.slice(1))] : words}`;
+    if (part === "it" && !(!("story" in req.scope) && req.scope.elements)) return no("EDIT_AMBIGUOUS", "Select what to change first.");
+    return style(part === "it" ? "selection" : part, undefined, {}, req, mentions, up ? by : 1 / by);
+  }
   if (/^swap\b/.test(c)) return no("EDIT_AMBIGUOUS", "Say which scene moves where.");
   if (/^keep (?:the )?scene (?:overrides|colou?rs|themes)$/.test(c)) return done([], { modifier: "keep" });
   if (/^replace (?:the )?scene (?:overrides|colou?rs|themes)$/.test(c)) return done([], { modifier: "replace" });
@@ -542,11 +569,13 @@ function clause(c: string, q: string[], req: Req): Clause {
     return style(m[3], m[2], { font }, req, mentions);
   }
   if (/^change (?:the )?colou?rs?$/.test(c)) return no("EDIT_AMBIGUOUS", "Say which colour.");
-  if ((m = c.match(new RegExp(String.raw`^(make|fill|colou?r|turn) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(${PART}|it) (.+)$`)))) {
+  // a text named by what it says ("make the phone text yellow", "make the "every year" words blue"): its own words, in the scope
+  if ((m = c.match(new RegExp(String.raw`^(make|fill|colou?r|turn) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(${PART}|it|(?:q\d+|[a-z0-9'-]+(?: [a-z0-9'-]+){0,3}) (?:text|words?)) (.+)$`)))) {
+    if (!PARTS[m[3]] && m[3] !== "it") { const said = m[3].replace(/ (?:text|words?)$/, ""); m[3] = `text:${/^q\d+$/.test(said) ? q[Number(said.slice(1))] : said}`; }
     const want: Extract<Op, { op: "setStyle" }>["style"] = {}, fill = m[1] === "fill";
     let colours = 0, size: "bigger" | "smaller" | undefined;
     for (const w of m[4].split(/\s*(?:,|\band\b)\s*/).map((x) => x.trim()).filter(Boolean)) {
-      const k = colourOf(w.replace(/^(?:in |to )/, ""));
+      const k = colourOf(w.replace(/^(?:into |in |to )/, "").replace(/ colou?r$/, "")); // "yellow color" is yellow
       if (k) { colours++; if (colours > 1) return no("EDIT_CONFLICTING", "That asks for two colours at once."); if (fill) want.fill = k; else want.stroke = k; }
       else if (w === "bold") want.bold = true;
       else if (w === "bigger" || w === "larger") { if (size === "smaller") return no("EDIT_CONFLICTING", "That asks for bigger and smaller."); size = "bigger"; }
@@ -557,7 +586,7 @@ function clause(c: string, q: string[], req: Req): Clause {
     if (m[3] === "it" && !(!("story" in req.scope) && req.scope.elements)) return no("EDIT_AMBIGUOUS", "Say what to change."); // after the words: "bigger and smaller" is a conflict wherever it points
     return style(m[3] === "it" ? "selected" : m[3], m[2], want, req, mentions, size);
   }
-  return no("EDIT_UNSUPPORTED", "That edit is not supported yet.");
+  return no("EDIT_UNSUPPORTED", 'Try one change in plain words, such as "make the heading yellow", "make the phone text blue" or "change the background to white".');
 }
 
 // structural ops need the whole-story scope (§4.4 S2) and an eligible story (S1)
@@ -568,17 +597,23 @@ function structural(req: Req, affected: SceneId[]): Refusal | undefined {
 
 // the elements a part names, in the named scene or the scope: the selection, or every element of that role in exactly one scene
 function targets(part: string, ref: string | undefined, req: Req): { ids: string[]; scene?: Sum } | Refusal {
-  const els = req.summary.elements ?? [], role = PARTS[part] ?? (part === "it" ? "selected" : undefined);
+  const els = req.summary.elements ?? [], said = part.startsWith("text:") ? part.slice(5).toLowerCase().trim() : undefined, role = PARTS[part] ?? (part === "it" ? "selected" : undefined);
   if (role === "selected") return !("story" in req.scope) && req.scope.elements ? { ids: [...req.scope.elements] } : no("EDIT_AMBIGUOUS", "Select what to change first.");
   const sceneOfEl = (e: (typeof els)[number]) => { const s = scenesOfEl(e, req.summary); return s?.length === 1 ? s[0] : undefined; };
   let scenes: Sum[];
   if (ref) { const s = sceneRef(ref, req); if (isRefusal(s)) return s; scenes = [s]; }
   else scenes = req.summary.scenes.filter((s) => inScope(req, s.id));
-  const hits = scenes.map((s) => ({ s, ids: els.filter((e) => e.role === role && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
-  if (hits.length !== 1) return no(hits.length ? "EDIT_AMBIGUOUS" : "EDIT_UNSUPPORTED", hits.length ? "That matches more than one scene. Say which." : "There is nothing like that here.");
+  const named = (e: (typeof els)[number]) => (said ? e.type === "text" && (e.text ?? "").toLowerCase().includes(said) : e.role === role);
+  let hits = scenes.map((s) => ({ s, ids: els.filter((e) => named(e) && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
+  // a board-style page has no scene head: "the heading" is then the page title, the texts that spell the story's or the page's title
+  if (!hits.length && role === "head") {
+    const spells = (e: (typeof els)[number], s: Sum) => { const t = (e.text ?? "").trim().toLowerCase(); return e.type === "text" && e.role === "other" && t.length > 1 && [req.summary.title, s.title].some((x) => (x ?? "").toLowerCase().includes(t)); };
+    hits = scenes.map((s) => ({ s, ids: els.filter((e) => sceneOfEl(e) === s.id && spells(e, s)).map((e) => e.id) })).filter((x) => x.ids.length);
+  }
+  if (hits.length !== 1) return no(hits.length ? "EDIT_AMBIGUOUS" : "EDIT_UNSUPPORTED", hits.length ? "That matches more than one scene. Say which." : said ? `No text in ${"story" in req.scope ? "this story" : "this scene"} says "${said}".${"story" in req.scope ? " In a long story, choose its scene." : ""}` : "There is nothing like that here.");
   return { ids: hits[0].ids, scene: hits[0].s };
 }
-function style(part: string, ref: string | undefined, want: Extract<Op, { op: "setStyle" }>["style"], req: Req, mentions: SceneId[], size?: "bigger" | "smaller"): Clause {
+function style(part: string, ref: string | undefined, want: Extract<Op, { op: "setStyle" }>["style"], req: Req, mentions: SceneId[], size?: "bigger" | "smaller" | number): Clause {
   const t = targets(part, ref, req);
   if (isRefusal(t)) return t;
   const els = new Map((req.summary.elements ?? []).map((e) => [e.id, e])), chosen = t.ids.map((id) => els.get(id));
@@ -589,15 +624,19 @@ function style(part: string, ref: string | undefined, want: Extract<Op, { op: "s
   const papers = new Map(req.summary.scenes.map((s) => [s.id, s.paper ?? DEFAULT_PAPER]));
   const papersOf = (e: NonNullable<(typeof chosen)[number]>) => { const ps = t.scene ? [t.scene.paper ?? DEFAULT_PAPER] : (scenesOfEl(e, req.summary) ?? []).map((id) => papers.get(id) ?? DEFAULT_PAPER); return ps.length ? ps : [DEFAULT_PAPER]; };
   const stroke = want.stroke;
-  if (stroke && chosen.some((e) => e?.type === "text" && papersOf(e).some((p) => contrast(stroke, p) < 3)))
-    return no("LOW_CONTRAST", "That colour would be hard to read on this background.");
+  if (stroke && chosen.some((e) => e?.type === "text" && papersOf(e).some((p) => contrast(stroke, p) < 3))) {
+    // say which named colours would read here, so the next try works
+    const all = chosen.flatMap((e) => (e?.type === "text" ? papersOf(e) : []));
+    const ok = Object.entries(NAMED_COLOURS).filter(([, k]) => all.every((p) => contrast(k, p) >= 3)).map(([n]) => n);
+    return no("LOW_CONTRAST", `That colour is hard to read on this background.${ok.length ? ` Colours that read well here: ${ok.join(", ")}.` : ""}`);
+  }
   if (!size) return Object.keys(want).length ? { ops: [{ op: "setStyle", target: { elements: t.ids }, style: want }], mentions } : no("EDIT_AMBIGUOUS", "Say what to change.");
-  // "bigger" ×1.25 and "smaller" ×0.8 against the summary values, rounded and clamped: one op per resulting size
+  // "bigger" ×1.25, "smaller" ×0.8 or a said factor against the summary values, rounded and clamped: one op per resulting size
   const by = new Map<number, string[]>();
   for (const e of chosen) {
     const cur = e?.style.size;
     if (typeof cur !== "number") return no("EDIT_UNSUPPORTED", "That text has no size to change.");
-    const n = Math.min(200, Math.max(8, Math.round(cur * (size === "bigger" ? 1.25 : 0.8))));
+    const n = Math.min(200, Math.max(8, Math.round(cur * (typeof size === "number" ? size : size === "bigger" ? 1.25 : 0.8))));
     by.set(n, [...(by.get(n) ?? []), e?.id as string]);
   }
   return { ops: [...by].map(([n, ids]) => ({ op: "setStyle", target: { elements: ids }, style: { ...want, size: n } }) as Op), mentions };

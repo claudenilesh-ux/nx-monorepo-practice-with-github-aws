@@ -518,12 +518,15 @@ export class CanvasSession extends Session {
       const t = (before.elements.find((e) => e.id === target) ?? before.frames.find((f) => f.id === target)) as Obj | undefined;
       if (t) for (const k of keys) { pre.push({ target, property: k, value: t[k] ?? null }); pre.push({ target, property: `edited:${k}`, value: ((t.edited ?? []) as string[]).includes(k) }); }
     };
+    // a scene target reads what ops.ts elementsOf writes: the story's own and learner elements of the scene, no picture
+    // parts, and only the selection when the scope has one (Codex PR 66 delta review)
+    const picked = !("story" in plan.scope) && plan.scope.elements ? new Set(plan.scope.elements) : undefined;
     let source = false;
     for (const o of plan.ops) {
       if (o.op === "setStyle" || o.op === "resetToGenerated") {
         const keys: readonly string[] = o.op === "setStyle" ? Object.keys(o.style) : o.keys ?? RESET_KEYS;
         const styled = o.op === "setStyle" || keys.some((k) => !SURFACE_KEYS.includes(k as never)); // a surface-only reset reads its frame, not the scene's elements
-        const ids = "elements" in o.target ? o.target.elements : [o.target.scene, ...(styled ? before.elements.filter((e) => sceneOf(e, story) === (o.target as { scene: string }).scene).map((e) => e.id) : [])];
+        const ids = "elements" in o.target ? o.target.elements : [o.target.scene, ...(styled ? before.elements.filter((e) => (e.of ? e.of[0] === key && !e.of[2] : true) && sceneOf(e, story) === (o.target as { scene: string }).scene && (!picked || picked.has(e.id))).map((e) => e.id) : [])];
         for (const id of ids) reads(id, keys);
         if (o.op === "resetToGenerated") { // the generated value comes from the story source and the scene's theme (ops.ts reset)
           source = true;

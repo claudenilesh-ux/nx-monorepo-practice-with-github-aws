@@ -5,7 +5,7 @@ import { FILLS, FONTS, STROKES, fontWeight, type El, type Font, type Kind, type 
 import { useState } from "react";
 
 export type Tool = "hand" | "select" | Exclude<Kind, "path" | "anim"> | "eraser";
-export type Look = Style & { font: Font; size: number }; // what new shapes get; the panel edits it
+export type Look = Style & { font: Font; size: number; bold?: boolean | number }; // what new shapes get; the panel edits it
 
 // icons drawn on a 24x24 grid
 export const TOOLS: { id: Tool; key?: string; title: string; d: string }[] = [
@@ -62,7 +62,12 @@ export function Properties({ kinds, current, selected, fonts, onStyle, onLayer }
       {has("rect", "diamond", "ellipse", "note", "table") && <Section title="Background"><Swatches colors={FILLS} value={current.fill} onPick={(fill) => onStyle({ fill })} /></Section>}
       {[...kinds].some((k) => WORDS.has(k)) && <>
         <Section title="Font family"><FontPicker value={current.font ?? "hand"} fonts={fonts} onPick={(font) => onStyle({ font })} /></Section>
-        <Section title="Font size"><Choice value={current.size} onPick={(size) => onStyle({ size })} options={[[16, "Small", "S"], [22, "Medium", "M"], [28, "Large", "L"], [36, "Extra large", "XL"]]} /></Section>
+        <Section title="Font size"><div className="tutor-row">
+          <Choice value={current.size} onPick={(size) => onStyle({ size })} options={[[16, "Small", "S"], [22, "Medium", "M"], [28, "Large", "L"], [36, "Extra large", "XL"], [56, "Huge", "2XL"]]} />
+          <button className="tutor-choice" title="Smaller" aria-label="Smaller" onClick={() => onStyle({ size: Math.max(8, Math.round(current.size * 0.8)) })}>A−</button>
+          <button className="tutor-choice" title="Bigger" aria-label="Bigger" onClick={() => onStyle({ size: Math.min(200, Math.round(current.size * 1.25)) })}>A+</button>
+        </div></Section>
+        <Section title="Weight"><Choice value={!!current.bold} onPick={(bold) => onStyle({ bold })} options={[[false, "Regular", "Aa"], [true, "Bold", <b key="b">Aa</b>]]} /></Section>
       </>}
       {!has("text") && <Section title="Stroke width"><Choice value={current.width} onPick={(width) => onStyle({ width })} options={[[1, "Thin", <Icon key="1" d="M4 12h16" w={1} />], [2, "Bold", <Icon key="2" d="M4 12h16" w={2.5} />], [4, "Extra bold", <Icon key="4" d="M4 12h16" w={4} />]]} /></Section>}
       {has("rect", "diamond", "ellipse", "arrow", "line", "table") && <>

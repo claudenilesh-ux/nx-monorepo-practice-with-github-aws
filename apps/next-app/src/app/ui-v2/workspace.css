@@ -21,7 +21,23 @@
   .v2-workspace .v2-rail { gap: var(--space-3); padding: 5px 0; }
   .v2-workspace .v2-rail uic-icon-button { --control-height: 40px; }
 }
-.v2-views { display: none; }
+/* UI-20: the rail holds every panel and action as a 44px icon; the hidden labels stay their accessible names */
+.v2-rail-group { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.v2-rail-more { display: flex; flex-direction: column; align-items: center; padding-top: var(--space-2); border-top: var(--border-width) solid var(--border-default); }
+.v2-workspace .v2-rail .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .new-story-toggle, .v2-rail-btn, .v2-rail-more-toggle) { position: relative; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }
+.v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .new-story-toggle, .v2-rail-btn, .v2-rail-more-toggle):hover { background: var(--bg-hover); color: var(--text-primary); }
+.v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn, .v2-rail-more-toggle)[aria-expanded="true"] { background: var(--bg-hover); color: var(--text-primary); }
+.v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--accent-primary); }
+.v2-workspace .v2-rail .copilot-toggle[aria-expanded="true"] { color: var(--accent-copilot); }
+.v2-workspace .v2-rail .copilot-toggle[aria-expanded="true"]::before { background: var(--accent-copilot); }
+.v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .new-story-toggle, .v2-rail-btn, .v2-rail-more-toggle):focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
+.v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .new-story-toggle) :is(svg, uic-icon) { width: 20px; height: 20px; }
+.v2-workspace .v2-rail uic-button { display: grid; --border-default: transparent; --space-4: 11px; --space-2: 0px; }
+.v2-workspace .v2-rail .v2-rail-more > .v2-rail-more-toggle { display: none; }
+.v2-workspace .v2-rail uic-button { --bg-surface: transparent; --text-primary: var(--text-muted); }
+.v2-workspace.has-sidebar .v2-sidebar-toggle { border-radius: var(--radius-md); background: var(--bg-hover); box-shadow: -6px 0 0 -3px var(--accent-primary); }
 .v2-stage { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
 
 /* Title and actions: cards over the top of the canvas. */
@@ -72,7 +88,7 @@
 .v2-workspace .v2-stage .workspace-notices { top: calc(var(--shell-gap) + var(--card-top)); left: var(--canvas-left); right: var(--canvas-right); max-width: none; text-align: center; pointer-events: none; }
 .v2-workspace .workspace-notices > * { pointer-events: auto; }
 .v2-workspace .editor-workspace > p { margin: 0; padding-top: calc(var(--shell-gap) + var(--card-top)); text-align: center; }
-.v2-workspace .copilot-panel { top: var(--shell-gap); right: var(--shell-gap); bottom: var(--shell-gap); width: min(var(--panel-width), calc(100% - 2 * var(--shell-gap))); height: auto; border-radius: var(--radius-panel); }
+.v2-workspace .copilot-panel { top: var(--shell-gap); left: var(--shell-gap); right: auto; bottom: var(--shell-gap); width: min(var(--panel-width), calc(100% - 2 * var(--shell-gap))); height: auto; border-radius: var(--radius-panel); }
 
 /* Panel header and the AI placeholder: approved type, spacing and neutral surfaces. */
 .v2-workspace .copilot-panel header { box-sizing: border-box; min-height: 60px; padding: 11px 15px; }
@@ -102,57 +118,47 @@
 .v2-workspace .share-owner-avatar { color: var(--text-primary); }
 .v2-workspace .connect-select select { border-color: var(--control-border); background: var(--bg-surface); }
 
+/* UI-20: the panel resize edge shows only where the panel sits beside the canvas */
+.v2-workspace .v2-panel-resize { display: none; }
 @media (min-width: 1200px) {
   .v2-workspace.has-sidebar { --canvas-left: calc(var(--sidebar-width) + 2 * var(--shell-gap)); }
-  .v2-workspace.has-panel { --canvas-right: calc(var(--panel-width) + 2 * var(--shell-gap)); }
+  .v2-workspace.has-panel { --canvas-left: calc(var(--panel-width) + 2 * var(--shell-gap)); }
+  /* UI-20: the open panel's edge; drag or arrow keys resize it against the canvas */
+  .v2-workspace .v2-panel-resize { display: block; position: absolute; z-index: 6; top: var(--shell-gap); bottom: var(--shell-gap); left: calc(var(--panel-width) + var(--shell-gap)); width: var(--shell-gap); cursor: col-resize; touch-action: none; border-radius: 4px; }
+  .v2-workspace .v2-panel-resize::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; border-radius: 2px; background: var(--border-default); transform: translate(-50%, -50%); }
+  .v2-workspace .v2-panel-resize:hover::after, .v2-workspace .v2-panel-resize:active::after { background: var(--accent-primary); height: 64px; }
+  .v2-workspace .v2-panel-resize:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-ring, var(--accent-primary)); outline-offset: 1px; }
 }
 @media (min-width: 1001px) {
   .v2-title { min-width: 190px; }
-}
-/* Two header rows when the canvas is too narrow for one: up to 1000px (approved tablet mock), or with both panels docked on a small desktop. */
-@media (max-width: 1000px) {
-  .v2-workspace { --top-wrap: wrap; --title-basis: 100%; --edit-top: calc(var(--inset) + 2 * (var(--card) + var(--shell-gap))); --card-top: calc(var(--inset) + 3 * (var(--card) + var(--shell-gap))); }
-}
-/* With no project selected there is only the AI action, so the title card stays compact beside it. */
-@media (min-width: 768px) and (max-width: 1000px) {
-  .v2-workspace:has(.editor-home-surface) { --top-wrap: nowrap; --title-basis: auto; }
 }
 /* The drawer opens above the title and action cards. */
 @media (max-width: 1199px) {
   .v2-workspace sic-sidebar { z-index: 4; }
 }
-@media (min-width: 1200px) and (max-width: 1359px) {
-  .v2-workspace.has-sidebar.has-panel { --top-wrap: wrap; --title-basis: 100%; --edit-top: calc(var(--inset) + 2 * (var(--card) + var(--shell-gap))); --card-top: calc(var(--inset) + 3 * (var(--card) + var(--shell-gap))); }
-}
 @media (min-width: 768px) and (max-width: 1199px) {
   /* 13.06: History is not modal, so the canvas stays usable beside it. */
-  .v2-workspace:has(.editor-workspace.has-history) { --canvas-right: calc(var(--overlay-width) + 2 * var(--shell-gap)); }
+  .v2-workspace:has(.editor-workspace.has-history) { --canvas-left: calc(var(--overlay-width) + 2 * var(--shell-gap)); }
   .v2-workspace .copilot-panel { width: min(var(--overlay-width), calc(100% - 2 * var(--shell-gap))); }
   /* Beside History the canvas is too narrow for labelled actions; the hidden labels remain their accessible names. */
   .v2-workspace:has(.editor-workspace.has-history) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 767px) {
   .v2-workspace { --inset: var(--space-2); flex-direction: column; }
-  .v2-rail { order: 2; flex-direction: row; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
+  /* UI-20: the rail is a bottom bar; Share, New story, Export and Save sit behind More */
+  .v2-rail { order: 2; flex-direction: row; justify-content: space-around; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
   .v2-mark { display: none; }
-  .v2-views { display: flex; flex: 1; gap: var(--space-2); }
-  .v2-workspace .v2-views button { flex: 1; min-height: var(--control-height); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); font: inherit; }
-  .v2-workspace .v2-views button[aria-pressed="true"] { background: var(--bg-hover); font-weight: 700; }
+  .v2-rail-group { flex-direction: row; }
   .v2-theme-toggle { margin-top: 0; }
-  /* One toggle for every size; on mobile it sits in the title card. */
-  /* Above the title card; the drawer and panels come later in the document and cover it. */
-  .v2-sidebar-toggle { position: absolute; z-index: 4; top: calc(var(--shell-gap) + var(--inset) + 6px); left: calc(var(--shell-gap) + var(--inset) + var(--space-1)); }
-  .v2-title { padding-left: calc(var(--control-height) + var(--space-3)); }
+  .v2-rail-more { position: relative; padding: 0; border: 0; }
+  .v2-workspace .v2-rail .v2-rail-more > .v2-rail-more-toggle { display: grid; }
+  .v2-rail-more-items { position: absolute; z-index: 9; right: 0; bottom: calc(100% + var(--space-2)); display: none; padding: var(--space-1); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: 0 8px 30px rgb(0 0 0 / 18%); }
+  .v2-rail-more.is-open .v2-rail-more-items { display: flex; flex-direction: column; }
+  .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { left: 10px; right: 10px; top: auto; bottom: -4px; width: auto; height: 3px; }
   /* Keep the canvas attribution above the full-width zoom bar. */
   .v2-workspace .react-flow__panel.bottom { bottom: calc(var(--card) + var(--inset)); }
   .v2-workspace .copilot-close { min-width: var(--control-height); min-height: var(--control-height); }
   .v2-workspace .copilot-panel header { padding-block: 7px; }
-  .v2-actions { flex: 1 0 100%; }
-  /* Each action fills one of the four drawn slots; with fewer actions the slots stay that size, right-aligned. */
-  .v2-workspace .workspace-actions { justify-content: flex-end; width: 100%; }
-  .v2-workspace .workspace-actions > * { flex: 1; max-width: calc((100% - 18px) / 4); }
-  .v2-workspace .workspace-actions uic-button { display: grid; }
-  .v2-workspace .history-toggle, .v2-workspace .copilot-toggle, .v2-workspace .new-story-toggle { justify-content: center; min-width: var(--control-height); }
   /* Icon-only actions; the hidden labels remain their accessible names. */
   .v2-workspace .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .v2-workspace .project-canvas-wrap .project-canvas-controls { right: var(--inset); justify-content: center; }
@@ -163,8 +169,8 @@
   .v2-workspace .project-canvas-wrap.sidebar-open .diagram-card { z-index: 5; top: auto; bottom: calc(var(--card) + 2 * var(--inset)); }
   /* History and AI are the full "Panel" view; the Canvas tab returns. Nothing behind it stays focusable;
      !important because the canvas library sets visibility on its own nodes. */
-  .v2-workspace.has-panel :is(.v2-top, .v2-sidebar-toggle, .project-canvas-wrap, .project-canvas-wrap *) { visibility: hidden !important; }
-  .v2-workspace .copilot-panel { left: var(--shell-gap); width: auto; z-index: 5; }
+  .v2-workspace.has-panel :is(.v2-top, .project-canvas-wrap, .project-canvas-wrap *) { visibility: hidden !important; }
+  .v2-workspace .copilot-panel { left: var(--shell-gap); right: var(--shell-gap); width: auto; z-index: 5; }
   /* F5: History Retry and Dismiss keep the mobile touch target. */
   .v2-workspace .history-alert button { min-height: var(--touch-target); min-width: var(--touch-target); }
 }

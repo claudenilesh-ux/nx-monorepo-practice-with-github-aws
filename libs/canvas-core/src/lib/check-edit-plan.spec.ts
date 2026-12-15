@@ -204,7 +204,7 @@ test("C3.1 scopeSummary: role is exact on SAMPLES.creative", () => {
   eq(roles(2, "crops"), ["kicker:WHY IT MATTERS", "head:A", "head:third", "head:of", "head:our", "head:food", "panel:rect", "widget:anim"]);
   eq(roles(0, "hook"), ["kicker:DID YOU KNOW", "head:Millions", "head:of", "head:flowers", "head:a", "head:day", "other:2,000,000", "other:FLOWERS PER COLONY"]);
   eq(roles(4, "footer"), ["footer:Protect the bees, protect your plate."]);
-  assert.ok(!(SUM.elements ?? []).some((e) => e.role === "other"), "whole story: only elements a plan can name by role");
+  assert.ok(!(SUM.elements ?? []).some((e) => e.role === "other" && e.type !== "text"), "whole story: only elements a plan can name by role, and texts");
   eq(SUM.scenes.map((s) => [s.n, s.title]), [[1, "Millions of flowers a day"], [2, "Bees carry pollen"], [3, "A third of our food"], [4, "Numbers keep falling"], [5, "Plant a bee garden"]]);
   assert.equal(SUM.scenes[1].durationMs, 6000);
   eq(SUM.scenes[2].theme, { accent: "#0f766e" });
@@ -357,4 +357,73 @@ test("C3.1 review: a selected heading is checked against its own scene's surface
   const sel = (): ReturnType<typeof at> => at({ scenes: [S[dark]], elements: [heads(dark)[0]] });
   assert.ok("plan" in ask("make the selected word white", sel()), "white on a dark scene is readable");
   assert.equal((ask("make the selected word black", sel()) as { refusal: { code: string } }).refusal?.code, "LOW_CONTRAST");
+});
+
+// UI-20 follow-up (developer, 2026-12-15): "Make phone text Yellow color" was refused with no way forward
+test("a text named by its own words, any capitalisation, with a trailing colour word", () => {
+  const req = at(one(1)), els = req.summary.elements ?? [];
+  const h = els.find((e) => heads(1).includes(e.id) && e.text);
+  assert.ok(h?.text, "scene 2 has a heading with words");
+  const word = (h.text as string).split(/\s+/).find((w) => w.length > 3) as string;
+  const want = els.filter((e) => e.type === "text" && (e.text ?? "").toLowerCase().includes(word.toLowerCase())).map((e) => e.id);
+  const r = ask(`Make ${word} text Yellow color`, req);
+  assert.ok("plan" in r, JSON.stringify(r));
+  eq(r.plan.ops, [setStyle(want, { stroke: NAMED_COLOURS.yellow })]);
+  const q = ask(`make the "${word}" words yellow`, req);
+  assert.ok("plan" in q && JSON.stringify(q.plan.ops) === JSON.stringify(r.plan.ops), "quoted words name the same text");
+  const opsOf = (x: EditResponse) => ("plan" in x ? x.plan.ops : x);
+  eq(opsOf(ask("make the heading red colour", at(one(1)))), opsOf(ask("make the heading red", at(one(1)))));
+  for (const said of [`Make text color yellow of ${word}`, `change the colour of ${word} to yellow`, `make ${word} yellow`, `turn the ${word} text into yellow`])
+    eq(opsOf(ask(said, req)), opsOf(r), said);
+  eq(opsOf(ask("make the heading red", at(one(1)))), [setStyle(heads(1), { stroke: NAMED_COLOURS.red })], "a named part still wins");
+  assert.ok("refusal" in ask("make the scene yellow", req), "a scene is not a text");
+  const dark = ask(`make ${word} text black`, req); // scene 2 is dark (E33)
+  assert.ok("refusal" in dark && dark.refusal.code === "LOW_CONTRAST" && /Colours that read well here: .*\bwhite\b/.test(dark.refusal.message) && !/\bblack\b/.test(dark.refusal.message), "a low-contrast refusal names colours that work");
+  const none = ask("make zebra text yellow", req);
+  assert.ok("refusal" in none && none.refusal.code === "EDIT_UNSUPPORTED" && /zebra/.test(none.refusal.message), "says which words were not found");
+  const other = ask("dance the scene", req);
+  assert.ok("refusal" in other && /make the heading yellow/.test(other.refusal.message), "an unknown edit suggests wording");
+});
+
+// developer, 2026-12-15: "Change increase font size of 6 concept by 4X" was refused
+test("text size by a factor, and bold, for a text named by its words or the selection", () => {
+  const req = at(one(1)), els = req.summary.elements ?? [];
+  const h = els.find((e) => heads(1).includes(e.id) && e.text) as (typeof els)[number];
+  const word = (h.text as string).split(/\s+/).find((w) => w.length > 3) as string;
+  const want = els.filter((e) => e.type === "text" && (e.text ?? "").toLowerCase().includes(word.toLowerCase()));
+  const sized = (f: number) => [...new Set(want.map((e) => Math.min(200, Math.max(8, Math.round((e.style.size as number) * f)))))];
+  const sizes = (x: EditResponse) => ("plan" in x ? x.plan.ops.map((o) => (o as { style: { size: number } }).style.size) : x);
+  eq(sizes(ask(`Change increase font size of ${word} by 4X`, req)), sized(4));
+  eq(sizes(ask(`make ${word} 2 times bigger`, req)), sized(2));
+  eq(sizes(ask(`reduce the text size of ${word} by 2x`, req)), sized(0.5));
+  eq(sizes(ask(`increase the size of ${word}`, req)), sized(1.25));
+  const heading = (f: number) => [Math.min(200, Math.round(sizeOf(heads(1)[0]) * f))];
+  for (const said of ["make heading bigger. 2x", "make the heading bigger by 2x", "make the heading bigger, 2 times", "make the heading 2x bigger."]) eq(sizes(ask(said, req)), heading(2), said);
+  const sel = at({ scenes: [S[1]], elements: [heads(1)[0]] });
+  eq(sizes(ask("increase the font size of this by 3x", sel)), [Math.min(200, Math.round(sizeOf(heads(1)[0]) * 3))]);
+  const bold = ask(`make ${word} bold`, req);
+  assert.ok("plan" in bold && bold.plan.ops.every((o) => (o as { style: { bold: boolean } }).style.bold === true), JSON.stringify(bold));
+  assert.ok("refusal" in ask(`increase the font size of ${word} by 1x`, req), "a factor of 1 changes nothing");
+});
+
+// developer, 2026-12-15: "make the heading bigger, 2x" on a board-style story found no heading
+test("on a board-style page, the heading is the page title", () => {
+  const req = at({ scenes: [W.frames[0].id] }, W, BW), els = req.summary.elements ?? [];
+  assert.ok(!els.some((e) => e.role === "head"), "a board page has no scene head (the case this covers)");
+  const r = ask("make the heading bigger, 2x", req);
+  assert.ok("plan" in r, JSON.stringify(r));
+  const ids = r.plan.ops.flatMap((o) => (o as { target: { elements: string[] } }).target.elements), texts = ids.map((id) => els.find((e) => e.id === id)?.text ?? "");
+  assert.ok(texts.length && texts.every((t) => (req.summary.title ?? "").toLowerCase().includes(t.trim().toLowerCase()) || req.summary.scenes.some((s) => (s.title ?? "").toLowerCase().includes(t.trim().toLowerCase()))), JSON.stringify(texts));
+
+  // the whole-story scope finds the same titles (Codex PR 69): this sample has several pages, so it asks which one
+  // (before, the whole-story summary held no title text and the answer was "There is nothing like that here.")
+  const whole = ask("make the heading bigger by 2x", at({ story: true }, W, BW));
+  assert.equal("refusal" in whole && whole.refusal.code, "EDIT_AMBIGUOUS", JSON.stringify(whole));
+  // and a body text named by its words, not a title (Codex PR 69 round 3): found in the whole story as in its scene
+  const body = (at({ scenes: [W.frames[1].id] }, W, BW).summary.elements ?? []).find((e) => e.type === "text" && e.role === "other" && (e.text ?? "").trim().length > 3 && !W.frames.some((f) => (f.title ?? "").toLowerCase().includes((e.text ?? "").trim().toLowerCase())));
+  assert.ok(body, "a non-title body text on a board page");
+  const word = body.text!.toLowerCase().match(/[a-z]{4,}/)![0], inScene = ask(`make ${word} text blue`, at({ scenes: [W.frames[1].id] }, W, BW));
+  const named = ask(`make ${word} text blue`, at({ story: true }, W, BW));
+  assert.ok("plan" in inScene, JSON.stringify(inScene));
+  assert.ok("plan" in named || ("refusal" in named && named.refusal.code === "EDIT_AMBIGUOUS"), JSON.stringify(named));
 });

@@ -1,0 +1,249 @@
+<!doctype html>
+<!-- UI-20 V01 Creator Studio focus layout — static visual mock (DRAFT). Not product code: no script talks to any service.
+     Same V2 tokens as UI-15/UI-19. One icon rail on the left holds every panel and action; at most ONE panel is open;
+     everything starts collapsed so Preview/Canvas gets the space.
+     Query: ?panel=none|projects|storyboard|chat|history  ?view=preview|canvas  ?select=1 (inspector)  ?theme=dark
+     Contract: docs/context/ui-design/contracts/UI-20.md -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-20 V01 — Creator Studio focus layout (mock)</title>
+<style>
+:root {
+  --bg-base: #f7f7f8; --bg-surface: #ffffff; --bg-hover: #eef0f6; --bg-overlay: rgb(23 36 84 / 30%);
+  --accent-primary: #fc575b; --accent-copilot: #6d28d9; --focus-ring: #2463eb;
+  --text-primary: #172454; --text-muted: #5d6b82; --text-on-accent: #172454; --border-default: #e8eaec;
+  --state-success: #15803d; --stage: #eef0f4; --paper: #fbf8f2; --paper-ink: #1e2b3c; --flow: #dcebe6; --flow-ink: #2f6f62;
+  --radius-md: 8px; --radius-lg: 12px; --control-height: 36px; --rail: 56px; --gap: 8px;
+  --font-sans: "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+[data-theme="dark"] {
+  --bg-base: #252525; --bg-surface: #181818; --bg-hover: #303030; --bg-overlay: rgb(0 0 0 / 50%);
+  --focus-ring: #80aaff; --text-primary: #f5f5f5; --text-muted: #a8b0be; --border-default: #363636;
+  --state-success: #22c55e; --stage: #111111;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg-base); color: var(--text-primary); font: 400 14px/1.5 var(--font-sans); }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.app { display: flex; height: 100dvh; overflow: hidden; }
+.card { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
+
+/* rail: the only always-visible chrome besides the stage */
+.rail { flex: none; width: var(--rail); padding: var(--gap) 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mark { width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--accent-primary); display: grid; place-items: center; font-weight: 800; margin-bottom: 8px; }
+.ri { position: relative; width: 44px; height: 44px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); display: grid; place-items: center; }
+.ri:hover { background: var(--bg-hover); color: var(--text-primary); }
+.ri[aria-pressed="true"] { background: var(--bg-hover); color: var(--text-primary); }
+.ri[aria-pressed="true"]::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--accent-primary); }
+.ri.ai[aria-pressed="true"] { color: var(--accent-copilot); }
+.ri.ai[aria-pressed="true"]::before { background: var(--accent-copilot); }
+.ri .tip { position: absolute; left: 52px; top: 50%; transform: translateY(-50%); padding: 3px 8px; border-radius: 6px; background: var(--text-primary); color: var(--bg-surface); font-size: 12px; white-space: nowrap; display: none; z-index: 5; }
+.ri.show-tip .tip { display: block; }
+.sep { width: 28px; height: 1px; background: var(--border-default); margin: 6px 0; }
+.rail .bottom { margin-top: auto; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: #7c6cf2; }
+
+/* single panel */
+.panel { flex: none; width: 300px; margin: var(--gap) 0 var(--gap) 0; display: flex; flex-direction: column; min-height: 0; }
+.panel[hidden] { display: none; }
+.ph { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 8px 16px; }
+.ph h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.x { width: 32px; height: 32px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); display: grid; place-items: center; }
+.pb { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
+.tabs { display: flex; gap: 16px; border-bottom: 1px solid var(--border-default); margin: 0 4px 8px; }
+.tabs span { padding: 6px 0; color: var(--text-muted); }
+.tabs .on { color: var(--text-primary); font-weight: 700; box-shadow: inset 0 -2px var(--accent-primary); }
+.row { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-radius: var(--radius-md); }
+.row.on { background: var(--bg-hover); font-weight: 700; }
+.row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .act { color: var(--text-muted); font-size: 12px; }
+.pf { padding: 12px; border-top: 1px solid var(--border-default); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-height); padding: 0 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); white-space: nowrap; }
+.btn.primary { background: var(--accent-primary); border-color: var(--accent-primary); font-weight: 700; width: 100%; }
+.btn.ai { background: var(--accent-copilot); border-color: var(--accent-copilot); color: #fff; font-weight: 700; }
+.scene { display: grid; grid-template-columns: 96px 1fr; gap: 10px; padding: 8px; border-radius: var(--radius-md); }
+.scene.on { background: var(--bg-hover); box-shadow: inset 3px 0 var(--accent-primary); }
+.thumb { aspect-ratio: 16/9; border-radius: 6px; background: var(--paper); border: 1px solid var(--border-default); display: grid; place-items: center; font-size: 10px; color: var(--paper-ink); font-weight: 700; }
+.scene b { display: block; font-size: 13px; }
+.scene small { color: var(--text-muted); }
+.msg { padding: 8px 10px; border-radius: var(--radius-md); margin: 6px 0; }
+.msg.me { background: var(--bg-hover); margin-left: 32px; }
+.msg.ai { border: 1px solid var(--border-default); margin-right: 16px; }
+.chatin { display: flex; gap: 6px; }
+.chatin input { flex: 1; min-width: 0; min-height: var(--control-height); padding: 0 10px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
+.note { color: var(--text-muted); font-size: 12px; }
+
+/* main */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--gap); padding: var(--gap); }
+.top { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px; }
+.top .proj { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .slash { color: var(--text-muted); }
+.story { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: var(--radius-md); border: 1px solid var(--border-default); background: var(--bg-surface); font-weight: 600; white-space: nowrap; }
+.saved { color: var(--state-success); font-size: 12px; white-space: nowrap; }
+.spacer { flex: 1; }
+.seg { display: inline-flex; padding: 3px; border-radius: var(--radius-md); background: var(--bg-hover); }
+.seg span { padding: 3px 10px; border-radius: 6px; color: var(--text-muted); white-space: nowrap; }
+.seg .on { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; }
+.work { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
+.stagecard { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.stagearea { flex: 1; min-height: 0; background: var(--stage); display: grid; place-items: center; padding: 16px; }
+.frame { width: min(100%, calc((100dvh - 230px) * 16 / 9)); aspect-ratio: 16/9; background: var(--paper); border-radius: 8px; box-shadow: 0 2px 12px rgb(0 0 0 / 8%); position: relative; overflow: hidden; color: var(--paper-ink); }
+.frame h3 { position: absolute; left: 6%; top: 8%; margin: 0; font-size: clamp(16px, 2.6vw, 34px); }
+.frame .node { position: absolute; border-radius: 10px; background: var(--flow); color: var(--flow-ink); display: grid; place-items: center; font-weight: 700; font-size: clamp(10px, 1.2vw, 16px); }
+.frame .arrow { position: absolute; height: 3px; background: var(--flow-ink); }
+.frame .sel { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.cmd { display: flex; align-items: center; gap: 8px; padding: 8px; border-top: 1px solid var(--border-default); }
+.chip { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-default); white-space: nowrap; font-size: 13px; }
+.chip.on { border-color: var(--accent-copilot); color: var(--accent-copilot); font-weight: 700; }
+.cmd input { flex: 1; min-width: 80px; min-height: var(--control-height); padding: 0 10px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
+.timeline { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+.play { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--accent-primary); display: grid; place-items: center; }
+.track { flex: 1; position: relative; height: 28px; display: flex; gap: 3px; }
+.track span { flex: var(--w); border-radius: 5px; background: var(--bg-hover); font-size: 11px; color: var(--text-muted); display: grid; place-items: center; }
+.track span.on { background: color-mix(in srgb, var(--accent-primary) 22%, transparent); color: var(--text-primary); font-weight: 700; }
+.track i { position: absolute; left: 9%; top: -4px; bottom: -4px; width: 2px; background: var(--text-primary); }
+.time { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+
+/* inspector: only with a canvas selection, counts as the one open panel */
+.inspector { width: 280px; flex: none; display: flex; flex-direction: column; }
+.inspector[hidden] { display: none; }
+.field { display: flex; justify-content: space-between; align-items: center; min-height: 36px; border-bottom: 1px solid var(--border-default); }
+.sw { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border-default); }
+
+/* tablet: panel overlays the stage instead of pushing it */
+@media (max-width: 1100px) {
+  .panel, .inspector { position: fixed; top: var(--gap); bottom: var(--gap); z-index: 4; box-shadow: 0 8px 30px rgb(0 0 0 / 18%); }
+  .panel { left: calc(var(--rail)); }
+  .inspector { right: var(--gap); }
+  .hide-md { display: none; }
+}
+/* phone: rail becomes a bottom bar, panels become one bottom sheet */
+@media (max-width: 767px) {
+  :root { --control-height: 44px; }
+  .app { flex-direction: column-reverse; }
+  .rail { width: 100%; height: 60px; flex-direction: row; justify-content: space-around; padding: 4px 8px; border-top: 1px solid var(--border-default); background: var(--bg-surface); }
+  .mark, .sep, .rail .bottom, .rail .md { display: none; }
+  .ri[data-more] { display: grid !important; }
+  .ri[aria-pressed="true"]::before { left: 10px; right: 10px; top: auto; bottom: -4px; width: auto; height: 3px; }
+  .panel, .inspector { left: 0; right: 0; top: auto; bottom: 60px; width: auto; max-height: 62dvh; margin: 0; border-radius: 16px 16px 0 0; }
+  .scrim { position: fixed; inset: 0 0 60px; background: var(--bg-overlay); z-index: 3; }
+  .hide-sm { display: none; }
+  .cmd { flex-wrap: wrap; }
+  .cmd input { flex-basis: 100%; order: 3; }
+  .cmd .btn.ai { order: 4; flex-basis: 100%; }
+  .top { min-height: 48px; gap: 6px; }
+  .top .proj, .top .slash { display: none; }
+  .story { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .main { padding: 6px; }
+  .frame { width: 100%; }
+}
+.scrim[hidden] { display: none; }
+@media (min-width: 768px) { .scrim { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Studio">
+    <div class="mark" aria-hidden="true">A</div>
+    <button class="ri" data-p="projects" aria-pressed="false" aria-label="Projects"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tip">Projects</span></button>
+    <button class="ri" data-p="storyboard" aria-pressed="false" aria-label="Storyboard"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="tip">Storyboard</span></button>
+    <button class="ri ai" data-p="chat" aria-pressed="false" aria-label="AI Chat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span class="tip">AI Chat</span></button>
+    <button class="ri" data-p="history" aria-pressed="false" aria-label="History"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="tip">History</span></button>
+    <div class="sep"></div>
+    <button class="ri md" aria-label="Share"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span class="tip">Share</span></button>
+    <button class="ri md" aria-label="New story"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span class="tip">New story</span></button>
+    <button class="ri md" aria-label="Export"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span class="tip">Export</span></button>
+    <button class="ri" data-more aria-label="More" style="display:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+    <div class="bottom">
+      <button class="ri" aria-label="Dark theme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      <div class="avatar" aria-label="User menu"></div>
+    </div>
+  </nav>
+
+  <aside class="panel card" id="panel" hidden aria-labelledby="ph"></aside>
+  <div class="scrim" id="scrim" hidden></div>
+
+  <main class="main">
+    <header class="top">
+      <span class="proj">C3 AI editing demo</span><span class="slash">/</span>
+      <span class="story">Why bees matter ▾</span>
+      <span class="saved hide-sm">✓ Saved</span>
+      <span class="spacer"></span>
+      <span class="seg" id="viewseg"><span>Preview</span><span>Canvas</span></span>
+      <span class="seg hide-sm"><span class="on">16:9</span><span>9:16</span><span>1:1</span></span>
+    </header>
+    <div class="work">
+      <section class="stagecard card" aria-label="Preview">
+        <div class="stagearea">
+          <div class="frame" role="img" aria-label="Story frame">
+            <h3>Millions of flowers a day</h3>
+            <div class="node" id="n1" style="left:8%;top:42%;width:22%;height:28%">Flowers</div>
+            <div class="arrow" style="left:31%;top:56%;width:10%"></div>
+            <div class="node" id="n2" style="left:42%;top:42%;width:18%;height:28%">Bees</div>
+            <div class="arrow" style="left:61%;top:56%;width:10%"></div>
+            <div class="node" style="left:72%;top:42%;width:20%;height:28%">Food</div>
+          </div>
+        </div>
+        <div class="cmd" aria-label="Edit with AI">
+          <span class="chip" id="selchip">Selection</span><span class="chip on">Scene 01</span><span class="chip">Whole story</span>
+          <input aria-label="Describe the edit" placeholder="Describe an edit, e.g. make the heading red">
+          <button class="btn ai">Preview edit</button>
+        </div>
+      </section>
+      <aside class="inspector card" id="insp" hidden aria-label="Inspector">
+        <div class="ph"><h2>Inspector · Bees</h2><button class="x" aria-label="Close inspector">✕</button></div>
+        <div class="pb">
+          <div class="field"><span>Fill</span><span class="sw" style="background:var(--flow)"></span></div>
+          <div class="field"><span>Stroke</span><span class="sw" style="background:var(--flow-ink)"></span></div>
+          <div class="field"><span>Text</span><span>Bees</span></div>
+          <div class="field"><span>Font size</span><span>20</span></div>
+          <p class="note">Closes when nothing is selected.</p>
+        </div>
+      </aside>
+    </div>
+    <section class="timeline card" aria-label="Timeline">
+      <button class="play" aria-label="Play">▶</button>
+      <span class="time">0:03 / 0:31</span>
+      <div class="track"><span class="on" style="--w:6">01</span><span style="--w:6">02</span><span style="--w:4">03</span><span style="--w:5">04</span><span style="--w:10">05</span><i></i></div>
+      <span class="chip hide-sm">CC</span>
+    </section>
+  </main>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+if (q.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+const view = q.get('view') || (q.get('select') ? 'canvas' : 'preview');
+document.querySelectorAll('#viewseg span').forEach((s, i) => s.classList.toggle('on', (i === 0) === (view === 'preview')));
+const P = {
+  projects: ['Projects', `<div class="tabs"><span class="on">My projects</span><span>Shared with me</span></div>
+    <div class="row on"><span class="grow">C3 AI editing demo</span><span class="act">✎ 🗑</span></div>
+    <div class="row"><span class="grow">Kafka understanding</span><span class="act">✎ 🗑</span></div>
+    <div class="row"><span class="grow">AWS</span><span class="act">✎ 🗑</span></div>`, '<button class="btn primary">+ New project</button>'],
+  storyboard: ['Storyboard · 5 scenes', [['01','Millions of flowers a day','0:00–0:06'],['02','Bees carry pollen','0:06–0:12'],['03','A third of our food','0:12–0:16'],['04','Numbers keep falling','0:16–0:21'],['05','Plant a bee garden','0:21–0:31']]
+    .map(([n,t,d],i)=>`<div class="scene${i?'':' on'}"><div class="thumb">${n}</div><div><b>${n} · ${t}</b><small>${d} · ⋯</small></div></div>`).join(''), ''],
+  chat: ['AI Chat', `<div class="msg me">Why do bees matter for food?</div><div class="msg ai">About a third of the food we eat depends on pollinators…</div><p class="note">Your chat is private to you. It is separate from Edit with AI.</p>`,
+    '<div class="chatin"><input aria-label="Message" placeholder="Ask anything"><button class="btn ai">Send</button></div>'],
+  history: ['History', `<div class="row on"><span class="grow">AI edit: heading red</span><span class="act">2m</span></div><div class="row"><span class="grow">Scene 02 hold 6 s</span><span class="act">10m</span></div><div class="row"><span class="grow">Story created</span><span class="act">1h</span></div>`, '']
+};
+const panel = document.getElementById('panel'), insp = document.getElementById('insp'), scrim = document.getElementById('scrim');
+function open(name) {
+  // one panel at a time: rail panel and inspector exclude each other
+  insp.hidden = true; panel.hidden = !P[name];
+  document.querySelectorAll('.ri[data-p]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === name)));
+  if (P[name]) { const [t, b, f] = P[name];
+    panel.innerHTML = `<div class="ph"><h2 id="ph">${t}</h2><button class="x" aria-label="Close panel">✕</button></div><div class="pb">${b}</div>${f ? `<div class="pf">${f}</div>` : ''}`;
+    panel.querySelector('.x').onclick = () => open('none'); }
+  scrim.hidden = panel.hidden;
+}
+document.querySelectorAll('.ri[data-p]').forEach(b => b.onclick = () => open(b.getAttribute('aria-pressed') === 'true' ? 'none' : b.dataset.p));
+scrim.onclick = () => open('none');
+open(q.get('panel') || 'none');
+if (q.get('select')) { open('none'); insp.hidden = false; document.getElementById('n2').classList.add('sel'); document.getElementById('selchip').classList.add('on'); document.getElementById('selchip').textContent = 'Selection · Bees'; document.querySelectorAll('.chip.on')[1]?.classList.remove('on'); }
+if (q.get('tip')) document.querySelector(`.ri[aria-label="${q.get('tip')}"]`)?.classList.add('show-tip');
+</script>
+</body>
+</html>
