@@ -463,6 +463,12 @@ const durationOf = (n: string, unit: string) => Math.round(Number(n) * (/^m/.tes
 function clause(c: string, q: string[], req: Req): Clause {
   const mentions = mentionsIn(c, req), done = (ops: Op[], extra: Partial<Exclude<Clause, Refusal>> = {}): Clause => ({ ops, mentions, ...extra });
   let m: RegExpMatchArray | null;
+  // other word orders for one text colour, said as "make the <words> text <colour>" (developer, 2026-12-15):
+  // "make text color yellow of ai chips", "change the colour of ai chips to yellow", "make ai chips yellow"
+  const hue = String.raw`(#[0-9a-f]{3,8}|[a-z]+)`;
+  if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r (?:to |of text to )?${hue} (?:of|for|on) (?:the )?(.+?)(?: text| words?)?$`))) && colourOf(m[1])) c = `make ${m[2]} text ${m[1]}`;
+  else if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r of (?:the )?(.+?)(?: text| words?)? (?:to|into) ${hue}$`))) && colourOf(m[2])) c = `make ${m[1]} text ${m[2]}`;
+  else if ((m = c.match(new RegExp(String.raw`^(?:make|turn) (?:the )?(.+?) (?:in(?:to)? )?${hue}(?: colou?r)?$`))) && colourOf(m[2]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
   if (/^swap\b/.test(c)) return no("EDIT_AMBIGUOUS", "Say which scene moves where.");
   if (/^keep (?:the )?scene (?:overrides|colou?rs|themes)$/.test(c)) return done([], { modifier: "keep" });
   if (/^replace (?:the )?scene (?:overrides|colou?rs|themes)$/.test(c)) return done([], { modifier: "replace" });
@@ -548,7 +554,7 @@ function clause(c: string, q: string[], req: Req): Clause {
     const want: Extract<Op, { op: "setStyle" }>["style"] = {}, fill = m[1] === "fill";
     let colours = 0, size: "bigger" | "smaller" | undefined;
     for (const w of m[4].split(/\s*(?:,|\band\b)\s*/).map((x) => x.trim()).filter(Boolean)) {
-      const k = colourOf(w.replace(/^(?:in |to )/, "").replace(/ colou?r$/, "")); // "yellow color" is yellow
+      const k = colourOf(w.replace(/^(?:into |in |to )/, "").replace(/ colou?r$/, "")); // "yellow color" is yellow
       if (k) { colours++; if (colours > 1) return no("EDIT_CONFLICTING", "That asks for two colours at once."); if (fill) want.fill = k; else want.stroke = k; }
       else if (w === "bold") want.bold = true;
       else if (w === "bigger" || w === "larger") { if (size === "smaller") return no("EDIT_CONFLICTING", "That asks for bigger and smaller."); size = "bigger"; }
@@ -592,8 +598,12 @@ function style(part: string, ref: string | undefined, want: Extract<Op, { op: "s
   const papers = new Map(req.summary.scenes.map((s) => [s.id, s.paper ?? DEFAULT_PAPER]));
   const papersOf = (e: NonNullable<(typeof chosen)[number]>) => { const ps = t.scene ? [t.scene.paper ?? DEFAULT_PAPER] : (scenesOfEl(e, req.summary) ?? []).map((id) => papers.get(id) ?? DEFAULT_PAPER); return ps.length ? ps : [DEFAULT_PAPER]; };
   const stroke = want.stroke;
-  if (stroke && chosen.some((e) => e?.type === "text" && papersOf(e).some((p) => contrast(stroke, p) < 3)))
-    return no("LOW_CONTRAST", "That colour would be hard to read on this background.");
+  if (stroke && chosen.some((e) => e?.type === "text" && papersOf(e).some((p) => contrast(stroke, p) < 3))) {
+    // say which named colours would read here, so the next try works
+    const all = chosen.flatMap((e) => (e?.type === "text" ? papersOf(e) : []));
+    const ok = Object.entries(NAMED_COLOURS).filter(([, k]) => all.every((p) => contrast(k, p) >= 3)).map(([n]) => n);
+    return no("LOW_CONTRAST", `That colour is hard to read on this background.${ok.length ? ` Colours that read well here: ${ok.join(", ")}.` : ""}`);
+  }
   if (!size) return Object.keys(want).length ? { ops: [{ op: "setStyle", target: { elements: t.ids }, style: want }], mentions } : no("EDIT_AMBIGUOUS", "Say what to change.");
   // "bigger" ×1.25 and "smaller" ×0.8 against the summary values, rounded and clamped: one op per resulting size
   const by = new Map<number, string[]>();

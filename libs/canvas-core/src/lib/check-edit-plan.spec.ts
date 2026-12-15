@@ -373,6 +373,12 @@ test("a text named by its own words, any capitalisation, with a trailing colour 
   assert.ok("plan" in q && JSON.stringify(q.plan.ops) === JSON.stringify(r.plan.ops), "quoted words name the same text");
   const opsOf = (x: EditResponse) => ("plan" in x ? x.plan.ops : x);
   eq(opsOf(ask("make the heading red colour", at(one(1)))), opsOf(ask("make the heading red", at(one(1)))));
+  for (const said of [`Make text color yellow of ${word}`, `change the colour of ${word} to yellow`, `make ${word} yellow`, `turn the ${word} text into yellow`])
+    eq(opsOf(ask(said, req)), opsOf(r), said);
+  eq(opsOf(ask("make the heading red", at(one(1)))), [setStyle(heads(1), { stroke: NAMED_COLOURS.red })], "a named part still wins");
+  assert.ok("refusal" in ask("make the scene yellow", req), "a scene is not a text");
+  const dark = ask(`make ${word} text black`, req); // scene 2 is dark (E33)
+  assert.ok("refusal" in dark && dark.refusal.code === "LOW_CONTRAST" && /Colours that read well here: .*\bwhite\b/.test(dark.refusal.message) && !/\bblack\b/.test(dark.refusal.message), "a low-contrast refusal names colours that work");
   const none = ask("make zebra text yellow", req);
   assert.ok("refusal" in none && none.refusal.code === "EDIT_UNSUPPORTED" && /zebra/.test(none.refusal.message), "says which words were not found");
   const other = ask("dance the scene", req);
