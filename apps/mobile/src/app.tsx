@@ -292,6 +292,8 @@ function Main({ project, userId, token, store, writable, saving, notice, access,
     return () => { session.cancelStaged(); session.attachEdits(undefined); };
   }, [session, store, project.id, userId, access]);
   useEffect(() => { setTranscribeRoute(project.id, token); return () => setTranscribeRoute(null, token); }, [project.id, token]);
+  // Rehearse (no AI call): EXPO_PUBLIC_REHEARSE=on makes it the default after every reload; the Settings switch is kept
+  useEffect(() => { void AsyncStorage.getItem("tutor.rehearse").then((v) => session.setRehearse(v ? v === "on" : process.env.EXPO_PUBLIC_REHEARSE === "on")); }, [session]);
   useEffect(() => { void AsyncStorage.getItem("tutor.shape").then((v) => PAGE_SHAPES.includes(v as PageShape) && session.setShape(v as PageShape)); }, [session]); // the page shape (Settings)
   useEffect(() => { // Excalifont for the hand-drawn text; until it loads (or if this Skia cannot read woff2) a system hand face stands in
     Skia.Data.fromURI(Image.resolveAssetSource(HAND)!.uri).then((d) => setHandFace(Skia.Typeface.MakeFreeTypeFaceFromData(d))).catch(() => undefined);

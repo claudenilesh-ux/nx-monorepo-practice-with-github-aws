@@ -17,7 +17,13 @@ export const outcomeOf = (status: number) => (status < 400 ? "ok" : status === 4
 export async function provider(ai: Pick<Llm, "provider" | "model">, url: string, init: RequestInit): Promise<Response> {
   // Q5: after the deadline (or the client left) no call is made, a retry after a backoff included; not counted as an attempt
   if (init.signal?.aborted) throw new DOMException("The operation was stopped before the AI was called.", "AbortError");
-  const op = operation.getStore(), attempt = op ? ++op.attempts : 1, started = Date.now();
+  const op = operation.getStore();
+  // local provider-free testing: TUTOR_PROVIDER_CALLS=off refuses every paid call here, the one place they all pass
+  if (process.env.TUTOR_PROVIDER_CALLS === "off") {
+    usage({ kind: "call", route: op?.route, provider: ai.provider, model: ai.model, outcome: "blocked" });
+    return Response.json({ error: { message: "AI provider calls are off in this local setup (TUTOR_PROVIDER_CALLS=off)." } }, { status: 503 });
+  }
+  const attempt = op ? ++op.attempts : 1, started = Date.now();
   const record = (outcome: string, extra: Record<string, unknown> = {}) => usage({ kind: "call", route: op?.route, provider: ai.provider, model: ai.model, attempt, outcome, latencyMs: Date.now() - started, project: op?.project, actor: op?.actor, ...extra });
   let res: Response;
   try { res = await fetch(url, init); }

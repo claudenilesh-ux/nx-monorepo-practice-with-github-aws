@@ -83,7 +83,7 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
 
       {__DEV__ && session && (
         <Group title="Development">
-          <Row icon="replay" label="Rehearse" hint="Practice lessons, no AI" value={session.rehearse} onToggle={(on) => session.setRehearse(on)} last />
+          <Row icon="replay" label="Rehearse" hint="Practice lessons, no AI" value={session.rehearse} onToggle={(on) => { session.setRehearse(on); void AsyncStorage.setItem("tutor.rehearse", on ? "on" : "off"); }} last />
         </Group>
       )}
 
