@@ -112,3 +112,34 @@ test("a vague wish asks what to change; a style the editor lacks says it is not 
   assert.match(ask("make it nicer")?.message ?? "", /^Say what to change/);
   assert.equal(ask("make the heading italic")?.code, "EDIT_UNSUPPORTED");
 });
+
+test("self-test round 2: arrows, their labels, colour phrasings and resets on a board page", () => {
+  const doc = story("wb", SAMPLES.whiteboard as Board);
+  assert.deepEqual(run(doc, "wb", [
+    ["make the Web server card blue", "scene", "ok"],
+    ["make the footer bold", "scene", "ok"],
+    ["make the DNS lookup title bigger", "scene", "ok"],
+    ["make the subtitle smaller", "scene", "ok"],
+    ["make the arrow labels orange", "scene", "ok"], // the small words on the arrows, not the arrows
+    ["make the tags grey", "scene", "ok"],
+    ["make the labels on the arrows bold", "scene", "ok"],
+    ["make the HTML arrow red", "scene", "ok"], // one arrow, by its label
+    ["make the connect arrow blue", "scene", "ok"],
+    ["make the Nowhere arrow blue", "scene", "EDIT_UNSUPPORTED"],
+    ["make the heading teal and bold", "scene", "ok"],
+    ["change the font of all the text to Rounded", "scene", "ok"],
+    ["make the numbers bigger", "scene", "ok"],
+    ["make the cards half transparent", "scene", "ok"],
+    ["change the title colour to navy", "scene", "ok"],
+    ["change the arrow colour to grey", "scene", "ok"],
+    ["reset the heading colour", "scene", "NO_CHANGE"], // planned; already the generated ink
+    ["reset the arrows", "scene", "NO_CHANGE"],
+    ["make the Browser card green and the DNS lookup card blue", "scene", "ok"], // one verb, two targets
+    ["make the Web card's subtitle grey", "scene", "ok"], // a card by the start of its title
+    ["make the Web card’s subtitle grey", "scene", "ok"], // the phone keyboard types ’
+    ["make the heading purple", "story", "ok"],
+    ["make the ask arrow dashed", "scene", "EDIT_UNSUPPORTED"], // line style is not an edit key
+    ["make the arrows thicker", "scene", "EDIT_UNSUPPORTED"],
+    ["remove the footer", "scene", "EDIT_UNSUPPORTED"], // only whole scenes are removed
+  ]), []);
+});

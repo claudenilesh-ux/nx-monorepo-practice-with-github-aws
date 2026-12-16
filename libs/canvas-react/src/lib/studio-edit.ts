@@ -239,7 +239,11 @@ export const objectName = (doc: AnyCanvasDocument, scenes: SceneInfo[], id: stri
   if (e) {
     const of = e.of, words = of && e.type === 'text' ? doc.elements.filter((x) => x.of?.[0] === of[0] && x.of[1] === of[1] && x.type === 'text' && near(x.size, e.size)).map((x) => (x.text ?? '').trim()).join(' ') : (e.text ?? '').trim();
     const t = words.split('\n')[0];
-    return t ? `“${t.length > 32 ? `${t.slice(0, 31)}…` : t}”` : e.type === 'rect' ? 'Box' : e.type;
+    if (t) return `“${t.length > 32 ? `${t.slice(0, 31)}…` : t}”`;
+    // a shape by the words it carries: "DNS lookup card", "ask arrow" (self-test round 2: it read "Box" and "arrow")
+    const kind = e.type === 'arrow' || e.type === 'line' ? 'arrow' : e.type === 'rect' ? 'card' : e.type;
+    const named = of && doc.elements.find((x) => x.type === 'text' && x.of?.[0] === of[0] && x.of[1] === of[1] && (x.text ?? '').trim())?.text?.trim().split('\n')[0];
+    return named ? `${named} ${kind}` : kind[0].toUpperCase() + kind.slice(1);
   }
   const s = scenes.find((x) => x.id === id) ?? doc.frames.find((f) => f.id === id);
   if (s) { const i = scenes.findIndex((x) => x.id === id); return i >= 0 ? `Scene ${two(i)} ${scenes[i].title}` : `A removed scene`; }

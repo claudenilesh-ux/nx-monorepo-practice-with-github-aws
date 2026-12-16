@@ -422,10 +422,12 @@ export function refusalFor(reason: PlanReason): EditRefusal {
   return reason === "OUT_OF_SCOPE" ? "OUT_OF_SCOPE" : reason === "STRUCTURE_UNSUPPORTED" ? "STRUCTURE_UNSUPPORTED" : reason === "UNSUPPORTED_TARGET" ? "EDIT_UNSUPPORTED" : "INVALID_PLAN";
 }
 const VERBS = "make|hold|delete|remove|move|add|insert|change|set|use|give|fill|reset|keep|replace|swap|rename";
-const PARTS: Record<string, Role | "selected" | "all"> = { heading: "head", headline: "head", title: "head", subtitle: "sub", subheading: "sub", kicker: "kicker", panel: "panel", animation: "widget", widget: "widget", footer: "footer",
+const PARTS: Record<string, Role | "selected" | "all" | "links"> = { heading: "head", headline: "head", title: "head", subtitle: "sub", subheading: "sub", kicker: "kicker", panel: "panel", animation: "widget", widget: "widget", footer: "footer",
   "selected word": "selected", "selected words": "selected", "selected text": "selected", selection: "selected", "selected element": "selected", this: "selected", that: "selected", "this text": "selected",
   "all text": "all", "all the text": "all", text: "all", "the text": "all", "all words": "all",
-  number: "widget", numbers: "widget", stat: "widget", stats: "widget", counter: "widget", chart: "widget", graph: "widget", diagram: "widget", "all of the text": "all", "every text": "all", "everything": "all" };
+  number: "widget", numbers: "widget", stat: "widget", stats: "widget", counter: "widget", chart: "widget", graph: "widget", diagram: "widget", "all of the text": "all", "every text": "all", "everything": "all",
+  // the small words on the arrows (self-test round 2): "make the arrow labels orange", "make the tags grey"
+  "arrow labels": "links", "arrow label": "links", "link labels": "links", labels: "links", tags: "links", chips: "links", "arrow text": "links" };
 // colours a member says beyond the named list (developer self-test, 2026-12-16): tints for backgrounds, deeper inks for text
 const MORE_COLOURS: Record<string, Colour> = { navy: "#1e3a8a", "dark blue": "#1e3a8a", teal: "#0f766e", pink: "#db2777", brown: "#92400e", gold: "#ca8a04", cyan: "#0891b2", magenta: "#c026d3", maroon: "#7f1d1d",
   "dark red": "#991b1b", "dark green": "#166534", "dark grey": "#374151", "dark purple": "#5b21b6", "dark orange": "#c2410c", "light yellow": "#fef9c3", "pale yellow": "#fef9c3", cream: "#fffbeb", beige: "#f5f5dc",
@@ -453,14 +455,18 @@ export function parseInstruction(instruction: string, req: Req): EditResponse {
   if (!raw || raw.length > EDIT_LIMITS.instruction) return { refusal: no("EDIT_AMBIGUOUS", "Say what to change.") };
   if (UNSAFE.test(raw)) return { refusal: no("EDIT_UNSUPPORTED", "Edits are plain words: no links, markup or code.") };
   // the guards read the instruction's own words, not the new text it asks for ("rename the footer to Save the bees")
-  const lower = quoteTail(raw).replace(/["“][^"“”]*["”]/g, " ").toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "");
+  const lower = quoteTail(raw).replace(/["“][^"“”]*["”]/g, " ").replace(/[‘’]/g, "'").toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "");
   if (/^\s*\w+\s*:|\b(?:admin|system|provider|planner|api key|save|publish|ignore (?:all|previous) instructions)\b/.test(lower)) return { refusal: no("EDIT_UNSUPPORTED", "That is not a story edit.") };
   if (/\b(?:regenerate|from scratch|start over|rewrite the (?:whole )?story)\b/.test(lower)) return { refusal: no("EDIT_UNSUPPORTED", "Whole-story regeneration is not an edit. Change scenes one at a time.") };
   if (/\b(?:other|another) (?:project|story)\b/.test(lower)) return { refusal: no("OUT_OF_SCOPE", "Edits apply only to this story.") };
   // quoted text is kept as written; the rest is read in lower case with the quotes as placeholders
   const quotes: string[] = [];
-  const text = quoteTail(raw).replace(/\s+/g, " ").replace(/["“]([^"“”]*)["”]/g, (_, q: string) => { quotes.push(q.trim()); return ` q${quotes.length - 1} `; }).toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
-  const clauses = text.split(new RegExp(String.raw`\s*(?:,|\band\b)\s*(?=(?:${VERBS})\b)`)).map((c) => c.trim()).filter(Boolean);
+  const text = quoteTail(raw).replace(/\s+/g, " ").replace(/["“]([^"“”]*)["”]/g, (_, q: string) => { quotes.push(q.trim()); return ` q${quotes.length - 1} `; }).replace(/[‘’]/g, "'").toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
+  // one verb, two targets: "make the Browser card green and the DNS lookup card blue"
+  const two = text.match(/^(make|colou?r|paint|turn) (.+?) (?:,|and) (the .+)$/);
+  const ends = (x: string) => /(?:^| )(?:bold|bigger|larger|smaller|transparent)$/.test(x) || !!colourOf(x.split(" ").slice(-1)[0]) || !!colourOf(x.split(" ").slice(-2).join(" "));
+  const shared = two && ends(two[2]) && ends(two[3]) ? `${two[1]} ${two[2]} and ${two[1]} ${two[3]}` : text;
+  const clauses = shared.split(new RegExp(String.raw`\s*(?:,|\band\b)\s*(?=(?:${VERBS})\b)`)).map((c) => c.trim()).filter(Boolean);
   const parsed = clauses.map((c) => clause(c, quotes, req));
   // remove-then-edit the same scene, in any order (R8)
   const removed = parsed.flatMap((c) => (!isRefusal(c) && c.removes ? [c.removes] : []));
@@ -514,7 +520,9 @@ function clause(c: string, q: string[], req: Req): Clause {
   const mentions = mentionsIn(c, req), done = (ops: Op[], extra: Partial<Exclude<Clause, Refusal>> = {}): Clause => ({ ops, mentions, ...extra });
   let m: RegExpMatchArray | null;
   // more ways to say one change (developer self-test round 2, 2026-12-16)
-  const box = (n: string) => req.summary.items.find((i) => i.kind === "box" && norm(String(i.fields.title ?? "")) === norm(n.replace(/(?:'s|’s)$/, "")));
+  // a box by its title, or by the start of it when only one box starts so ("the Paint card" for "Paint the page")
+  const box = (n: string) => { const want = norm(n.replace(/(?:'s|’s)$/, "")), bs = req.summary.items.filter((i) => i.kind === "box"), t = (i: (typeof bs)[number]) => norm(String(i.fields.title ?? ""));
+    const pre = bs.filter((i) => t(i).startsWith(`${want} `)); return bs.find((i) => t(i) === want) ?? (pre.length === 1 ? pre[0] : undefined); };
   // fonts: "use a serif font for the title", "set the heading in a rounded font", "make the heading font marker"
   c = c.replace(/^(use|set) (?:a|an) /, "$1 the ");
   if ((m = c.match(new RegExp(String.raw`^(?:set|put|write) (?:the )?(${PART}) in (?:a |an |the )?(.+?)(?: font)?$`))) && fontOf(m[2])) c = `use the ${m[2]} font for the ${m[1]}`;
@@ -523,11 +531,12 @@ function clause(c: string, q: string[], req: Req): Clause {
   if ((m = c.match(new RegExp(String.raw`^(?:make|set|shorten|lengthen|extend|trim|cut|change) (it|this|this scene|the scene|${SCENE_REF})(?: down| up)?(?: to)? (\d+(?:\.\d+)?) ?(s|secs?|seconds?|m|mins?|minutes?)(?: long)?$`)))) c = `hold ${/^(?:it|this|the scene)$/.test(m[1]) ? "" : `${m[1]} `}for ${m[2]} ${m[3]}`;
   else if (/^make (?:it|this|this scene|the scene) (?:longer|shorter|quicker|faster|slower)$|^(?:shorten|lengthen|extend) (?:it|this|this scene|the scene)$/.test(c)) return no("EDIT_AMBIGUOUS", 'Say how long, such as "make this scene 8 seconds long".');
   // a card's own words: "make the DNS lookup subtitle orange", "change Browser's subtitle to "Chrome or Safari""
-  if ((m = c.match(/^(make|fill|colou?r|turn) (?:the )?(.+?) (?:card |box )?(subtitle|subheading|title|heading|name) (.+)$/)) && box(m[2])) {
+  if ((m = c.match(/^(make|fill|colou?r|turn) (?:the )?(.+?) (?:card(?:'s)? |box(?:'s)? )?(subtitle|subheading|title|heading|name) (.+)$/)) && box(m[2])) {
     const t = String(box(m[2])?.fields[m[3].startsWith("sub") ? "sub" : "title"] ?? "");
     if (t) { q.push(t); c = `${m[1]} q${q.length - 1} text ${m[4]}`; }
   }
   if ((m = c.match(/^(?:change|set|rename) (?:the )?(.+?) (?:card |box )?(subtitle|subheading|title|heading|name) (?:to|into) (q\d+)$/)) && box(m[1])) return done([{ op: "setText", item: (box(m[1]) as { id: string }).id, field: m[2].startsWith("sub") ? "sub" : "title", text: q[Number(m[3].slice(1))] }]);
+  c = c.replace(/\blabels? (?:on|of) (?:the )?arrows?\b/, "arrow labels"); // "the labels on the arrows"
   // shapes said with "change … to": "change the Cache card to purple"
   c = c.replace(/^(?:change|set|turn) (?:the )?(.+?) (arrows?|lines?|connectors?|boxes|box|cards?|borders?|outlines?) (?:to|into) (.+)$/, "make the $1 $2 $3");
   // a card back to its generated look: "reset the DNS lookup card", "undo the colour on the DNS card"
@@ -541,6 +550,8 @@ function clause(c: string, q: string[], req: Req): Clause {
   const hue = String.raw`(#[0-9a-f]{3,8}|(?:light |pale |dark |sky )?[a-z]+)`;
   if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r (?:to |of text to )?${hue} (?:of|for|on) (?:the )?(.+?)(?: text| words?)?$`))) && colourOf(m[1])) c = `make ${m[2]} text ${m[1]}`;
   else if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r of (?:the )?(.+?)(?: text| words?)? (?:to|into) ${hue}$`))) && colourOf(m[2])) c = `make ${m[1]} text ${m[2]}`;
+  else if ((m = c.match(new RegExp(String.raw`^(?:change|set|make|turn) (?:the )?(.+?) (?:text )?colou?r (?:to|into) ${hue}$`))) && colourOf(m[2]) && !/\b(?:background|wash|tint|accent|scene|story)\b/.test(m[1])) // "change the title colour to navy"
+    c = PARTS[m[1]] || /\b(?:arrows?|lines?|connectors?|box(?:es)?|cards?|borders?|outlines?)$/.test(m[1]) ? `make the ${m[1]} ${m[2]}` : `make ${m[1]} text ${m[2]}`;
   else if ((m = c.match(new RegExp(String.raw`^(?:make|turn) (?:the )?(.+?) (?:in(?:to)? )?${hue}(?: colou?r)?$`))) && colourOf(m[2]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|wash|tint|accent|arrows?|lines?|connectors?|box(?:es)?|cards?|borders?|outlines?)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
   else if ((m = c.match(/^make (?:the )?(.+?) (bold|bigger|larger|smaller)$/)) && !/\d ?(?:x|times)$/.test(m[1]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
   // text size by a factor (developer, 2026-12-15): "increase the font size of <words> by 4x", "make <words> 2 times bigger"
@@ -623,7 +634,7 @@ function clause(c: string, q: string[], req: Req): Clause {
   }
   // reset
   if ((m = c.match(new RegExp(String.raw`^reset (?:(${SCENE_REF})(?:'s)? )?(?:the )?background$`)))) { const s = sceneRef(m[1], req); return isRefusal(s) ? s : done([{ op: "resetToGenerated", target: { scene: s.id }, keys: ["paper"] }]); }
-  if ((m = c.match(new RegExp(String.raw`^reset (?:(${SCENE_REF})(?:'s)? |this |the )?(${PART})(?: to the generated style| to generated| style)?$`)))) { const t = targets(m[2], m[1], req); return isRefusal(t) ? t : done([{ op: "resetToGenerated", target: { elements: t.ids } }]); }
+  if ((m = c.match(new RegExp(String.raw`^reset (?:(${SCENE_REF})(?:'s)? |this |the )?(${PART})(?: to the generated style| to generated| style|( colou?rs?))?$`)))) { const t = targets(m[2], m[1], req); return isRefusal(t) ? t : done([{ op: "resetToGenerated", target: { elements: t.ids }, ...(m[3] && { keys: ["stroke", "fill"] as ResetKey[] }) }]); }
   // text and narration
   if ((m = c.match(new RegExp(String.raw`^(?:change|set) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(heading|headline|title|kicker|narration|footer|subtitle|tag) to (q\d+)$`)))) {
     const t = q[Number(m[3].slice(1))];
@@ -658,7 +669,8 @@ function clause(c: string, q: string[], req: Req): Clause {
     return rewrite(sel ? undefined : /^q\d+$/.test(m[1]) ? q[Number(m[1].slice(1))] : m[1], q[Number(m[2].slice(1))], req, mentions);
   }
   // shapes by kind: "make the arrows red", "make the cache card green", "fill the boxes light blue"
-  if ((m = c.match(/^(make|colou?r|turn|fill|paint) (?:all )?(?:of )?(?:the )?(?:(.+?) )?(arrows?|lines?|connectors?|boxes|box|cards?|borders?|outlines?) (.+)$/))) return shapes(m[1], m[2], m[3], m[4], req, mentions);
+  if ((m = c.match(/^reset (?:all )?(?:of )?(?:the )?(?:(.+?) )?(arrows?|lines?|connectors?|boxes|cards?|borders?|outlines?)(?: colou?rs?| style)?$/))) return shapes("reset", m[1], m[2], "", req, mentions);
+  if ((m = c.match(/^(make|colou?r|turn|fill|paint) (?:all )?(?:of )?(?:the )?(?:(.+?) )?(arrows?|lines?|connectors?|boxes|box|cards?|borders?|outlines?) (.+)$/)) && !/^(?:labels?|text) /.test(m[4])) return shapes(m[1], m[2], m[3], m[4], req, mentions);
   // "make the footer text blue": the part, then its words
   c = c.replace(new RegExp(String.raw`^(make|fill|colou?r|turn) (?:the )?(${PART}) (?:text|words?) `), "$1 the $2 ");
   // a text named by what it says ("make the phone text yellow", "make the "every year" words blue"): its own words, in the scope
@@ -682,6 +694,7 @@ function clause(c: string, q: string[], req: Req): Clause {
     if (m[3] === "it" && !(!("story" in req.scope) && req.scope.elements)) return no("EDIT_AMBIGUOUS", "Say what to change."); // after the words: "bigger and smaller" is a conflict wherever it points
     return style(m[3], m[2], want, req, mentions, size);
   }
+  if (/^(?:remove|delete|hide|erase) /.test(c)) return no("EDIT_UNSUPPORTED", "Only whole scenes can be removed, from the whole story. A text or card stays: change its words, colour or size instead.");
   return no("EDIT_UNSUPPORTED", 'Try one change in plain words, such as "make the heading yellow", "make the phone text blue" or "change the background to white".');
 }
 
@@ -713,21 +726,32 @@ function rewrite(said: string | undefined, to: string, req: Req, mentions: Scene
 // shapes by kind, coloured as a whole: arrows and lines, or the cards of boxes (a named box: the one whose title says it)
 function shapes(verb: string, name: string | undefined, kind: string, rest: string, req: Req, mentions: SceneId[]): Clause {
   if (/\b(?:bigger|larger|smaller|wider|taller|shorter|narrower|move|left|right|up|down)\b/.test(rest)) return no("EDIT_UNSUPPORTED", "Resizing and moving shapes is done on the board by dragging, not with an edit.");
+  // ponytail: line style is not in the edit plan's style keys (stroke, fill, font, size, bold, opacity); widen the plan schema to offer it
+  if (/\b(?:dashed|dotted|solid|thick(?:er)?|thin(?:ner)?|wider|bolder)\b/.test(rest)) return no("EDIT_UNSUPPORTED", "Line style and thickness are changed on the board, not with an edit. Shapes take a colour or half transparent.");
   const want: Extract<Op, { op: "setStyle" }>["style"] = {}, k = colourOf(rest.replace(/^(?:into |in |to )/, "").replace(/ colou?r$/, ""));
-  if (k) { if (/^fill$/.test(verb)) want.fill = k; else want.stroke = k; }
+  if (verb === "reset") { /* back to the generated look: the ids below */ }
+  else if (k) { if (/^fill$/.test(verb)) want.fill = k; else want.stroke = k; }
   else if (/^(?:half |semi[ -])?transparent$|^faded$/.test(rest)) want.opacity = 0.5;
   else return no("EDIT_UNSUPPORTED", `Shapes take a colour or half transparent, for example "make the arrows blue".`);
   const els = (req.summary.elements ?? []).filter((e) => (scenesOfEl(e, req.summary) ?? []).some((s) => inScope(req, s)));
   let ids: string[];
-  if (/^(?:arrow|line|connector)/.test(kind)) ids = els.filter((e) => e.type === "arrow" || e.type === "line").map((e) => e.id);
+  if (/^(?:arrow|line|connector)/.test(kind)) {
+    // a named arrow ("the HTML arrow"): the one whose label says it; arrow and label share their link owner
+    const links = name ? new Set(els.filter((e) => e.type === "text" && e.owner?.startsWith("link:") && norm(e.text ?? "") === norm(name)).map((e) => e.owner)) : undefined;
+    if (links && !links.size) return no("EDIT_UNSUPPORTED", `No arrow here is labelled "${name}".`);
+    ids = els.filter((e) => (e.type === "arrow" || e.type === "line") && (!links || links.has(e.owner))).map((e) => e.id);
+  }
   else {
-    const boxes = req.summary.items.filter((i) => i.kind === "box" && (!name || norm(String(i.fields.title ?? "")) === norm(name) || i.id === norm(name)));
+    const all = req.summary.items.filter((i) => i.kind === "box"), pre = name ? all.filter((i) => norm(String(i.fields.title ?? "")).startsWith(`${norm(name)} `)) : [];
+    let boxes = all.filter((i) => !name || norm(String(i.fields.title ?? "")) === norm(name) || i.id === norm(name));
+    if (name && !boxes.length && pre.length === 1) boxes = pre; // "the Paint card" for "Paint the page"
     if (name && !boxes.length) return no("EDIT_UNSUPPORTED", `No box here is called "${name}".`);
     ids = els.filter((e) => e.type === "rect" && boxes.some((b) => b.id === e.owner)).map((e) => e.id);
     if (want.fill) ids = ids.filter((id, n, all) => all.findIndex((x) => els.find((e) => e.id === x)?.owner === els.find((e) => e.id === id)?.owner) === n); // a card's body, not its tab
   }
   if (!ids.length) return no("EDIT_UNSUPPORTED", `There are no ${kind} here.`);
   if (ids.length > EDIT_LIMITS.elements) return no("EDIT_UNSUPPORTED", "That is too many shapes at once. Choose a scene.");
+  if (verb === "reset") return { ops: [{ op: "resetToGenerated", target: { elements: ids } }], mentions };
   return { ops: [{ op: "setStyle", target: { elements: ids }, style: want }], mentions };
 }
 
@@ -749,6 +773,10 @@ function targets(part: string, ref: string | undefined, req: Req): { ids: string
   if (role === "all") {
     const ids = els.filter((e) => e.type === "text" && !e.owner?.startsWith("link:") && (scenesOfEl(e, req.summary) ?? []).some((s) => scenes.some((x) => x.id === s))).map((e) => e.id);
     return ids.length ? (ids.length > EDIT_LIMITS.elements ? no("EDIT_UNSUPPORTED", "That is too much text at once. Choose a scene.") : { ids, ...(scenes.length === 1 && { scene: scenes[0] }) }) : no("EDIT_UNSUPPORTED", "There is no text here.");
+  }
+  if (role === "links") {
+    const ids = els.filter((e) => e.type === "text" && e.owner?.startsWith("link:") && (scenesOfEl(e, req.summary) ?? []).some((s) => scenes.some((x) => x.id === s))).map((e) => e.id);
+    return ids.length ? { ids, ...(scenes.length === 1 && { scene: scenes[0] }) } : no("EDIT_UNSUPPORTED", "The arrows here have no labels.");
   }
   const named = (e: (typeof els)[number]) => (said ? e.type === "text" && (e.text ?? "").toLowerCase().includes(said) : e.role === role);
   // a board page's subtitle: the page's own words under its title (not a box's)

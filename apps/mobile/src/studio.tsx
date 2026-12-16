@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { Canvas, ClipOp, PaintStyle, Picture, Skia, type SkCanvas } from "@shopify/react-native-skia";
-import { APPEAR, FILLS, STROKES, drawEl, drawFlow, enterSeconds, filmOf, lookAt, mustConfirm, pick, sceneIndexAt, scenesOf, storiesOf,
+import { APPEAR, FILLS, colourName, STROKES, drawEl, drawFlow, enterSeconds, filmOf, lookAt, mustConfirm, pick, sceneIndexAt, scenesOf, storiesOf,
   type AnyCanvasDocument, type CanvasSession, type El, type Film, type Loss, type Op, type SceneInfo, type Scope } from "@nx-learning/canvas-core";
 import { EDIT_TEXT, LOSS_TEXT, changeCount, holdNotes, lossLabel, lossProperty, objectName, two, useStudioEdit, type PlanEdit, type ScopeChoice, type StudioEditState } from "@nx-learning/canvas-react";
 import type { BoardState } from "@nx-learning/canvas-sync";
@@ -49,7 +49,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 const secs = (s: number) => `${Math.round(s * 10) / 10} s`;
 const COLOUR = /^#[0-9a-f]{6}$/i;
 const shown = (l: Loss, v: unknown) => v === null || v === undefined ? "removed" : lossProperty(l) === "durationMs" && typeof v === "number" ? `${v / 1000} s`
-  : typeof v === "string" ? (v.length > 30 ? `${v.slice(0, 29)}…` : v) : typeof v === "number" ? String(v) : "custom";
+  : typeof v === "string" && COLOUR.test(v) ? colourName(v) : typeof v === "string" ? (v.length > 30 ? `${v.slice(0, 29)}…` : v) : typeof v === "number" ? String(v) : "custom";
 
 export default function Studio({ session, writable, saving, notice, planEdit, onClose }: Props) {
   const { width } = useWindowDimensions(), W = Math.min(width, 700) - 32;

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AnyCanvasDocument, Loss, Op, Scope, SceneInfo } from '@nx-learning/canvas-core';
+import { colourName, type AnyCanvasDocument, type Loss, type Op, type Scope, type SceneInfo } from '@nx-learning/canvas-core';
 import { EDIT_TEXT, LOSS_TEXT, holdNotes, lossLabel, lossProperty as prop, objectName as name, two, useStudioEdit as useSharedStudioEdit, type ScopeChoice } from '@nx-learning/canvas-react';
 
 // C3.5 AI scene editing in the Creator Studio (UI-19 V01 r2): the state is the shared hook in canvas-react (also the
@@ -57,7 +57,7 @@ export function EditPanel({ edit, compact = false, selectionName }: { edit: Stud
 
 const COLOUR = /^#[0-9a-f]{6}$/i;
 const value = (v: unknown): ReactNode => v === null || v === undefined ? 'removed'
-  : typeof v === 'string' && COLOUR.test(v) ? <><i className="v2-studio-dot" style={{ background: v }} aria-hidden="true" />{v}</>
+  : typeof v === 'string' && COLOUR.test(v) ? <><i className="v2-studio-dot" style={{ background: v }} aria-hidden="true" />{colourName(v)}</>
   : typeof v === 'number' ? String(v) : typeof v === 'string' ? (v.length > 40 ? `${v.slice(0, 39)}…` : v) : 'custom';
 const fmt = (l: Loss, v: unknown) => (prop(l) === 'durationMs' && typeof v === 'number' ? `${v / 1000} s` : value(v));
 
