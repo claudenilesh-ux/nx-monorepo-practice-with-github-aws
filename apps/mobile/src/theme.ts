@@ -6,13 +6,13 @@
 const LIGHT = {
   base: "#f4f5f8", surface: "#ffffff", hover: "#eef0f6", accent: "#fc575b", accentSoft: "#ffe8e8", text: "#172454", muted: "#5d6b82",
   border: "#e6e8ee", line: "#d6d9e0", control: "#7c879c", error: "#b91c1c", errorSoft: "#fff5f4", errorLine: "#fbd9d5",
-  learning: "#2463eb", learningSoft: "#e8efff", paper: "#fbfaf7", mint: "#2f9e44", sun: "#f08c00",
+  learning: "#2463eb", learningSoft: "#e8efff", paper: "#fbfaf7", mint: "#2f9e44", mintSoft: "#e6f6ea", sun: "#f08c00",
   inverse: "#172454", tint: "rgba(23,36,84,0.06)", glass: "rgba(255,255,255,0.05)", glassStrong: "rgba(255,255,255,0.12)", rim: "rgba(255,255,255,0.7)",
 };
 const DARK: typeof LIGHT = {
   base: "#0f1320", surface: "#1a2030", hover: "#232a3d", accent: "#fc575b", accentSoft: "#3a1f25", text: "#e8ecf6", muted: "#a3adc2",
   border: "#2a3247", line: "#2f3850", control: "#7d879c", error: "#f87171", errorSoft: "#2c1a20", errorLine: "#5c2a31",
-  learning: "#5b8cff", learningSoft: "#1d2a4d", paper: "#1a2030", mint: "#3fb85a", sun: "#f5a524",
+  learning: "#5b8cff", learningSoft: "#1d2a4d", paper: "#1a2030", mint: "#3fb85a", mintSoft: "#183324", sun: "#f5a524",
   inverse: "#4b5fa6", tint: "rgba(255,255,255,0.08)", glass: "rgba(26,32,48,0.1)", glassStrong: "rgba(26,32,48,0.2)", rim: "rgba(255,255,255,0.18)",
 };
 export const C = { ...LIGHT };

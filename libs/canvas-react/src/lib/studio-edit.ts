@@ -61,6 +61,12 @@ const REFUSAL: Record<string, Line> = {
   TARGET_GONE: ['Something this edit changes is gone.', 'The preview was closed. Ask again.'],
   NOT_SETTLED: ['Your last change is still saving.', 'Try Apply again in a moment.'],
 };
+/** The customisation warning, worded for one replaced change or several (web and phone). */
+export const LOSS_TEXT = {
+  head: (k: number) => (k === 1 ? 'This replaces one of your own changes' : `This replaces ${k} of your own changes`),
+  confirm: (k: number) => (k === 1 ? 'I understand my change above will be replaced. Undo brings it back.' : `I understand my ${k} changes above will be replaced. Undo brings them back.`),
+  count: (k: number) => (k === 1 ? '1 replaces your own change' : `${k} replace your own changes`),
+};
 export const lineFor = (code: string, message?: string): Line => { const l = REFUSAL[code] ?? ['The edit was not made.', 'Nothing was changed.']; return [l[0], message || l[1]]; };
 
 export type ScopeChoice = 'selection' | 'scene' | 'story';
@@ -196,12 +202,14 @@ export function useStudioEdit<I extends Focusable = Focusable, B extends Focusab
     const r = await session.revalidate();
     if (r.ok === false) { if (r.reason === 'VALUES_CHANGED') set({ kind: 'values' }); else if (r.reason !== 'NOT_SETTLED' && r.reason !== 'NOTHING_STAGED') set({ kind: 'refused', line: lineFor(r.reason) }); }
   };
+  // an apply the server did not confirm (offline, 409) becomes saved once the server acknowledges this very document (Keep mine, a resend)
+  const saved = busy.kind === 'done' && (busy.saved || session.savedAs(busy.doc));
   const canUndo = busy.kind === 'done' && busy.doc === session.doc; // a later change (or a keyboard undo) takes the AI Undo away
   const undo = () => { if (canUndo && session.undo()) set({ kind: 'undone' }); };
   const askAgain = () => { set({ kind: 'idle' }); focus(); };
   const dismiss = () => set({ kind: 'idle' });
 
-  return { busy, instruction, setInstruction, choice, setChoice: setPicked, hasSelection, staged, stage, confirmed, setConfirmed, view, setView, input, banner,
+  return { busy, saved, instruction, setInstruction, choice, setChoice: setPicked, hasSelection, staged, stage, confirmed, setConfirmed, view, setView, input, banner,
     format2, submit, stop, local, cancel, apply, revalidate, undo, canUndo, askAgain, dismiss, scenes, current, canPlan: !!planEdit };
 }
 export type StudioEdit = ReturnType<typeof useStudioEdit>;

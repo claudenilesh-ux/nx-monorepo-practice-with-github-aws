@@ -447,6 +447,12 @@ export class CanvasSession extends Session {
 
   // ---- C3.4: settled staging (§4.6, §4.7). The host attaches its sync; without it nothing is ever settled ----
   attachEdits(host: EditHost | undefined) { this.editHost = host; }
+  /** The server has confirmed exactly this document (its last acknowledged text is this one's), as settle() reads it. */
+  savedAs(doc: AnyCanvasDocument): boolean {
+    const v = this.editHost?.sync.view();
+    if (!v?.ok || v.text === null) return false;
+    try { return serializeAnyCanvasDocument(doc) === v.text; } catch { return false; }
+  }
   get stageState(): StageState { return this.applying ? "applying" : !this.stagedEdit ? "none" : this.isStale(this.stagedEdit) ? "stale" : "staged"; }
   get staged(): Staged | undefined { return this.stagedEdit?.staged; }
   /** Read-only board: a preview is staged (or stale) or being applied. */

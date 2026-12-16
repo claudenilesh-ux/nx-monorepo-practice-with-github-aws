@@ -5,15 +5,16 @@
 // until Apply; the preview is drawn from the staged document only. Viewer: watch and play only.
 // ponytail: no captions or narration in the phone preview (the web's preview has captions); add with the voice work.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type TextInputInstance } from "react-native";
+import { ActivityIndicator, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { Canvas, ClipOp, PaintStyle, Picture, Skia, type SkCanvas } from "@shopify/react-native-skia";
 import { APPEAR, FILLS, STROKES, drawEl, drawFlow, enterSeconds, filmOf, lookAt, pick, sceneIndexAt, scenesOf, storiesOf,
   type AnyCanvasDocument, type CanvasSession, type El, type Film, type Loss, type Op, type SceneInfo, type Scope } from "@nx-learning/canvas-core";
-import { EDIT_TEXT, changeCount, lossProperty, objectName, two, useStudioEdit, type PlanEdit, type ScopeChoice, type StudioEditState } from "@nx-learning/canvas-react";
+import { EDIT_TEXT, LOSS_TEXT, changeCount, lossProperty, objectName, two, useStudioEdit, type PlanEdit, type ScopeChoice, type StudioEditState } from "@nx-learning/canvas-react";
 import type { BoardState } from "@nx-learning/canvas-sync";
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
 import { C, themed } from "./theme.ts";
 import { Icon, Tap, Toggle } from "./ui.tsx";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type Notice = { text: string; error?: boolean; actions?: { label: string; run: () => void }[] };
 type Props = { session: CanvasSession; writable: boolean; saving: BoardState; notice?: Notice; planEdit?: PlanEdit; onClose: () => void };
@@ -69,6 +70,9 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
 
   // playback (the web's: a new story starts at 0, a changed document stops it)
   const tNow = useRef(t); tNow.current = t;
+  const scroll = useRef<ScrollViewInstance>(null);
+  // the edit card is the last thing in the sheet: once the keyboard is up, bring it (and Preview) into view
+  const reveal = () => { const sub = Keyboard.addListener("keyboardDidShow", () => { sub.remove(); scroll.current?.scrollToEnd(); }); };
   useEffect(() => { setPlaying(false); setT(0); setStill(true); setSelection([]); }, [key]);
   useEffect(() => { setPlaying(false); setT((x) => Math.min(x, film?.duration ?? 0)); }, [film]);
   useEffect(() => { if (locked) setPlaying(false); }, [locked]);
@@ -104,18 +108,22 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
   const chip = (state: BoardState) => state.status === "saving" ? "Saving…" : state.status === "conflict" ? "Changed elsewhere" : state.status === "rejected" || state.status === "error" ? "Not saved" : state.unsafe ? "Unsaved" : "Saved";
   const story = stories.find((s) => s.key === key);
   const bad = saving.status === "conflict" || saving.status === "rejected" || saving.status === "error";
+  // an AI preview that is not applied is not on the saved canvas: the header says so instead of "Saved" (web: "● Preview not applied")
+  const previewing = !bad && saving.status !== "saving" && (edit.stage === "staged" || edit.stage === "stale");
+  const label = previewing ? "Not applied" : chip(saving);
   return (
     <View style={s.wrap}>
       <View style={s.head}>
         <Tap label="Close the Studio" style={s.close} onPress={onClose}><Icon name="close" size={22} color={C.text} width={2} /></Tap>
         <View style={{ alignItems: "center", flex: 1 }}><Text style={s.big}>Studio</Text><Text style={s.muted} numberOfLines={1}>{story?.title ?? "No story yet"}</Text></View>
-        <View style={[s.save, bad ? { backgroundColor: C.errorSoft } : null]} accessibilityLabel={`Save status: ${chip(saving)}`}>
-          {saving.status === "saving" ? <ActivityIndicator size="small" /> : <Icon name={bad ? "alert" : "check"} size={14} color={bad ? C.error : C.mint} width={2.2} />}
-          <Text style={s.saveText}>{chip(saving)}</Text>
+        <View style={[s.save, bad ? { backgroundColor: C.errorSoft } : null]} accessibilityLabel={`Save status: ${label}`}>
+          {saving.status === "saving" ? <ActivityIndicator size="small" /> : previewing ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.sun }} />
+            : <Icon name={bad ? "alert" : "check"} size={14} color={bad ? C.error : C.mint} width={2.2} />}
+          <Text style={s.saveText}>{label}</Text>
         </View>
       </View>
       {!story || !film ? <View style={s.empty}><Text style={s.name}>No story yet</Text><Text style={s.muted}>Ask in the chat for a story. Its scenes show up here to play and edit.</Text></View> :
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 60 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {notice && <View style={s.card} accessibilityRole="alert"><Text style={[s.muted, notice.error && { color: C.error }]}>{notice.text}</Text>
           {notice.actions && <View style={s.row}>{notice.actions.map((a) => <Tap key={a.label} label={a.label} style={s.btn} onPress={a.run}><Text style={s.btnText}>{a.label}</Text></Tap>)}</View>}</View>}
         {stories.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -170,8 +178,9 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
           </>}
         </View>}
 
-        {writable ? <EditCard edit={edit} selectionName={selected[0] && objectName(doc, scenes, selected[0].id, key)} /> : <Text style={s.muted}>View only: you can watch and play stories.</Text>}
+        {writable ? <EditCard edit={edit} onFocus={reveal} selectionName={selected[0] && objectName(doc, scenes, selected[0].id, key)} /> : <Text style={s.muted}>View only: you can watch and play stories.</Text>}
       </ScrollView>}
+      {writable && <Actions edit={edit} />}
       {/* stays mounted, toggled by visible: unmounting a presented Modal can leave iOS unable to present the next sheet */}
       <Modal transparent animationType="slide" visible={!!menu} onRequestClose={() => setMenu(null)}>
         {menu && <SceneMenu edit={edit} scene={menu} count={scenes.length} onClose={() => setMenu(null)}
@@ -179,6 +188,20 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
       </Modal>
     </View>
   );
+}
+
+/** Cancel and Apply (or Revalidate) stay pinned under the Studio while a preview is open, however far the losses run. */
+function Actions({ edit }: { edit: StudioEditState<TextInputInstance> }) {
+  const insets = useSafeAreaInsets();
+  const st = edit.staged, stale = edit.stage === "stale";
+  if (!st || edit.stage === "applying") return null;
+  const needsTick = st.report.losses.length > 0 && edit.confirmed !== st.lossDigest;
+  return <View style={[s.actions, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+    <Text style={[s.muted, { flex: 1 }]} numberOfLines={2}>{stale ? "The canvas changed: revalidate first." : needsTick ? "Tick the confirmation above to apply." : "Not applied yet."}</Text>
+    <Tap label="Cancel the preview" style={s.btn} onPress={edit.cancel}><Text style={s.btnText}>Cancel</Text></Tap>
+    {stale ? <Tap label="Revalidate" style={[s.btn, s.primary]} onPress={() => void edit.revalidate()}><Text style={[s.btnText, { color: "#fff" }]}>Revalidate</Text></Tap>
+      : <Tap label="Apply" disabled={needsTick} style={[s.btn, s.primary, needsTick && { opacity: 0.45 }]} onPress={() => void edit.apply()}><Text style={[s.btnText, { color: "#fff" }]}>Apply</Text></Tap>}
+  </View>;
 }
 
 function Scrub({ t, duration, scenes, onSeek }: { t: number; duration: number; scenes: SceneInfo[]; onSeek: (t: number) => void }) {
@@ -199,7 +222,7 @@ const Swatch = ({ color, on, disabled, onPress }: { color: string; on: boolean; 
 );
 
 /** The edit command: scope chips, one instruction, Preview edit, and the settling / planning / refused states. */
-function EditCard({ edit, selectionName }: { edit: StudioEditState<TextInputInstance>; selectionName?: string }) {
+function EditCard({ edit, selectionName, onFocus }: { edit: StudioEditState<TextInputInstance>; selectionName?: string; onFocus?: () => void }) {
   const { busy, stage, choice } = edit, current = edit.scenes.find((x) => x.id === edit.current);
   const blocked = busy.kind === "settling" || busy.kind === "planning" || stage !== "none";
   if (!edit.format2) return <View style={s.card}><Text style={s.muted}>{EDIT_TEXT.format}</Text></View>;
@@ -213,8 +236,8 @@ function EditCard({ edit, selectionName }: { edit: StudioEditState<TextInputInst
       {scope("story", "Whole story")}
     </View>
     {choice === "story" && <Text style={[s.muted, { color: C.sun }]}>{EDIT_TEXT.storyWarn}</Text>}
-    <TextInput ref={edit.input} style={s.input} multiline maxLength={500} editable={!blocked} value={edit.instruction} placeholder={EDIT_TEXT.placeholder} placeholderTextColor={C.muted} accessibilityLabel="Describe the edit"
-      onChangeText={(v) => { edit.setInstruction(v); if (busy.kind === "refused" || busy.kind === "values" || busy.kind === "done" || busy.kind === "undone") edit.dismiss(); }} />
+    <TextInput ref={edit.input} style={s.input} multiline maxLength={500} editable={!blocked} value={edit.instruction} placeholder={EDIT_TEXT.placeholder} placeholderTextColor={C.muted} accessibilityLabel="Describe the edit" onFocus={onFocus}
+      onChangeText={(v) => { if (v === edit.instruction) return; /* iOS re-sends the same text on blur */ edit.setInstruction(v); if (busy.kind === "refused" || busy.kind === "values" || busy.kind === "done" || busy.kind === "undone") edit.dismiss(); }} />
     {busy.kind === "settling" && <View style={s.row}><ActivityIndicator size="small" /><Text style={s.muted}>{EDIT_TEXT.settling}</Text></View>}
     {busy.kind === "planning" && <View style={[s.row, { alignItems: "center" }]}><ActivityIndicator size="small" /><Text style={[s.muted, { flex: 1 }]}>{EDIT_TEXT.planning}</Text><Tap label="Stop" style={s.btnSmall} onPress={edit.stop}><Text style={s.btnText}>Stop</Text></Tap></View>}
     {busy.kind === "refused" && <View style={s.refusal} accessibilityRole="alert"><Text style={s.refusalText}><Text style={{ fontWeight: "700" }}>{busy.line[0]}</Text> {busy.line[1]}{busy.scenes?.length ? ` Scenes: ${busy.scenes.map((id) => { const x = edit.scenes.find((y) => y.id === id); return x ? two(x.index) : id; }).join(", ")}.` : ""}</Text></View>}
@@ -234,29 +257,29 @@ function Banner({ edit, before }: { edit: StudioEditState<TextInputInstance>; be
   const rows = [...new Map(losses.map((l) => [`${ownerOf(l.target)}|${lossProperty(l)}|${JSON.stringify(l.old)}|${JSON.stringify(l.proposed)}`, l])).values()], k = rows.length;
   const where = (ids: string[], cap: boolean) => ids.map((id) => { const x = edit.scenes.find((y) => y.id === id); return x ? `${cap ? "Scene" : "scene"} ${two(x.index)}` : cap ? "Scene" : "scene"; }).join(", ");
   const scopeText = st ? ("story" in st.authorised.scope ? "Whole story" : st.authorised.scope.elements ? `Selection (${where(st.authorised.scope.scenes, false)})` : where(st.authorised.scope.scenes, true)) : "";
-  const needsTick = losses.length > 0 && edit.confirmed !== st?.lossDigest, stale = stage === "stale";
-  const unsaved = busy.kind === "done" && !busy.saved;
+  const stale = stage === "stale";
+  const unsaved = busy.kind === "done" && !edit.saved;
   return <View style={[s.card, s.banner, done && !unsaved && { borderColor: C.mint }, unsaved && { borderColor: C.error }]} accessibilityLabel="AI edit preview">
     <View style={[s.row, { alignItems: "center", flexWrap: "wrap" }]}>
-      <View style={[s.pill, stage === "applying" ? { backgroundColor: C.learningSoft } : done ? { backgroundColor: unsaved ? C.errorSoft : "#e6f6ea" } : { backgroundColor: C.accentSoft }]}>
+      <View style={[s.pill, stage === "applying" ? { backgroundColor: C.learningSoft } : done ? { backgroundColor: unsaved ? C.errorSoft : C.mintSoft } : { backgroundColor: C.accentSoft }]}>
         <Text style={s.pillText}>{stage === "applying" ? "Applying" : done ? (unsaved ? "Not saved" : busy.kind === "undone" ? "Undone" : "Applied · saved") : "Preview"}</Text></View>
       {st && stage !== "applying" && <Text style={[s.muted, { color: C.accent, fontWeight: "600" }]}>{EDIT_TEXT.notApplied}</Text>}
     </View>
     {st && <><Text style={s.name}>{st.plan.summary}</Text>
-      <Text style={s.muted}>{scopeText} · {n} {n === 1 ? "change" : "changes"}{k ? ` · ${k} ${k === 1 ? "replaces your own change" : "replace your own changes"}` : ""}</Text></>}
+      <Text style={s.muted}>{scopeText} · {n} {n === 1 ? "change" : "changes"}{k ? ` · ${LOSS_TEXT.count(k)}` : ""}</Text></>}
     {busy.kind === "done" && <Text style={s.name}>{busy.summary}</Text>}
     {st && stage !== "applying" && <View style={s.seg} accessibilityRole="radiogroup" accessibilityLabel="Compare">
       {(["before", "after"] as const).map((v) => <Tap key={v} label={v === "before" ? "Before" : "After"} selected={edit.view === v} style={[s.segBtn, edit.view === v && s.segOn]} onPress={() => edit.setView(v)}>
         <Text style={[s.btnText, edit.view === v && { color: "#fff" }]}>{v === "before" ? "Before" : "After"}</Text></Tap>)}
     </View>}
     {stage === "applying" && <View style={s.row}><ActivityIndicator size="small" /><Text style={s.muted}>Applying and saving… Keep the app open.</Text></View>}
-    {busy.kind === "done" && (busy.saved
+    {busy.kind === "done" && (edit.saved
       ? <View style={[s.row, { alignItems: "center" }]}><Text style={[s.muted, { flex: 1, color: C.mint }]}>✓ {EDIT_TEXT.saved}</Text>{edit.canUndo && <Tap label="Undo the AI edit" style={s.btnSmall} onPress={edit.undo}><Text style={s.btnText}>Undo</Text></Tap>}</View>
       : <Text style={[s.muted, { color: C.error }]} accessibilityRole="alert">{EDIT_TEXT.notSaved}</Text>)}
     {busy.kind === "undone" && <Text style={s.muted}>{EDIT_TEXT.undone}</Text>}
     {st && stale && <Text style={s.muted}><Text style={{ fontWeight: "700", color: C.text }}>The canvas changed since this preview. </Text>{EDIT_TEXT.stale.replace("The canvas changed since this preview. ", "")}</Text>}
     {st && losses.length > 0 && stage !== "applying" && <View style={s.losses}>
-      <Text style={[s.name, { color: C.sun }]}>⚠ This replaces {k} of your own {k === 1 ? "change" : "changes"}</Text>
+      <Text style={[s.name, { color: C.sun }]}>⚠ {LOSS_TEXT.head(k)}</Text>
       {rows.map((l, i) => <View key={i} style={s.lossRow}>
         <Text style={s.lossCell} numberOfLines={2}>{objectName(before, edit.scenes, l.target, st.plan.base.story)} <Text style={{ color: C.muted }}>· {lossProperty(l)}</Text></Text>
         <View style={[s.row, { alignItems: "center", gap: 4, flexWrap: "wrap" }]}>
@@ -266,14 +289,9 @@ function Banner({ edit, before }: { edit: StudioEditState<TextInputInstance>; be
         </View>
       </View>)}
       {!stale && <Tap label="Confirm the replaced changes" selected={edit.confirmed === st.lossDigest} style={s.confirm} onPress={() => edit.setConfirmed(edit.confirmed === st.lossDigest ? undefined : st.lossDigest)}>
-        <Text style={[s.muted, { flex: 1, color: C.text }]}>I understand my {k === 1 ? "1 change above" : `${k} changes above`} will be replaced. Undo brings {k === 1 ? "it" : "them"} back.</Text>
+        <Text style={[s.muted, { flex: 1, color: C.text }]}>{LOSS_TEXT.confirm(k)}</Text>
         <Toggle on={edit.confirmed === st.lossDigest} />
       </Tap>}
-    </View>}
-    {st && stage !== "applying" && <View style={[s.row, { justifyContent: "flex-end" }]}>
-      <Tap label="Cancel the preview" style={s.btn} onPress={edit.cancel}><Text style={s.btnText}>Cancel</Text></Tap>
-      {stale ? <Tap label="Revalidate" style={[s.btn, s.primary]} onPress={() => void edit.revalidate()}><Text style={[s.btnText, { color: "#fff" }]}>Revalidate</Text></Tap>
-        : <Tap label="Apply" disabled={needsTick} style={[s.btn, s.primary, needsTick && { opacity: 0.45 }]} onPress={() => void edit.apply()}><Text style={[s.btnText, { color: "#fff" }]}>Apply</Text></Tap>}
     </View>}
     {done && <Tap label="Close" style={[s.btnSmall, { alignSelf: "flex-end" }]} onPress={edit.dismiss}><Text style={s.btnText}>Close</Text></Tap>}
   </View>;
@@ -311,6 +329,7 @@ function SceneMenu({ edit, scene, count, onClose, onInsert }: { edit: StudioEdit
 
 const s = themed(() => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: C.base },
+  actions: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 12, backgroundColor: C.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border },
   head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
   close: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
   save: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
