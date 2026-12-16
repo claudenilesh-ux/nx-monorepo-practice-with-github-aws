@@ -171,8 +171,11 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
 
         {writable ? <EditCard edit={edit} selectionName={selected[0] && objectName(doc, scenes, selected[0].id, key)} /> : <Text style={s.muted}>View only: you can watch and play stories.</Text>}
       </ScrollView>}
-      {menu && <SceneMenu edit={edit} scene={menu} count={scenes.length} onClose={() => setMenu(null)}
-        onInsert={() => { edit.setChoice("story"); edit.setInstruction(`Insert a scene after scene ${two(menu.index)} that `); setTimeout(() => edit.input.current?.focus(), 300); }} />}
+      {/* stays mounted, toggled by visible: unmounting a presented Modal can leave iOS unable to present the next sheet */}
+      <Modal transparent animationType="slide" visible={!!menu} onRequestClose={() => setMenu(null)}>
+        {menu && <SceneMenu edit={edit} scene={menu} count={scenes.length} onClose={() => setMenu(null)}
+          onInsert={() => { edit.setChoice("story"); edit.setInstruction(`Insert a scene after scene ${two(menu.index)} that `); setTimeout(() => edit.input.current?.focus(), 300); }} />}
+      </Modal>
     </View>
   );
 }
@@ -283,7 +286,7 @@ function SceneMenu({ edit, scene, count, onClose, onInsert }: { edit: StudioEdit
   const at = two(scene.index), next = edit.scenes[scene.index + 1], prev = edit.scenes[scene.index - 1];
   const Item = ({ label, danger, off, run }: { label: string; danger?: boolean; off?: boolean; run: () => void }) => (
     <Tap label={label} disabled={off} style={[s.mi, off && { opacity: 0.4 }]} onPress={run}><Text style={[s.miText, danger && { color: C.error }]}>{label}</Text></Tap>);
-  return <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+  return <>
     <Tap label="Close the scene actions" style={s.scrim} onPress={onClose}><View /></Tap>
     <View style={s.sheet}>
       <View style={s.grab} />
@@ -302,7 +305,7 @@ function SceneMenu({ edit, scene, count, onClose, onInsert }: { edit: StudioEdit
       <Item label="Remove scene…" danger off={count <= 1} run={() => go({ op: "removeScene", scene: scene.id }, { story: true }, `Remove scene ${at}`)} />
       <Text style={s.muted}>{EDIT_TEXT.menuNote}</Text>
     </View>
-  </Modal>;
+  </>;
 }
 
 const s = themed(() => StyleSheet.create({
