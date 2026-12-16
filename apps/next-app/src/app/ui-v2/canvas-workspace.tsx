@@ -303,6 +303,8 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
   const session = tutor as CanvasSession;
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   useEffect(() => { onSession(session); }, [session]);
+  // Rehearse (canned replies, no AI call) is on by default in development and survives a reload; NEXT_PUBLIC_REHEARSE=off turns the default off
+  useEffect(() => { if (process.env.NODE_ENV !== 'production') session.setRehearse((localStorage.getItem('tutor.rehearse') ?? process.env.NEXT_PUBLIC_REHEARSE ?? 'on') === 'on'); }, [session]);
   useEffect(() => pruneBoards(userId), [userId]); // U5: another account's boards, canvas memory and drafts leave this browser
   const lesson = useRef(onLesson); lesson.current = onLesson;
   useEffect(() => { let was = session.busy; return session.subscribe(() => { if (session.busy && !was) lesson.current?.(); was = session.busy; }); }, [session]);
@@ -327,7 +329,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
         history={<button type="button" className="history-toggle" title="History" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>{historyIcon} <span className="nav-label">History</span></button>}
         // U5 F7: development only, the tutor answers from canned replies (no AI call); the tutor-service accepts it only outside production
         extras={process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
-          <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
+          <input type="checkbox" checked={session.rehearse} onChange={(event) => { session.setRehearse(event.target.checked); localStorage.setItem('tutor.rehearse', event.target.checked ? 'on' : 'off'); }} /> Rehearse</label>}
         canvas={({ inspector, onSelection }) => <>
           {/* developer, 2026-12-15: editors draw in Canvas view (shapes, arrows, text, freehand, eraser); Viewers stay read-only.
               The internal authoring flag still adds the architecture components (UNIFIED) and their panel. */}
