@@ -1,11 +1,11 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AnyCanvasDocument, Loss, Op, Scope, SceneInfo } from '@nx-learning/canvas-core';
-import { EDIT_TEXT, LOSS_TEXT, lossProperty as prop, objectName as name, two, useStudioEdit as useSharedStudioEdit, type ScopeChoice } from '@nx-learning/canvas-react';
+import { EDIT_TEXT, LOSS_TEXT, holdNotes, lossLabel, lossProperty as prop, objectName as name, two, useStudioEdit as useSharedStudioEdit, type ScopeChoice } from '@nx-learning/canvas-react';
 
 // C3.5 AI scene editing in the Creator Studio (UI-19 V01 r2): the state is the shared hook in canvas-react (also the
 // phone Studio's); this file draws the web panel, banner and scene menu, and adds Escape.
-export { changeCount, EDIT_TEXT, scopeOf, type PlanEdit, type ScopeChoice } from '@nx-learning/canvas-react';
+export { changeCount, EDIT_TEXT, holdNotes, scopeOf, type PlanEdit, type ScopeChoice } from '@nx-learning/canvas-react';
 import { changeCount } from '@nx-learning/canvas-react';
 
 /** The Studio's AI edit state, with Escape cancelling a staged preview without collapsing AI Chat. */
@@ -69,9 +69,9 @@ export function EditBanner({ edit, before, narrow }: { edit: StudioEdit; before:
   const n = s ? changeCount(before, s) : 0, losses = s?.report.losses ?? [];
   // one row per change the member made: an owner's elements changed together (a heading's words) are one change
   const ownerOf = (id: string) => { const e = before.elements.find((x) => x.id === id); return e?.of ? `${e.of[0]}:${e.of[1]}` : id; };
-  const rows = [...new Map(losses.map((l) => [`${ownerOf(l.target)}|${prop(l)}|${JSON.stringify(l.old)}|${JSON.stringify(l.proposed)}`, l])).values()], k = rows.length;
+  const rows = [...new Map(losses.map((l) => [`${ownerOf(l.target)}|${prop(l)}|${JSON.stringify(l.old)}|${JSON.stringify(l.proposed)}`, l])).values()], k = rows.filter((l) => l.kind !== 'text').length; // §4.5: only a member's own change asks to confirm
   const scopeText = s ? ('story' in s.authorised.scope ? 'Whole story' : s.authorised.scope.elements ? `Selection (${s.authorised.scope.scenes.map((id) => { const x = edit.scenes.find((y) => y.id === id); return x ? `scene ${two(x.index)}` : 'scene'; }).join(', ')})` : s.authorised.scope.scenes.map((id) => { const x = edit.scenes.find((y) => y.id === id); return x ? `Scene ${two(x.index)}` : 'Scene'; }).join(', ')) : '';
-  const needsTick = losses.length > 0 && edit.confirmed !== s?.lossDigest;
+  const needsTick = k > 0 && edit.confirmed !== s?.lossDigest;
   // the changes that replace nothing of the member's own, named on one line (UI-19 correction 2)
   const lost = new Set(losses.map((l) => l.target));
   const also = s ? [...new Set([...s.report.changed.elements, ...s.report.changed.scenes.filter((id) => JSON.stringify(before.frames.find((f) => f.id === id)) !== JSON.stringify(s.preview.frames.find((f) => f.id === id)))].filter((id) => !lost.has(id)).map((id) => name(before, edit.scenes, id, s.plan.base.story)))] : [];
@@ -81,7 +81,8 @@ export function EditBanner({ edit, before, narrow }: { edit: StudioEdit; before:
       {stage === 'applying' ? <span className="v2-studio-tag is-applying">Applying</span>
         : done ? <span className={`v2-studio-tag ${busy.kind === 'done' && !edit.saved ? 'is-unsaved' : 'is-saved'}`}>{busy.kind === 'done' && !edit.saved ? 'Not saved' : busy.kind === 'undone' ? 'Undone' : 'Applied · saved'}</span>
         : <span className="v2-studio-tag">Preview</span>}
-      {s && <span className="v2-studio-what"><b>{s.plan.summary}</b><small>{scopeText} · {n} {n === 1 ? 'change' : 'changes'}{k ? ` · ${LOSS_TEXT.count(k)}` : ''}{stage !== 'applying' && <b className="v2-studio-unsaved"> · {EDIT_TEXT.notApplied}</b>}</small></span>}
+      {s && <span className="v2-studio-what"><b>{s.plan.summary}</b><small>{scopeText} · {n} {n === 1 ? 'change' : 'changes'}{k ? ` · ${LOSS_TEXT.count(k)}` : ''}{stage !== 'applying' && <b className="v2-studio-unsaved"> · {EDIT_TEXT.notApplied}</b>}</small>
+        {holdNotes(s).map((t) => <small key={t} role="note">{t}</small>)}</span>}
       {done && busy.kind === 'done' && <span className="v2-studio-what"><b>{busy.summary}</b></span>}
       {s && stage !== 'applying' && <>
         <div className="v2-studio-seg" role="group" aria-label="Compare">
@@ -104,14 +105,14 @@ export function EditBanner({ edit, before, narrow }: { edit: StudioEdit; before:
     {s && stale && <p className="v2-studio-stale" role="status"><b>The canvas changed since this preview.</b> {EDIT_TEXT.stale.replace('The canvas changed since this preview. ', '')}</p>}
     {s && losses.length > 0 && stage !== 'applying' && <div className="v2-studio-losses">
       <details open={!narrow}>
-        <summary>⚠ {LOSS_TEXT.head(k)} <span className="v2-studio-toggle">Details</span></summary>
+        <summary>{k ? `⚠ ${LOSS_TEXT.head(k)}` : LOSS_TEXT.words} <span className="v2-studio-toggle">Details</span></summary>
         <table>
-          <thead><tr><th scope="col">Object</th><th scope="col">Property</th><th scope="col">Yours → New</th></tr></thead>
-          <tbody>{rows.map((l, i) => <tr key={i}><td>{name(before, edit.scenes, l.target, s.plan.base.story)}</td><td>{prop(l)}</td><td>{fmt(l, l.old)} → {l.proposed === undefined && (l.kind === 'retiredScene' || l.kind === 'retiredElement') ? 'removed' : fmt(l, l.proposed)}</td></tr>)}</tbody>
+          <thead><tr><th scope="col">Object</th><th scope="col">Property</th><th scope="col">{k ? 'Yours → New' : 'Now → New'}</th></tr></thead>
+          <tbody>{rows.map((l, i) => <tr key={i}><td>{name(before, edit.scenes, l.target, s.plan.base.story)}</td><td>{lossLabel(l)}</td><td>{fmt(l, l.old)} → {l.proposed === undefined && (l.kind === 'retiredScene' || l.kind === 'retiredElement') ? 'removed' : fmt(l, l.proposed)}</td></tr>)}</tbody>
         </table>
       </details>
       {also.length > 0 && <p className="v2-studio-also">Also changes: {also.slice(0, 4).join(', ')}{also.length > 4 ? ` and ${also.length - 4} more` : ''}.</p>}
-      {!stale && <label className="v2-studio-confirm"><input type="checkbox" checked={edit.confirmed === s.lossDigest} onChange={(event) => edit.setConfirmed(event.target.checked ? s.lossDigest : undefined)} />
+      {!stale && k > 0 && <label className="v2-studio-confirm"><input type="checkbox" checked={edit.confirmed === s.lossDigest} onChange={(event) => edit.setConfirmed(event.target.checked ? s.lossDigest : undefined)} />
         {LOSS_TEXT.confirm(k)}</label>}
     </div>}
   </div>;

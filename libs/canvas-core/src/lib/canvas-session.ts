@@ -8,7 +8,7 @@ import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesso
 import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, SURFACE_KEYS, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
 import { RESET_KEYS, sceneOf, type Base as EditBase, type EditPlan } from "./edit-plan";
 import { scopeGuard, type Authorised } from "./guard";
-import { applyOps, type OpsReport } from "./ops";
+import { applyOps, mustConfirm, type OpsReport } from "./ops";
 import { detachEnds, fromShot, move, type El } from "./elements";
 import { History } from "./history";
 import { loadMemory, recallIcon, rememberIcon } from "./memory";
@@ -583,7 +583,7 @@ export class CanvasSession extends Session {
     const s = this.stagedEdit, h = this.editHost;
     if (!s || !h || this.applying) return { ok: false, reason: "NOTHING_STAGED" };
     if (this.isStale(s)) { s.stale = true; return { ok: false, reason: "STALE" }; }
-    if (s.staged.report.losses.length && confirm !== s.staged.lossDigest) return { ok: false, reason: "CONFIRMATION_REQUIRED" };
+    if (mustConfirm(s.staged.report.losses) && confirm !== s.staged.lossDigest) return { ok: false, reason: "CONFIRMATION_REQUIRED" };
     const r = await this.settledFor(SETTLE_MS, s);
     if (this.stagedEdit !== s) return { ok: false, reason: "NOTHING_STAGED" }; // cancelled meanwhile
     if (r.ok === false) return { ok: false, reason: "NOT_SETTLED" };

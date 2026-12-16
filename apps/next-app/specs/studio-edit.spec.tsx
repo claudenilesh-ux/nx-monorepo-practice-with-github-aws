@@ -10,7 +10,7 @@ import { BoardApiError, type DocumentSave } from '../src/app/ui-v2/board-api';
 import type { LoadedCanvas } from '../src/app/ui-v2/canvas-api';
 import { CanvasStore } from '../src/app/ui-v2/canvas-sync';
 import CreatorStudio from '../src/app/ui-v2/creator-studio';
-import { changeCount, EDIT_TEXT, type PlanEdit } from '../src/app/ui-v2/studio-edit';
+import { changeCount, holdNotes, EDIT_TEXT, type PlanEdit } from '../src/app/ui-v2/studio-edit';
 
 // C3.5 (03-c3-structured-ai-editing.spec.md rev 3 §5 C3.5, UI-19 V01 r2): the Studio's AI edit command, preview banner,
 // loss confirmation and scene menu on the real CanvasSession, CanvasStore and DocumentSync with a fake server. The
@@ -299,5 +299,20 @@ describe('C3.5 changeCount', () => {
     const st = await session.stageOps(plan, { projectId: 'p1', story: 'cr', scope: plan.scope, ops: ['setStyle'] });
     if (st.ok === false) throw new Error(st.reason);
     expect(changeCount(s, st.staged)).toBe(1);
+  });
+});
+
+describe('self-test: a duration shorter than the scene plays', () => {
+  it('stays a plan (a floor), and the preview says the scene keeps its length', async () => {
+    const view = await open();
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Storyboard' })); });
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Scene 02 actions' })); });
+    await act(async () => { fireEvent.change(view.getByLabelText(/Duration/), { target: { value: '1' } }); });
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Set' })); });
+    await settle();
+    const st = session.staged;
+    if (!st) throw new Error('not staged');
+    expect(holdNotes(st)).toHaveLength(1);
+    expect(view.getByRole('note').textContent).toMatch(/^Scene 02 needs [\d.]+ s to play, so it stays [\d.]+ s\. A duration can only hold a scene longer\.$/);
   });
 });

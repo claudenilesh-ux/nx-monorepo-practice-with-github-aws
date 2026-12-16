@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  parseEditPlan, sceneOf, scopeSummary,
+  colourName, parseEditPlan, sceneOf, scenesOf, scopeSummary,
   type AnyCanvasDocument, type Authorised, type CanvasDocument2, type CanvasSession, type EditBase, type EditPlan, type EditRequest, type Loss, type Op, type Scope, type SceneInfo, type Staged,
 } from '@nx-learning/canvas-core';
 
@@ -65,6 +65,7 @@ const REFUSAL: Record<string, Line> = {
 export const LOSS_TEXT = {
   head: (k: number) => (k === 1 ? 'This replaces one of your own changes' : `This replaces ${k} of your own changes`),
   confirm: (k: number) => (k === 1 ? 'I understand my change above will be replaced. Undo brings it back.' : `I understand my ${k} changes above will be replaced. Undo brings them back.`),
+  words: 'The words this changes',
   count: (k: number) => (k === 1 ? '1 replaces your own change' : `${k} replace your own changes`),
 };
 export const lineFor = (code: string, message?: string): Line => { const l = REFUSAL[code] ?? ['The edit was not made.', 'Nothing was changed.']; return [l[0], message || l[1]]; };
@@ -94,6 +95,21 @@ export function scopeOf(doc: CanvasDocument2, key: string, choice: ScopeChoice, 
  * one), one per scene property, one per narration or story-theme op; a structural plan counts its ops (moving the
  * other scenes along is not a change of theirs). Bookkeeping (`made`, redraw seeds, `edited`) is never counted.
  */
+/** What a preview changes less than its words suggest, said in the banner: a duration is a floor (C3 contract), so one
+ * shorter than the scene's drawing changes nothing; a new background shows only softly under a scene's colour wash. */
+export function holdNotes(s: Staged): string[] {
+  const scenes = scenesOf(s.preview, s.plan.base.story), secs = (x: number) => `${Math.round(x * 10) / 10} s`;
+  return s.plan.ops.flatMap((o) => {
+    if (o.op === 'setSceneSurface' && o.surface.paper && !o.surface.wash) {
+      const x = scenes.find((y) => y.id === o.scene);
+      return x?.frame.wash ? [`Scene ${two(x.index)} has a colour wash over its background, so the new colour shows softly. To change that too, ask to "make the wash ${colourName(o.surface.paper)}".`] : [];
+    }
+    const x = o.op === 'setDuration' && o.durationMs !== null ? scenes.find((y) => y.id === o.scene) : undefined;
+    return x && o.op === 'setDuration' && o.durationMs !== null && x.effective * 1000 > o.durationMs + 1
+      ? [`Scene ${two(x.index)} needs ${secs(x.effective)} to play, so it stays ${secs(x.effective)}. A duration can only hold a scene longer.`] : [];
+  });
+}
+
 export function changeCount(before: AnyCanvasDocument, s: Staged): number {
   const ops = s.plan.ops;
   if (ops.some((o) => ['insertScene', 'removeScene', 'moveScene'].includes(o.op))) return ops.length;
@@ -230,5 +246,8 @@ export const objectName = (doc: AnyCanvasDocument, scenes: SceneInfo[], id: stri
   return id === key ? 'Whole story' : id;
 };
 export const lossProperty = (l: Loss) => l.property ?? ({ duration: 'durationMs', retiredScene: 'scene', retiredElement: 'object', text: 'text' } as Record<string, string>)[l.kind] ?? l.kind;
+const PROPERTY_LABEL: Record<string, string> = { durationMs: 'duration', stroke: 'colour', fill: 'fill', width: 'line width', dash: 'line style', rough: 'sketchiness', round: 'corners', opacity: 'opacity', size: 'text size', font: 'font', bold: 'bold', paper: 'background', glow: 'glow', wash: 'wash', theme: 'look' };
+/** The changed property in words, for the loss list (lossProperty stays the key). */
+export const lossLabel = (l: Loss) => PROPERTY_LABEL[lossProperty(l)] ?? lossProperty(l);
 /** The hook's state, for a panel drawn apart from the component that holds it. */
 export type StudioEditState<I extends Focusable = Focusable> = ReturnType<typeof useStudioEdit<I>>;

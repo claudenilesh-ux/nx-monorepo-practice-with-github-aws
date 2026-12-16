@@ -202,7 +202,7 @@ test("C3.1 scopeSummary: role is exact on SAMPLES.creative", () => {
   const roles = (n: number, o: string) => (sum(D, B, { scenes: [S[n]] }).elements ?? []).filter((e) => e.owner === o).map((e) => `${e.role}:${e.text ?? e.type}`);
   eq(roles(1, "carry"), ["kicker:HOW IT WORKS", "head:Bees", "head:carry", "head:pollen", "panel:rect", "widget:anim"]);
   eq(roles(2, "crops"), ["kicker:WHY IT MATTERS", "head:A", "head:third", "head:of", "head:our", "head:food", "panel:rect", "widget:anim"]);
-  eq(roles(0, "hook"), ["kicker:DID YOU KNOW", "head:Millions", "head:of", "head:flowers", "head:a", "head:day", "other:2,000,000", "other:FLOWERS PER COLONY"]);
+  eq(roles(0, "hook"), ["kicker:DID YOU KNOW", "head:Millions", "head:of", "head:flowers", "head:a", "head:day", "widget:2,000,000", "widget:FLOWERS PER COLONY"]); // a number widget's figure and caption are its widget (self-test, 2026-12-16)
   eq(roles(4, "footer"), ["footer:Protect the bees, protect your plate."]);
   assert.ok(!(SUM.elements ?? []).some((e) => e.role === "other" && e.type !== "text"), "whole story: only elements a plan can name by role, and texts");
   eq(SUM.scenes.map((s) => [s.n, s.title]), [[1, "Millions of flowers a day"], [2, "Bees carry pollen"], [3, "A third of our food"], [4, "Numbers keep falling"], [5, "Plant a bee garden"]]);

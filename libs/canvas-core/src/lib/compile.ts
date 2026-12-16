@@ -32,7 +32,7 @@ export type SceneMap = (string | null)[];
 export type ScenePlan = { scenes: SceneMap; scope?: string[]; named?: string[]; replace?: true };
 // format-2 compile options: the frames the pages continue (ids, requested durations, scene themes, user surfaces)
 export type SceneSpec = { frames?: Keep[] };
-type Keep = Pick<Frame, "id"> & Partial<Pick<Frame, "durationMs" | "theme" | "edited" | "paper" | "glow" | "wash">>;
+type Keep = Pick<Frame, "id"> & Partial<Pick<Frame, "title" | "durationMs" | "theme" | "edited" | "paper" | "glow" | "wash">>;
 
 type Part = { tmp: string; el: El; owner: string; pic: boolean; furn?: true }; // furn: the page's own furniture (never an item named page<n>)
 type Built = { parts: Part[]; intro: string[]; steps: { say: string; show: string[] }[]; items: Item[]; frames: Frame[]; dropped: number };
@@ -123,6 +123,7 @@ function asScenes(src: LessonSource, origin: { x: number; y: number }, b: Built,
   keep.forEach((k, p) => {
     if (!k) return;
     const f = frames[p];
+    if (k.title !== undefined) f.title = k.title; // a kept scene keeps its stored name: no edit kind changes it (guard.ts), and an older compile may have named it differently
     if (k.durationMs !== undefined) f.durationMs = k.durationMs;
     if (k.theme) f.theme = k.theme;
     if (k.edited) { for (const c of k.edited) f[c] = k[c]; f.edited = k.edited; } // the user's surface wins over every rule

@@ -7,9 +7,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { Canvas, ClipOp, PaintStyle, Picture, Skia, type SkCanvas } from "@shopify/react-native-skia";
-import { APPEAR, FILLS, STROKES, drawEl, drawFlow, enterSeconds, filmOf, lookAt, pick, sceneIndexAt, scenesOf, storiesOf,
+import { APPEAR, FILLS, STROKES, drawEl, drawFlow, enterSeconds, filmOf, lookAt, mustConfirm, pick, sceneIndexAt, scenesOf, storiesOf,
   type AnyCanvasDocument, type CanvasSession, type El, type Film, type Loss, type Op, type SceneInfo, type Scope } from "@nx-learning/canvas-core";
-import { EDIT_TEXT, LOSS_TEXT, changeCount, lossProperty, objectName, two, useStudioEdit, type PlanEdit, type ScopeChoice, type StudioEditState } from "@nx-learning/canvas-react";
+import { EDIT_TEXT, LOSS_TEXT, changeCount, holdNotes, lossLabel, lossProperty, objectName, two, useStudioEdit, type PlanEdit, type ScopeChoice, type StudioEditState } from "@nx-learning/canvas-react";
 import type { BoardState } from "@nx-learning/canvas-sync";
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
 import { C, themed } from "./theme.ts";
@@ -195,7 +195,7 @@ function Actions({ edit }: { edit: StudioEditState<TextInputInstance> }) {
   const insets = useSafeAreaInsets();
   const st = edit.staged, stale = edit.stage === "stale";
   if (!st || edit.stage === "applying") return null;
-  const needsTick = st.report.losses.length > 0 && edit.confirmed !== st.lossDigest;
+  const needsTick = mustConfirm(st.report.losses) && edit.confirmed !== st.lossDigest;
   return <View style={[s.actions, { paddingBottom: Math.max(insets.bottom, 12) }]}>
     <Text style={[s.muted, { flex: 1 }]} numberOfLines={2}>{stale ? "The canvas changed: revalidate first." : needsTick ? "Tick the confirmation above to apply." : "Not applied yet."}</Text>
     <Tap label="Cancel the preview" style={s.btn} onPress={edit.cancel}><Text style={s.btnText}>Cancel</Text></Tap>
@@ -254,7 +254,7 @@ function Banner({ edit, before }: { edit: StudioEditState<TextInputInstance>; be
   if (!st && !done && stage !== "applying") return null;
   const n = st ? changeCount(before, st) : 0, losses = st?.report.losses ?? [];
   const ownerOf = (id: string) => { const e = before.elements.find((x) => x.id === id); return e?.of ? `${e.of[0]}:${e.of[1]}` : id; };
-  const rows = [...new Map(losses.map((l) => [`${ownerOf(l.target)}|${lossProperty(l)}|${JSON.stringify(l.old)}|${JSON.stringify(l.proposed)}`, l])).values()], k = rows.length;
+  const rows = [...new Map(losses.map((l) => [`${ownerOf(l.target)}|${lossProperty(l)}|${JSON.stringify(l.old)}|${JSON.stringify(l.proposed)}`, l])).values()], k = rows.filter((l) => l.kind !== "text").length; // §4.5: only a member's own change asks to confirm
   const where = (ids: string[], cap: boolean) => ids.map((id) => { const x = edit.scenes.find((y) => y.id === id); return x ? `${cap ? "Scene" : "scene"} ${two(x.index)}` : cap ? "Scene" : "scene"; }).join(", ");
   const scopeText = st ? ("story" in st.authorised.scope ? "Whole story" : st.authorised.scope.elements ? `Selection (${where(st.authorised.scope.scenes, false)})` : where(st.authorised.scope.scenes, true)) : "";
   const stale = stage === "stale";
@@ -266,7 +266,8 @@ function Banner({ edit, before }: { edit: StudioEditState<TextInputInstance>; be
       {st && stage !== "applying" && <Text style={[s.muted, { color: C.accent, fontWeight: "600" }]}>{EDIT_TEXT.notApplied}</Text>}
     </View>
     {st && <><Text style={s.name}>{st.plan.summary}</Text>
-      <Text style={s.muted}>{scopeText} · {n} {n === 1 ? "change" : "changes"}{k ? ` · ${LOSS_TEXT.count(k)}` : ""}</Text></>}
+      <Text style={s.muted}>{scopeText} · {n} {n === 1 ? "change" : "changes"}{k ? ` · ${LOSS_TEXT.count(k)}` : ""}</Text>
+      {holdNotes(st).map((t) => <Text key={t} style={[s.muted, { color: C.text }]} accessibilityRole="alert">{t}</Text>)}</>}
     {busy.kind === "done" && <Text style={s.name}>{busy.summary}</Text>}
     {st && stage !== "applying" && <View style={s.seg} accessibilityRole="radiogroup" accessibilityLabel="Compare">
       {(["before", "after"] as const).map((v) => <Tap key={v} label={v === "before" ? "Before" : "After"} selected={edit.view === v} style={[s.segBtn, edit.view === v && s.segOn]} onPress={() => edit.setView(v)}>
@@ -279,16 +280,16 @@ function Banner({ edit, before }: { edit: StudioEditState<TextInputInstance>; be
     {busy.kind === "undone" && <Text style={s.muted}>{EDIT_TEXT.undone}</Text>}
     {st && stale && <Text style={s.muted}><Text style={{ fontWeight: "700", color: C.text }}>The canvas changed since this preview. </Text>{EDIT_TEXT.stale.replace("The canvas changed since this preview. ", "")}</Text>}
     {st && losses.length > 0 && stage !== "applying" && <View style={s.losses}>
-      <Text style={[s.name, { color: C.sun }]}>⚠ {LOSS_TEXT.head(k)}</Text>
+      <Text style={[s.name, k > 0 && { color: C.sun }]}>{k ? `⚠ ${LOSS_TEXT.head(k)}` : LOSS_TEXT.words}</Text>
       {rows.map((l, i) => <View key={i} style={s.lossRow}>
-        <Text style={s.lossCell} numberOfLines={2}>{objectName(before, edit.scenes, l.target, st.plan.base.story)} <Text style={{ color: C.muted }}>· {lossProperty(l)}</Text></Text>
+        <Text style={s.lossCell} numberOfLines={2}>{objectName(before, edit.scenes, l.target, st.plan.base.story)} <Text style={{ color: C.muted }}>· {lossLabel(l)}</Text></Text>
         <View style={[s.row, { alignItems: "center", gap: 4, flexWrap: "wrap" }]}>
-          <Text style={[s.lossCell, { color: C.muted }]}>Yours</Text>
+          <Text style={[s.lossCell, { color: C.muted }]}>{l.kind === "text" ? "Now" : "Yours"}</Text>
           {typeof l.old === "string" && COLOUR.test(l.old) && <View style={[s.mini, { backgroundColor: l.old }]} />}<Text style={s.lossCell} numberOfLines={1}>{shown(l, l.old)} →</Text>
           {typeof l.proposed === "string" && COLOUR.test(l.proposed) && <View style={[s.mini, { backgroundColor: l.proposed }]} />}<Text style={[s.lossCell, { fontWeight: "600" }]} numberOfLines={1}>{l.proposed === undefined && (l.kind === "retiredScene" || l.kind === "retiredElement") ? "removed" : shown(l, l.proposed)}</Text>
         </View>
       </View>)}
-      {!stale && <Tap label="Confirm the replaced changes" selected={edit.confirmed === st.lossDigest} style={s.confirm} onPress={() => edit.setConfirmed(edit.confirmed === st.lossDigest ? undefined : st.lossDigest)}>
+      {!stale && k > 0 && <Tap label="Confirm the replaced changes" selected={edit.confirmed === st.lossDigest} style={s.confirm} onPress={() => edit.setConfirmed(edit.confirmed === st.lossDigest ? undefined : st.lossDigest)}>
         <Text style={[s.muted, { flex: 1, color: C.text }]}>{LOSS_TEXT.confirm(k)}</Text>
         <Toggle on={edit.confirmed === st.lossDigest} />
       </Tap>}

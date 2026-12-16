@@ -5,7 +5,7 @@
 // which objects. Structural ops (§4.4 S4-S7, C3.2b) may add, retire or reorder whole scenes of a whole-story scope;
 // every kept frame and element may then only move along `x` with its frame (the footer with the last frame).
 import { PAGE_GAP_X } from "./compile";
-import { canonical, STYLE_KEYS, type CanvasDocument2, type CanvasElement, type Frame, type Lesson } from "./document";
+import { canonical, SCENE_OWNER, STYLE_KEYS, type CanvasDocument2, type CanvasElement, type Frame, type Lesson } from "./document";
 import { sceneOf, TEXT_FIELDS, type OpKind, type Scope } from "./edit-plan";
 
 export type Authorised = { projectId: string; story: string; scope: Scope; ops: OpKind[] }; // captured by the Studio at submit, before any plan exists
@@ -61,7 +61,23 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
 
   // the story entry: key, header, pictures, intro and look stay; the theme only by a whole-story theme op
   const themeOk = story && has("setStoryTheme");
+  // setText on words the header draws: a board's page title or subtitle (every page in the scope: the header is drawn on
+  // each), or a card the header adds (its own scenes in the scope); nothing else of the header changes. A selection never
+  const h0 = (l0.header ?? null) as Rec | null, h1 = (l1.header ?? null) as Rec | null, b0 = h0?.board as Rec | undefined, b1 = h1?.board as Rec | undefined;
+  const boardText = !same(b0, b1);
+  const headerOk = (() => {
+    if (!has("setText") || picked || !h0 || !h1) return false;
+    const a0 = (Array.isArray(h0.add) ? h0.add : []) as Rec[], a1 = (Array.isArray(h1.add) ? h1.add : []) as Rec[];
+    if (a0.length !== a1.length) return false;
+    const strip = (i: Rec) => { const o = { ...i }; for (const f of TEXT_FIELDS[String(i.type)] ?? []) delete o[f]; return o; };
+    const drawnIn = (id: string) => before.elements.filter((e) => e.of?.[0] === key && e.of[1] === id).map((e) => sceneOf(e, f0) ?? "?");
+    for (const [n, i] of a0.entries()) if (!same(i, a1[n]) && (i.type !== "box" || !same(strip(i), strip(a1[n])) || drawnIn(String(i.id)).some((x) => !scenes.has(x)))) return false;
+    if (boardText && (!b0 || !b1 || !f0.every((f) => scenes.has(f.id)))) return false;
+    return same({ ...h0, add: 0, board: b0 && { ...b0, title: 0, subtitle: 0 } }, { ...h1, add: 0, board: b1 && { ...b1, title: 0, subtitle: 0 } });
+  })();
   for (const k of diff(l0, l1)) {
+    if (k === "header" && headerOk) continue;
+    if (k === "intro" && ((headerOk && !same(l0.header, l1.header)) || themeOk)) continue; // the header redrawn: its words issue new ids (checked as elements below)
     if (k === "theme" && themeOk) continue;
     if (k === "next" && (meaning || structural) && l1.next >= l0.next) continue; // new ids come only from the counter
     if ((k === "items" && (has("setText") || structural)) || (k === "steps" && (meaning || structural))) continue; // checked below
@@ -91,7 +107,7 @@ export function scopeGuard(before: CanvasDocument2, after: CanvasDocument2, a: A
   // the owners a meaning op recompiles: a theme op redraws its scenes; setText only the owners whose text changed (an item,
   // or the footer, whose text is its rows); setNarration redraws no element
   const themed = has("setSceneTheme") || has("setStoryTheme"), rowsOf = (d: CanvasDocument2) => d.elements.filter((e) => e.of?.[0] === key && e.of[1] === "footer" && e.type === "text").map((e) => e.text ?? "").join(" ").replace(/\s+/g, " ").trim();
-  const texted = new Set(has("setText") ? [...l0.items.filter((it) => { const n = l1.items.find((x) => ownerOf(x) === ownerOf(it)); return n && !same(it, n); }).map(ownerOf), ...(rowsOf(before) !== rowsOf(after) ? ["footer"] : [])] : []);
+  const texted = new Set(has("setText") ? [...l0.items.filter((it) => { const n = l1.items.find((x) => ownerOf(x) === ownerOf(it)); return n && !same(it, n); }).map(ownerOf), ...(rowsOf(before) !== rowsOf(after) ? ["footer"] : []), ...(headerOk && boardText ? f0.map((f) => `${SCENE_OWNER}${f.id}`) : [])] : []);
   const recompiled = (e: CanvasElement) => !!e.of && (themed || texted.has(e.of[1])); // a member's own drawing is never redrawn
   if (!same(l0.steps, l1.steps)) {
     if (!structural && l0.steps.length !== l1.steps.length) return fail(`lessons[${key}].steps`);

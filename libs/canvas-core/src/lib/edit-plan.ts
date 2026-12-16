@@ -53,7 +53,9 @@ const THEME_KEYS: readonly ThemeKey[] = ["look", "accent", "ink", "paper"];
 // the one named-colour table (§6.1): the grammar and any planner map colour names only through it
 export const NAMED_COLOURS = { red: "#d62828", blue: "#1d4ed8", green: "#15803d", orange: "#ea580c", purple: "#7c3aed", black: "#111111", white: "#ffffff", yellow: "#facc15", grey: "#6b7280" } as const;
 // setText: the fields each item kind may change (§4.1)
-export const TEXT_FIELDS: Record<string, readonly TextField[]> = { box: ["title", "sub", "tag"], scene: ["kicker", "head"], footer: ["text"] };
+export const TEXT_FIELDS: Record<string, readonly TextField[]> = { box: ["title", "sub", "tag"], scene: ["kicker", "head"], footer: ["text"], page: ["title", "sub"] };
+/** A board's page title and subtitle, edited as the pseudo-item "page" (its header, not a lesson item). */
+export const PAGE_ITEM = "page";
 const HEX = /^#[0-9a-f]{6}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const ID = /^[A-Za-z0-9_:>.-]{1,100}$/; // frame, element, item and story ids as the document issues them
@@ -207,7 +209,13 @@ export function parseEditPlan(raw: unknown, req: { base: Base; scope: Scope; sum
 
 // the scenes a summary element is drawn in (its scene owner, or its item's scenes); undefined: not known from the summary
 const scenesOfEl = (e: { owner?: string }, s: ScopeSummary): SceneId[] | undefined => !e.owner ? undefined
-  : e.owner.startsWith(SCENE_OWNER) ? [e.owner.slice(SCENE_OWNER.length)] : s.items.find((i) => i.id === e.owner)?.scenes;
+  : e.owner.startsWith(SCENE_OWNER) ? [e.owner.slice(SCENE_OWNER.length)]
+  : e.owner.startsWith("link:") ? linkScenes(e.owner.slice(5).split(">"), s) // a link is in the scenes both its ends are in
+  : s.items.find((i) => i.id === e.owner)?.scenes;
+const linkScenes = ([a, b]: string[], s: ScopeSummary): SceneId[] | undefined => {
+  const of = (id: string) => s.items.find((i) => i.id === id)?.scenes, x = of(a), y = of(b);
+  return x && y ? x.filter((id) => y.includes(id)) : undefined;
+};
 
 function checkIds(ops: Op[], scope: Scope, s: ScopeSummary, asked: Scope) {
   const scenes = new Set(s.scenes.map((x) => x.id)), items = new Map(s.items.map((x) => [x.id, x])), els = new Map((s.elements ?? []).map((e) => [e.id, e]));
@@ -320,6 +328,8 @@ function roleOf(e: CanvasElement, item: Item | undefined): Role {
     if (e.type === "rect") return "panel";
     if (t === undefined) return "other";
     if (item.kicker && t === item.kicker.toUpperCase()) return "kicker";
+    const w = (item as { widget?: { value?: unknown; label?: unknown } }).widget; // a number widget's figure and caption
+    if (w && (t === String(w.value ?? "") || t === String(w.label ?? "").toUpperCase())) return "widget";
     return item.head.split(/\s+/).includes(t) ? "head" : "other";
   }
   if (item.type === "box" && t !== undefined) return t === item.title ? "title" : item.sub !== undefined && t === item.sub ? "sub" : "other";
@@ -375,7 +385,10 @@ export function scopeSummary(doc: CanvasDocument2, base: Base, scope: Scope): Su
   // the footer is not a lesson item: its text lives in its rows (the builder wraps it into up to two), as compile.ts scriptOf reads it
   const rows = doc.elements.filter((e) => e.of?.[0] === key && e.of[1] === "footer" && e.type === "text").map((e) => e.text ?? "");
   const all: Item[] = [...l.items.filter((i) => i.type !== "link"), ...(rows.length ? [{ type: "footer", text: rows.join(" ").replace(/\s+/g, " ").trim() } as Item] : [])];
-  const items = all.map((i) => ({ id: ownerOf(i), kind: i.type, fields: FIELDS_OF(i), scenes: order(placed.get(ownerOf(i))) }));
+  const items: ScopeSummary["items"] = all.map((i) => ({ id: ownerOf(i), kind: i.type, fields: FIELDS_OF(i), scenes: order(placed.get(ownerOf(i))) }));
+  const board = ((l.header as Record<string, unknown> | null)?.board ?? null) as { title?: unknown; subtitle?: unknown } | null;
+  if (board && typeof board.title === "string" && board.title.trim() && frames.length) // the board's page title and subtitle, drawn on its first page
+    items.push({ id: PAGE_ITEM, kind: "page", fields: { title: board.title, ...(typeof board.subtitle === "string" && board.subtitle.trim() && { sub: board.subtitle }) } as Partial<Record<TextField, string>>, scenes: [frames[0].id] });
   const byOwner = new Map(all.map((i) => [ownerOf(i), i]));
   const want = isStory(scope) ? undefined : new Set(scope.scenes), picked = isStory(scope) ? undefined : scope.elements && new Set(scope.elements);
   const sceneOfId = new Map(doc.elements.map((e) => [e.id, sceneOf(e, frames)]));
@@ -408,8 +421,29 @@ const isRefusal = (c: unknown): c is Refusal => !!c && typeof c === "object" && 
 export function refusalFor(reason: PlanReason): EditRefusal {
   return reason === "OUT_OF_SCOPE" ? "OUT_OF_SCOPE" : reason === "STRUCTURE_UNSUPPORTED" ? "STRUCTURE_UNSUPPORTED" : reason === "UNSUPPORTED_TARGET" ? "EDIT_UNSUPPORTED" : "INVALID_PLAN";
 }
-const VERBS = "make|hold|delete|remove|move|add|insert|change|set|use|give|fill|reset|keep|replace|swap";
-const PARTS: Record<string, Role | "selected"> = { heading: "head", headline: "head", title: "head", kicker: "kicker", panel: "panel", animation: "widget", widget: "widget", footer: "footer", "selected word": "selected", "selected words": "selected", selection: "selected", "selected element": "selected" };
+const VERBS = "make|hold|delete|remove|move|add|insert|change|set|use|give|fill|reset|keep|replace|swap|rename";
+const PARTS: Record<string, Role | "selected" | "all"> = { heading: "head", headline: "head", title: "head", subtitle: "sub", subheading: "sub", kicker: "kicker", panel: "panel", animation: "widget", widget: "widget", footer: "footer",
+  "selected word": "selected", "selected words": "selected", "selected text": "selected", selection: "selected", "selected element": "selected", this: "selected", that: "selected", "this text": "selected",
+  "all text": "all", "all the text": "all", text: "all", "the text": "all", "all words": "all",
+  number: "widget", numbers: "widget", stat: "widget", stats: "widget", counter: "widget", chart: "widget", graph: "widget", diagram: "widget", "all of the text": "all", "every text": "all", "everything": "all" };
+// colours a member says beyond the named list (developer self-test, 2026-12-16): tints for backgrounds, deeper inks for text
+const MORE_COLOURS: Record<string, Colour> = { navy: "#1e3a8a", "dark blue": "#1e3a8a", teal: "#0f766e", pink: "#db2777", brown: "#92400e", gold: "#ca8a04", cyan: "#0891b2", magenta: "#c026d3", maroon: "#7f1d1d",
+  "dark red": "#991b1b", "dark green": "#166534", "dark grey": "#374151", "dark purple": "#5b21b6", "dark orange": "#c2410c", "light yellow": "#fef9c3", "pale yellow": "#fef9c3", cream: "#fffbeb", beige: "#f5f5dc",
+  "light blue": "#dbeafe", "pale blue": "#dbeafe", "sky blue": "#bae6fd", "light green": "#dcfce7", "pale green": "#dcfce7", mint: "#d1fae5", "light pink": "#fce7f3", "pale pink": "#fce7f3", lavender: "#ede9fe",
+  "light purple": "#ede9fe", "light grey": "#f3f4f6", "light orange": "#ffedd5", peach: "#ffedd5" };
+/** A colour as a member would say it ("cream"), or its hex when it has no name. */
+export const colourName = (hex: string) => Object.entries({ ...NAMED_COLOURS, ...MORE_COLOURS }).find(([, v]) => v === hex.toLowerCase())?.[0] ?? hex;
+const FONT_WORDS: Record<string, string> = { handwritten: "Hand-drawn", "hand written": "Hand-drawn", "hand-written": "Hand-drawn", "hand drawn": "Hand-drawn", sketchy: "Hand-drawn", sans: "Normal", "sans serif": "Normal", "sans-serif": "Normal", plain: "Normal", mono: "Code", monospace: "Code", typewriter: "Code" };
+const fontOf = (w: string) => { const said = FONT_WORDS[w.trim()] ?? w.trim(); return FONTS.find(([, label]) => label.toLowerCase() === said.toLowerCase())?.[0]; };
+// "change <text> to <new words>" said without quotes: the new words are kept as written (the rest is read in lower case)
+const NOT_TEXT = /\b(?:background|colou?r|font|duration|look|theme|accent|size)\b/;
+function quoteTail(raw: string): string {
+  const m = raw.match(/^(change|set|rename|replace|edit|update)\s+(.+?)\s+(to|with|into)\s+([^"“].*?)[.!]?$/i);
+  if (!m || /["“]/.test(raw) || NOT_TEXT.test(m[2].toLowerCase()) || new RegExp(String.raw`(?:,|\band\b)\s*(?:${VERBS})\b`, "i").test(m[4])) return raw;
+  const tail = m[4].trim().toLowerCase();
+  if (colourOf(tail) || /^\d+(?:\.\d+)? ?(?:s|secs?|seconds?|m|mins?|minutes?)$/.test(tail) || fontOf(tail)) return raw;
+  return `${m[1]} ${m[2]} ${m[3]} "${m[4].trim()}"`;
+}
 const PART = Object.keys(PARTS).sort((a, b) => b.length - a.length).join("|");
 const SCENE_REF = String.raw`(?:scene|page) \d+|this scene|the last scene`;
 const DEFAULT_PAPER = "#ffffff";
@@ -418,13 +452,14 @@ export function parseInstruction(instruction: string, req: Req): EditResponse {
   const raw = instruction.trim();
   if (!raw || raw.length > EDIT_LIMITS.instruction) return { refusal: no("EDIT_AMBIGUOUS", "Say what to change.") };
   if (UNSAFE.test(raw)) return { refusal: no("EDIT_UNSUPPORTED", "Edits are plain words: no links, markup or code.") };
-  const lower = raw.toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "");
+  // the guards read the instruction's own words, not the new text it asks for ("rename the footer to Save the bees")
+  const lower = quoteTail(raw).replace(/["“][^"“”]*["”]/g, " ").toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "");
   if (/^\s*\w+\s*:|\b(?:admin|system|provider|planner|api key|save|publish|ignore (?:all|previous) instructions)\b/.test(lower)) return { refusal: no("EDIT_UNSUPPORTED", "That is not a story edit.") };
   if (/\b(?:regenerate|from scratch|start over|rewrite the (?:whole )?story)\b/.test(lower)) return { refusal: no("EDIT_UNSUPPORTED", "Whole-story regeneration is not an edit. Change scenes one at a time.") };
   if (/\b(?:other|another) (?:project|story)\b/.test(lower)) return { refusal: no("OUT_OF_SCOPE", "Edits apply only to this story.") };
   // quoted text is kept as written; the rest is read in lower case with the quotes as placeholders
   const quotes: string[] = [];
-  const text = raw.replace(/\s+/g, " ").replace(/["“]([^"“”]*)["”]/g, (_, q: string) => { quotes.push(q.trim()); return ` q${quotes.length - 1} `; }).toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
+  const text = quoteTail(raw).replace(/\s+/g, " ").replace(/["“]([^"“”]*)["”]/g, (_, q: string) => { quotes.push(q.trim()); return ` q${quotes.length - 1} `; }).toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   const clauses = text.split(new RegExp(String.raw`\s*(?:,|\band\b)\s*(?=(?:${VERBS})\b)`)).map((c) => c.trim()).filter(Boolean);
   const parsed = clauses.map((c) => clause(c, quotes, req));
   // remove-then-edit the same scene, in any order (R8)
@@ -443,6 +478,8 @@ export function parseInstruction(instruction: string, req: Req): EditResponse {
   if (!ops.length) return { refusal: no("EDIT_AMBIGUOUS", "Say what to change.") };
   const clash = conflict(ops);
   if (clash) return { refusal: no("EDIT_CONFLICTING", clash) };
+  // the guard keeps a selection to restyling: new words redraw the whole card (§4.3)
+  if ("scenes" in req.scope && req.scope.elements?.length && ops.some((o) => o.op === "setText" || o.op === "setNarration")) return { refusal: no("EDIT_UNSUPPORTED", "Changing words works on the whole scene: choose the scene instead of Selection, then try again. A selection takes colours, fonts and sizes.") };
   const plan = { v: 1, base: req.base, scope: req.scope, ops, summary: raw.replace(/\s+/g, " ").slice(0, EDIT_LIMITS.summary) };
   const checked = parseEditPlan(plan, req);
   if (checked.ok === false) return { refusal: no(refusalFor(checked.reason), "That edit cannot be applied here.") };
@@ -465,18 +502,46 @@ function sceneRef(ref: string | undefined, req: Req): Sum | Refusal {
   if (!s) return no("EDIT_UNSUPPORTED", "There is no such scene.");
   return inScope(req, s.id) ? s : no("OUT_OF_SCOPE", "That scene is outside what you selected.", [s.id]);
 }
-const colourOf = (w: string): Colour | undefined => (HEX.test(w) ? w : (NAMED_COLOURS as Record<string, string>)[w === "gray" ? "grey" : w]);
+function colourOf(said: string): Colour | undefined {
+  const w = said.trim().replace(/\bgray\b/g, "grey").replace(/^(?:a |the )/, "");
+  if (/^#[0-9a-f]{3}$/.test(w)) return `#${[...w.slice(1)].map((c) => c + c).join("")}`; // #fc0 is #ffcc00
+  return HEX.test(w) ? w : (NAMED_COLOURS as Record<string, string>)[w] ?? MORE_COLOURS[w];
+}
 const durationOf = (n: string, unit: string) => Math.round(Number(n) * (/^m/.test(unit) ? 60000 : 1000));
 
 function clause(c: string, q: string[], req: Req): Clause {
+  c = c.replace(/^(?:rename|update|edit|replace) (?:the )?(heading|headline|title|kicker|narration|footer|subtitle|tag) (?:to|with) /, "change the $1 to ");
   const mentions = mentionsIn(c, req), done = (ops: Op[], extra: Partial<Exclude<Clause, Refusal>> = {}): Clause => ({ ops, mentions, ...extra });
   let m: RegExpMatchArray | null;
+  // more ways to say one change (developer self-test round 2, 2026-12-16)
+  const box = (n: string) => req.summary.items.find((i) => i.kind === "box" && norm(String(i.fields.title ?? "")) === norm(n.replace(/(?:'s|’s)$/, "")));
+  // fonts: "use a serif font for the title", "set the heading in a rounded font", "make the heading font marker"
+  c = c.replace(/^(use|set) (?:a|an) /, "$1 the ");
+  if ((m = c.match(new RegExp(String.raw`^(?:set|put|write) (?:the )?(${PART}) in (?:a |an |the )?(.+?)(?: font)?$`))) && fontOf(m[2])) c = `use the ${m[2]} font for the ${m[1]}`;
+  else if ((m = c.match(new RegExp(String.raw`^(?:change|set|make) (?:the )?(${PART}) font (?:to |into )?(?:the |a )?(.+?)$`))) && fontOf(m[2])) c = `use the ${m[2]} font for the ${m[1]}`;
+  // durations: "make it 15 seconds", "shorten this scene to 10 seconds"; a length without a number is a question back
+  if ((m = c.match(new RegExp(String.raw`^(?:make|set|shorten|lengthen|extend|trim|cut|change) (it|this|this scene|the scene|${SCENE_REF})(?: down| up)?(?: to)? (\d+(?:\.\d+)?) ?(s|secs?|seconds?|m|mins?|minutes?)(?: long)?$`)))) c = `hold ${/^(?:it|this|the scene)$/.test(m[1]) ? "" : `${m[1]} `}for ${m[2]} ${m[3]}`;
+  else if (/^make (?:it|this|this scene|the scene) (?:longer|shorter|quicker|faster|slower)$|^(?:shorten|lengthen|extend) (?:it|this|this scene|the scene)$/.test(c)) return no("EDIT_AMBIGUOUS", 'Say how long, such as "make this scene 8 seconds long".');
+  // a card's own words: "make the DNS lookup subtitle orange", "change Browser's subtitle to "Chrome or Safari""
+  if ((m = c.match(/^(make|fill|colou?r|turn) (?:the )?(.+?) (?:card |box )?(subtitle|subheading|title|heading|name) (.+)$/)) && box(m[2])) {
+    const t = String(box(m[2])?.fields[m[3].startsWith("sub") ? "sub" : "title"] ?? "");
+    if (t) { q.push(t); c = `${m[1]} q${q.length - 1} text ${m[4]}`; }
+  }
+  if ((m = c.match(/^(?:change|set|rename) (?:the )?(.+?) (?:card |box )?(subtitle|subheading|title|heading|name) (?:to|into) (q\d+)$/)) && box(m[1])) return done([{ op: "setText", item: (box(m[1]) as { id: string }).id, field: m[2].startsWith("sub") ? "sub" : "title", text: q[Number(m[3].slice(1))] }]);
+  // shapes said with "change … to": "change the Cache card to purple"
+  c = c.replace(/^(?:change|set|turn) (?:the )?(.+?) (arrows?|lines?|connectors?|boxes|box|cards?|borders?|outlines?) (?:to|into) (.+)$/, "make the $1 $2 $3");
+  // a card back to its generated look: "reset the DNS lookup card", "undo the colour on the DNS card"
+  if ((m = c.match(/^(?:reset|restore|undo (?:the )?(?:colou?rs?|changes?|style) (?:on|of)) (?:the )?(.+?) (?:card|box)(?: colou?rs?| style)?$/))) {
+    const b = box(m[1]) ?? req.summary.items.find((i) => i.kind === "box" && norm(String(i.fields.title ?? "")).startsWith(norm(m?.[1] ?? "")));
+    const ids = b ? (req.summary.elements ?? []).filter((e) => e.owner === b.id && (scenesOfEl(e, req.summary) ?? []).some((x) => inScope(req, x))).map((e) => e.id) : [];
+    return ids.length ? done([{ op: "resetToGenerated", target: { elements: ids } }]) : no("EDIT_UNSUPPORTED", `No box here is called "${m[1]}".`);
+  }
   // other word orders for one text colour, said as "make the <words> text <colour>" (developer, 2026-12-15):
   // "make text color yellow of ai chips", "change the colour of ai chips to yellow", "make ai chips yellow"
-  const hue = String.raw`(#[0-9a-f]{3,8}|[a-z]+)`;
+  const hue = String.raw`(#[0-9a-f]{3,8}|(?:light |pale |dark |sky )?[a-z]+)`;
   if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r (?:to |of text to )?${hue} (?:of|for|on) (?:the )?(.+?)(?: text| words?)?$`))) && colourOf(m[1])) c = `make ${m[2]} text ${m[1]}`;
   else if ((m = c.match(new RegExp(String.raw`^(?:make|change|set|turn) (?:the )?(?:text )?colou?r of (?:the )?(.+?)(?: text| words?)? (?:to|into) ${hue}$`))) && colourOf(m[2])) c = `make ${m[1]} text ${m[2]}`;
-  else if ((m = c.match(new RegExp(String.raw`^(?:make|turn) (?:the )?(.+?) (?:in(?:to)? )?${hue}(?: colou?r)?$`))) && colourOf(m[2]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
+  else if ((m = c.match(new RegExp(String.raw`^(?:make|turn) (?:the )?(.+?) (?:in(?:to)? )?${hue}(?: colou?r)?$`))) && colourOf(m[2]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|wash|tint|accent|arrows?|lines?|connectors?|box(?:es)?|cards?|borders?|outlines?)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
   else if ((m = c.match(/^make (?:the )?(.+?) (bold|bigger|larger|smaller)$/)) && !/\d ?(?:x|times)$/.test(m[1]) && !PARTS[m[1]] && m[1] !== "it" && !/\b(?:text|words?|scene|story|background|accent)\b/.test(m[1]) && !/,|\band\b/.test(m[1])) c = `make ${m[1]} text ${m[2]}`;
   // text size by a factor (developer, 2026-12-15): "increase the font size of <words> by 4x", "make <words> 2 times bigger"
   if ((m = c.match(/^(make|scale) (?:the )?(.+?) (bigger|larger|smaller)[.,;:]? (?:by )?(\d+(?:\.\d+)?) ?(?:x|times)\.?$/))) c = `${m[1]} ${m[2]} ${m[4]}x ${m[3]}`; // "make the heading bigger. 2x", "bigger by 2x"
@@ -525,6 +590,7 @@ function clause(c: string, q: string[], req: Req): Clause {
     if (at === from) return no("EDIT_UNSUPPORTED", "That scene is already there.");
     return structural(req, all.slice(Math.min(from, at), Math.max(from, at) + 1).map((x) => x.id)) ?? done([{ op: "moveScene", scene: s.id, before: rest[at]?.id ?? null }]);
   }
+  c = c.replace(new RegExp(String.raw`^((?:add|insert) (?:a |an |one )?(?:empty |blank |closing |new )?(?:scene|page)) ((?:titled|called|named|headed) q\d+) ((?:after|before) (?:${SCENE_REF}))`), "$1 $3 $2"); // the heading first, then where
   if ((m = c.match(new RegExp(String.raw`^(?:add|insert) (?:a |an |one )?(empty |blank |closing |new )?(?:scene|page)(?: (after|before) (${SCENE_REF}))?(?: (?:titled|called|named|headed) | )?(q\d+)?(?: saying (q\d+))?$`)))) {
     if (m[1]?.trim() === "empty" || m[1]?.trim() === "blank" || !m[4]) return no("EDIT_UNSUPPORTED", "A new scene needs a heading in quotes.");
     const all = req.summary.scenes, ref = m[3] ? (m[3].includes("last") ? all.at(-1) : all[Number(m[3].match(/\d+/)?.[0]) - 1]) : undefined;
@@ -534,6 +600,10 @@ function clause(c: string, q: string[], req: Req): Clause {
     const head = q[Number(m[4].slice(1))], say = m[5] ? q[Number(m[5].slice(1))] : head;
     return structural(req, all.slice(Math.max(k - (k === all.length ? 1 : 0), 0)).map((x) => x.id)) ?? done([{ op: "insertScene", after: all[k - 1]?.id ?? null, step: { say, scene: { kicker: `Scene ${k + 1}`, head, bg: dark ? "lilac" : "navy" } } }]);
   }
+  // durations, in other words: "make this scene 8 seconds long", "make scene 2 last 5 seconds", "set the duration to 6 seconds"
+  const span = String.raw`(\d+(?:\.\d+)?) ?(s|secs?|seconds?|m|mins?|minutes?)`;
+  if ((m = c.match(new RegExp(String.raw`^(?:make|let) (${SCENE_REF}) (?:last |run |play )?(?:for )?${span}(?: long)?$`))) || (m = c.match(new RegExp(String.raw`^(?:set|change|make) (?:the )?(?:scene )?(?:duration|length|time)(?: of (${SCENE_REF}))? to ${span}$`))))
+    c = `hold ${m[1] ? `${m[1]} ` : ""}for ${m[2]} ${m[3]}`;
   // durations
   if ((m = c.match(new RegExp(String.raw`^hold (?:(${SCENE_REF}) )?for (\d+(?:\.\d+)?) ?(s|secs?|seconds?|m|mins?|minutes?)$`)))) {
     const s = sceneRef(m[1], req), ms = durationOf(m[2], m[3]);
@@ -542,9 +612,14 @@ function clause(c: string, q: string[], req: Req): Clause {
   }
   if ((m = c.match(new RegExp(String.raw`^use the automatic duration(?: for (${SCENE_REF}))?$`)))) { const s = sceneRef(m[1], req); return isRefusal(s) ? s : done([{ op: "setDuration", scene: s.id, durationMs: null }]); }
   // surface
-  if ((m = c.match(new RegExp(String.raw`^(?:change|set|make) (?:(${SCENE_REF})(?:'s)? )?(?:the )?background (?:to |colou?r to )?(\S+)$`)))) {
+  if ((m = c.match(new RegExp(String.raw`^(?:change|set|make|turn|paint) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(?:scene |page )?(?:background|backdrop|paper)(?: colou?r)? (?:to |into )?(.+)$`)))) {
     const s = sceneRef(m[1], req), k = colourOf(m[2]);
     return isRefusal(s) ? s : k ? done([{ op: "setSceneSurface", scene: s.id, surface: { paper: k } }]) : no("EDIT_UNSUPPORTED", "Use a colour name from the list or a hex colour.");
+  }
+  // the colour wash drawn over a board's background ("make the wash cream", "change the colour wash to white")
+  if ((m = c.match(new RegExp(String.raw`^(?:change|set|make|turn|paint) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(?:background )?(?:colou?r )?(?:wash|tint)(?: colou?r)? (?:to |into )?(.+)$`)))) {
+    const s = sceneRef(m[1], req), k = colourOf(m[2]);
+    return isRefusal(s) ? s : k ? done([{ op: "setSceneSurface", scene: s.id, surface: { wash: k } }]) : no("EDIT_UNSUPPORTED", "Use a colour name from the list or a hex colour.");
   }
   // reset
   if ((m = c.match(new RegExp(String.raw`^reset (?:(${SCENE_REF})(?:'s)? )?(?:the )?background$`)))) { const s = sceneRef(m[1], req); return isRefusal(s) ? s : done([{ op: "resetToGenerated", target: { scene: s.id }, keys: ["paper"] }]); }
@@ -552,23 +627,40 @@ function clause(c: string, q: string[], req: Req): Clause {
   // text and narration
   if ((m = c.match(new RegExp(String.raw`^(?:change|set) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(heading|headline|title|kicker|narration|footer|subtitle|tag) to (q\d+)$`)))) {
     const t = q[Number(m[3].slice(1))];
+    // ponytail: a one-page board plays all its narration lines on that page, so no single line belongs to the scene
+    if (m[2] === "narration" && req.summary.kind === "whiteboard" && req.summary.scenes.length === 1) return no("EDIT_UNSUPPORTED", "This board plays its narration lines across one page. Rewriting narration works on stories with one scene per line.");
     if (m[2] === "narration") { const s = sceneRef(m[1], req); return isRefusal(s) ? s : done([{ op: "setNarration", scene: s.id, text: t }]); }
     if (m[2] === "footer") { const f = req.summary.items.find((i) => i.kind === "footer"); return f ? done([{ op: "setText", item: f.id, field: "text", text: t }]) : no("EDIT_UNSUPPORTED", "This story has no footer."); }
     const s = sceneRef(m[1], req);
     if (isRefusal(s)) return s;
     const items = req.summary.items.filter((i) => i.scenes.length === 1 && i.scenes[0] === s.id && (i.kind === "scene" || i.kind === "box"));
+    const page = req.summary.items.find((i) => i.kind === "page" && i.scenes.includes(s.id));
+    if (page && !items.some((i) => i.kind === "scene") && m[2] !== "kicker" && m[2] !== "tag") return done([{ op: "setText", item: page.id, field: m[2] === "subtitle" ? "sub" : "title", text: t }]);
     if (items.length !== 1) return no(items.length ? "EDIT_AMBIGUOUS" : "EDIT_UNSUPPORTED", "Select the text to change.");
     const it = items[0], field: TextField = m[2] === "kicker" ? "kicker" : m[2] === "subtitle" ? "sub" : m[2] === "tag" ? "tag" : it.kind === "scene" ? "head" : "title";
     return done([{ op: "setText", item: it.id, field, text: t }]);
   }
   // style
+  // "change the font of the heading to serif", "set the heading font to code", "use serif for the heading"
+  if ((m = c.match(new RegExp(String.raw`^(?:change|set|make) (?:the )?font of (?:(${SCENE_REF})(?:'s)? )?(?:the )?(${PART}|it) (?:to|into) (?:the )?(.+?)(?: font)?$`)))) c = `use the ${m[3]} font for ${m[1] ? `${m[1]} ` : ""}the ${m[2] === "it" ? "selection" : m[2]}`;
+  else if ((m = c.match(new RegExp(String.raw`^(?:change|set|make) (?:the )?(${PART}) font (?:to|into) (?:the )?(.+?)$`)))) c = `use the ${m[2]} font for the ${m[1]}`;
+  else if ((m = c.match(new RegExp(String.raw`^use (?:the )?(.+?) (?:font )?(?:for|on) (?:the )?(${PART})$`))) && fontOf(m[1])) c = `use the ${m[1]} font for the ${m[2]}`;
   if ((m = c.match(new RegExp(String.raw`^(?:use|set) (?:the )?(.+?) font for (?:(${SCENE_REF})(?:'s)? )?(?:the )?(${PART})$`))) || (m = c.match(/^set the font to (.+)$/))) {
-    const font = FONTS.find(([, label]) => label.toLowerCase() === m?.[1].trim())?.[0];
+    const font = fontOf(m[1]);
     if (!font) return no("EDIT_UNSUPPORTED", `The fonts are ${FONTS.map(([, l]) => l).join(", ")}.`);
-    if (!m[3]) return no("EDIT_AMBIGUOUS", "Say which text to change.");
+    if (!m[3]) { if (!("story" in req.scope) && req.scope.elements) m[3] = "selection"; else return no("EDIT_AMBIGUOUS", "Say which text to change."); }
     return style(m[3], m[2], { font }, req, mentions);
   }
   if (/^change (?:the )?colou?rs?$/.test(c)) return no("EDIT_AMBIGUOUS", "Say which colour.");
+  // rewrite a text by what it says: change "Render" to "Paint", rename Cache to Browser cache, replace the word ask with query, change this text to "…"
+  if ((m = c.match(/^(?:change|rename|replace|edit|update) (?:the )?(?:words? |text |label )?(q\d+|.+?)(?: text| words?| label)? (?:to|with|into) (q\d+)$/))) {
+    const sel = /^(?:this|that|it|the selection|selection|the selected text|selected text)$/.test(m[1]);
+    return rewrite(sel ? undefined : /^q\d+$/.test(m[1]) ? q[Number(m[1].slice(1))] : m[1], q[Number(m[2].slice(1))], req, mentions);
+  }
+  // shapes by kind: "make the arrows red", "make the cache card green", "fill the boxes light blue"
+  if ((m = c.match(/^(make|colou?r|turn|fill|paint) (?:all )?(?:of )?(?:the )?(?:(.+?) )?(arrows?|lines?|connectors?|boxes|box|cards?|borders?|outlines?) (.+)$/))) return shapes(m[1], m[2], m[3], m[4], req, mentions);
+  // "make the footer text blue": the part, then its words
+  c = c.replace(new RegExp(String.raw`^(make|fill|colou?r|turn) (?:the )?(${PART}) (?:text|words?) `), "$1 the $2 ");
   // a text named by what it says ("make the phone text yellow", "make the "every year" words blue"): its own words, in the scope
   if ((m = c.match(new RegExp(String.raw`^(make|fill|colou?r|turn) (?:(${SCENE_REF})(?:'s)? )?(?:the )?(${PART}|it|(?:q\d+|[a-z0-9'-]+(?: [a-z0-9'-]+){0,3}) (?:text|words?)) (.+)$`)))) {
     if (!PARTS[m[3]] && m[3] !== "it") { const said = m[3].replace(/ (?:text|words?)$/, ""); m[3] = `text:${/^q\d+$/.test(said) ? q[Number(said.slice(1))] : said}`; }
@@ -580,13 +672,63 @@ function clause(c: string, q: string[], req: Req): Clause {
       else if (w === "bold") want.bold = true;
       else if (w === "bigger" || w === "larger") { if (size === "smaller") return no("EDIT_CONFLICTING", "That asks for bigger and smaller."); size = "bigger"; }
       else if (w === "smaller") { if (size === "bigger") return no("EDIT_CONFLICTING", "That asks for bigger and smaller."); size = "smaller"; }
-      else if (w === "half transparent" || w === "semi transparent" || w === "semi-transparent") want.opacity = 0.5;
-      else return no("EDIT_AMBIGUOUS", `"${w}" is not a change this can make.`);
+      else if (w === "half transparent" || w === "semi transparent" || w === "semi-transparent" || w === "faded" || w === "transparent") want.opacity = 0.5;
+      else if (w === "solid" || w === "opaque" || w === "fully visible") want.opacity = 1;
+      else if (fontOf(w.replace(/ font$/, ""))) want.font = fontOf(w.replace(/ font$/, ""));
+      else if (/^(?:bigger|larger|smaller)$/.test(w)) continue;
+      else if (/^(?:nicer|better|prettier|cooler|cleaner|fancier|good|great|pop|look good)$/.test(w)) return no("EDIT_AMBIGUOUS", 'Say what to change, for example "make the heading orange", "make the wash cream" or "use a handwritten font for the heading".'); // a wish, not a style (E37)
+      else return no("EDIT_UNSUPPORTED", `"${w}" is not a change this can make. Text takes a colour, bold, bigger or smaller, a font (${FONTS.map(([, l]) => l).join(", ")}) or half transparent.`);
     }
     if (m[3] === "it" && !(!("story" in req.scope) && req.scope.elements)) return no("EDIT_AMBIGUOUS", "Say what to change."); // after the words: "bigger and smaller" is a conflict wherever it points
-    return style(m[3] === "it" ? "selected" : m[3], m[2], want, req, mentions, size);
+    return style(m[3], m[2], want, req, mentions, size);
   }
   return no("EDIT_UNSUPPORTED", 'Try one change in plain words, such as "make the heading yellow", "make the phone text blue" or "change the background to white".');
+}
+
+const norm = (x: string) => x.toLowerCase().replace(/^[•·\s]+/, "").replace(/\s+/g, " ").trim();
+const words = (x: string) => new RegExp(String.raw`(^|[^a-z0-9])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^a-z0-9])`, "i");
+// a text the story's items say, rewritten through its item (the compiler lays it out again): a field that says it, or one word or phrase in a field
+function rewrite(said: string | undefined, to: string, req: Req, mentions: SceneId[]): Clause {
+  const els = req.summary.elements ?? [], items = req.summary.items.filter((i) => i.kind !== "note" && i.scenes.some((s) => inScope(req, s)));
+  const field = (i: (typeof items)[number], f: string, now: string): Clause => ({ ops: [{ op: "setText", item: i.id, field: f as TextField, text: now }], mentions });
+  if (said === undefined) {
+    const sel = !("story" in req.scope) && req.scope.elements;
+    if (!sel || sel.length !== 1) return no("EDIT_AMBIGUOUS", "Select one text to rewrite.");
+    const e = els.find((x) => x.id === sel[0]), item = e && items.find((i) => i.id === e.owner);
+    if (!e || e.type !== "text") return no("EDIT_UNSUPPORTED", "Select a text to rewrite.");
+    if (!item) return no("EDIT_UNSUPPORTED", "That text is part of the board layout and can't be rewritten yet.");
+    const f = e.role === "footer" ? "text" : e.role === "title" || e.role === "head" || e.role === "kicker" || e.role === "sub" ? e.role : Object.entries(item.fields).find(([, v]) => typeof v === "string" && norm(v) === norm(e.text ?? ""))?.[0];
+    return f && f in item.fields ? field(item, f, to) : no("EDIT_UNSUPPORTED", "That text is part of the board layout and can't be rewritten yet.");
+  }
+  const want = norm(said), hits = items.flatMap((i) => Object.entries(i.fields).filter(([, v]) => typeof v === "string" && norm(v) === want).map(([f]) => ({ i, f })));
+  if (hits.length === 1) return field(hits[0].i, hits[0].f, to);
+  if (hits.length > 1) return no("EDIT_AMBIGUOUS", `More than one text says "${said}". Select the one to change.`);
+  // a whole text the board draws but no item field holds (an arrow's label): never a word inside another card's text instead
+  if (els.some((e) => e.type === "text" && norm(e.text ?? "") === want)) return no("EDIT_UNSUPPORTED", `"${said}" is an arrow label or part of the board layout and can't be rewritten yet.`);
+  const inside = items.flatMap((i) => Object.entries(i.fields).filter(([, v]) => typeof v === "string" && words(want).test(v)).map(([f, v]) => ({ i, f, v: v as string })));
+  if (inside.length === 1) return field(inside[0].i, inside[0].f, inside[0].v.replace(words(want), (_, pre: string) => `${pre}${to}`));
+  if (inside.length > 1) return no("EDIT_AMBIGUOUS", `"${said}" is in more than one text. Select the one to change.`);
+  return els.some((e) => e.type === "text" && words(want).test(e.text ?? "")) ? no("EDIT_UNSUPPORTED", `"${said}" is part of the board layout (a title or a label) and can't be rewritten yet.`) : no("EDIT_UNSUPPORTED", `No text here says "${said}".`);
+}
+// shapes by kind, coloured as a whole: arrows and lines, or the cards of boxes (a named box: the one whose title says it)
+function shapes(verb: string, name: string | undefined, kind: string, rest: string, req: Req, mentions: SceneId[]): Clause {
+  if (/\b(?:bigger|larger|smaller|wider|taller|shorter|narrower|move|left|right|up|down)\b/.test(rest)) return no("EDIT_UNSUPPORTED", "Resizing and moving shapes is done on the board by dragging, not with an edit.");
+  const want: Extract<Op, { op: "setStyle" }>["style"] = {}, k = colourOf(rest.replace(/^(?:into |in |to )/, "").replace(/ colou?r$/, ""));
+  if (k) { if (/^fill$/.test(verb)) want.fill = k; else want.stroke = k; }
+  else if (/^(?:half |semi[ -])?transparent$|^faded$/.test(rest)) want.opacity = 0.5;
+  else return no("EDIT_UNSUPPORTED", `Shapes take a colour or half transparent, for example "make the arrows blue".`);
+  const els = (req.summary.elements ?? []).filter((e) => (scenesOfEl(e, req.summary) ?? []).some((s) => inScope(req, s)));
+  let ids: string[];
+  if (/^(?:arrow|line|connector)/.test(kind)) ids = els.filter((e) => e.type === "arrow" || e.type === "line").map((e) => e.id);
+  else {
+    const boxes = req.summary.items.filter((i) => i.kind === "box" && (!name || norm(String(i.fields.title ?? "")) === norm(name) || i.id === norm(name)));
+    if (name && !boxes.length) return no("EDIT_UNSUPPORTED", `No box here is called "${name}".`);
+    ids = els.filter((e) => e.type === "rect" && boxes.some((b) => b.id === e.owner)).map((e) => e.id);
+    if (want.fill) ids = ids.filter((id, n, all) => all.findIndex((x) => els.find((e) => e.id === x)?.owner === els.find((e) => e.id === id)?.owner) === n); // a card's body, not its tab
+  }
+  if (!ids.length) return no("EDIT_UNSUPPORTED", `There are no ${kind} here.`);
+  if (ids.length > EDIT_LIMITS.elements) return no("EDIT_UNSUPPORTED", "That is too many shapes at once. Choose a scene.");
+  return { ops: [{ op: "setStyle", target: { elements: ids }, style: want }], mentions };
 }
 
 // structural ops need the whole-story scope (§4.4 S2) and an eligible story (S1)
@@ -603,12 +745,25 @@ function targets(part: string, ref: string | undefined, req: Req): { ids: string
   let scenes: Sum[];
   if (ref) { const s = sceneRef(ref, req); if (isRefusal(s)) return s; scenes = [s]; }
   else scenes = req.summary.scenes.filter((s) => inScope(req, s.id));
+  // every text of the scope; ponytail: labels on link chips keep their own ink (the summary has no geometry to test what they sit on)
+  if (role === "all") {
+    const ids = els.filter((e) => e.type === "text" && !e.owner?.startsWith("link:") && (scenesOfEl(e, req.summary) ?? []).some((s) => scenes.some((x) => x.id === s))).map((e) => e.id);
+    return ids.length ? (ids.length > EDIT_LIMITS.elements ? no("EDIT_UNSUPPORTED", "That is too much text at once. Choose a scene.") : { ids, ...(scenes.length === 1 && { scene: scenes[0] }) }) : no("EDIT_UNSUPPORTED", "There is no text here.");
+  }
   const named = (e: (typeof els)[number]) => (said ? e.type === "text" && (e.text ?? "").toLowerCase().includes(said) : e.role === role);
-  let hits = scenes.map((s) => ({ s, ids: els.filter((e) => named(e) && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
+  // a board page's subtitle: the page's own words under its title (not a box's)
+  const pageWords = (s: Sum) => els.filter((e) => e.type === "text" && e.owner === `scene:${s.id}` && e.role === "other" && (e.text ?? "").trim().length > 1 && ![req.summary.title, s.title].some((x) => (x ?? "").toLowerCase().includes((e.text ?? "").trim().toLowerCase())));
+  let hits = role === "sub" ? scenes.map((s) => ({ s, ids: pageWords(s).map((e) => e.id) })).filter((x) => x.ids.length) : [];
+  if (!hits.length) hits = scenes.map((s) => ({ s, ids: els.filter((e) => named(e) && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
+  // "the numbers" on a board: its card numbers (01, 02 ...), when no number widget is drawn
+  if (!hits.length && role === "widget") hits = scenes.map((s) => ({ s, ids: els.filter((e) => e.type === "text" && /^\d{1,3}%?$/.test((e.text ?? "").trim()) && sceneOfEl(e) === s.id).map((e) => e.id) })).filter((x) => x.ids.length);
   // a board-style page has no scene head: "the heading" is then the page title, the texts that spell the story's or the page's title
   if (!hits.length && role === "head") {
     const spells = (e: (typeof els)[number], s: Sum) => { const t = (e.text ?? "").trim().toLowerCase(); return e.type === "text" && e.role === "other" && t.length > 1 && [req.summary.title, s.title].some((x) => (x ?? "").toLowerCase().includes(t)); };
-    hits = scenes.map((s) => ({ s, ids: els.filter((e) => sceneOfEl(e) === s.id && spells(e, s)).map((e) => e.id) })).filter((x) => x.ids.length);
+    // short words ("a") spell anything: they count when they sit between the title's longer words
+    const span = (s: Sum) => { const on = els.map((e, n) => (sceneOfEl(e) === s.id && spells(e, s) ? n : -1)).filter((n) => n >= 0), lo = Math.min(...on), hi = Math.max(...on);
+      return els.filter((e, n) => (on.includes(n) || (n > lo && n < hi && e.type === "text" && e.role === "other" && (e.text ?? "").trim().length === 1 && sceneOfEl(e) === s.id))).map((e) => e.id); };
+    hits = scenes.map((s) => ({ s, ids: span(s) })).filter((x) => x.ids.length);
   }
   if (hits.length !== 1) return no(hits.length ? "EDIT_AMBIGUOUS" : "EDIT_UNSUPPORTED", hits.length ? "That matches more than one scene. Say which." : said ? `No text in ${"story" in req.scope ? "this story" : "this scene"} says "${said}".${"story" in req.scope ? " In a long story, choose its scene." : ""}` : "There is nothing like that here.");
   return { ids: hits[0].ids, scene: hits[0].s };
@@ -616,7 +771,10 @@ function targets(part: string, ref: string | undefined, req: Req): { ids: string
 function style(part: string, ref: string | undefined, want: Extract<Op, { op: "setStyle" }>["style"], req: Req, mentions: SceneId[], size?: "bigger" | "smaller" | number): Clause {
   const t = targets(part, ref, req);
   if (isRefusal(t)) return t;
-  const els = new Map((req.summary.elements ?? []).map((e) => [e.id, e])), chosen = t.ids.map((id) => els.get(id));
+  const els = new Map((req.summary.elements ?? []).map((e) => [e.id, e]));
+  // a part named by role ("the number") may hold shapes too: text-only changes go to its text
+  const textOnly = (want.font !== undefined || want.bold !== undefined || !!size) && PARTS[part] && PARTS[part] !== "selected";
+  const ids = textOnly && t.ids.some((id) => els.get(id)?.type === "text") ? t.ids.filter((id) => els.get(id)?.type === "text") : t.ids, chosen = ids.map((id) => els.get(id));
   if (chosen.some((e) => !e)) return no("EDIT_UNSUPPORTED", "Select elements of this story.");
   const text = (want.font !== undefined || want.bold !== undefined || size) && chosen.some((e) => e?.type !== "text");
   if (text) return no("EDIT_UNSUPPORTED", "Fonts, size and bold apply to text only.");
@@ -630,7 +788,7 @@ function style(part: string, ref: string | undefined, want: Extract<Op, { op: "s
     const ok = Object.entries(NAMED_COLOURS).filter(([, k]) => all.every((p) => contrast(k, p) >= 3)).map(([n]) => n);
     return no("LOW_CONTRAST", `That colour is hard to read on this background.${ok.length ? ` Colours that read well here: ${ok.join(", ")}.` : ""}`);
   }
-  if (!size) return Object.keys(want).length ? { ops: [{ op: "setStyle", target: { elements: t.ids }, style: want }], mentions } : no("EDIT_AMBIGUOUS", "Say what to change.");
+  if (!size) return Object.keys(want).length ? { ops: [{ op: "setStyle", target: { elements: ids }, style: want }], mentions } : no("EDIT_AMBIGUOUS", "Say what to change.");
   // "bigger" ×1.25, "smaller" ×0.8 or a said factor against the summary values, rounded and clamped: one op per resulting size
   const by = new Map<number, string[]>();
   for (const e of chosen) {
