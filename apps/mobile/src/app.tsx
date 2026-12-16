@@ -210,14 +210,19 @@ function Project({ project, userId, token, roleNow, onProjects, onUnauthorized, 
     if (!store) return;
     const sub = AppState.addEventListener("change", async (s) => {
       const st = store.store, ses = session.current;
-      if (s !== "active" || st.state.unsafe || ses?.busy || ses?.editLocked || phase.kind !== "ready") return;
+      if (s !== "active" || phase.kind !== "ready") return;
+      // G5 (as the web's focus check): the role as the server says now; a member who lost write access stops writing
+      const role = await roleNow(), writer = role === "OWNER" || role === "EDITOR";
+      if (role && phase.writable && !writer) { setLost(true); ses?.stop(); ses?.cancelStaged(); return; }
+      if (st.state.unsafe || ses?.busy || ses?.editLocked) return;
+      if (role && !phase.writable && !lost && writer) { const r = route(true, phase.canvas, role); if (r.kind === "canvas" && r.writable) { void load(); return; } } // promoted to Editor: reopen writable
       try {
         const latest = await canvasApi.load(project.id);
         if ((latest.revision > st.canvas.revision || latest.authority.state !== phase.canvas.authority.state || latest.schemaVersion !== phase.canvas.schemaVersion) && !st.state.unsafe && !session.current?.busy && !session.current?.editLocked) void load();
       } catch { /* the next return tries again */ }
     });
     return () => sub.remove();
-  }, [store, phase, canvasApi, project.id, load]);
+  }, [store, phase, canvasApi, project.id, load, roleNow, lost]);
 
   // C3 §4.7 V-b: AI edits re-check access at the server (current role Owner/Editor, canvas writable), fail closed
   const access = useCallback(async () => {

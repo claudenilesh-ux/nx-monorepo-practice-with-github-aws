@@ -103,13 +103,14 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
 
   const chip = (state: BoardState) => state.status === "saving" ? "Saving…" : state.status === "conflict" ? "Changed elsewhere" : state.status === "rejected" || state.status === "error" ? "Not saved" : state.unsafe ? "Unsaved" : "Saved";
   const story = stories.find((s) => s.key === key);
+  const bad = saving.status === "conflict" || saving.status === "rejected" || saving.status === "error";
   return (
     <View style={s.wrap}>
       <View style={s.head}>
         <Tap label="Close the Studio" style={s.close} onPress={onClose}><Icon name="close" size={22} color={C.text} width={2} /></Tap>
         <View style={{ alignItems: "center", flex: 1 }}><Text style={s.big}>Studio</Text><Text style={s.muted} numberOfLines={1}>{story?.title ?? "No story yet"}</Text></View>
-        <View style={[s.save, saving.status === "conflict" || saving.status === "rejected" || saving.status === "error" ? { backgroundColor: C.errorSoft } : null]} accessibilityLabel={`Save status: ${chip(saving)}`}>
-          {saving.status === "saving" ? <ActivityIndicator size="small" /> : <Icon name={saving.status === "conflict" ? "alert" : "check"} size={14} color={saving.status === "conflict" ? C.error : C.mint} width={2.2} />}
+        <View style={[s.save, bad ? { backgroundColor: C.errorSoft } : null]} accessibilityLabel={`Save status: ${chip(saving)}`}>
+          {saving.status === "saving" ? <ActivityIndicator size="small" /> : <Icon name={bad ? "alert" : "check"} size={14} color={bad ? C.error : C.mint} width={2.2} />}
           <Text style={s.saveText}>{chip(saving)}</Text>
         </View>
       </View>
