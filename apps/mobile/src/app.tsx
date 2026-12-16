@@ -15,7 +15,7 @@ import { CanvasSession, PAGE_SHAPES, type PageShape } from "@nx-learning/canvas-
 import { ClerkProvider, useAuth, useClerk, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { BoardApi, BoardApiError, CanvasApi, CanvasStore, ProjectsApi, draftFor, draftKey, dropLegacy, route, writeDraft, type BoardState, type DeviceCache, type Loaded, type LoadedCanvas, type Offer, type Role } from "@nx-learning/canvas-sync";
-import { tutorClient } from "@nx-learning/tutor-api";
+import { editStory, tutorClient } from "@nx-learning/tutor-api";
 import { useSession } from "@nx-learning/canvas-react";
 import { nativeExport } from "./export.ts";
 import Board from "./board.tsx";
@@ -28,6 +28,7 @@ import History from "./history.tsx";
 import Settings from "./settings.tsx";
 import Sidebar from "./sidebar.tsx";
 import Splash from "./splash.tsx";
+import Studio from "./studio.tsx";
 import { Glass, Icon, Tap } from "./ui.tsx";
 import { setHandFace } from "./skia-surface.ts";
 import { applyTheme, C, themed, type Appearance, type Paper } from "./theme.ts";
@@ -269,19 +270,22 @@ function Main({ project, userId, token, store, writable, saving, notice, access,
   const choosePaper = (v: Paper) => { setPaper(v); void AsyncStorage.setItem("tutor.paper", v); };
   const system = useColorScheme(), dark = account.look === "dark" || (account.look === "system" && system === "dark"); // applied by the Gate
   const [screen, setScreen] = useState<Screen>("board"); // an opened project shows its story first
-  const [side, setSide] = useState(false), [settings, setSettings] = useState(false), [history, setHistory] = useState(false), [paging, setPaging] = useState(false);
+  const [side, setSide] = useState(false), [settings, setSettings] = useState(false), [history, setHistory] = useState(false), [studio, setStudio] = useState(false), [paging, setPaging] = useState(false);
   const [holding, setHolding] = useState(false); // a finger on the mic: no page swipe
   const [focus, setFocus] = useState<{ key: string; n: number }>();
   const { width } = useWindowDimensions(), wide = width >= 900, sideW = Math.min(width - 72, 330);
   // the voice always reads a lesson as it plays (pause and stop are on the board)
   // the web's session: the CanvasStore autosaves the canvas and the chat; the tutor through tutor-api with the Clerk token
   const cbs = useRef({ onUnauthorized, onAccessLost }); cbs.current = { onUnauthorized, onAccessLost };
+  const tutor = useMemo(() => ({ baseUrl: TUTOR_ORIGIN, projectId: project.id, getToken: token, fetch: streamingFetch,
+    onError: (status: number) => { if (status === 401) cbs.current.onUnauthorized(); else if (status === 403 || status === 404) cbs.current.onAccessLost(); } }), [project.id, token]);
   const session = useSession(() => ({
     endpoint: "/api/lesson", answer: "/api/answer", speak, pauseSpeech, storeKey: canvasStoreKey(userId, project.id), store,
     exporter: (lesson, ask, progress) => nativeExport(lesson, ask, progress), // PNG, JPG, PDF to the share sheet; MP4 in the web app
-    fetch: tutorClient({ baseUrl: TUTOR_ORIGIN, projectId: project.id, getToken: token, fetch: streamingFetch,
-      onError: (status) => { if (status === 401) cbs.current.onUnauthorized(); else if (status === 403 || status === 404) cbs.current.onAccessLost(); } }),
+    fetch: tutorClient(tutor),
   }), CanvasSession as never) as CanvasSession;
+  // C3.5: the Studio's planner (POST /api/edit with exactly base, scope, summary and instruction)
+  const planEdit = useCallback((request: Parameters<typeof editStory>[1], signal: AbortSignal) => editStory(tutor, request, signal), [tutor]);
   useEffect(() => { onSession(session); }, [session]);
   // G5: not writable (Viewer, closed authority, lost access): nothing more is drawn, and a staged AI edit is dropped
   useEffect(() => { if (!writable) { session.stop(); session.cancelStaged(); } }, [writable, session]);
@@ -342,7 +346,7 @@ function Main({ project, userId, token, store, writable, saving, notice, access,
         {/* the sidebar: moved along with the scroll so it stays at the screen's left edge, under the screen */}
         <Animated.View style={{ width: sideW, opacity: fade, transform: [{ translateX: x.interpolate({ inputRange: [0, sideW], outputRange: [0, sideW], extrapolate: "clamp" }) }] }}>
           <Sidebar session={session} project={project.name} onProjects={onProjects} screen={screen} top={insets.top} bottom={insets.bottom}
-            onGo={go} onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => setSettings(true)} onHistory={() => setHistory(true)} onClose={() => showSide(false)} />
+            onGo={go} onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => setSettings(true)} onHistory={() => setHistory(true)} onStudio={() => setStudio(true)} onClose={() => showSide(false)} />
         </Animated.View>
         {/* the screens: rounded like the phone's own corners, so they look the same in place and read as cards when moved */}
         {wide ? (
@@ -357,7 +361,7 @@ function Main({ project, userId, token, store, writable, saving, notice, access,
             <Animated.View style={[StyleSheet.absoluteFill, s.scrim, { opacity: fade }]} pointerEvents={side ? "auto" : "none"}><Pressable style={{ flex: 1 }} accessibilityLabel="Close the sidebar" onPress={() => showSide(false)} /></Animated.View>
           </View>
           <View style={[s.page, { width }]}>
-            <Board session={session} readOnly={!writable} paper={paper} active={screen === "board" || paging} top={insets.top} bottom={kb || insets.bottom} onMenu={() => showSide(true)} focus={focus} />
+            <Board session={session} readOnly={!writable} paper={paper} active={(screen === "board" || paging) && !studio} top={insets.top} bottom={kb || insets.bottom} onMenu={() => showSide(true)} focus={focus} />
             <View style={[s.edge, { top: insets.top + 64, bottom: insets.bottom + 90 }]} {...edge.panHandlers} />
           </View>
         </>}
@@ -377,6 +381,9 @@ function Main({ project, userId, token, store, writable, saving, notice, access,
       <Modal visible={history} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setHistory(false)}>
         <History api={canvasApi} projectId={project.id} writer={writable} sync={store.canvas} state={saving} onClose={() => setHistory(false)}
           onRestored={() => { setHistory(false); onReload(); }} onUnauthorized={onUnauthorized} onAccessLost={onAccessLost} />
+      </Modal>
+      <Modal visible={studio} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setStudio(false)}>
+        <Studio session={session} writable={writable} saving={saving} notice={notice} planEdit={planEdit} onClose={() => setStudio(false)} />
       </Modal>
       {notice && (
         <View style={[s.noteBox, { bottom: insets.bottom + 96 }]} accessibilityRole={notice.error || notice.actions ? "alert" : undefined}>
