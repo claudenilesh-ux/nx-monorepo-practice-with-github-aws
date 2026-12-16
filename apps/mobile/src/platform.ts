@@ -2,6 +2,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
+import { File } from "expo-file-system";
 import * as Speech from "expo-speech";
 import { fetch as expoFetch } from "expo/fetch";
 import Constants from "expo-constants";
@@ -79,4 +81,40 @@ export async function pickPicture(max = 1280): Promise<string | undefined> {
   const k = Math.min(1, max / Math.max(a.width || max, a.height || max));
   const out = await manipulateAsync(a.uri, k < 1 ? [{ resize: { width: Math.round(a.width * k), height: Math.round(a.height * k) } }] : [], { compress: 0.85, format: SaveFormat.JPEG, base64: true });
   return out.base64 ? `data:image/jpeg;base64,${out.base64}` : undefined;
+}
+
+// a document's text, for a lesson built from the learner's own material (the web's readDoc): PDF (read with PDF.js,
+// loaded only when needed, its worker run in this thread) or plain text / Markdown. undefined: nothing picked.
+// ponytail: a PDF with no text (a scan) is refused, not read as a picture of its first page as on the web
+// PDF.js calls structuredClone(message, null) when there is nothing to transfer; React Native's stand-in
+// (@ungap/structured-clone) destructures its options and throws on null. Treat null as "no options", once.
+let cloneFixed = false;
+function cloneTakesNull() {
+  if (cloneFixed) return;
+  const clone = globalThis.structuredClone;
+  globalThis.structuredClone = ((value: unknown, options?: StructuredSerializeOptions | null) => clone(value, options ?? undefined)) as typeof clone;
+  cloneFixed = true;
+}
+
+export async function pickDoc(reading?: () => void): Promise<{ name: string; text: string } | undefined> {
+  const got = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "text/plain", "text/markdown", "public.plain-text", "net.daringfireball.markdown"], copyToCacheDirectory: true });
+  const a = got.canceled ? undefined : got.assets[0];
+  if (!a) return undefined;
+  reading?.();
+  const file = new File(a.uri);
+  if (a.mimeType !== "application/pdf" && !/\.pdf$/i.test(a.name)) return { name: a.name, text: await file.text() };
+  // require, not import(): Expo Go's dev server cannot split out a lazy bundle from the workspace root's node_modules.
+  // Both stay in the bundle but run only here. The worker module sets globalThis.pdfjsWorker: PDF.js then needs no Worker.
+  cloneTakesNull();
+  require("pdfjs-dist/legacy/build/pdf.worker.mjs");
+  const pdfjs = require("pdfjs-dist/legacy/build/pdf.mjs") as typeof import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = pdfjs.getDocument({ data: await file.bytes(), useSystemFonts: false, isEvalSupported: false, disableFontFace: true } as Parameters<typeof pdfjs.getDocument>[0]);
+  const pdf = await task.promise, pages: string[] = [];
+  try {
+    for (let n = 1; n <= Math.min(pdf.numPages, 30); n++) { // as the web: first 30 pages; the server keeps 12k characters anyway
+      const items = (await (await pdf.getPage(n)).getTextContent()).items;
+      pages.push(items.map((i) => ("str" in i ? i.str + (i.hasEOL ? "\n" : " ") : "")).join(""));
+    }
+    return { name: a.name, text: pages.join("\n\n").trim() };
+  } finally { void task.destroy(); }
 }

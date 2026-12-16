@@ -4,13 +4,13 @@
 // composer floats over the messages as frosted glass, with attach, the mode (Lesson / Creative), mic and send.
 // Not here: PDF/text documents and video (they need a document picker and PDF.js). Exports: PNG, JPG, PDF (export.ts); MP4 in the web app.
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
+import { Alert, Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 import { answerSource, blocks, type ExportFile, type Session } from "@nx-learning/canvas-core";
 import * as Sharing from "expo-sharing";
 import { partsText } from "@nx-learning/canvas-core";
 import Parts from "./parts.tsx";
-import { VOICE, pickPicture, stopSpeaking, transcribe } from "./platform.ts";
+import { VOICE, pickDoc, pickPicture, stopSpeaking, transcribe } from "./platform.ts";
 import { C, themed } from "./theme.ts";
 import { confirmNewBoard } from "./sidebar.tsx";
 import { Fade, Glass, Icon, SHADOW, Tap, Toggle, type IconName } from "./ui.tsx";
@@ -35,7 +35,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
   const [menu, setMenu] = useState(false); // the mode menu above the composer
   const [dock, setDock] = useState(120); // the floating composer's height: the messages scroll under it
   const [text, setText] = useState("");
-  const [att, setAtt] = useState<{ pic: string; design: boolean }>();
+  const [att, setAtt] = useState<{ pic: string; design: boolean } | { doc: { name: string; text: string } }>();
   const [status, setStatus] = useState("");
   // hold to talk: "rec" while the finger is down, "words" while the clip turns into words; cancel: slid left
   const [talk, setTalk] = useState<"idle" | "rec" | "words">("idle"), [cancel, setCancel] = useState(false), [levels, setLevels] = useState<number[]>([]);
@@ -59,15 +59,25 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
   const send = (words = text) => {
     if (busy || (!words.trim() && !att)) return;
     const pasted = words.trim().length > LONG ? { name: "Pasted text", text: words } : undefined;
-    if (att?.design) void session.reference([att.pic], words);
+    if (att && "doc" in att) void session.ask(words, undefined, att.doc); // answered from the document, in its words
+    else if (att?.design) void session.reference([att.pic], words);
     else if (att) { setStory({ brief: words.trim().slice(0, 500), image: att.pic }); setAtt(undefined); setStatus(""); return; } // Q2: a picture starts a story, explicitly
     else void session.ask(pasted ? "" : words, undefined, pasted);
     setText(""); setAtt(undefined); setStatus("");
   };
-  const attach = async () => {
-    try { const pic = await pickPicture(); if (pic) { setAtt({ pic, design: false }); setStatus(""); } }
+  const picture = async () => {
+    try { const pic = await pickPicture(); if (pic) { setAtt({ pic, design: false }); setStatus("Pictures can start a visual story: send to open Create visual story."); } }
     catch { setStatus("That picture could not be opened."); }
   };
+  const document = async () => { // the web's copy, word for word
+    try {
+      const doc = await pickDoc(() => setStatus("Reading the document…"));
+      if (!doc) setStatus("");
+      else if (doc.text.trim().length > 20) { setAtt({ doc }); setStatus("I will answer from this document, in its words. Add a question if you like, then send."); }
+      else setStatus("That document has no text I can read.");
+    } catch { setStatus("That document could not be opened. Try a PDF, TXT or MD file."); }
+  };
+  const attach = () => Alert.alert("Attach", undefined, [{ text: "Picture", onPress: () => void picture() }, { text: "Document (PDF, TXT, MD)", onPress: () => void document() }, { text: "Cancel", style: "cancel" }]);
   // the mic: "ok" allowed already; "asked" the iOS prompt just showed (allowed now, but it took the touch); "no"
   const allowed = async () => (await getRecordingPermissionsAsync()).granted ? "ok" : (await requestRecordingPermissionsAsync()).granted ? "asked" : "no";
   const record = async () => { stopSpeaking(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await recorder.prepareToRecordAsync(); recorder.record(); };
@@ -237,7 +247,14 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
         )}
         {!!status && <Text style={s.status} accessibilityLiveRegion="polite">{status}</Text>}
         <Glass radius={28}>
-          {att && (
+          {att && "doc" in att && (
+            <View style={s.attach}>
+              <View style={[s.thumb, { alignItems: "center", justifyContent: "center", backgroundColor: C.tint }]}><Icon name="clip" size={20} color={C.text} /></View>
+              <Text style={[s.muted, { flex: 1 }]} numberOfLines={1}>{att.doc.name}</Text>
+              <Tap label="Remove document" onPress={() => { setAtt(undefined); setStatus(""); }}><Icon name="close" size={18} /></Tap>
+            </View>
+          )}
+          {att && "pic" in att && (
             <View style={s.attach}>
               <Image source={{ uri: att.pic }} style={s.thumb} accessibilityLabel="Picture to send" />
               <Tap label="Copy this design" selected={att.design} style={s.copyRow} onPress={() => setAtt({ ...att, design: !att.design })}>
@@ -254,7 +271,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
                 {talk === "rec" ? <Waveform levels={levels} color={cancel ? C.error : C.text} /> : <Text style={s.wordsText} numberOfLines={1}>Getting your words…</Text>}
               </View>}
           <View style={s.tools}>
-            <Tap label="Attach a picture" style={s.round} onPress={attach}><Icon name="plus" size={22} color={C.text} /></Tap>
+            <Tap label="Attach a picture or document" style={s.round} onPress={attach}><Icon name="plus" size={22} color={C.text} /></Tap>
             {/* Archloom C1: the chat answers privately and never draws; a story is made with Create visual story */}
             <Tap label="New story" style={[s.mode, busy && { opacity: 0.4 }]} disabled={busy} onPress={() => setStory({ brief: "" })}>
               <Icon name="sparkle" size={18} color={C.text} /><Text style={s.modeText}>New story</Text>
