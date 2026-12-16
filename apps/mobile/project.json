@@ -4,7 +4,7 @@
   "projectType": "application",
   "sourceRoot": "apps/mobile/src",
   "tags": ["scope:mobile", "type:app"],
-  "implicitDependencies": ["canvas-core", "canvas-sync", "canvas-react", "tutor-api", "design-tokens"],
+  "implicitDependencies": ["canvas-core", "canvas-sync", "project-data", "canvas-react", "tutor-api", "design-tokens"],
   "targets": {
     "start": { "executor": "nx:run-commands", "options": { "cwd": "apps/mobile", "command": "npx expo start" } },
     "ios": { "executor": "nx:run-commands", "options": { "cwd": "apps/mobile", "command": "npx expo run:ios" } },

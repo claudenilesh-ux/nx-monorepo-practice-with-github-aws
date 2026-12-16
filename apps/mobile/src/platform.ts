@@ -4,16 +4,20 @@ import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import * as Speech from "expo-speech";
 import { fetch as expoFetch } from "expo/fetch";
-import { Platform } from "react-native";
+import Constants from "expo-constants";
+import { NativeModules, Platform } from "react-native";
 import { DeviceCache, DRAFT_PREFIX, DRAFT_PREFIX_V3 } from "@nx-learning/canvas-sync";
 
 // The local Archloom services (spec 07 R5): the iOS Simulator reaches the Mac at localhost, an Android emulator at
 // 10.0.2.2. Override with EXPO_PUBLIC_* (never a secret: only origins and the Clerk publishable key live here).
-const host = Platform.OS === "android" ? "10.0.2.2" : "localhost";
+// In development on a real phone, the services are on the Mac that serves the bundle: reuse Metro's host. Expo Go gives
+// it as hostUri ("192.168.x.y:8081"); a dev build as the bundle's scriptURL.
+const metroHost = __DEV__ ? (Constants.expoConfig?.hostUri ?? /^https?:\/\/([^/]+)/.exec(NativeModules.SourceCode?.scriptURL ?? "")?.[1])?.split(":")[0] : undefined;
+const host = metroHost && metroHost !== "localhost" && metroHost !== "127.0.0.1" ? metroHost : Platform.OS === "android" ? "10.0.2.2" : "localhost";
 const origin = (value: string | undefined, port: number) => value || `http://${host}:${port}`;
 export const API_ORIGIN = origin(process.env.EXPO_PUBLIC_API_URL, 3001); // express-api: projects, sharing, roles
 export const DIAGRAM_ORIGIN = origin(process.env.EXPO_PUBLIC_DIAGRAM_API_URL, 3003); // diagram-service: canvas documents
-export const TUTOR_ORIGIN = process.env.EXPO_PUBLIC_TUTOR_API_URL || null; // tutor-service; off when unset
+export const TUTOR_ORIGIN = origin(process.env.EXPO_PUBLIC_TUTOR_API_URL, 3004); // tutor-service: lessons, answers, AI edits
 export const CLERK_KEY = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
 
 // Expo's fetch streams the body (res.body.getReader()), so lesson steps draw as they arrive
@@ -22,9 +26,12 @@ export const streamingFetch = expoFetch as unknown as typeof fetch;
 // Unit 07 A1: the canvas drafts and the tutor's memory, read synchronously from a cache hydrated once at start;
 // writes reach AsyncStorage in order and are flushed when the app goes to the background (app.tsx).
 export const MEMORY_PREFIX = "archloom.mobile.memory:";
+// the canvas session's own keys (<prefix><user>:<project>.memory), as on the web (canvas-workspace canvasStoreKey)
+export const CANVAS_PREFIX = "archloom.v2.canvas:";
+export const canvasStoreKey = (userId: string, projectId: string) => `${CANVAS_PREFIX}${userId}:${projectId}`;
 let device: Promise<DeviceCache> | undefined;
 export const deviceCache = (onError?: (error: unknown) => void) =>
-  (device ??= DeviceCache.hydrate(AsyncStorage, [DRAFT_PREFIX, DRAFT_PREFIX_V3, MEMORY_PREFIX], onError));
+  (device ??= DeviceCache.hydrate(AsyncStorage, [DRAFT_PREFIX, DRAFT_PREFIX_V3, MEMORY_PREFIX, CANVAS_PREFIX], onError));
 
 export function speak(text: string): Promise<void> {
   return new Promise((done) => Speech.speak(text, { rate: 0.85, onDone: () => done(), onStopped: () => done(), onError: () => done() }));

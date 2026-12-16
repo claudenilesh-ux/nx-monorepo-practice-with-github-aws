@@ -61,11 +61,14 @@ function collaborator(value: unknown): value is Collaborator {
     typeof item.userId === 'string' && !!item.userId && (item.role === 'EDITOR' || item.role === 'VIEWER') &&
     (typeof item.email === 'string' || item.email === null);
 }
+const PRIVATE_LAN = /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}$/;
 export class ProjectsApi {
   private readonly origin: string;
   constructor(
     origin: string,
     private readonly token: () => Promise<string | null>,
+    // Dev-only opt-in (mobile app in __DEV__, phone in Expo Go): plain http also to a private Wi-Fi address.
+    allowPrivateLanHttp = false,
   ) {
     if (!origin?.trim()) throw new Error("API origin is required");
     const url = new URL(origin);
@@ -75,7 +78,8 @@ export class ProjectsApi {
       url.username ||
       url.password ||
       (url.protocol === "http:" &&
-        !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+        !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+        !(allowPrivateLanHttp && PRIVATE_LAN.test(url.hostname)))
     )
       throw new Error("Invalid API origin");
     this.origin = origin;

@@ -2,17 +2,19 @@
 // server: hold the mic, a live waveform shows, release sends) or attach a picture (taught from, or read as a design to copy). Replies stream in while the canvas draws.
 // Laid out like the Claude app: a header with the sidebar button and, on the right, the board and New board; the
 // composer floats over the messages as frosted glass, with attach, the mode (Lesson / Creative), mic and send.
-// Not here: PDF/text documents and video (they need a document picker and PDF.js) and export files (web only).
+// Not here: PDF/text documents and video (they need a document picker and PDF.js). Exports: PNG, JPG, PDF (export.ts); MP4 in the web app.
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Image, LayoutAnimation, PanResponder, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
+import { Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
-import { blocks, type Session } from "@nx-learning/canvas-core";
+import { answerSource, blocks, type ExportFile, type Session } from "@nx-learning/canvas-core";
+import * as Sharing from "expo-sharing";
 import { partsText } from "@nx-learning/canvas-core";
 import Parts from "./parts.tsx";
 import { VOICE, pickPicture, stopSpeaking, transcribe } from "./platform.ts";
 import { C, themed } from "./theme.ts";
 import { confirmNewBoard } from "./sidebar.tsx";
 import { Fade, Glass, Icon, SHADOW, Tap, Toggle, type IconName } from "./ui.tsx";
+import StorySheet, { type StoryInit } from "./story.tsx";
 import { VoiceMode, Waveform, clock, level, type VoicePhase } from "./voice.tsx";
 
 const IDEAS: [IconName, string, string][] = [["sparkle", "Explain 9 AI Engineering Concepts", C.learning], ["canvas", "How does a CDN work?", C.accent], ["note", "Explain photosynthesis for kids", C.mint], ["follow", "How does a letter travel by post?", C.sun]];
@@ -27,7 +29,9 @@ const STEPS = ["Reading your question", "Choosing the best way to show it", "Ske
 // top, bottom: the status bar's and the home bar's (or the keyboard's) height. The messages fill the whole screen and
 // scroll on under the frosted status bar, the transparent header and the floating composer
 // onHold: a finger is on the mic (the app stops the page swipe so a drag on the mic cannot become a swipe)
-export default function Chat({ session, top = 0, bottom = 0, onMenu, onBoard, onHold }: { session: Session; top?: number; bottom?: number; onMenu: () => void; onBoard: () => void; onHold?: (on: boolean) => void }) {
+// disabled: why the member cannot ask (a Viewer, an AI edit preview open): no composer, the history stays (web Chat)
+export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, onBoard, onHold }: { session: Session; top?: number; bottom?: number; disabled?: string; onMenu: () => void; onBoard: () => void; onHold?: (on: boolean) => void }) {
+  const [story, setStory] = useState<StoryInit>(); // Create visual story, open (C1: a story is made only there)
   const [menu, setMenu] = useState(false); // the mode menu above the composer
   const [dock, setDock] = useState(120); // the floating composer's height: the messages scroll under it
   const [text, setText] = useState("");
@@ -56,7 +60,8 @@ export default function Chat({ session, top = 0, bottom = 0, onMenu, onBoard, on
     if (busy || (!words.trim() && !att)) return;
     const pasted = words.trim().length > LONG ? { name: "Pasted text", text: words } : undefined;
     if (att?.design) void session.reference([att.pic], words);
-    else void session.ask(pasted ? "" : words, att?.pic, pasted);
+    else if (att) { setStory({ brief: words.trim().slice(0, 500), image: att.pic }); setAtt(undefined); setStatus(""); return; } // Q2: a picture starts a story, explicitly
+    else void session.ask(pasted ? "" : words, undefined, pasted);
     setText(""); setAtt(undefined); setStatus("");
   };
   const attach = async () => {
@@ -122,6 +127,7 @@ export default function Chat({ session, top = 0, bottom = 0, onMenu, onBoard, on
   };
   const closeVoice = async () => { if (voice === "listen") await stopRec(); voiceLevel.setValue(0); setVoice(undefined); setSaid(""); };
   const lastReady = messages.findLastIndex((m) => m.ready);
+  const asked = (i: number) => messages.slice(0, i).findLast((m) => m.role === "user")?.text ?? ""; // the question an answer replies to
   const retry = (i: number) => { const asked = messages.slice(0, i).findLast((m) => m.role === "user"); if (asked?.text) send(asked.text); };
 
   return (
@@ -132,7 +138,7 @@ export default function Chat({ session, top = 0, bottom = 0, onMenu, onBoard, on
           <View style={s.welcome}>
             <View style={s.badge}><Icon name="draw" size={30} color={C.accent} width={2} /></View>
             <Text style={s.hello}>What should I draw for you?</Text>
-            <Text style={s.helloSub}>Ask anything. I explain it on a whiteboard, step by step. Attach a photo of your notes, or tap the mic and ask.</Text>
+            <Text style={s.helloSub}>Ask anything. Your chat is private. When an answer is ready, choose Create visual story to turn it into a story on the canvas.</Text>
             <View style={s.ideas}>
               {IDEAS.map(([icon, idea, tint]) => (
                 <Tap key={idea} label={idea} style={[s.idea, SHADOW]} onPress={() => send(idea)} disabled={busy}>
@@ -162,7 +168,19 @@ export default function Chat({ session, top = 0, bottom = 0, onMenu, onBoard, on
               ? <View style={{ gap: 10 }}>{blocks(m.text).map((b, k) => <Text key={k} style={b.head ? s.head : s.text}>{b.text}</Text>)}</View>
               : <Text style={m.role === "user" ? s.userText : m.role === "note" ? s.noteText : s.text}>{m.text}</Text>)}
             {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && <Working done={!!m.text || !!m.parts?.length} />}
-            {m.file && <Text style={s.muted}>Exports ({m.file.kind.toUpperCase()}) are made in the web app.</Text>}
+            {!disabled && m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && ( // an answer: make a story of it, explicitly
+              <Tap label="Create visual story" style={[s.drawBtn, SHADOW, { marginTop: 6 }]} onPress={() => setStory({ brief: asked(i).slice(0, 500), source: answerSource(m) })} disabled={busy}>
+                <Icon name="sparkle" size={20} color="#fff" width={1.8} /><Text style={s.drawText}>Create visual story</Text>
+              </Tap>
+            )}
+            {m.file && (
+              <View style={{ gap: 8, marginTop: 6 }}>
+                <Text style={s.muted}>{m.file.name} · {m.file.details.join(" · ")}</Text>
+                <Tap label={`Share ${m.file.kind.toUpperCase()}`} style={[s.drawBtn, SHADOW]} onPress={() => { if (m.file) void shareFile(m.file); }}>
+                  <Text style={s.drawText}>Share {m.file.kind.toUpperCase()}</Text>
+                </Tap>
+              </View>
+            )}
             {m.ready && i === lastReady && (
               <View style={{ gap: 10, marginTop: 4 }}>
                 {/* the reply's own actions, quiet outline icons like the Claude app's */}
@@ -200,7 +218,10 @@ export default function Chat({ session, top = 0, bottom = 0, onMenu, onBoard, on
         <Glass style={s.topBtn} radius={27}><Tap label="New board" style={s.topTap} onPress={() => confirmNewBoard(session)}><Icon name="compose" size={24} color={C.text} /></Tap></Glass>
       </View>
       {/* the composer floats over the messages (they scroll on under its glass) */}
-      {!voice && <View style={[s.dock, { paddingBottom: bottom + 8 }]} pointerEvents="box-none" onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
+      {disabled && !voice && <View style={[s.dock, { paddingBottom: bottom + 8 }]} onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
+        <Glass radius={22}><Text style={[s.status, { padding: 14, textAlign: "center" }]} accessibilityRole="text">{disabled}</Text></Glass>
+      </View>}
+      {!voice && !disabled && <View style={[s.dock, { paddingBottom: bottom + 8 }]} pointerEvents="box-none" onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
         {menu && (
           <Glass strong style={s.menu} radius={22}>
             <View accessibilityRole="radiogroup">
@@ -234,8 +255,10 @@ export default function Chat({ session, top = 0, bottom = 0, onMenu, onBoard, on
               </View>}
           <View style={s.tools}>
             <Tap label="Attach a picture" style={s.round} onPress={attach}><Icon name="plus" size={22} color={C.text} /></Tap>
-            {/* Archloom C1: the chat answers privately and never draws; Lesson/Creative stories are made with Create visual
-                story (M5, UI-21), so the mode switch is not shown here */}
+            {/* Archloom C1: the chat answers privately and never draws; a story is made with Create visual story */}
+            <Tap label="New story" style={[s.mode, busy && { opacity: 0.4 }]} disabled={busy} onPress={() => setStory({ brief: "" })}>
+              <Icon name="sparkle" size={18} color={C.text} /><Text style={s.modeText}>New story</Text>
+            </Tap>
             <View style={{ flex: 1 }} />
             {/* hold to talk: down starts, a slide left cancels, up sends (the finger stays on this button the whole time) */}
             {VOICE && <View {...mic.panHandlers} accessible accessibilityRole="button" accessibilityLabel="Hold to talk" accessibilityHint="Hold, speak, and let go to send" hitSlop={10}
@@ -250,6 +273,9 @@ export default function Chat({ session, top = 0, bottom = 0, onMenu, onBoard, on
           </View>
         </Glass>
       </View>}
+      <Modal visible={!!story && !disabled} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setStory(undefined)}>
+        {story && <StorySheet init={story} shape={session.shape} busy={busy} onClose={() => setStory(undefined)} onCreate={(r) => { setStory(undefined); onBoard(); void session.createStory(r); }} />}
+      </Modal>
       {voice && <VoiceMode phase={voice === "ready" && busy ? "think" : voice} said={said} level={voiceLevel} mode="Chat" bottom={bottom}
         onOrb={() => void orb()} onMode={() => undefined} onClose={() => void closeVoice()} />}
     </View>
@@ -348,3 +374,10 @@ const s = themed(() => StyleSheet.create({
   recTime: { color: C.text, fontSize: 15, fontWeight: "600", fontVariant: ["tabular-nums"] },
   wordsText: { flex: 1, color: C.muted, fontSize: 16, fontWeight: "500" },
 }));
+
+const MIME = { png: ["image/png", "public.png"], jpg: ["image/jpeg", "public.jpeg"], pdf: ["application/pdf", "com.adobe.pdf"], mp4: ["video/mp4", "public.mpeg-4"] } as const;
+// the iOS share sheet: Save to Files, AirDrop, Mail, Photos (pictures)
+async function shareFile(f: ExportFile) {
+  const [mimeType, UTI] = MIME[f.kind];
+  await Sharing.shareAsync(f.url, { mimeType, UTI, dialogTitle: f.name });
+}

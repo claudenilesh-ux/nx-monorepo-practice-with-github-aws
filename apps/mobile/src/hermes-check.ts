@@ -1,6 +1,7 @@
 // Unit 07 A3/A4: the runtime APIs the shared libs need, checked on the device's JS engine (Hermes) in development builds.
 // Each check is compared with the value Node gives for the same input, so a passing check proves equal behaviour.
 import { canonical } from "@nx-learning/canvas-sync";
+import { DIAGRAM_ORIGIN } from "./platform.ts";
 import { parseAnyCanvasDocument, serializeAnyCanvasDocument } from "@nx-learning/canvas-core";
 
 export type Check = { name: string; ok: boolean; detail: string };
@@ -30,7 +31,7 @@ export async function runChecks(stream?: () => Promise<string | true>): Promise<
       try { await fetch("http://localhost:9/", { signal: c.signal }); return "not aborted"; } catch { return c.signal.aborted ? true : "rejected without abort"; } // Expo fetch rejects with Error("fetch failed: The operation was aborted."), not AbortError
     }),
     one("fetch with canvas-sync options", async () => {
-      try { const r = await fetch("http://localhost:3003/health", { credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout?.(15_000) }); return r.ok ? true : `status ${r.status}`; } catch (e) { return `threw ${(e as Error).name}: ${(e as Error).message}`; }
+      try { const r = await fetch(`${DIAGRAM_ORIGIN}/health`, { credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout?.(15_000) }); return r.ok ? true : `status ${r.status}`; } catch (e) { return `threw ${(e as Error).name}: ${(e as Error).message}`; }
     }),
     one("DOMException", () => typeof DOMException === "function" && new DOMException("x", "AbortError").name === "AbortError" ? true : `typeof ${typeof DOMException}`),
     one("canonical serialization", () => { const t = canonical({ b: 1, a: { d: [2, { f: 1, e: 0 }], c: null } }); return t === '{"a":{"c":null,"d":[2,{"e":0,"f":1}]},"b":1}' ? true : `got ${t}`; }),

@@ -8,21 +8,23 @@
 // talks to tutor-service through tutor-api with the Clerk token.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Animated, AppState, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform, Pressable, StatusBar, StyleSheet, Text, View, useColorScheme, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { Alert, Animated, AppState, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform, Pressable, StatusBar, StyleSheet, Text, View, useColorScheme, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Skia } from "@shopify/react-native-skia";
 import { CanvasSession, PAGE_SHAPES, type PageShape } from "@nx-learning/canvas-core";
 import { ClerkProvider, useAuth, useClerk, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import { BoardApiError, CanvasApi, ProjectsApi, route } from "@nx-learning/canvas-sync";
+import { BoardApi, BoardApiError, CanvasApi, CanvasStore, ProjectsApi, draftFor, draftKey, dropLegacy, route, writeDraft, type BoardState, type DeviceCache, type Loaded, type LoadedCanvas, type Offer, type Role } from "@nx-learning/canvas-sync";
 import { tutorClient } from "@nx-learning/tutor-api";
 import { useSession } from "@nx-learning/canvas-react";
+import { nativeExport } from "./export.ts";
 import Board from "./board.tsx";
 import Chat from "./chat.tsx";
-import { API_ORIGIN, CLERK_KEY, DIAGRAM_ORIGIN, TUTOR_ORIGIN, deviceCache, pauseSpeech, setTranscribeRoute, speak, streamingFetch } from "./platform.ts";
+import { API_ORIGIN, CLERK_KEY, DIAGRAM_ORIGIN, TUTOR_ORIGIN, canvasStoreKey, deviceCache, pauseSpeech, setTranscribeRoute, speak, streamingFetch } from "./platform.ts";
 import SignIn from "./auth.tsx";
 import { runChecks } from "./hermes-check.ts";
 import Projects, { type Item } from "./projects.tsx";
+import History from "./history.tsx";
 import Settings from "./settings.tsx";
 import Sidebar from "./sidebar.tsx";
 import Splash from "./splash.tsx";
@@ -37,22 +39,49 @@ type Screen = "chat" | "board";
 
 export default function App() {
   if (!CLERK_KEY.startsWith("pk_")) return <Text style={{ margin: 40, marginTop: 120 }}>Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY in apps/mobile/.env.local (the web app's pk_test_ key), then restart Metro.</Text>;
-  return <ClerkProvider publishableKey={CLERK_KEY} tokenCache={tokenCache}><SafeAreaProvider><Gate /></SafeAreaProvider></ClerkProvider>;
+  return <ClerkProvider publishableKey={CLERK_KEY} tokenCache={tokenCache}><SafeAreaProvider><Gate /><Launch /></SafeAreaProvider></ClerkProvider>;
 }
+// the splash plays once, when the app starts (not each time a project opens)
+function Launch() { const [on, setOn] = useState(true); return on ? <Splash onDone={() => setOn(false)} /> : null; }
 
-const refuse = (async () => { throw new Error("The tutor is off: set EXPO_PUBLIC_TUTOR_API_URL and start tutor-service."); }) as unknown as typeof fetch;
+// the web's canvas texts (canvas-workspace CANVAS_TEXT), word for word
+const TEXT = {
+  loadError: "Unable to load the canvas. Check your connection and try again.",
+  unsupported: "This canvas was saved by a newer version of Archloom. Update the app to open it.",
+  conflict: "This canvas was changed elsewhere.",
+  keepMineConfirm: "Replace the latest saved canvas with yours?",
+  keepMineDetail: "Changes saved elsewhere since you opened this canvas will be replaced.",
+  tooLarge: "This canvas is too large to save.",
+  invalid: "This canvas cannot be saved",
+  draftOffer: "You have unsaved changes to this canvas.",
+  draftNewer: "The canvas has been saved elsewhere since then. Continuing replaces the latest saved canvas.",
+  draftConflict: "The canvas has been saved elsewhere since then. Continuing lets you load the latest canvas or keep yours.",
+  draftKept: "Unsaved changes from another canvas format are kept on this phone. They cannot be opened here yet.",
+  draftDiscard: "Discard your unsaved changes? This cannot be undone.",
+  legacy: "This project still uses the legacy board. Open it on the web to move it to the canvas. View only here.",
+  frozen: "This project is being moved to the new canvas. It is view only for now.",
+  maintenance: "This canvas is under maintenance. It is view only for now.",
+  accessLost: "Your access to this project changed. Nothing more is saved.",
+  storage: "This phone could not keep your unsaved changes. Keep the app open until they are saved.",
+};
 
 // signed out: the sign-in; signed in: the projects, then the opened project in the app's own pager
 function Gate() {
   const { isLoaded, isSignedIn, getToken, userId } = useAuth();
   const { signOut } = useClerk();
   const { user } = useUser();
-  const insets = useSafeAreaInsets(), dark = useColorScheme() === "dark";
-  applyTheme(dark);
-  const [open, setOpen] = useState<Item>();
-  const token = useCallback(() => getToken(), [getToken]);
-  const projects = useMemo(() => new ProjectsApi(API_ORIGIN, token), [token]);
-  const out = useCallback(() => { setOpen(undefined); void signOut(); }, [signOut]);
+  const insets = useSafeAreaInsets();
+  // appearance: the member's choice (kept on the device), "system" follows the phone; one for every screen
+  const [look, setLook] = useState<Appearance>("system"), system = useColorScheme();
+  useEffect(() => { void AsyncStorage.getItem("tutor.appearance").then((v) => v === "light" || v === "dark" ? setLook(v) : undefined); }, []);
+  const choose = useCallback((v: Appearance) => { setLook(v); void AsyncStorage.setItem("tutor.appearance", v); }, []);
+  applyTheme(look === "dark" || (look === "system" && system === "dark"));
+  const [open, setOpen] = useState<Item>(), [prefs, setPrefs] = useState(false);
+  const email = user?.primaryEmailAddress?.emailAddress;
+  const latest = useRef(getToken); latest.current = getToken; // Clerk may hand a new getToken on any render: the token reader stays one function
+  const token = useCallback(() => latest.current(), []);
+  const projects = useMemo(() => new ProjectsApi(API_ORIGIN, token, __DEV__), [token]);
+  const out = useCallback(() => { setOpen(undefined); setPrefs(false); void signOut(); }, [signOut]);
   useEffect(() => { setOpen(undefined); }, [isSignedIn, userId]); // account switch: nothing of the last member stays open
   useEffect(() => { // A1: drafts and memory hydrate once; pending writes reach the disk when the app leaves the screen
     const cache = deviceCache((e) => console.warn("[device-cache] write failed", e));
@@ -63,10 +92,18 @@ function Gate() {
     if (!__DEV__) return;
     void runChecks(isSignedIn ? () => streamCheck(token) : undefined).then((r) => { for (const c of r) console.log(`[hermes] ${c.ok ? "PASS" : "FAIL"} ${c.name}: ${c.detail}`); });
   }, [isSignedIn, token]);
+  // stable across Gate's renders (Clerk refreshes, a sheet opening): a new function here reloaded the opened project
+  const roleNow = useCallback(async () => { if (!open) return null; try { return (await projects.detail(open.id)).accessRole; } catch { return null; } }, [projects, open?.id]);
   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: C.base }} />;
   if (!isSignedIn) return <SignIn />;
-  if (!open) return <Projects api={projects} email={user?.primaryEmailAddress?.emailAddress} top={insets.top} onOpen={setOpen} onSignOut={out} onUnauthorized={out} />;
-  return <Main key={open.id} project={open} token={token} onProjects={() => setOpen(undefined)} onUnauthorized={out} />;
+  if (!open) return <>
+    <Projects api={projects} top={insets.top} onOpen={setOpen} onSettings={() => setPrefs(true)} onUnauthorized={out} />
+    <Modal visible={prefs} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setPrefs(false)}>
+      <Settings look={look} onLook={choose} email={email} onSignOut={out} onClose={() => setPrefs(false)} />
+    </Modal>
+  </>;
+  return <Project key={`${userId}:${open.id}`} project={open} userId={userId!} token={token} roleNow={roleNow} onProjects={() => setOpen(undefined)} onUnauthorized={out}
+    account={{ look, onLook: choose, email, onSignOut: out }} />;
 }
 
 // A4: an authenticated response read as a stream (expo/fetch body reader), then a second request cancelled mid-flight
@@ -98,49 +135,163 @@ function useKeyboard() {
   return h;
 }
 
-type MainProps = { project: Item; token: () => Promise<string | null>; onProjects: () => void; onUnauthorized: () => void };
-function Main({ project, token, onProjects, onUnauthorized }: MainProps) {
+// One opened project, as the web's CanvasLoader (canvas-workspace.tsx): the canvas and the member's chat load first (a
+// failed load is an error with Retry, never an empty writable canvas); an unsaved draft of this member and project is
+// offered before anything is shown; then one CanvasStore autosaves the canvas (PUT /canvas) and the chat (PUT /board/chat).
+// what Settings shows of the member, from the Gate: appearance, email, sign out
+type Account = { look: Appearance; onLook: (v: Appearance) => void; email?: string; onSignOut: () => void };
+type ProjectProps = { project: Item; userId: string; token: () => Promise<string | null>; roleNow: () => Promise<Role | null>; onProjects: () => void; onUnauthorized: () => void; account: Account };
+type Ready = { canvas: LoadedCanvas; chat: Loaded; writable: boolean; state: LoadedCanvas["authority"]["state"]; legacy: boolean; resume?: Offer; kept: boolean; n: number };
+function Project({ project, userId, token, roleNow, onProjects, onUnauthorized, account }: ProjectProps) {
+  const canvasApi = useMemo(() => new CanvasApi(DIAGRAM_ORIGIN, token), [token]);
+  const boards = useMemo(() => new BoardApi(DIAGRAM_ORIGIN, token), [token]);
+  const [local, setLocal] = useState<DeviceCache>(), [storageFailed, setStorageFailed] = useState(false);
+  useEffect(() => { void deviceCache(() => setStorageFailed(true)).then(setLocal); }, []);
+  const [phase, setPhase] = useState<{ kind: "loading" } | { kind: "error"; text: string } | ({ kind: "ready" } & Ready)>({ kind: "loading" });
+  const [lost, setLost] = useState(false);
+  const loads = useRef(0), n = useRef(0), cb = useRef({ onUnauthorized }); cb.current = { onUnauthorized };
+  const session = useRef<CanvasSession | null>(null);
+
+  const load = useCallback(async () => {
+    if (!local) return;
+    const mine = ++loads.current;
+    setPhase({ kind: "loading" });
+    try {
+      const [canvas, chat] = await Promise.all([canvasApi.load(project.id), boards.load(project.id, "chat")]);
+      if (mine !== loads.current) return;
+      setLost(false);
+      const role = (await roleNow()) ?? project.accessRole; // G5: the role as the server says now
+      if (mine !== loads.current) return;
+      const r = route(true, canvas, role);
+      const ready = (resume?: Offer, kept = false) => setPhase({ kind: "ready", canvas, chat, writable: r.kind === "canvas" && r.writable, state: r.kind === "canvas" ? r.state : canvas.authority.state, legacy: r.kind === "legacy", resume, kept, n: ++n.current });
+      if (r.kind !== "canvas" || !r.writable) return ready();
+      const { offer, kept } = draftFor(canvas, userId, project.id, local);
+      if (!offer) return ready(undefined, kept);
+      const discard = () => { if (offer.key !== offer.legacy) writeDraft(offer.key, null, local); if (offer.legacy) dropLegacy(offer.legacy, offer, local); ready(undefined, kept); };
+      const ask = () => Alert.alert(TEXT.draftOffer, offer.base !== canvas.revision ? (offer.upgraded ? TEXT.draftConflict : TEXT.draftNewer) : undefined, [
+        { text: "Discard", style: "destructive", onPress: () => Alert.alert(TEXT.draftDiscard, undefined, [{ text: "Keep them", style: "cancel", onPress: ask }, { text: "Discard", style: "destructive", onPress: discard }]) },
+        { text: "Continue with my changes", style: "default", onPress: () => ready(offer, kept) },
+      ], { cancelable: false });
+      ask();
+    } catch (e) {
+      if (mine !== loads.current) return;
+      const code = e instanceof BoardApiError ? e.code : "UNAVAILABLE";
+      if (__DEV__) console.warn("[canvas] load failed", code, e instanceof Error ? e.message : String(e));
+      if (code === "UNAUTHORIZED") return cb.current.onUnauthorized();
+      setPhase({ kind: "error", text: code === "FORBIDDEN" || code === "PROJECT_NOT_FOUND" ? "You do not have access to this project." : code === "UNSUPPORTED_FORMAT" ? TEXT.unsupported : TEXT.loadError });
+    }
+  }, [local, canvasApi, boards, project.id, project.accessRole, userId, roleNow]);
+  useEffect(() => { void load(); }, [load]);
+
+  // made in an effect, not during render: a discarded render must never leave a second saver behind
+  const [store, setStore] = useState<{ store: CanvasStore; n: number }>(), [state, setState] = useState<BoardState>({ status: "idle", unsafe: false });
+  useEffect(() => {
+    if (phase.kind !== "ready" || !local) { setStore(undefined); return; }
+    const { resume } = phase;
+    const stale = !!resume?.upgraded && resume.base !== phase.canvas.revision; // §9.5: saved against its own base, so a conflict decides
+    const made = new CanvasStore({
+      canvasApi, boards, projectId: project.id, storeKey: canvasStoreKey(userId, project.id), draft: draftKey(userId, project.id, phase.canvas.schemaVersion),
+      upgradedFrom: resume?.legacy && resume.from !== undefined ? { key: resume.legacy, from: resume.from, fromBase: resume.fromBase } : undefined,
+      canvas: stale && resume ? { ...phase.canvas, revision: resume.base } : phase.canvas, chat: phase.chat,
+      writable: phase.writable, resume: resume?.text, local,
+      busy: () => !!session.current?.busy,
+      onChange: setState,
+      onUnauthorized: () => cb.current.onUnauthorized(),
+      onAccessLost: () => { setLost(true); session.current?.stop(); },
+      onReadOnly: () => { session.current?.stop(); void load(); }, // G2: the database closed the canvas: stop, keep the draft, reopen it
+    });
+    setStore({ store: made, n: phase.n }); setState(made.state);
+    return () => made.dispose();
+  }, [phase]);
+
+  // freshness: back in the app with nothing unsaved, a newer canvas (another member, the web) is loaded
+  useEffect(() => {
+    if (!store) return;
+    const sub = AppState.addEventListener("change", async (s) => {
+      const st = store.store, ses = session.current;
+      if (s !== "active" || st.state.unsafe || ses?.busy || ses?.editLocked || phase.kind !== "ready") return;
+      try {
+        const latest = await canvasApi.load(project.id);
+        if ((latest.revision > st.canvas.revision || latest.authority.state !== phase.canvas.authority.state || latest.schemaVersion !== phase.canvas.schemaVersion) && !st.state.unsafe && !session.current?.busy && !session.current?.editLocked) void load();
+      } catch { /* the next return tries again */ }
+    });
+    return () => sub.remove();
+  }, [store, phase, canvasApi, project.id, load]);
+
+  // C3 §4.7 V-b: AI edits re-check access at the server (current role Owner/Editor, canvas writable), fail closed
+  const access = useCallback(async () => {
+    if (lost) return false;
+    try {
+      const now = await roleNow();
+      if (now !== "OWNER" && now !== "EDITOR") return false;
+      const r = route(true, await canvasApi.load(project.id), now);
+      return r.kind === "canvas" && r.writable;
+    } catch { return false; }
+  }, [lost, roleNow, canvasApi, project.id]);
+
+  if (phase.kind !== "ready" || store?.n !== phase.n) {
+    const error = phase.kind === "error" ? phase.text : undefined;
+    return (
+      <View style={[s.app, s.center]}>
+        {error ? <>
+          <Text style={[s.message, { color: C.error }]} accessibilityRole="alert">{error}</Text>
+          <View style={s.row}>
+            <Tap label="All projects" style={s.btn} onPress={onProjects}><Text style={s.btnText}>All projects</Text></Tap>
+            <Tap label="Retry load" style={[s.btn, s.primary]} onPress={() => void load()}><Text style={[s.btnText, { color: "#fff" }]}>Retry</Text></Tap>
+          </View>
+        </> : <Text style={s.message} accessibilityRole="progressbar">Loading canvas…</Text>}
+      </View>
+    );
+  }
+  const writable = phase.writable && !lost;
+  const st = store.store;
+  const notice: Notice | undefined = state.status === "conflict" ? { text: TEXT.conflict, actions: [
+      { label: "Load latest", run: () => void load() },
+      { label: "Keep mine", run: () => Alert.alert(TEXT.keepMineConfirm, TEXT.keepMineDetail, [{ text: "Cancel", style: "cancel" }, { text: "Replace", style: "destructive", onPress: () => { st.canvas.keepMine(); st.chat.keepMine(); } }]) },
+    ] }
+    : state.status === "rejected" ? { text: state.reason === "TOO_LARGE" ? TEXT.tooLarge : `${TEXT.invalid}${state.reason ? ` (${state.reason})` : ""}.`, error: true }
+    : lost ? { text: TEXT.accessLost, error: true }
+    : storageFailed && state.unsafe ? { text: TEXT.storage, error: true }
+    : phase.legacy ? { text: phase.canvas.revision ? TEXT.legacy : "This story is empty." }
+    : phase.state === "FROZEN" ? { text: TEXT.frozen } : phase.state === "MAINTENANCE" ? { text: TEXT.maintenance }
+    : phase.kept ? { text: TEXT.draftKept } : undefined;
+  return <Main key={phase.n} project={project} userId={userId} token={token} store={st} writable={writable} saving={state} notice={notice} access={access}
+    onSession={(x) => { session.current = x; }} account={account} canvasApi={canvasApi} onReload={() => void load()} onProjects={onProjects} onUnauthorized={onUnauthorized} onAccessLost={() => { setLost(true); session.current?.stop(); }} />;
+}
+type Notice = { text: string; error?: boolean; actions?: { label: string; run: () => void }[] };
+
+type MainProps = { project: Item; userId: string; token: () => Promise<string | null>; store: CanvasStore; writable: boolean; saving: BoardState; notice?: Notice; access: () => Promise<boolean>;
+  account: Account; canvasApi: CanvasApi; onReload: () => void; onSession: (session: CanvasSession) => void; onProjects: () => void; onUnauthorized: () => void; onAccessLost: () => void };
+function Main({ project, userId, token, store, writable, saving, notice, access, account, canvasApi, onReload, onSession, onProjects, onUnauthorized, onAccessLost }: MainProps) {
   const insets = useSafeAreaInsets(), kb = useKeyboard();
-  // appearance: the learner's choice (kept on the device), "system" follows the phone. Applied before the screens render
-  const [look, setLook] = useState<Appearance>("system"), system = useColorScheme();
-  useEffect(() => { void AsyncStorage.getItem("tutor.appearance").then((v) => v === "light" || v === "dark" ? setLook(v) : undefined); }, []);
-  const choose = (v: Appearance) => { setLook(v); void AsyncStorage.setItem("tutor.appearance", v); };
   const [paper, setPaper] = useState<Paper>("dots"); // the board's background, kept on the device
   useEffect(() => { void AsyncStorage.getItem("tutor.paper").then((v) => v === "grid" || v === "lines" || v === "plain" ? setPaper(v) : undefined); }, []);
   const choosePaper = (v: Paper) => { setPaper(v); void AsyncStorage.setItem("tutor.paper", v); };
-  const dark = look === "dark" || (look === "system" && system === "dark");
-  const canvasApi = useMemo(() => new CanvasApi(DIAGRAM_ORIGIN, token), [token]);
-  const [loaded, setLoaded] = useState<{ note?: string; error?: string }>();
-  applyTheme(dark);
+  const system = useColorScheme(), dark = account.look === "dark" || (account.look === "system" && system === "dark"); // applied by the Gate
   const [screen, setScreen] = useState<Screen>("board"); // an opened project shows its story first
-  const [side, setSide] = useState(false), [settings, setSettings] = useState(false), [paging, setPaging] = useState(false);
-  const [intro, setIntro] = useState(true);
+  const [side, setSide] = useState(false), [settings, setSettings] = useState(false), [history, setHistory] = useState(false), [paging, setPaging] = useState(false);
   const [holding, setHolding] = useState(false); // a finger on the mic: no page swipe
   const [focus, setFocus] = useState<{ key: string; n: number }>();
   const { width } = useWindowDimensions(), wide = width >= 900, sideW = Math.min(width - 72, 330);
   // the voice always reads a lesson as it plays (pause and stop are on the board)
-  // no store yet: nothing is written until CanvasStore autosave and drafts are ported (M4); the tutor through tutor-api
+  // the web's session: the CanvasStore autosaves the canvas and the chat; the tutor through tutor-api with the Clerk token
+  const cbs = useRef({ onUnauthorized, onAccessLost }); cbs.current = { onUnauthorized, onAccessLost };
   const session = useSession(() => ({
-    endpoint: "/api/lesson", answer: "/api/answer", speak, pauseSpeech,
-    fetch: TUTOR_ORIGIN ? tutorClient({ baseUrl: TUTOR_ORIGIN, projectId: project.id, getToken: token, fetch: streamingFetch }) : refuse,
+    endpoint: "/api/lesson", answer: "/api/answer", speak, pauseSpeech, storeKey: canvasStoreKey(userId, project.id), store,
+    exporter: (lesson, ask, progress) => nativeExport(lesson, ask, progress), // PNG, JPG, PDF to the share sheet; MP4 in the web app
+    fetch: tutorClient({ baseUrl: TUTOR_ORIGIN, projectId: project.id, getToken: token, fetch: streamingFetch,
+      onError: (status) => { if (status === 401) cbs.current.onUnauthorized(); else if (status === 403 || status === 404) cbs.current.onAccessLost(); } }),
   }), CanvasSession as never) as CanvasSession;
+  useEffect(() => { onSession(session); }, [session]);
+  // G5: not writable (Viewer, closed authority, lost access): nothing more is drawn, and a staged AI edit is dropped
+  useEffect(() => { if (!writable) { session.stop(); session.cancelStaged(); } }, [writable, session]);
+  // C3.4: AI edits plan and apply only on a settled document of this sync (§4.6)
+  const canWrite = useRef(writable); canWrite.current = writable;
+  useEffect(() => {
+    session.attachEdits({ sync: store.canvas, identity: () => ({ projectId: project.id, user: userId }), writable: () => canWrite.current, draftPending: () => false, access });
+    return () => { session.cancelStaged(); session.attachEdits(undefined); };
+  }, [session, store, project.id, userId, access]);
   useEffect(() => { setTranscribeRoute(project.id, token); return () => setTranscribeRoute(null, token); }, [project.id, token]);
-  useEffect(() => { // the project's canonical canvas, in the format the server stored it (C2a.4)
-    let live = true;
-    canvasApi.load(project.id).then((c) => {
-      if (!live) return;
-      session.recover(c.document);
-      const r = route(true, c, project.accessRole);
-      setLoaded({ note: r.kind === "legacy" ? "This project still uses the legacy board. Open it on the web to move it to the canvas." : c.revision === 0 ? "This story is empty. Create it on the web." : undefined });
-    }).catch((e) => {
-      if (!live) return;
-      const code = e instanceof BoardApiError ? e.code : "UNAVAILABLE";
-      if (__DEV__) console.warn("[canvas] load failed", code, e instanceof Error ? e.message : String(e));
-      if (code === "UNAUTHORIZED") return onUnauthorized();
-      setLoaded({ error: code === "FORBIDDEN" || code === "PROJECT_NOT_FOUND" ? "You do not have access to this project." : code === "UNSUPPORTED_FORMAT" ? "This story uses a newer format. Update the app." : "The story could not be loaded. Check that the Archloom services are running." });
-    });
-    return () => { live = false; };
-  }, [canvasApi, project.id, project.accessRole, session, onUnauthorized]);
   useEffect(() => { void AsyncStorage.getItem("tutor.shape").then((v) => PAGE_SHAPES.includes(v as PageShape) && session.setShape(v as PageShape)); }, [session]); // the page shape (Settings)
   useEffect(() => { // Excalifont for the hand-drawn text; until it loads (or if this Skia cannot read woff2) a system hand face stands in
     Skia.Data.fromURI(Image.resolveAssetSource(HAND)!.uri).then((d) => setHandFace(Skia.Typeface.MakeFreeTypeFaceFromData(d))).catch(() => undefined);
@@ -171,7 +322,9 @@ function Main({ project, token, onProjects, onUnauthorized }: MainProps) {
     onPanResponderRelease: (_, g) => { const back = g.vx > 0.4 || g.dx > live.current.width / 2; pager.current?.scrollTo({ x: live.current.sideW + (back ? 0 : live.current.width), animated: true }); setScreen(back ? "chat" : "board"); setPaging(false); },
   }), []);
 
-  const chat = <Chat session={session} top={wide ? 0 : insets.top} bottom={wide ? 0 : kb || insets.bottom} onMenu={() => showSide(true)} onBoard={() => go("board")} onHold={setHolding} />;
+  // the web's CANVAS_TEXT.chatReadOnly / editLocked: why the member cannot ask now
+  const chatOff = !writable ? "View only: you can watch and play stories." : session.editLocked ? "An AI edit preview is open: apply or cancel it first." : undefined;
+  const chat = <Chat session={session} disabled={chatOff} top={wide ? 0 : insets.top} bottom={wide ? 0 : kb || insets.bottom} onMenu={() => showSide(true)} onBoard={() => go("board")} onHold={setHolding} />;
   const fade = x.interpolate({ inputRange: [0, sideW], outputRange: [1, 0], extrapolate: "clamp" });
   return (
     <View style={s.app} onStartShouldSetResponderCapture={(e) => { if (__DEV__) console.log(`[touch] at ${Math.round(e.nativeEvent.pageX)},${Math.round(e.nativeEvent.pageY)} screen=${screen} side=${side} flipTop=${insets.top + 4} w=${width}`); return false; }}>
@@ -187,12 +340,12 @@ function Main({ project, token, onProjects, onUnauthorized }: MainProps) {
         {/* the sidebar: moved along with the scroll so it stays at the screen's left edge, under the screen */}
         <Animated.View style={{ width: sideW, opacity: fade, transform: [{ translateX: x.interpolate({ inputRange: [0, sideW], outputRange: [0, sideW], extrapolate: "clamp" }) }] }}>
           <Sidebar session={session} project={project.name} onProjects={onProjects} screen={screen} top={insets.top} bottom={insets.bottom}
-            onGo={go} onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => setSettings(true)} onClose={() => showSide(false)} />
+            onGo={go} onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => setSettings(true)} onHistory={() => setHistory(true)} onClose={() => showSide(false)} />
         </Animated.View>
         {/* the screens: rounded like the phone's own corners, so they look the same in place and read as cards when moved */}
         {wide ? (
           <View style={[s.page, s.wide, { width, paddingTop: insets.top, paddingBottom: kb || insets.bottom }]}>
-            <View style={s.panel}><Board session={session} readOnly paper={paper} onMenu={() => showSide(true)} focus={focus} /></View>
+            <View style={s.panel}><Board session={session} readOnly={!writable} paper={paper} onMenu={() => showSide(true)} focus={focus} /></View>
             <View style={{ width: 400 }}>{chat}</View>
             <Animated.View style={[StyleSheet.absoluteFill, s.scrim, { opacity: fade }]} pointerEvents={side ? "auto" : "none"}><Pressable style={{ flex: 1 }} accessibilityLabel="Close the sidebar" onPress={() => showSide(false)} /></Animated.View>
           </View>
@@ -202,7 +355,7 @@ function Main({ project, token, onProjects, onUnauthorized }: MainProps) {
             <Animated.View style={[StyleSheet.absoluteFill, s.scrim, { opacity: fade }]} pointerEvents={side ? "auto" : "none"}><Pressable style={{ flex: 1 }} accessibilityLabel="Close the sidebar" onPress={() => showSide(false)} /></Animated.View>
           </View>
           <View style={[s.page, { width }]}>
-            <Board session={session} readOnly paper={paper} active={screen === "board" || paging} top={insets.top} bottom={kb || insets.bottom} onMenu={() => showSide(true)} focus={focus} />
+            <Board session={session} readOnly={!writable} paper={paper} active={screen === "board" || paging} top={insets.top} bottom={kb || insets.bottom} onMenu={() => showSide(true)} focus={focus} />
             <View style={[s.edge, { top: insets.top + 64, bottom: insets.bottom + 90 }]} {...edge.panHandlers} />
           </View>
         </>}
@@ -217,10 +370,18 @@ function Main({ project, token, onProjects, onUnauthorized }: MainProps) {
         </Glass>
       )}
       <Modal visible={settings} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setSettings(false)}>
-        <Settings session={session} look={look} onLook={choose} paper={paper} onPaper={choosePaper} onClose={() => setSettings(false)} />
+        <Settings session={session} look={account.look} onLook={account.onLook} paper={paper} onPaper={choosePaper} email={account.email} onSignOut={account.onSignOut} onClose={() => setSettings(false)} />
       </Modal>
-      {(loaded?.error || loaded?.note) && <Text style={[s.note, loaded.error && { color: C.error }, { bottom: insets.bottom + 96 }]} accessibilityRole={loaded.error ? "alert" : undefined}>{loaded.error ?? loaded.note}</Text>}
-      {intro && <Splash onDone={() => setIntro(false)} />}
+      <Modal visible={history} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setHistory(false)}>
+        <History api={canvasApi} projectId={project.id} writer={writable} sync={store.canvas} state={saving} onClose={() => setHistory(false)}
+          onRestored={() => { setHistory(false); onReload(); }} onUnauthorized={onUnauthorized} onAccessLost={onAccessLost} />
+      </Modal>
+      {notice && (
+        <View style={[s.noteBox, { bottom: insets.bottom + 96 }]} accessibilityRole={notice.error || notice.actions ? "alert" : undefined}>
+          <Text style={[s.noteText, notice.error && { color: C.error }]}>{notice.text}</Text>
+          {notice.actions && <View style={s.row}>{notice.actions.map((a) => <Tap key={a.label} label={a.label} style={s.btn} onPress={a.run}><Text style={s.btnText}>{a.label}</Text></Tap>)}</View>}
+        </View>
+      )}
     </View>
   );
 }
@@ -233,6 +394,13 @@ const s = themed(() => StyleSheet.create({
   flip: { position: "absolute", right: 14, width: 54, height: 54 },
   flipTap: { width: 54, height: 54, borderRadius: 27 },
   wide: { flex: 1, flexDirection: "row", gap: 10, paddingHorizontal: 10 },
-  note: { position: "absolute", left: 24, right: 24, textAlign: "center", color: C.muted, backgroundColor: C.surface, padding: 12, borderRadius: 12, overflow: "hidden" },
+  noteBox: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 10, backgroundColor: C.surface, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: C.border },
+  noteText: { textAlign: "center", color: C.muted },
+  center: { alignItems: "center", justifyContent: "center", padding: 32, gap: 16 },
+  message: { textAlign: "center", color: C.muted, fontSize: 16 },
+  row: { flexDirection: "row", gap: 10 },
+  btn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: C.hover },
+  primary: { backgroundColor: C.accent },
+  btnText: { color: C.text, fontSize: 15, fontWeight: "600" },
   panel: { flex: 1, borderRadius: 26, borderWidth: 1, borderColor: C.border, overflow: "hidden", backgroundColor: C.surface },
 }));

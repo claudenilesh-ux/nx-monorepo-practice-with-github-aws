@@ -1,8 +1,8 @@
 // Core draws with a small Canvas2D-style API (Surface in @tutor/core/elements.ts). Skia has no current path or
 // style state, so this keeps that state and turns each stroke()/fill()/fillText() into one Skia draw call.
 import { Platform } from "react-native";
-import { ClipOp, PaintStyle, Skia, StrokeCap, StrokeJoin, type SkCanvas, type SkFont, type SkPath, type SkPathBuilder, type SkTypeface } from "@shopify/react-native-skia";
-import type { Font, Pen, Surface } from "@nx-learning/canvas-core";
+import { ClipOp, PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkFont, type SkPath, type SkPathBuilder, type SkTypeface } from "@shopify/react-native-skia";
+import { STAGE_BLOBS, STAGE_DOODLES, isDark, stageColors, type Font, type Pen, type Surface } from "@nx-learning/canvas-core";
 
 // Font -> the family name a Surface's font string carries; faces() turns it into a typeface
 export const FONT_KEYS: Record<Font, string> = { hand: "hand", sans: "sans", code: "code", codebold: "code", serif: "serif", italic: "serif", rounded: "rounded", marker: "marker", display: "display" };
@@ -29,6 +29,24 @@ function fontOf(css: string): SkFont {
   f = Skia.Font(face(SYSTEM[key] ? key : "sans", Number(m?.[1] ?? 400)), Number(m?.[2] ?? 16));
   skFonts.set(css, f);
   return f;
+}
+// Skia does no font fallback: a glyph the face lacks (an arrow such as "↗" in Helvetica) draws as a box, so such text
+// takes the first system face that has every glyph, at the same size
+const FALLBACK = Platform.OS === "ios" ? ["Hiragino Sans", "Apple Symbols", "Menlo"] : ["sans-serif", "monospace"];
+const covered = new Map<string, SkFont>();
+function covering(f: SkFont, text: string): SkFont {
+  if (!f.getGlyphIDs(text).includes(0)) return f;
+  const id = `${f.getSize()}/${text}`;
+  let got = covered.get(id);
+  if (got) return got;
+  got = f;
+  for (const name of FALLBACK) {
+    const t = Skia.FontMgr.System().matchFamilyStyle(name, { weight: 400 });
+    const g = t && Skia.Font(t, f.getSize());
+    if (g && !g.getGlyphIDs(text).includes(0)) { got = g; break; }
+  }
+  covered.set(id, got);
+  return got;
 }
 const width = (f: SkFont, text: string) => f.getGlyphWidths(f.getGlyphIDs(text)).reduce((a, b) => a + b, 0);
 export const measureText = (css: string, text: string) => width(fontOf(css), text);
@@ -82,7 +100,7 @@ export function skiaSurface(c: SkCanvas): Surface {
     setLineDash(d: number[]) { s.dash = d; },
     measureText: (text: string) => ({ width: width(fontOf(s.font), text) }),
     fillText(text: string, x: number, y: number, maxWidth?: number) {
-      const f = fontOf(s.font), w = width(f, text), m = f.getMetrics(); // Skia: ascent < 0, descent > 0
+      const f = covering(fontOf(s.font), text), w = width(f, text), m = f.getMetrics(); // Skia: ascent < 0, descent > 0
       const k = maxWidth && w > maxWidth ? maxWidth / w : 1, tw = w * k;
       const dx = s.textAlign === "center" ? -tw / 2 : s.textAlign === "right" || s.textAlign === "end" ? -tw : 0;
       const dy = s.textBaseline === "middle" ? -(m.ascent + m.descent) / 2 : s.textBaseline === "top" || s.textBaseline === "hanging" ? -m.ascent : s.textBaseline === "bottom" ? -m.descent : 0;
@@ -106,3 +124,36 @@ export const skiaPen: Pen = {
   fonts: FONT_KEYS,
   path: (d) => { let p = parsed.get(d); if (!p) parsed.set(d, (p = Skia.Path.MakeFromSVGString(d) ?? Skia.Path.Make())); return p; },
 };
+
+// The stage behind a Spotlight or card page (the web's frame.ts backdrop, drawn with Skia shaders). glow: the full
+// stage; calm (a wash): the drifting colour only. t: seconds (the light drifts); a still picture uses 0.
+// ponytail: no film grain; it only stops gradient banding in the web's video export, which the phone does not make
+const hslColor = (css: string, alpha = 1) => {
+  const [h, s, l] = (css.match(/[\d.]+/g) ?? ["0", "0", "100"]).map(Number), k = (n: number) => (n + h / 30) % 12;
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100), f = (n: number) => Math.round(255 * (l / 100 - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  return Skia.Color(`rgba(${f(0)},${f(8)},${f(4)},${alpha})`);
+};
+const hexA = (hex: string, a: number) => { const n = parseInt(hex.slice(1, 7), 16); return Skia.Color(`rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`); };
+export function backdrop(c: SkCanvas, r: { x: number; y: number; w: number; h: number }, paper: string, glow: string, scene = 0, t = 0, calm = false) {
+  const dark = isDark(paper), { x, y, w, h } = r, big = Math.max(w, h), [top, floor, ...blobs] = stageColors(glow, scene, dark ? paper : undefined), fx = scene % 2 === 1, fy = scene % 4 >= 2;
+  const rect = Skia.XYWHRect(x, y, w, h), p = Skia.Paint();
+  p.setShader(Skia.Shader.MakeLinearGradient(Skia.Point(0, y), Skia.Point(0, y + h), [hslColor(top), hslColor(top), hslColor(floor)], [0, 0.55, 1], TileMode.Clamp));
+  c.drawRect(rect, p);
+  STAGE_BLOBS.forEach(([bx, by, br], i) => { // soft light, no edges: each fades to nothing
+    const dx = 0.04 * Math.sin(t * 0.35 + i * 2.1), dy = 0.03 * Math.cos(t * 0.27 + i * 1.3), q = Skia.Paint();
+    q.setShader(Skia.Shader.MakeRadialGradient(Skia.Point(x + ((fx ? 1 - bx : bx) + dx) * w, y + ((fy ? 1 - by : by) + dy) * h), br * big, [hslColor(blobs[i]), hslColor(blobs[i], 0)], null, TileMode.Clamp));
+    q.setAlphaf(calm ? 0.8 : 0.55);
+    c.drawRect(rect, q);
+  });
+  if (calm) return;
+  const cx = x + w / 2, cy = y + h * 0.55, haze = Skia.Paint(); // a white haze where the card sits (night: a faint glow of the accent)
+  haze.setShader(Skia.Shader.MakeRadialGradient(Skia.Point(cx, cy), big * 0.42, dark ? [hexA(glow, 0.16), hexA(glow, 0)] : [Skia.Color("rgba(255,255,255,0.75)"), Skia.Color("rgba(255,255,255,0)")], null, TileMode.Clamp));
+  c.drawRect(rect, haze);
+  const ink = Skia.Paint(); ink.setAntiAlias(true); ink.setStyle(PaintStyle.Stroke); ink.setColor(hexA(glow, 0.28)); ink.setStrokeWidth(Math.max(1.2, big / 700)); ink.setStrokeCap(StrokeCap.Round);
+  ink.setPathEffect(Skia.PathEffect.MakeDash([big / 110, big / 110], 0));
+  for (const d of STAGE_DOODLES) {
+    const q = d.map(([px, py]) => [x + (fx ? 1 - px : px) * w, y + py * h]), b = Skia.PathBuilder.Make();
+    b.moveTo(q[0][0], q[0][1]); b.cubicTo(q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]); b.cubicTo(q[4][0], q[4][1], q[5][0], q[5][1], q[6][0], q[6][1]);
+    c.drawPath(b.build(), ink);
+  }
+}

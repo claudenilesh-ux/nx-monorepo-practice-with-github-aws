@@ -52,6 +52,7 @@ it('rejects invalid response shapes and invalid origins', async () => {
   await expect(new ProjectsApi('http://localhost:3001', async () => 'token').list()).rejects.toBeInstanceOf(ProjectsApiError);
   expect(() => new ProjectsApi('https://example.com/path', async () => 'token')).toThrow();
   expect(() => new ProjectsApi('http://example.com', async () => 'token')).toThrow();
+  expect(() => new ProjectsApi('http://192.168.31.53:3001', async () => 'token')).toThrow();
 });
 
 it.each([[400, 'VALIDATION_ERROR'], [401, 'UNAUTHORIZED'], [404, 'PROJECT_NOT_FOUND'], [409, 'SLUG_CONFLICT'], [413, 'PAYLOAD_TOO_LARGE'], [500, 'UNAVAILABLE'], [503, 'UNAVAILABLE']] as const)('maps status %i safely', async (status, code) => {

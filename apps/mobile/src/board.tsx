@@ -3,11 +3,11 @@
 // one finger = the tool (or pan), two fingers = pinch zoom + pan, double tap = type in a shape.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, PanResponder, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from "react-native";
-import { Canvas, PaintStyle, Picture, PointMode, Skia, type SkPicture } from "@shopify/react-native-skia";
+import { Canvas, ClipOp, PaintStyle, Picture, PointMode, Skia, type SkPicture } from "@shopify/react-native-skia";
 import { DEFAULT, ENTER, FILLS, FONTS, STROKES, after, drawEl, drawFlow, enterSeconds, fitPoints, fontWeight, isLine, move, newId, pick, resize, shiftEnds, tieAt, type El, type Font, type Kind, type Pt, type Style } from "@nx-learning/canvas-core";
 import { fit as fitCam, seen, viewOf, type Cam, type Rect, type Scene, type Session } from "@nx-learning/canvas-core";
 import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
-import { FONT_KEYS, measureText, skiaPen, skiaSurface } from "./skia-surface.ts";
+import { FONT_KEYS, backdrop, measureText, skiaPen, skiaSurface } from "./skia-surface.ts";
 import { stopSpeaking } from "./platform.ts";
 import { C, isDark, themed, type Paper } from "./theme.ts";
 
@@ -65,7 +65,7 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
   // ---- render loop ----
   useEffect(() => {
     const v = view.current, born = new Map<string, number>();
-    let raf = 0, last = performance.now() / 1000, queued = 0, wasBusy = false;
+    let raf = 0, last = performance.now() / 1000, queued = 0, wasBusy = false, lastWash = 0;
     const unsub = session.subscribe(() => { v.dirty = true; if (session.busy && !wasBusy) v.follow = true; wasBusy = session.busy; });
     const dots = Skia.Paint(); dots.setColor(Skia.Color("#c5cbd4")); dots.setStrokeWidth(1.5); dots.setStrokeCap(1 /* round */);
     const rule = Skia.Paint(); rule.setColor(Skia.Color("#e3e7ee")); rule.setStrokeWidth(1);
@@ -82,7 +82,9 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
       const moving = Math.abs(goal.x - c.x) * c.z > 0.5 || Math.abs(goal.y - c.y) * c.z > 0.5 || Math.abs(goal.z - c.z) > 0.002;
       if (moving) { c.x += (goal.x - c.x) * k; c.y += (goal.y - c.y) * k; c.z += (goal.z - c.z) * k; }
       const vw = viewOf(c, w, h), flowing = scene.els.some((e) => (e.flow || e.type === "anim" || e.move) && seen(vw, e.x, e.y, e.w, e.h)), appearing = queued + Math.max(APPEAR, ...Object.values(ENTER)) > now;
-      if (!moving && !flowing && !appearing && !v.dirty) return; // nothing changed: keep the last picture
+      const washing = scene.pages.some((p) => p.wash && seen(vw, p.x, p.y, p.w, p.h)) && now - lastWash > 1 / 30; // the colour behind the cards drifts: a frame now and then
+      if (!moving && !flowing && !appearing && !v.dirty && !washing) return; // nothing changed: keep the last picture
+      if (washing) lastWash = now;
       v.dirty = false;
 
       const rec = Skia.PictureRecorder(), cv = rec.beginRecording(Skia.XYWHRect(0, 0, w, h));
@@ -100,16 +102,16 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
       }
       if (dim) cv.restore();
       cv.save(); cv.translate(w / 2 - c.x * c.z, h / 2 - c.y * c.z); cv.scale(c.z, c.z);
-      for (const p of scene.pages) { // each lesson page is a sheet on the board
-        if (!seen(vw, p.x, p.y, p.w, p.h)) continue;
-        // ponytail: plain paper colour; the web's drifting glow/wash backdrop (gradients + grain) is not ported yet
+      scene.pages.forEach((p, i) => { // each lesson page is a sheet on the board
+        if (!seen(vw, p.x, p.y, p.w, p.h)) return;
         const rr = Skia.RRectXY(Skia.XYWHRect(p.x, p.y, p.w, p.h), 14, 14), paper = Skia.Paint();
         paper.setColor(Skia.Color(p.paper ?? "#ffffff"));
         paper.setImageFilter(Skia.ImageFilter.MakeDropShadow(0, 4, 10, 10, Skia.Color(dim ? "rgba(0,0,0,0.5)" : "rgba(23,36,84,0.06)"), null));
         cv.drawRRect(rr, paper);
         const edge = Skia.Paint(); edge.setStyle(PaintStyle.Stroke); edge.setStrokeWidth(1 / c.z); edge.setColor(Skia.Color("#e8eaec")); edge.setAntiAlias(true);
+        if (p.glow || p.wash) { cv.save(); cv.clipRRect(rr, ClipOp.Intersect, true); backdrop(cv, p, p.paper ?? "#fff", (p.glow ?? p.wash) as string, i, now, !!p.wash && !p.glow); cv.restore(); } // the web's stage: a glow, or a calm drifting wash
         cv.drawRRect(rr, edge);
-      }
+      });
       const ctx = skiaSurface(cv), hidden = live.current.editing && !live.current.editing.cell ? live.current.editing.id : undefined;
       const draw = (e: El) => {
         const b = e.id === hidden ? undefined : born.get(e.id);
@@ -226,7 +228,6 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
     T.origin = { x: n.pageX - n.locationX, y: n.pageY - n.locationY }; // the board's top-left on screen
     T.last = points(ev); T.moved = 0;
     const { tool, sel, look, editable, editing } = live.current, [sx, sy] = [n.locationX, n.locationY];
-    if (__DEV__) console.log(`[board] down tool=${tool} at ${Math.round(sx)},${Math.round(sy)} editable=${editable}`);
     setPanel(undefined); // touching the board closes the shapes / style panel
     if (!editable || tool === "hand") { drag.current = { kind: "pan" }; return; }
     if (editing) finishEditing();
@@ -343,11 +344,15 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
     if (sel.length) session.edit(all().filter((e) => !sel.includes(e.id)));
     setSel([]);
   };
-  useEffect(() => { // the sidebar asked for a lesson: its first page, whole and large (all its pages read too small)
-    const pages = focus && session.scene().pages.filter((p) => p.key === focus.key);
-    if (!pages?.length || !size.w) return;
+  // the sidebar asked for a lesson: its first page, whole and large (all its pages read too small). A saved project
+  // opened with nothing drawing gets its first page the same way, not the default camera that crops a 900-wide page
+  const framed = useRef(false);
+  useEffect(() => {
+    const all = session.scene().pages, pages = focus ? all.filter((p) => p.key === focus.key) : framed.current || session.scene().focus ? [] : all;
+    if (!pages.length || !size.w) return;
+    framed.current = true;
     Object.assign(view.current.cam, fit(pages[0], size.w, size.h)); view.current.follow = false; view.current.dirty = true;
-  }, [focus?.n, size.w]);
+  }, [focus?.n, size.w, els.length > 0]);
   const duplicate = () => { const copies = all().filter((e) => sel.includes(e.id)).map((e) => ({ ...move(e, 20, 20), id: newId(), group: e.group && `${e.group}c` })); session.edit([...all(), ...copies]); setSel(copies.map((c) => c.id)); };
   const selected = els.filter((e) => sel.includes(e.id)), word = selected.find((e) => e.type === "text") ?? selected[0];
   const current: Look = word ? { ...word, font: word.font ?? "hand", size: word.size ?? 22 } : look;

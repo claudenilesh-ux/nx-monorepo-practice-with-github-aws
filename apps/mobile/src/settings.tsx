@@ -1,7 +1,7 @@
-// Settings: appearance and what the tutor has learned. Archloom (G2): the server holds the AI key, so the learner's own
+// Settings: the account (sign out), appearance and, inside a project, the board and what the tutor has learned. Archloom (G2): the server holds the AI key, so the learner's own
 // key is not offered here; the voice always reads lessons that play.
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { promptNotes } from "@nx-learning/canvas-core";
 import type { Session } from "@nx-learning/canvas-core";
@@ -9,12 +9,14 @@ import { TUTOR_ORIGIN } from "./platform.ts";
 import { C, themed, type Appearance, type Paper } from "./theme.ts";
 import { Icon, Tap, Toggle, type IconName } from "./ui.tsx";
 
-type Props = { session: Session; look: Appearance; onLook: (v: Appearance) => void; paper: Paper; onPaper: (v: Paper) => void; onClose?: () => void };
+// session, paper: inside an opened project only (the projects screen has no board)
+type Props = { session?: Session; look: Appearance; onLook: (v: Appearance) => void; paper?: Paper; onPaper?: (v: Paper) => void; email?: string; onSignOut: () => void; onClose?: () => void };
 
-export default function Settings({ session, look, onLook, paper, onPaper, onClose }: Props) {
+export default function Settings({ session, look, onLook, paper, onPaper, email, onSignOut, onClose }: Props) {
   const [openLearned, setOpenLearned] = useState(false);
-  const { memory } = session;
-  const learned = [...(memory.design ? [`Design: ${memory.design.summary}`] : []), ...memory.prefs, ...promptNotes(memory)];
+  const memory = session?.memory;
+  const learned = memory ? [...(memory.design ? [`Design: ${memory.design.summary}`] : []), ...memory.prefs, ...promptNotes(memory)] : [];
+  const signOut = () => Alert.alert("Sign out?", undefined, [{ text: "Cancel", style: "cancel" }, { text: "Sign out", style: "destructive", onPress: onSignOut }]);
 
   return (
     <View style={s.wrap}>
@@ -37,6 +39,7 @@ export default function Settings({ session, look, onLook, paper, onPaper, onClos
         </View>
       </Group>
 
+      {session && onPaper && <>
       <Group title="Board background">
         <View style={s.looks} accessibilityRole="radiogroup">
           {([["dots", "Dots"], ["grid", "Grid"], ["lines", "Lines"], ["plain", "Plain"]] as const).map(([v, name]) => (
@@ -71,7 +74,14 @@ export default function Settings({ session, look, onLook, paper, onPaper, onClos
         )}
       </Group>
 
-      {__DEV__ && (
+      </>}
+
+      <Group title="Account">
+        <Row icon="user" label={email ?? "Signed in"} hint="Archloom account" />
+        <Row icon="signout" label="Sign out" onPress={signOut} last />
+      </Group>
+
+      {__DEV__ && session && (
         <Group title="Development">
           <Row icon="replay" label="Rehearse" hint="Practice lessons, no AI" value={session.rehearse} onToggle={(on) => session.setRehearse(on)} last />
         </Group>
