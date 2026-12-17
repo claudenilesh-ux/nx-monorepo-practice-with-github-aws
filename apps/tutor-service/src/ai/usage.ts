@@ -13,10 +13,27 @@ export const pseudonym = (id: unknown) => (typeof id === "string" && id ? create
 export const usage = (line: Record<string, unknown>) => console.log(JSON.stringify({ event: "ai_usage", ...line }));
 export const outcomeOf = (status: number) => (status < 400 ? "ok" : status === 429 ? "quota" : status === 401 || status === 403 ? "refused" : "error");
 
+// Optional spend cap for a paid verification run: AI_PROVIDER_CALL_LIMIT=n allows at most n provider calls for this
+// process, retries and continuations included; it is checked here, before a request leaves. Unset: no cap. Any other
+// value than a whole number: no calls at all (fails closed).
+let spent = 0;
+export const callLimit = (env: NodeJS.ProcessEnv = process.env) => {
+  const v = env.AI_PROVIDER_CALL_LIMIT;
+  if (v === undefined || v === "") return undefined;
+  return /^\d+$/.test(v) ? Number(v) : 0;
+};
+export const resetSpent = () => { spent = 0; }; // tests
+
 /** fetch to the AI provider, recorded: route, provider, model, attempt, status, outcome, latency (to the response head), tokens when reported. */
 export async function provider(ai: Pick<Llm, "provider" | "model">, url: string, init: RequestInit): Promise<Response> {
   // Q5: after the deadline (or the client left) no call is made, a retry after a backoff included; not counted as an attempt
   if (init.signal?.aborted) throw new DOMException("The operation was stopped before the AI was called.", "AbortError");
+  const limit = callLimit();
+  if (limit !== undefined && spent >= limit) {
+    usage({ kind: "call", route: operation.getStore()?.route, provider: ai.provider, model: ai.model, outcome: "limit", limit, spent });
+    throw new Error("AI provider call limit reached");
+  }
+  spent++;
   const op = operation.getStore(), attempt = op ? ++op.attempts : 1, started = Date.now();
   const record = (outcome: string, extra: Record<string, unknown> = {}) => usage({ kind: "call", route: op?.route, provider: ai.provider, model: ai.model, attempt, outcome, latencyMs: Date.now() - started, project: op?.project, actor: op?.actor, ...extra });
   let res: Response;
