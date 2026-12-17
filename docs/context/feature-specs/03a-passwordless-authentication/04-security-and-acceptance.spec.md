@@ -3,7 +3,7 @@
 ## Specification metadata
 
 - Feature / unit: 03A.04 (U5 acceptance; security gates for U1–U4)
-- Status: **DRAFT** (revision 3, 2026-12-17)
+- Status: **APPROVED** (revision 4, 2026-12-17): specification approved by the developer after independent review, with the final corrections applied (overview §"Final corrections"). Approval covers the specification only; every execution unit (U1–U5) needs its own approval; no implementation, dependency install or Clerk configuration change before that
 - Risk class: **STRICT** — independent STRICT review and CI before each merge; developer merge approval
 
 ## Security requirements
@@ -30,7 +30,7 @@ Identities: existing development identities (Owner, Editor, Viewer, Outsider `+c
 
 ## Acceptance matrices (web, iOS, Android)
 
-Rows A1–A38. Status of every cell is **NOT RUN** until implementation; Apple cells are **BLOCKED** (D-B5, flag off); the **Android column is BLOCKED** until a suitable Android testing environment (SDK + emulator or device) is available, after which each row is run with the iOS method's Android equivalent (Custom Tabs for SSO, `autoComplete="one-time-code"`, TalkBack).
+Rows A1–A40. Status of every cell is **NOT RUN** until implementation; Apple cells are **BLOCKED** (D-B5, flag off); **account-linking rows (A13, A17, A18, A37, A38) are BLOCKED wherever a suitable dedicated test identity (D-B14) or a Clerk-supported way to produce the case (for example a provider account with an unverified email, or an existing user with an unverified primary email on the development instance) is unavailable — they are never simulated by editing users or calling linking APIs, and never marked PASS on a substitute; the **Android column is BLOCKED** until a suitable Android testing environment (SDK + emulator or device) is available, after which each row is run with the iOS method's Android equivalent (Custom Tabs for SSO, `autoComplete="one-time-code"`, TalkBack).
 
 | ID | Scenario | Web (Next.js) method | iOS method | Android |
 |---|---|---|---|---|
@@ -71,6 +71,8 @@ Rows A1–A38. Status of every cell is **NOT RUN** until implementation; Apple c
 | A35 | Concurrent duplicate triggers (AutoFill + Enter + paste within 100 ms) → 1 request; a legitimate retry after failure still allowed (O18/O19) | Jest + request count — NOT RUN | Jest + simulator request count — NOT RUN | BLOCKED |
 | A36 | Account switching: Owner signs out, Viewer signs in on the same browser/device → no Owner project names, drafts, chat or canvas visible at any time, online and offline (O22) | browser, two identities, screenshot sequence + storage inspection (key names only) — NOT RUN | simulator, two identities, airplane mode check — NOT RUN | BLOCKED |
 | A37 | Linking L2: provider returns an unverified email matching an existing account → Clerk verification step shown; cancel → existing user untouched, no session; complete → same `userId` | browser (dedicated Google test account) — NOT RUN | dev build (Google) — NOT RUN | BLOCKED |
+| A39 | MFA backup code: entering a valid Clerk backup code in the plain text field completes sign-in once; wrong format and wrong code are refused with an error; the six-cell field is never used for it | browser (MFA dev identity, D-B13) — NOT RUN | simulator — NOT RUN | BLOCKED |
+| A40 | Stale response vs abandoned attempt (O23): delay a verify response, press Change email / Use another account / sign out before it arrives → no session activated, any created session signed out; the next user starts clean | Jest (fake Clerk) + browser — NOT RUN | Jest + simulator — NOT RUN | BLOCKED |
 | A38 | Linking L3/L4 reserved address: existing account with an unverified email → behaviour per Clerk (sessions on other devices signed out in L3; verification step in L4); no project data change | browser + session list via Backend API counts — NOT RUN | dev build — NOT RUN | BLOCKED |
 
 Angular `/sign-in` (D-B7): after Password off on the development instance, the prebuilt component no longer offers a password (browser) — NOT RUN.
@@ -82,10 +84,10 @@ Automated: Jest for the shared state machine (D-B2) covering O2–O14 with a fak
 | DoD | Requirement | Evidence | Status |
 |---|---|---|---|
 | B1 | No password UI anywhere we own | SEC1 assertions | NOT RUN |
-| B2 | Email OTP sign-in and sign-up with auto-verify, single flight, resend, change email, expiry, invalid, network, retry, generations, stale responses, background/resume | A1–A2, A5–A12, A31–A35 | NOT RUN |
-| B3 | Google on web and iOS with linking and no duplicate users; Apple BLOCKED behind its flag | A13–A18 | NOT RUN |
+| B2 | Email OTP sign-in and sign-up with auto-verify, single flight, resend, change email, expiry, invalid, network, retry, generations, stale responses (no abandoned session activated), background/resume | A1–A2, A5–A12, A31–A35, A40 | NOT RUN |
+| B3 | Google on web and iOS with linking and no duplicate users; Apple BLOCKED behind its flag; linking rows BLOCKED where test identities or supported mechanisms are missing | A13–A18, A37, A38 | NOT RUN |
 | B4 | Password users transitioned and verified; Password off on development instance; rollback documented | A3, A4 + audit counts | NOT RUN |
-| B5 | Sessions, logout, expiry, MFA, account switching; role boundaries and project access unchanged | A19–A21, A27, A36 | NOT RUN |
+| B5 | Sessions, logout, expiry, MFA incl. backup codes, account switching; role boundaries and project access unchanged | A19–A21, A27, A36, A39 | NOT RUN |
 | B6 | Security gates SEC1–SEC13 | A21, A26, A30, A36–A38, config record | NOT RUN |
 | B7 | Accessibility, keyboard, light/dark | A22–A25 | NOT RUN |
 | B8 | Platform matrices: web PASS, iOS PASS, Android BLOCKED or PASS; canvas regression A28–A29 PASS | matrices | NOT RUN |

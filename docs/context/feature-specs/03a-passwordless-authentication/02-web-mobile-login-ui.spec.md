@@ -4,7 +4,7 @@
 
 - Feature / unit: 03A.02 (UI contract for U1 web, U3 mobile)
 - Mock: **UI-22 V01** — contract `ui-design/contracts/UI-22.md`, source `ui-design/previews/UI-22-V01-passwordless-auth.html`, 42 rendered PNGs (r2) in `ui-design/mocks/UI-22-V01-*.png`
-- Status: **DRAFT** (revised 2026-12-17); visual approval pending
+- Status: **APPROVED** (revision 4, 2026-12-17): specification approved by the developer after independent review, with the final corrections applied (overview §"Final corrections"). Approval covers the specification only; every execution unit (U1–U5) needs its own approval; no implementation, dependency install or Clerk configuration change before that. UI-22 V01 r2 approved as the functional authentication design baseline
 - Risk class: STRICT (part of authentication)
 
 ## Objective
@@ -37,7 +37,7 @@ On approval of UI-22, UI-21 V01 screen 01 is **superseded** for the sign-in scre
 | Invalid | Cells in error colour, status "That code is incorrect. Check the latest email and try again.", input cleared and refocused | — |
 | Expired | Alert "This code has expired.", button "Send a new code" | Send a new code |
 | Provider error / cancel | Start screen with an alert naming what happened ("Google sign-in didn't finish…", "Apple sign-in was cancelled…") | — |
-| Second factor | "One more step", authenticator code field (same component), "Use a backup code", "Use another account" | none (auto-verify) |
+| Second factor | "One more step", authenticator code field (same component, length from Clerk's factor), "Use a backup code" (switches to a plain text field in Clerk's backup-code format with a "Use backup code" action), "Use another account" | none for TOTP (auto-verify); explicit action for backup code |
 
 Order of provider buttons: web Google then Apple; iOS Apple first (Apple HIG), Android Google first.
 

@@ -4,7 +4,7 @@
 
 - Feature / unit: 03A.01 (architecture; governs U1–U5)
 - Base: `dev` `d02cabd` (mobile merged)
-- Status: **DRAFT** (revision 3, 2026-12-17); directions approved subject to the review amendments of 2026-12-17 (applied, see overview §"Review amendments"); final review pending
+- Status: **APPROVED** (revision 4, 2026-12-17): specification approved by the developer after independent review, with the final corrections applied (overview §"Final corrections"). Approval covers the specification only; every execution unit (U1–U5) needs its own approval; no implementation, dependency install or Clerk configuration change before that
 - Risk class: **STRICT**
 
 ## Objective
@@ -103,13 +103,14 @@ These are **two different things** and are approved separately.
 3. **UI first:** U1/U3 ship; password users sign in with an email code to the same `userId` (no data move).
 3a. **Verified transition per account:** an account counts as transitioned only after it has completed one email-code (or linked-provider) sign-in to the **same** `userId` and its projects and roles were checked (matrix rows A2–A4). The Owner/Editor/Viewer/Outsider development identities are transitioned and verified first; the canonical browser-auth script in `ai-workflow-rules.md` is switched to email code in the same unit (B9).
 4. **Observation window** (D-B9, recommended 14 days in production; immediate in development).
-5. **Strategy off (only after 2–3a hold for every password user):** Clerk dashboard (development instance) → Password off, Email verification code on for sign-up and sign-in, Google and Apple on. Per Clerk docs this stops new password sign-ups; **existing passwords still work against Clerk's own API/hosted pages** — acceptable because no ARCHLOOM screen offers them. Removing stored passwords per user is irreversible and **not** proposed.
+5. **Strategy off (only after 2–3a hold for every password user):** Clerk dashboard (development instance) → Password off, Email verification code on for sign-up and sign-in, Google on (only if U2 was approved and accepted). **Apple is not enabled by U4** and stays OFF until independently approved (credentials, G-APPLE-UX, explicit approval). Per Clerk docs this stops new password sign-ups; **existing passwords still work against Clerk's own API/hosted pages** — acceptable because no ARCHLOOM screen offers them. Removing stored passwords per user is irreversible and **not** proposed.
 6. **Rollback:** turn Password back on in the dashboard; no user data changed.
 7. Development instance first; **production instance changes need separate explicit approval** (none are made by this feature's implementation units).
 
 ## MFA and verification
 
-- A sign-in whose status is not `complete` (second factor, client trust) shows the MFA step (UI-22 `mfa`) using Clerk's factor methods; it is **never** finalized early. The mobile "finish it on the web first" message is replaced by the real step if Clerk supports the factor on mobile; otherwise the message stays (no bypass).
+- A sign-in whose status is not `complete` (second factor, client trust) shows the MFA step (UI-22 `mfa`) using Clerk's factor methods; it is **never** finalized early.
+- **Factor input formats come from Clerk, not from a fixed 6-digit assumption.** The email-code and authenticator (TOTP) steps use the six-cell field and auto-verify at the length Clerk's factor requires (6 today). **Backup codes use a plain single-line text field** that accepts Clerk's backup-code format (letters and digits, no cell split, no digit filter, no auto-verify; submitted with an explicit "Use backup code" action or Enter), with the length and character rules read from Clerk's factor/strategy (`backup_code`) at implementation and confirmed against the installed SDK types. Any other second-factor strategy Clerk offers (e.g. phone code, if ever enabled) uses its own required format or is shown as unsupported with the existing "finish on the web" fallback — never squeezed into six digits. The mobile "finish it on the web first" message is replaced by the real step if Clerk supports the factor on mobile; otherwise the message stays (no bypass).
 - Sign-up requires a verified email (code) or a verified provider email. No unverified account becomes active.
 
 ## Configuration inventory (nothing changed without approval)
