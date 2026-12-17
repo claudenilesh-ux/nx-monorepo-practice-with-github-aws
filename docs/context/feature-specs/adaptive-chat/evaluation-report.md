@@ -181,6 +181,7 @@ All five are prompt-level. Changing the prompt again needs a new live run to sho
 | eslint tutor-service, canvas-core, canvas-web, next-app | 0 errors (existing warnings only) |
 | CI (PR 73, `003c094`) | Secret scan, Quality checks, gate: PASS |
 | Codex review round 1 (`003c094`) | 5 P2 findings, all fixed with regression tests: negated "don't quiz me"; flat quiz in any property order (and broken quiz lines) now gated; comparison, code, debugging and plain-fact questions get no unasked quiz even from a learner; any `turns` array (empty or invalid) replaces legacy `history`; heading-only detection independent of JSON spacing |
+| Codex review round 2 (`cfe5f88`) | 1 P2 finding fixed with regression test: a no-quiz preference wins over a quiz-me preference in any order (the question still overrides both) |
 
 Run jest and tsc with Node 22 (`.nvmrc`); Node 20 cannot load the jest TypeScript configs.
 

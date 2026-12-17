@@ -63,7 +63,7 @@ const isHeading = (line: string) => { const o = json(line); return o === undefin
 export const quizGate = (question: string, prefs: string[] = []) => {
   const said = (t: string) => t.replace(QUOTED, " "), q = said(question), p = prefs.map(said);
   const decide = (t: string) => NO_QUIZ.test(t) ? "no" : ASK_QUIZ.test(t) ? "yes" : undefined; // within one text, "no" wins
-  const choice = decide(q) ?? p.map(decide).find(Boolean); // the question overrides the standing preferences
+  const standing = p.map(decide), choice = decide(q) ?? (standing.includes("no") ? "no" : standing.includes("yes") ? "yes" : undefined); // the question overrides the preferences; among them "no" wins
   const learning = !DIRECT.test(q) && (LEARNING.test(q) || (!FACT.test(q) && p.some((t) => LEARNING.test(t))));
   return (line: string) => {
     if (!isQuiz(line)) return true;

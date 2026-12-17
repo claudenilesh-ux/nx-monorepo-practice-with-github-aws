@@ -127,6 +127,8 @@ test('answer checks', async () => {
     assert.equal(quizGate("Explain DNS")('{"p":"A quiz is fun"}'), true, "only quiz parts are ever dropped");
     // Codex round 1: negated "quiz me", flat quizzes in any property order, direct questions from a learner
     for (const q of ["Explain DNS, but don't quiz me", "Explain DNS. Do not quiz me.", "Never test me on this", "Stop quizzing me"]) assert.equal(quizGate(q, ["Quiz me after each answer"])(three), false, `banned: ${q}`);
+    for (const prefs of [["Quiz me after each answer", "No quizzes please"], ["No quizzes please", "Quiz me after each answer"]]) assert.equal(quizGate("Explain DNS", prefs)(three), false, `a no-quiz preference wins in any position: ${prefs}`);
+    assert.equal(quizGate("Quiz me on DNS", ["Quiz me after each answer", "No quizzes please"])(two), true, "the question still overrides conflicting preferences");
     const reordered = '{"options":["a","b","c"],"q":"Which?","answer":0}';
     assert.equal(quizGate("Explain Redis, no quiz.")(reordered), false, "a flat quiz in any property order is still a quiz");
     assert.equal(quizGate("Explain Redis, no quiz.")('{"options":["a","b"'), false, "a broken quiz line is still a quiz");
