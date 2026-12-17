@@ -1,0 +1,1071 @@
+<!doctype html>
+<!-- UI-23 V01 Living Interface: three original visual directions and the Loom motion states (DRAFT).
+     Not product code. No script talks to Clerk, the tutor or any service. Every event here is simulated by the page itself
+     (the real app drives the same states from its own events: see feature-specs/v3.01-living-interface/01-design-direction.spec.md §4).
+     Names, projects and codes are synthetic (Mira, mira.chen+clerk_test@example.com, 482913).
+     Query:
+       ?dir=a|b|c            A Clear Glass (white glass, punchy accents; r4), B Atelier Weave (editorial paper), C Night Loom (luminous depth)
+       ?screen=signin|home|chat|quiz|story|board|studio|settings|states
+       ?state=idle|receiving|waiting|streaming|generating|success|failed   (freeze the Loom in one state)
+       ?step=email|code    (signin)     ?empty=1 (home without history)     ?answer=right|wrong (quiz)
+       ?theme=dark   ?reduced=1 (reduced motion)   ?device=phone|desktop   ?chrome=0 (device only, for capture)
+       ?tour=1 (plays the whole scripted journey; used for the recordings)   ?haptics=0 (hide haptic annotations)   ?solid=1 (reduce transparency: glass panels go opaque)   ?improved=1 (r12 performance and contrast suggestions)   ?lowpower=1 (still liquid, no live blur)   ?mono=1 (r13: black-and-white backdrop, colour only inside glass cards)   ?accent=teal|lime (button and fill accent; default lime)   ?glow=lime|teal (r22: backdrop colour with black in mono; default lime)
+     Contract: docs/context/ui-design/contracts/UI-23.md -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI-23 V01 — Living Interface (prototype)</title>
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; src: url("../../../../libs/design-tokens/src/fonts/PlusJakartaSans-wght.ttf") format("truetype"); font-weight: 200 800; }
+@font-face { font-family: "Instrument Serif"; src: url("../../../../libs/design-tokens/src/fonts/InstrumentSerif-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; src: url("../../../../libs/design-tokens/src/fonts/InstrumentSerif-Italic.ttf") format("truetype"); }
+
+/* ---------- motion tokens (02-motion-design-system.spec.md §2); the same names are proposed for libs/design-tokens ---------- */
+:root {
+  --dur-instant: 90ms; --dur-quick: 160ms; --dur-standard: 240ms; --dur-gentle: 360ms; --dur-scene: 520ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1); --ease-enter: cubic-bezier(.16, 1, .3, 1); --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --ease-emphasized: cubic-bezier(.3, 0, 0, 1.15);
+  --move-xs: 4px; --move-sm: 8px; --move-md: 16px; --move-lg: 32px;
+  --stagger: 40ms;
+}
+[data-reduced="1"] { --dur-instant: 0ms; --dur-quick: 0ms; --dur-standard: 120ms; --dur-gentle: 120ms; --dur-scene: 120ms; --move-xs: 0px; --move-sm: 0px; --move-md: 0px; --move-lg: 0px; --stagger: 0ms; }
+
+/* ---------- direction A: Clear Glass (r4, 17 Dec: developer asked for white, clean glass, punchy contrast; replaces the r2/r3 Rose Porcelain cream; spec 02 §2.5–2.6) ---------- */
+[data-dir="a"] {
+  --bg: #f9f9f8; --bg2: #ffffff; --ink: #0f0f10; --muted: #5c5f66; --faint: #6e727a; --line: rgb(15 15 16 / 8%);
+  --glass: rgb(255 255 255 / 50%); --glass-rim: rgb(255 255 255 / 92%); --glass-shadow: 0 1px 2px rgb(16 18 24 / 5%), 0 14px 36px rgb(16 18 24 / 8%);
+  --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 72%), rgb(255 255 255 / 18%) 52%, rgb(255 255 255 / 38%));
+  --glass-blur: blur(30px) saturate(1.8); --glass-hi: inset 0 1px 0 rgb(255 255 255 / 100%), inset 0 0 0 1px rgb(15 15 16 / 4%); --glass-solid: #ffffff; --glass-strong: rgb(255 255 255 / 86%);
+  --accent: #d4f55a; --accent-ink: #0f0f10; --primary: #0f0f10; --primary-ink: #ffffff; --ok: #12813c; --warn: #b45309; --err: #d92d20; --deep: #0f0f10;
+  --blob1: rgb(245 169 187 / 55%); --blob2: rgb(255 128 64 / 46%); --blob3: rgb(91 95 240 / 40%); --blob4: rgb(212 245 90 / 45%);
+  --display: "Plus Jakarta Sans", -apple-system, sans-serif; --display-weight: 300; --display-track: -0.035em; --display-size: 44px;
+  --body: "Plus Jakarta Sans", -apple-system, sans-serif; --radius: 28px; --radius-sm: 18px; --pill: 999px;
+}
+[data-dir="a"][data-theme="dark"] {
+  --bg: #0c0c0e; --bg2: #151518; --ink: #f5f5f6; --muted: #a9acb4; --faint: #8f939b; --line: rgb(255 255 255 / 9%);
+  --glass: rgb(30 30 34 / 46%); --glass-rim: rgb(255 255 255 / 13%); --glass-shadow: 0 18px 40px rgb(0 0 0 / 45%);
+  --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 2%) 52%, rgb(255 255 255 / 5%));
+  --glass-hi: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(255 255 255 / 4%); --glass-solid: #1c1c20; --glass-strong: rgb(22 22 26 / 88%);
+  --accent: #d4f55a; --accent-ink: #0c0c0e; --primary: #f5f5f6; --primary-ink: #0c0c0e; --ok: #4ade80; --warn: #fbbf24; --err: #ff7a6e; --deep: #ffffff;
+  --blob1: rgb(255 92 138 / 34%); --blob2: rgb(255 122 61 / 24%); --blob3: rgb(108 112 255 / 40%); --blob4: rgb(212 245 90 / 14%);
+}
+/* ---------- direction B: Atelier Weave ---------- */
+[data-dir="b"] {
+  --bg: #f5f0e8; --bg2: #fbf8f3; --ink: #2a2420; --muted: #6e6259; --faint: #9a8d82; --line: rgb(42 36 32 / 14%);
+  --glass: #fbf8f3; --glass-rim: rgb(42 36 32 / 12%); --glass-shadow: none;
+  --accent: #c8553d; --accent-ink: #fff8f0; --primary: #2a2420; --primary-ink: #f5f0e8; --ok: #4d7c4a; --warn: #b7791f; --err: #a23a2a;
+  --blob1: transparent; --blob2: transparent; --blob3: transparent;
+  --display: "Instrument Serif", Georgia, serif; --display-weight: 400; --display-track: -0.01em; --display-size: 50px;
+  --body: "Plus Jakarta Sans", -apple-system, sans-serif; --radius: 6px; --radius-sm: 4px; --pill: 999px;
+}
+[data-dir="b"][data-theme="dark"] {
+  --bg: #1c1714; --bg2: #241e1a; --ink: #f1e8dc; --muted: #bfae9e; --faint: #8f8073; --line: rgb(241 232 220 / 14%);
+  --glass: #241e1a; --glass-rim: rgb(241 232 220 / 12%); --primary: #f1e8dc; --primary-ink: #1c1714; --accent: #e0755b; --ok: #7fb07a; --err: #e07a68;
+}
+/* ---------- direction C: Night Loom ---------- */
+[data-dir="c"] {
+  --bg: #0a0d18; --bg2: #11162a; --ink: #eef1ff; --muted: #a6aed0; --faint: #6f789c; --line: rgb(255 255 255 / 9%);
+  --glass: rgb(20 26 50 / 55%); --glass-rim: rgb(160 180 255 / 18%); --glass-shadow: 0 0 0 1px rgb(160 180 255 / 6%), 0 24px 60px rgb(0 0 0 / 45%);
+  --accent: #ff6b7a; --accent-ink: #0a0d18; --primary: #eef1ff; --primary-ink: #0a0d18; --ok: #5ee0a0; --warn: #ffc46b; --err: #ff7a85;
+  --blob1: rgb(255 107 122 / 18%); --blob2: rgb(120 110 255 / 30%); --blob3: rgb(60 200 255 / 18%);
+  --display: "Plus Jakarta Sans", -apple-system, sans-serif; --display-weight: 200; --display-track: -0.04em; --display-size: 46px;
+  --body: "Plus Jakarta Sans", -apple-system, sans-serif; --radius: 26px; --radius-sm: 16px; --pill: 999px;
+}
+[data-dir="c"][data-theme="light"] {
+  --bg: #eceaf8; --bg2: #f7f6ff; --ink: #191b3a; --muted: #555a86; --faint: #8b8fb5; --line: rgb(25 27 58 / 10%);
+  --glass: rgb(255 255 255 / 55%); --glass-rim: rgb(255 255 255 / 80%); --glass-shadow: 0 20px 50px rgb(40 40 120 / 12%);
+  --primary: #191b3a; --primary-ink: #ffffff; --accent: #e8435a; --ok: #15803d; --err: #b91c1c;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #d9dbe2; font: 400 15px/1.5 var(--body, sans-serif); -webkit-font-smoothing: antialiased; display: flex; gap: 28px; align-items: center; justify-content: center; padding: 24px; }
+body[data-chrome="0"] { padding: 0; background: var(--bg); display: block; }
+button, input { font: inherit; color: inherit; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- device ---------- */
+.device { position: relative; width: 390px; height: 844px; border-radius: 48px; overflow: hidden; background: var(--bg); color: var(--ink); box-shadow: 0 0 0 10px #111, 0 30px 80px rgb(0 0 0 / 30%); flex: none; isolation: isolate; container-type: inline-size; }
+[data-device="desktop"] .device { width: 1280px; height: 800px; border-radius: 14px; box-shadow: 0 0 0 1px rgb(0 0 0 / 15%), 0 30px 80px rgb(0 0 0 / 25%); }
+[data-chrome="0"] .device { border-radius: 0; box-shadow: none; width: 100vw; height: 100vh; }
+.ambient { position: absolute; inset: -20%; z-index: -2; background:
+  radial-gradient(40% 30% at 18% 12%, var(--blob1), transparent 70%),
+  radial-gradient(45% 35% at 90% 30%, var(--blob2), transparent 70%),
+  radial-gradient(50% 40% at 40% 95%, var(--blob3), transparent 70%); filter: blur(20px); animation: drift 18s var(--ease-standard) infinite alternate; }
+[data-dir="b"] .ambient { background: repeating-linear-gradient(0deg, rgb(0 0 0 / 1.6%) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgb(0 0 0 / 1.2%) 0 1px, transparent 1px 4px); filter: none; animation: none; inset: 0; }
+/* A r4 Clear Glass: white ground; a few saturated orbs sit behind the glass so the frosting reads, the rest stays clean white */
+[data-dir="a"] .ambient { inset: -10%; filter: blur(40px); background:
+  radial-gradient(20% 12% at 90% 30%, var(--blob1), transparent 72%),
+  radial-gradient(14% 9% at 8% 78%, var(--blob4), transparent 72%); }
+/* A r7 Flow: a full-screen glass gradient behind everything; it rests in a corner, sweeps across on screen changes and circles the edges while the AI works */
+.flow { display: none; }
+[data-dir="a"] .flow { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; filter: blur(44px); }   /* r10: liquid; r8 kept it soft */
+[data-dir="a"] .ambient { display: none; }
+/* glass material (spec 02 §2.6): fill + sheen + rim + inner highlight + backdrop blur. Text always sits on the fill, never on raw backdrop. */
+[data-dir="a"] :is(.glass, .field, .pill.ghost, .chip, .icon, .opt, .seg, .cells span, .rail, .panel-glass, .cont .over) {
+  background-color: var(--glass); background-image: var(--glass-sheen); border: 1px solid var(--glass-rim);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-hi), var(--glass-shadow); }
+/* r10 studio light: glass panels are lit from above (white light falloff), so they read as objects under a soft key light; not a colour gradient */
+[data-dir="a"] :is(.glass, .panel-glass, .cont .over, .opt, .field) { background-image: radial-gradient(130% 80% at 50% -20%, rgb(255 255 255 / 78%), transparent 62%), var(--glass-sheen); }
+[data-dir="a"][data-theme="dark"] :is(.glass, .panel-glass, .cont .over, .opt, .field) { background-image: radial-gradient(130% 80% at 50% -20%, rgb(255 255 255 / 13%), transparent 62%), var(--glass-sheen); }
+[data-dir="a"] .tag { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: rgb(255 255 255 / 55%); font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0; text-transform: none; }
+[data-dir="a"][data-theme="dark"] .tag { background: rgb(255 255 255 / 8%); border-color: rgb(255 255 255 / 14%); }
+[data-dir="a"] .opt { border-width: 1.5px; }
+[data-dir="a"] .opt.sel { border-color: var(--ink); }
+[data-dir="a"] .opt.right { border-color: var(--ok); background-color: color-mix(in srgb, var(--ok) 12%, var(--glass)); }
+[data-dir="a"] .opt.wrong { border-color: var(--warn); }
+[data-dir="a"] .cells span.filled { border-color: var(--accent); }
+[data-dir="a"] .cells.ok span { border-color: var(--ok); }
+/* reduce transparency (system setting, ?solid=1, or no backdrop-filter support): same shapes, opaque fill */
+@media (prefers-reduced-transparency: reduce) { [data-dir="a"] :is(.glass, .field, .pill.ghost, .chip, .icon, .opt, .seg, .cells span, .rail, .panel-glass, .cont .over) { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { [data-dir="a"] :is(.glass, .field, .pill.ghost, .chip, .icon, .opt, .seg, .cells span, .rail, .panel-glass, .cont .over) { background: var(--glass-solid); } }
+[data-solid="1"][data-dir="a"] :is(.glass, .field, .pill.ghost, .chip, .icon, .opt, .seg, .cells span, .rail, .panel-glass, .cont .over) { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* ---------- r12 improved (?improved=1): performance and contrast suggestions (spec 05, spec 02 §2.9) ---------- */
+/* 1. fake glass: small panels drop the live backdrop blur and use a denser translucent fill. Over the already-blurred liquid they look the same and cost nothing per frame. Real blur stays on large panels only. */
+[data-improved="1"][data-dir="a"] :is(.field, .pill.ghost, .chip, .icon, .opt, .seg, .cells span, .tag) { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgb(255 255 255 / 80%); }
+[data-improved="1"][data-dir="a"][data-theme="dark"] :is(.field, .pill.ghost, .chip, .icon, .opt, .seg, .cells span, .tag) { background-color: rgb(30 30 34 / 82%); }
+/* 2. text on glass: large panels are a little denser so text keeps 4.5:1 wherever the liquid sits */
+[data-improved="1"][data-dir="a"] { --glass: rgb(255 255 255 / 64%); }
+[data-improved="1"][data-dir="a"][data-theme="dark"] { --glass: rgb(30 30 34 / 62%); }
+/* 3. lime is a fill, never the only marker: progress, filled cells and focus use ink; lime stays on the send button and the current step */
+[data-improved="1"][data-dir="a"] .progress-dots i.done, [data-improved="1"][data-dir="a"] .track i { background: var(--ink); }
+[data-improved="1"][data-dir="a"] .track i::after { content: ""; position: absolute; right: -5px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ink); }
+[data-improved="1"][data-dir="a"] .cells span.filled { border-color: var(--ink); }
+[data-improved="1"][data-dir="a"] .board .world canvas.focus { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--accent), 0 10px 30px rgb(23 36 84 / 14%); }
+/* 4. low power (?lowpower=1; the app follows system low-power, reduce-motion and reduce-transparency settings and weak devices): still liquid, no live blur anywhere */
+[data-lowpower="1"][data-dir="a"] :is(.glass, .field, .pill.ghost, .chip, .icon, .opt, .seg, .cells span, .rail, .panel-glass, .cont .over, .tag) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-lowpower="1"][data-dir="a"] { --glass: rgb(255 255 255 / 80%); }
+[data-lowpower="1"][data-dir="a"][data-theme="dark"] { --glass: rgb(30 30 34 / 82%); }
+.perfnote { position: absolute; z-index: 30; top: 58px; left: 50%; transform: translateX(-50%); font: 600 12px/1 var(--body); padding: 7px 12px; border-radius: 999px; background: rgb(15 19 32 / 86%); color: #fff; opacity: 0; transition: opacity 400ms; pointer-events: none; white-space: nowrap; }
+.perfnote.on { opacity: 1; }
+[data-haptics="0"] .perfnote { display: none; }
+/* ---------- r13 mono (?mono=1, developer 17 Dec: "only black and white BG, colourful gradient only in the glass cards") ---------- */
+[data-mono="1"][data-dir="a"] { --bg: #eceef0; }
+[data-mono="1"][data-dir="a"][data-theme="dark"] { --bg: #0b0b0c; }
+[data-mono="1"][data-dir="a"] .flow { filter: blur(30px); }   /* r14: a firmer edge, like the reference */
+[data-mono="1"][data-dir="a"] .device { background: linear-gradient(180deg, #f7f8f9 0%, #e6e8eb 55%, #d6d9dd 100%); }
+[data-mono="1"][data-dir="a"][data-theme="dark"] .device { background: linear-gradient(180deg, #17181a 0%, #0b0b0c 60%, #050506 100%); }
+/* colour cards: the colour lives inside the card as a blurred light field under frosted glass, with a white rim and top light (spec 02 §2.10) */
+[data-accent="teal"][data-dir="a"] { --accent: #2fd5bd; --accent-ink: #0b0b0c; }
+[data-mono="1"][data-dir="a"] .cont { height: 236px; -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 18px 40px rgb(16 18 24 / 16%); }   /* r15: the card itself is glass, the backdrop shows through its grey top */
+
+/* r17 edge (developer reference): no outline; a hairline of light that is bright along the top, fades away down the sides and returns faintly at the bottom */
+[data-mono="1"][data-dir="a"] .cont::before { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(180deg, rgb(255 255 255 / 18%), rgb(255 255 255 / 0%) 35%);   /* r19: barely there */
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+[data-mono="1"][data-dir="a"] .cont .over .title, [data-mono="1"][data-dir="a"] .cont .tag { text-shadow: 0 1px 14px rgb(0 0 0 / 28%); }
+
+/* r16: board cards: no black or lime ring; a soft white glass rim, and focus is a white halo with a coloured lift */
+[data-mono="1"][data-dir="a"] .board .world canvas { border-radius: 22px; box-shadow: 0 10px 26px rgb(16 18 24 / 12%); }
+[data-mono="1"][data-dir="a"] .track i::after { background: #fff; box-shadow: 0 0 0 1px rgb(15 15 16 / 18%), 0 3px 8px rgb(16 18 24 / 22%); }
+[data-mono="1"][data-dir="a"] .board .world canvas.focus { box-shadow: 0 20px 44px rgb(42 138 120 / 34%), 0 4px 12px rgb(16 18 24 / 12%) !important; }   /* r17: the current card is shown by lift and a coloured shadow, no ring */
+[data-mono="1"][data-dir="a"] .cont .over { top: 14px; bottom: 14px; left: 18px; right: 14px; padding: 0; background: none !important; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: #fff; flex-direction: column; align-items: stretch; justify-content: space-between; }
+[data-mono="1"][data-dir="a"] .cont .over > div { display: flex; flex-direction: column; gap: 10px; }
+[data-mono="1"][data-dir="a"] .cont .over .title { font-size: 30px; font-weight: 400; letter-spacing: -0.02em; line-height: 1.05; max-width: 70%; }
+[data-mono="1"][data-dir="a"] .cont .pill { align-self: flex-end; z-index: 1; background: #fff; color: #0f0f10; height: 44px; }
+[data-mono="1"][data-dir="a"] .cont .tag { align-self: flex-start; background: rgb(0 0 0 / 20%); border-color: rgb(255 255 255 / 45%); color: #fff; }
+[data-mono="1"][data-dir="a"] :is(.row, .chip) canvas { border-radius: 14px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 50%); }
+[data-mono="1"][data-dir="a"] .frame span { color: var(--ink); }
+@keyframes drift { to { transform: translate3d(3%, 2%, 0) scale(1.05); } }
+[data-reduced="1"] .ambient, [data-motion="calm"] .ambient { animation: none; }
+.status { height: 50px; display: flex; align-items: center; justify-content: space-between; padding: 14px 30px 0; font: 600 15px/1 -apple-system, sans-serif; position: relative; z-index: 5; }
+.status i { width: 120px; height: 34px; border-radius: 20px; background: #000; position: absolute; left: 50%; top: 11px; transform: translateX(-50%); }
+[data-device="desktop"] .status { display: none; }
+
+/* ---------- screens and their transitions ---------- */
+.screen { position: absolute; inset: 50px 0 0; display: flex; flex-direction: column; padding: 8px 22px 26px; opacity: 0; visibility: hidden; transform: translateY(var(--move-md)); transition: opacity var(--dur-gentle) var(--ease-enter), transform var(--dur-gentle) var(--ease-enter), visibility 0s linear var(--dur-gentle); }
+[data-device="desktop"] .screen { inset: 0; padding: 36px 56px 36px 120px; }
+.screen.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.screen.out { opacity: 0; transform: translateY(calc(var(--move-sm) * -1)); transition: opacity var(--dur-quick) var(--ease-exit), transform var(--dur-quick) var(--ease-exit); }
+.screen.on .rise { animation: rise var(--dur-gentle) var(--ease-enter) both; animation-delay: calc(var(--i, 0) * var(--stagger) + 60ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--move-md)); } }
+/* A r5: screens and staggered items blend in from a soft blur instead of sliding in hard-edged */
+[data-dir="a"] .screen { filter: blur(10px); transition: opacity var(--dur-scene) var(--ease-enter), transform var(--dur-scene) var(--ease-enter), filter var(--dur-scene) var(--ease-enter), visibility 0s linear var(--dur-scene); }
+[data-dir="a"] .screen.on { filter: none; }
+[data-dir="a"] .screen.out { filter: blur(8px); transition: opacity var(--dur-standard) var(--ease-exit), transform var(--dur-standard) var(--ease-exit), filter var(--dur-standard) var(--ease-exit); }
+[data-dir="a"] .screen.on .rise { animation-name: rise-blend; animation-duration: var(--dur-scene); }
+@keyframes rise-blend { from { opacity: 0; transform: translateY(var(--move-md)) scale(.985); filter: blur(6px); } }
+[data-reduced="1"][data-dir="a"] .screen, [data-reduced="1"][data-dir="a"] .screen.out { filter: none; }
+[data-reduced="1"][data-dir="a"] .screen.on .rise { animation-name: fade; animation-duration: var(--dur-gentle); }
+[data-reduced="1"] .screen, [data-reduced="1"] .screen.on .rise { transform: none !important; animation-name: fade; }
+@keyframes fade { from { opacity: 0; } }
+.rail { display: none; }
+[data-device="desktop"] .rail { display: flex; position: absolute; left: 24px; top: 24px; bottom: 24px; width: 64px; z-index: 4; flex-direction: column; align-items: center; gap: 14px; padding: 18px 0; border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-rim); backdrop-filter: blur(24px); }
+.rail b { width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(var(--accent), #8b7cf6, #2463eb, var(--accent)); }
+.rail span { width: 36px; height: 36px; border-radius: 12px; background: var(--line); }
+
+/* ---------- type ---------- */
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 0; }
+.display { font: var(--display-weight) var(--display-size)/1.02 var(--display); letter-spacing: var(--display-track); margin: 6px 0 10px; }
+.display em { font-style: normal; font-weight: 600; }
+[data-dir="a"] .display { color: #44474d; }
+[data-dir="a"] .rail b, [data-dir="a"] .mark i { background: var(--ink); box-shadow: inset 0 0 0 7px var(--bg), 0 0 0 0 transparent; }
+[data-dir="a"] .rail b { box-shadow: none; background: radial-gradient(circle at 50% 50%, var(--accent) 0 38%, var(--ink) 39%); }
+[data-dir="a"][data-theme="dark"] .display { color: #c3c6cc; }
+[data-dir="a"] .display em { color: var(--deep); font-weight: 700; }
+[data-dir="b"] .display em { font-style: italic; font-weight: 400; color: var(--accent); }
+[data-dir="c"] .display em { font-weight: 500; background: linear-gradient(90deg, var(--accent), #9d8bff 55%, #59d0ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.title { font: 600 20px/1.2 var(--body); letter-spacing: -0.02em; margin: 0; }
+[data-dir="b"] .title { font: 400 26px/1.1 var(--display); letter-spacing: 0; }
+.sub { color: var(--muted); margin: 0; }
+.meta { color: var(--faint); font-size: 13px; }
+
+/* ---------- controls ---------- */
+.pill { height: 52px; border-radius: var(--pill); border: 1px solid transparent; padding: 0 22px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; cursor: pointer; transition: transform var(--dur-instant) var(--ease-standard), background var(--dur-quick) var(--ease-standard), box-shadow var(--dur-quick); -webkit-tap-highlight-color: transparent; }
+.pill:active, .pill.pressed { transform: scale(.97); }
+.pill.primary { background: var(--primary); color: var(--primary-ink); }
+.pill.accent { background: var(--accent); color: var(--accent-ink); }
+.pill.ghost { background: var(--glass); border-color: var(--glass-rim); backdrop-filter: blur(18px); }
+[data-dir="b"] .pill.ghost { background: transparent; border-color: var(--ink); }
+.pill.wide { width: 100%; }
+.pill .go { width: 34px; height: 34px; margin-right: -14px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 14%); }
+.pill:focus-visible, .field input:focus-visible, .opt:focus-visible, .seg button:focus-visible, .switch:focus-visible { outline: 3px solid #2463eb; outline-offset: 3px; }
+.field { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px; border-radius: var(--pill); background: var(--glass); border: 1px solid var(--glass-rim); backdrop-filter: blur(18px); box-shadow: var(--glass-shadow); }
+[data-dir="b"] .field { border-radius: 0; background: transparent; border: 0; border-bottom: 1.5px solid var(--ink); box-shadow: none; padding: 0 2px; }
+.field input { border: 0; background: transparent; outline: 0; flex: 1; min-width: 0; font-size: 16px; }
+.field small { color: var(--faint); font-size: 12px; }
+.glass { background: var(--glass); border: 1px solid var(--glass-rim); border-radius: var(--radius); backdrop-filter: blur(22px) saturate(1.3); box-shadow: var(--glass-shadow); }
+[data-dir="b"] .glass { border-color: var(--line); }
+
+/* ---------- loom areas ---------- */
+.loom { position: relative; }
+.loom canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.loom-hero { height: 230px; margin: 0 -22px; }
+.loom-band { height: 76px; margin: 0 -22px; }
+.loom-mini { height: 40px; width: 64px; flex: none; }
+.loom-caption { position: absolute; left: 22px; bottom: -4px; padding: 2px 10px 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(8px); font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.loom-caption b { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+[data-dir="a"] .loom-caption b { display: none; }
+[data-dir="a"] .loom-caption { padding-left: 10px; }
+
+/* ---------- sign in (extends UI-22: same structure, no Verify button) ---------- */
+.mark { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .16em; font-size: 13px; }
+.mark i { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(from 200deg, var(--accent), var(--deep, #8b7cf6), var(--ink), var(--accent)); box-shadow: inset 0 0 0 6px var(--bg); }
+[data-dir="b"] .mark i { border-radius: 2px; background: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 6px), repeating-linear-gradient(0deg, var(--ink) 0 3px, transparent 3px 6px); box-shadow: none; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 13px; margin: 6px 0; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.steps { position: relative; flex: 1; }
+.step { position: absolute; inset: 0; transition: opacity var(--dur-standard) var(--ease-enter), transform var(--dur-gentle) var(--ease-enter); }
+.step[hidden] { display: block; opacity: 0; pointer-events: none; transform: translateX(var(--move-lg)); }
+.step.back[hidden] { transform: translateX(calc(var(--move-lg) * -1)); }
+.cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 18px 0 10px; }
+.cells span { height: 58px; border-radius: 18px; display: grid; place-items: center; font: 500 24px/1 var(--body); background: var(--glass); border: 1px solid var(--glass-rim); transition: transform var(--dur-quick) var(--ease-emphasized), border-color var(--dur-quick); }
+[data-dir="b"] .cells span { border-radius: 0; background: transparent; border: 0; border-bottom: 1.5px solid var(--line); }
+.cells span.filled { transform: translateY(-2px); border-color: var(--accent); }
+.cells.ok span { border-color: var(--ok); color: var(--ok); }
+.live { min-height: 22px; font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.live.ok { color: var(--ok); }
+
+/* ---------- home ---------- */
+.greet { margin-top: 4px; }
+.cont { position: relative; margin-top: 16px; border-radius: var(--radius); overflow: hidden; height: 214px; color: #fff; cursor: pointer; }
+[data-dir="b"] .cont { color: var(--ink); height: auto; overflow: visible; border-top: 1.5px solid var(--ink); border-radius: 0; padding-top: 12px; }
+.cont canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-dir="b"] .cont canvas { position: static; display: block; height: 120px; border-radius: 2px; }
+.cont .over { position: absolute; left: 20px; right: 20px; bottom: 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+[data-dir="b"] .cont .over { position: static; margin-top: 12px; }
+.cont .over .title { color: inherit; font-size: 24px; }
+.cont .over .meta { color: rgb(255 255 255 / 80%); }
+[data-dir="a"] .cont .over { left: 10px; right: 10px; bottom: 10px; padding: 12px 12px 12px 16px; border-radius: calc(var(--radius) - 8px); align-items: center; color: var(--ink); }
+[data-dir="a"] .cont .over .meta { color: var(--muted); }
+/* glass over imagery (covers, boards, media) uses the strong fill so muted text keeps 4.5:1 whatever the picture underneath */
+[data-dir="a"] .cont .over { background-color: var(--glass-strong); }
+[data-dir="a"] .cont .pill { background: var(--primary); color: var(--primary-ink); }
+[data-dir="a"] .list.panel-glass { padding: 4px 16px; border-radius: var(--radius); margin-top: 16px; }
+[data-dir="a"] .list.panel-glass .row:last-child { border-bottom: 0; }
+[data-dir="a"] .group .panel-glass { padding: 2px 16px; border-radius: var(--radius-sm); }
+[data-dir="a"] .group .panel-glass .setting:last-child { border-bottom: 0; }
+[data-dir="b"] .cont .over .meta { color: var(--muted); }
+.cont .pill { height: 44px; background: rgb(255 255 255 / 92%); color: #172454; }
+[data-dir="b"] .cont .pill { background: var(--ink); color: var(--bg); }
+.chips { display: flex; gap: 8px; overflow: hidden; margin: 18px 0 4px; }
+.chip { flex: none; height: 36px; padding: 0 14px 0 6px; border-radius: var(--pill); display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; background: var(--glass); border: 1px solid var(--glass-rim); }
+.chip canvas { width: 24px; height: 24px; border-radius: 50%; }
+[data-dir="b"] .chip { border-color: var(--line); background: transparent; }
+.list { margin-top: 10px; display: flex; flex-direction: column; }
+.row { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.row canvas { width: 46px; height: 46px; border-radius: 14px; flex: none; }
+[data-dir="b"] .row canvas { border-radius: 2px; }
+.row div { flex: 1; min-width: 0; }
+.row b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-dir="b"] .row b { font: 400 21px/1.15 var(--display); }
+.row .arrow { color: var(--faint); transition: transform var(--dur-quick) var(--ease-standard); }
+.row:hover .arrow { transform: translateX(var(--move-xs)); }
+.askbar { margin-top: auto; }
+.empty[hidden], #homeFull[hidden], #homeList[hidden] { display: none; }
+.empty { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+[data-device="desktop"] .home-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: start; }
+
+/* ---------- chat ---------- */
+.top { display: flex; align-items: center; gap: 12px; height: 48px; }
+.icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--glass-rim); flex: none; cursor: pointer; }
+[data-dir="b"] .icon { background: transparent; border-color: var(--line); }
+.top .title { flex: 1; font-size: 16px; }
+[data-dir="b"] .top .title { font-size: 22px; }
+.thread { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
+[data-device="desktop"] .thread, [data-device="desktop"] .composer { width: 720px; margin-left: auto; margin-right: auto; }
+.q { align-self: flex-end; max-width: 82%; padding: 12px 16px; border-radius: 22px 22px 6px 22px; background: var(--primary); color: var(--primary-ink); }
+[data-dir="b"] .q { background: transparent; color: var(--ink); border-left: 2px solid var(--accent); border-radius: 0; font: italic 400 22px/1.2 var(--display); padding: 2px 0 2px 14px; align-self: stretch; max-width: none; }
+.a { font-size: 16px; line-height: 1.6; }
+.a p { margin: 0 0 10px; }
+.a .chunk { animation: ink var(--dur-gentle) var(--ease-enter) both; }
+@keyframes ink { from { opacity: 0; filter: blur(2px); } }
+[data-reduced="1"] .a .chunk { animation: none; }
+.next { display: flex; gap: 8px; flex-wrap: wrap; opacity: 0; transform: translateY(var(--move-sm)); transition: all var(--dur-gentle) var(--ease-enter); }
+.next.on { opacity: 1; transform: none; }
+.next .pill { height: 42px; font-size: 14px; }
+.composer { display: flex; align-items: center; gap: 10px; }
+.composer .field { flex: 1; }
+.send { width: 52px; height: 52px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); cursor: pointer; transition: transform var(--dur-instant); }
+.send.stop { background: var(--primary); color: var(--primary-ink); }
+
+/* ---------- quiz ---------- */
+.opts { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.opt { position: relative; text-align: left; min-height: 58px; border-radius: 20px; padding: 14px 18px 14px 52px; background: var(--glass); border: 1.5px solid var(--glass-rim); cursor: pointer; transition: border-color var(--dur-quick), transform var(--dur-instant), background var(--dur-standard); }
+[data-dir="b"] .opt { border-radius: 2px; background: transparent; border-color: var(--line); }
+.opt::before { content: attr(data-k); position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--faint); font-size: 12px; display: grid; place-items: center; color: var(--muted); transition: all var(--dur-quick); }
+.opt.sel { border-color: var(--ink); }
+.opt.right { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--glass)); }
+.opt.right::before { content: "✓"; background: var(--ok); border-color: var(--ok); color: #fff; }
+.opt.wrong { border-color: var(--warn); }
+.opt.wrong::before { content: "–"; border-color: var(--warn); color: var(--warn); }
+.explain { margin-top: 14px; padding: 16px 18px; border-radius: var(--radius-sm); opacity: 0; transform: translateY(var(--move-md)); transition: all var(--dur-gentle) var(--ease-enter); }
+.explain.on { opacity: 1; transform: none; }
+.progress-dots { display: flex; gap: 6px; }
+.progress-dots i { width: 22px; height: 4px; border-radius: 2px; background: var(--line); }
+.progress-dots i.done { background: var(--accent); }
+
+/* ---------- story ---------- */
+.frames { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+[data-device="desktop"] .frames { grid-template-columns: repeat(4, 1fr); }
+.frame { aspect-ratio: 4 / 3; border-radius: var(--radius-sm); position: relative; overflow: hidden; background: var(--glass); border: 1px dashed var(--line); }
+.frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transform: scale(.94); transition: opacity var(--dur-scene) var(--ease-enter), transform var(--dur-scene) var(--ease-enter); }
+.frame.in { border-style: solid; border-color: var(--glass-rim); }
+.frame.in canvas { opacity: 1; transform: none; }
+.frame span { position: absolute; left: 10px; bottom: 8px; font-size: 12px; font-weight: 600; color: #172454; background: rgb(255 255 255 / 85%); border-radius: 999px; padding: 2px 8px; opacity: 0; transition: opacity var(--dur-standard) var(--dur-standard); }
+.frame.in span { opacity: 1; }
+
+/* ---------- board ---------- */
+.board { position: relative; flex: 1; margin: 8px -22px 0; overflow: hidden; background: var(--bg2); border-top: 1px solid var(--line); }
+.board .world { position: absolute; left: 0; top: 0; width: 1400px; height: 600px; transform-origin: 0 0; transition: transform var(--dur-scene) var(--ease-standard); }
+.board .world canvas { position: absolute; border-radius: 14px; box-shadow: 0 6px 24px rgb(23 36 84 / 10%); background: #fff; }
+.board .world canvas.focus { box-shadow: 0 0 0 3px var(--accent), 0 10px 30px rgb(23 36 84 / 14%); }
+.scenebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; }
+.track { flex: 1; height: 4px; border-radius: 2px; background: var(--line); position: relative; }
+.track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); transition: width var(--dur-scene) var(--ease-standard); }
+
+/* ---------- studio ---------- */
+.stagebox { position: relative; margin-top: 12px; border-radius: var(--radius-sm); overflow: hidden; aspect-ratio: 4 / 5; background: #fff; }
+[data-device="desktop"] .stagebox { aspect-ratio: 16 / 9; max-height: 470px; }
+.stagebox canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stagebox .after { clip-path: inset(0 100% 0 0); transition: clip-path var(--dur-scene) var(--ease-standard); }
+.stagebox.show .after { clip-path: inset(0 0 0 0); }
+.seam { position: absolute; top: 0; bottom: 0; width: 2px; left: 0; background: linear-gradient(var(--accent), #8b7cf6); opacity: 0; transition: left var(--dur-scene) var(--ease-standard), opacity var(--dur-quick); box-shadow: 0 0 14px var(--accent); }
+.stagebox.sweep .seam { opacity: 1; left: 100%; }
+.badge { position: absolute; right: 12px; top: 12px; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgb(23 36 84 / 80%); color: #fff; }
+.editbar { margin-top: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.editbar .row2 { display: flex; gap: 10px; }
+.editbar .pill { height: 46px; flex: 1; }
+.saved { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: 600; font-size: 13px; opacity: 0; transition: opacity var(--dur-standard); }
+.saved.on { opacity: 1; }
+
+/* ---------- settings ---------- */
+.group { margin-top: 18px; }
+.group h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--faint); letter-spacing: .06em; text-transform: uppercase; }
+.seg { display: flex; padding: 4px; border-radius: var(--pill); background: var(--glass); border: 1px solid var(--glass-rim); position: relative; }
+[data-dir="b"] .seg { border-color: var(--line); background: transparent; }
+.seg button { flex: 1; height: 40px; border: 0; background: transparent; border-radius: var(--pill); position: relative; z-index: 1; font-weight: 600; font-size: 14px; cursor: pointer; color: var(--muted); transition: color var(--dur-quick); }
+.seg button[aria-checked="true"] { color: var(--primary-ink); }
+.seg .knob { position: absolute; top: 4px; bottom: 4px; border-radius: var(--pill); background: var(--primary); transition: left var(--dur-standard) var(--ease-emphasized), width var(--dur-standard) var(--ease-emphasized); }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.setting span { display: block; font-size: 13px; color: var(--muted); }
+.switch { width: 52px; height: 32px; border-radius: 16px; border: 0; padding: 0; background: var(--line); position: relative; cursor: pointer; flex: none; transition: background var(--dur-standard); }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 20%); transition: transform var(--dur-standard) var(--ease-emphasized); }
+.switch[aria-checked="true"] { background: var(--ok); }
+.switch[aria-checked="true"]::after { transform: translateX(20px); }
+.sweep-veil { position: absolute; inset: 0; z-index: 20; pointer-events: none; background: var(--bg); clip-path: circle(0 at 80% 20%); }
+
+/* ---------- states sheet ---------- */
+.states { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
+.st { position: relative; height: 86px; border-radius: var(--radius-sm); overflow: hidden; }
+.st label { position: absolute; left: 14px; top: 8px; font-size: 12px; font-weight: 700; z-index: 1; }
+.st small { position: absolute; left: 14px; bottom: 6px; font-size: 11px; color: var(--muted); z-index: 1; }
+
+/* ---------- haptic annotation (prototype only, never in the product) ---------- */
+.haptic { position: absolute; z-index: 30; top: 58px; left: 50%; transform: translate(-50%, -8px); opacity: 0; pointer-events: none; font: 600 12px/1 var(--body); padding: 7px 12px 7px 26px; border-radius: 999px; background: rgb(15 19 32 / 86%); color: #fff; transition: opacity var(--dur-quick), transform var(--dur-quick); white-space: nowrap; }
+.haptic::before { content: ""; position: absolute; left: 10px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #ffd166; box-shadow: 0 0 0 0 rgb(255 209 102 / 70%); }
+.haptic.on { opacity: 1; transform: translate(-50%, 0); }
+.haptic.on::before { animation: ring 600ms ease-out; }
+@keyframes ring { to { box-shadow: 0 0 0 12px rgb(255 209 102 / 0%); } }
+[data-haptics="0"] .haptic { display: none; }
+
+/* ---------- reviewer panel ---------- */
+.panel { width: 260px; flex: none; font: 13px/1.4 -apple-system, sans-serif; color: #172454; background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgb(0 0 0 / 10%); max-height: calc(100vh - 48px); overflow: auto; }
+.panel h4 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #5d6b82; }
+.panel h4:first-child { margin-top: 0; }
+.panel .opts2 { display: flex; flex-wrap: wrap; gap: 4px; }
+.panel button { border: 1px solid #d6d9e0; background: #fff; border-radius: 8px; padding: 5px 8px; cursor: pointer; font-size: 12px; }
+.panel button[aria-pressed="true"] { background: #172454; color: #fff; border-color: #172454; }
+.panel p { margin: 8px 0 0; color: #5d6b82; }
+[data-chrome="0"] .panel { display: none; }
+</style>
+</head>
+<body>
+<div class="device" id="device" aria-label="Prototype device">
+  <div class="ambient" aria-hidden="true"></div>
+  <canvas class="flow" id="flow" aria-hidden="true"></canvas>
+  <div class="status" aria-hidden="true"><span>9:41</span><i></i><span>●●● ▮</span></div>
+  <nav class="rail" aria-hidden="true"><b></b><span></span><span></span><span></span><span></span></nav>
+
+  <!-- 1. Passwordless sign-in: UI-22 structure, with motion -->
+  <section class="screen" data-screen="signin" aria-label="Sign in">
+    <div class="loom loom-hero" data-loom="hero"></div>
+    <div class="mark rise"><i></i>ARCHLOOM</div>
+    <div class="steps">
+      <div class="step" id="stepEmail">
+        <h1 class="display rise" style="--i:1">Pick up<br><em>the thread.</em></h1>
+        <p class="sub rise" style="--i:2">Sign in or create your account. No password needed.</p>
+        <div class="stack rise" style="--i:3; margin-top: 22px">
+          <button class="pill ghost wide" data-act="google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2 5.1-4.3 6.7v5.6h7c4.1-3.8 6.5-9.3 6.5-16.3z"/><path fill="#34A853" d="M24 46c5.9 0 10.8-2 14.4-5.3l-7-5.6c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.6v5.8C8.2 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.2c-.4-1.3-.7-2.7-.7-4.2s.3-2.9.7-4.2V14H4.6C3.2 16.9 2.4 20.4 2.4 24s.8 7.1 2.2 10l7.2-5.8z"/><path fill="#EA4335" d="M24 10.8c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.8 4.2 29.9 2 24 2 15.5 2 8.2 6.9 4.6 14l7.2 5.8c1.7-5.2 6.5-9 12.2-9z"/></svg>Continue with Google</button>
+          <div class="or">or</div>
+          <label class="field"><span class="sr">Email address</span><input id="email" type="email" autocomplete="email" placeholder="Email address" value="mira.chen+clerk_test@example.com"></label>
+          <button class="pill primary wide" data-act="continue">Continue<span class="go" aria-hidden="true">→</span></button>
+        </div>
+      </div>
+      <div class="step" id="stepCode" hidden>
+        <h1 class="display" style="font-size: calc(var(--display-size) * .8)">Check your<br><em>inbox.</em></h1>
+        <p class="sub">We sent a six-digit code to <b>mira.chen+clerk_test@example.com</b></p>
+        <div class="cells" id="cells" aria-label="Verification code"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <p class="live" id="codeLive" role="status" aria-live="polite">Enter the code. It checks itself.</p>
+        <button class="pill ghost" data-act="change" style="height: 42px; margin-top: 8px">Change email</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Home and projects: personal space from the person's own history -->
+  <section class="screen" data-screen="home" aria-label="Home">
+    <div class="loom" data-loom="home" style="position:absolute; inset:-50px 0 auto; height: 240px; opacity:.4" aria-hidden="true"></div>
+    <div class="home-grid">
+      <div>
+        <p class="eyebrow rise" id="dayline">Wednesday evening</p>
+        <h1 class="display greet rise" style="--i:1">Good evening,<br><em>Mira.</em></h1>
+        <div id="homeFull">
+          <article class="cont rise" style="--i:2" data-act="resume" id="contCard" tabindex="0" role="button" aria-label="Continue Why bees matter, scene 3 of 5">
+            <canvas data-cover="Why bees matter" data-subject="nature" data-big="1"></canvas>
+            <div class="over"><div><p class="meta"><span class="tag">Scene 3 of 5</span></p><h2 class="title">Why bees matter</h2></div><span class="pill">Resume</span></div>
+          </article>
+          <div class="chips rise" style="--i:3" aria-label="Your subjects">
+            <span class="chip"><canvas data-cover="systems" data-subject="systems"></canvas>Systems · 4</span>
+            <span class="chip"><canvas data-cover="nature" data-subject="nature"></canvas>Nature · 2</span>
+            <span class="chip"><canvas data-cover="science" data-subject="science"></canvas>Science · 1</span>
+          </div>
+        </div>
+        <div id="homeEmpty" class="empty" hidden>
+          <div class="loom" data-loom="empty" style="height: 160px; margin: 0 -22px"></div>
+          <h2 class="title">Your loom is waiting.</h2>
+          <p class="sub">Ask your first question. Each answer becomes a thread you can come back to.</p>
+          <div class="stack"><button class="pill ghost">How does a CDN work?</button><button class="pill ghost">Why do bees dance?</button></div>
+        </div>
+      </div>
+      <div id="homeList">
+        <p class="eyebrow rise" style="--i:4; margin: 18px 0 0">Projects</p>
+        <div class="list panel-glass rise" style="--i:4">
+          <div class="row" data-act="open"><canvas data-cover="How a web page loads" data-subject="systems"></canvas><div><b>How a web page loads</b><span class="meta">Owner · 4 scenes · yesterday</span></div><span class="arrow">→</span></div>
+          <div class="row"><canvas data-cover="Instagram system design" data-subject="systems"></canvas><div><b>Instagram system design</b><span class="meta">Editor · 6 scenes · Mon</span></div><span class="arrow">→</span></div>
+          <div class="row"><canvas data-cover="Photosynthesis for kids" data-subject="science"></canvas><div><b>Photosynthesis for kids</b><span class="meta">Owner · 5 scenes · 12 Dec</span></div><span class="arrow">→</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="askbar composer"><label class="field"><span class="sr">Ask anything</span><input placeholder="Ask anything…" tabindex="-1"></label><button class="send" aria-label="Ask" data-act="ask">↑</button></div>
+  </section>
+
+  <!-- 3. AI chat and response streaming -->
+  <section class="screen" data-screen="chat" aria-label="AI chat">
+    <div class="top"><button class="icon" aria-label="Back" data-act="home">←</button><h2 class="title">How does a CDN work?</h2></div>
+    <div class="loom loom-band" data-loom="band"><p class="loom-caption" id="bandCaption" role="status" aria-live="polite"><b></b>Ready</p></div>
+    <div class="thread" id="thread" aria-live="off">
+      <p class="q">How does a CDN cache work?</p>
+      <div class="a" id="answer"></div>
+      <div class="next" id="nextActs"><button class="pill accent" data-act="story">Create visual story</button><button class="pill ghost" data-act="quiz">Quick check</button></div>
+    </div>
+    <div class="composer"><label class="field"><span class="sr">Ask a follow-up</span><input placeholder="Ask a follow-up…" tabindex="-1"></label><button class="send" id="sendBtn" aria-label="Send">↑</button></div>
+  </section>
+
+  <!-- 4. Interactive explanation: quiz -->
+  <section class="screen" data-screen="quiz" aria-label="Quick check">
+    <div class="top"><button class="icon" aria-label="Back" data-act="chat">←</button><div class="progress-dots" aria-label="Question 1 of 3"><i class="done"></i><i></i><i></i></div></div>
+    <p class="eyebrow rise" style="margin-top: 18px">Quick check · 1 of 3</p>
+    <h1 class="display rise" style="--i:1; font-size: calc(var(--display-size) * .66)">Where does a CDN usually answer a <em>repeat</em> request from?</h1>
+    <div class="opts" role="radiogroup" aria-label="Answers">
+      <button class="opt rise" style="--i:2" data-k="A" role="radio" aria-checked="false">The origin server, every time</button>
+      <button class="opt rise" style="--i:3" data-k="B" role="radio" aria-checked="false" data-right="1">The edge server closest to you</button>
+      <button class="opt rise" style="--i:4" data-k="C" role="radio" aria-checked="false">Your browser's DNS resolver</button>
+    </div>
+    <div class="explain glass" id="explain" role="status"><b id="explainHead">Right.</b> <span class="sub">The edge keeps a copy until its TTL runs out, so the origin is asked only on a miss.</span></div>
+    <div class="loom" data-loom="quiz" style="height: 70px; margin: auto -22px 0" aria-hidden="true"></div>
+  </section>
+
+  <!-- 5. Visual story generation -->
+  <section class="screen" data-screen="story" aria-label="Visual story">
+    <div class="top"><button class="icon" aria-label="Back" data-act="chat">←</button><h2 class="title">Visual story</h2></div>
+    <div class="loom loom-band" data-loom="story" style="height: 120px"><p class="loom-caption" id="storyCaption" role="status" aria-live="polite"><b></b>Planning the scenes</p></div>
+    <h1 class="display" style="font-size: calc(var(--display-size) * .62)">Weaving <em>How a CDN works</em></h1>
+    <div class="frames" id="frames">
+      <div class="frame"><canvas data-cover="Request" data-subject="systems" data-scene="1"></canvas><span>01 Request</span></div>
+      <div class="frame"><canvas data-cover="Edge cache" data-subject="systems" data-scene="2"></canvas><span>02 Edge cache</span></div>
+      <div class="frame"><canvas data-cover="Cache miss" data-subject="systems" data-scene="3"></canvas><span>03 Cache miss</span></div>
+      <div class="frame"><canvas data-cover="TTL" data-subject="systems" data-scene="4"></canvas><span>04 TTL</span></div>
+    </div>
+    <button class="pill primary wide" data-act="board" id="openBoard" style="margin-top: auto; opacity: .35" disabled>Open the board</button>
+  </section>
+
+  <!-- 6. Board navigation -->
+  <section class="screen" data-screen="board" aria-label="Board">
+    <div class="top"><button class="icon" aria-label="Back" data-act="story">←</button><h2 class="title">How a CDN works</h2><button class="icon" aria-label="Edit in Studio" data-act="studio">✎</button></div>
+    <div class="board" id="board"><div class="world" id="world"></div></div>
+    <div class="scenebar"><button class="icon" aria-label="Previous scene" data-act="prev">‹</button><div class="track"><i id="trackFill" style="width:25%"></i></div><span class="meta" id="sceneNo">1 / 4</span><button class="icon" aria-label="Next scene" data-act="nextScene">›</button></div>
+  </section>
+
+  <!-- 7. Studio: edit preview and apply -->
+  <section class="screen" data-screen="studio" aria-label="Studio">
+    <div class="top"><button class="icon" aria-label="Close" data-act="board">✕</button><h2 class="title">Studio</h2><span class="saved" id="saved">✓ Saved</span></div>
+    <div class="stagebox" id="stagebox"><canvas id="before"></canvas><canvas id="after" class="after"></canvas><span class="seam"></span><span class="badge" id="stageBadge">Scene 02</span></div>
+    <div class="editbar glass">
+      <label class="field" style="height: 48px"><span class="sr">Describe one change</span><input value="Make the edge server card orange" tabindex="-1"></label>
+      <div class="row2"><button class="pill ghost" data-act="previewEdit">Preview edit</button><button class="pill primary" data-act="apply" id="applyBtn">Apply</button></div>
+    </div>
+  </section>
+
+  <!-- 8. Settings and theme -->
+  <section class="screen" data-screen="settings" aria-label="Settings">
+    <div class="top"><button class="icon" aria-label="Close" data-act="home">✕</button><h2 class="title">Settings</h2></div>
+    <div class="group rise"><h3>Appearance</h3><div class="seg" role="radiogroup" aria-label="Appearance" id="themeSeg"><span class="knob"></span><button role="radio" data-v="system">System</button><button role="radio" data-v="light">Light</button><button role="radio" data-v="dark">Dark</button></div></div>
+    <div class="group rise" style="--i:1"><h3>Motion</h3><div class="seg" role="radiogroup" aria-label="Motion" id="motionSeg"><span class="knob"></span><button role="radio" data-v="full">Full</button><button role="radio" data-v="calm">Calm</button><button role="radio" data-v="off">Minimal</button></div>
+      <p class="meta" style="margin: 8px 4px 0">Follows your device's Reduce Motion setting. Calm keeps feedback and drops ambient movement.</p></div>
+    <div class="group rise" style="--i:2"><h3>Feel</h3><div class="panel-glass">
+      <div class="setting"><div>Haptic feedback<span>Light taps for selections and results. Off when the device has haptics off.</span></div><button class="switch" role="switch" aria-checked="true" aria-label="Haptic feedback"></button></div></div></div>
+    <div class="group rise" style="--i:3"><h3>Personal</h3><div class="panel-glass">
+      <div class="setting"><div>Greet me by name<span>Uses the first name on your account.</span></div><button class="switch" role="switch" aria-checked="true" aria-label="Greet me by name"></button></div>
+      <div class="setting"><div>Continue where I left off<span>From your own projects on this account.</span></div><button class="switch" role="switch" aria-checked="true" aria-label="Continue where I left off"></button></div></div></div>
+    <div class="sweep-veil" id="veil" aria-hidden="true"></div>
+  </section>
+
+  <!-- Loom state sheet -->
+  <section class="screen" data-screen="states" aria-label="Loom motion states">
+    <p class="eyebrow">The Loom · motion states</p>
+    <div class="states" id="states"></div>
+  </section>
+
+  <div class="haptic" id="haptic" role="note" aria-hidden="true"></div>
+  <div class="perfnote" id="perfnote" aria-hidden="true"></div>
+</div>
+
+<aside class="panel" aria-label="Prototype controls">
+  <h4>Direction</h4><div class="opts2" data-ctl="dir"><button data-v="a">A Clear Glass</button><button data-v="b">B Atelier</button><button data-v="c">C Night Loom</button></div>
+  <h4>Screen</h4><div class="opts2" data-ctl="screen"><button data-v="signin">Sign in</button><button data-v="home">Home</button><button data-v="chat">Chat</button><button data-v="quiz">Quiz</button><button data-v="story">Story</button><button data-v="board">Board</button><button data-v="studio">Studio</button><button data-v="settings">Settings</button><button data-v="states">Loom states</button></div>
+  <h4>Loom state (chat)</h4><div class="opts2" data-ctl="state"><button data-v="idle">idle</button><button data-v="receiving">receiving</button><button data-v="waiting">waiting</button><button data-v="streaming">streaming</button><button data-v="generating">generating</button><button data-v="success">success</button><button data-v="failed">failed</button></div>
+  <h4>Options</h4><div class="opts2"><button data-tg="theme">Dark</button><button data-tg="reduced">Reduced motion</button><button data-tg="device">Desktop</button><button data-tg="empty">Empty home</button><button data-tg="solid">Reduce transparency</button><button data-tg="improved">Improved (r12)</button><button data-tg="lowpower">Low power</button><button data-tg="mono">Mono + colour cards (r13)</button></div>
+  <h4>Play</h4><div class="opts2"><button id="tourBtn">Play journey</button></div>
+  <p>Simulated events only. The yellow pills mark where the mobile app would play a haptic; they are review annotations, not UI.</p>
+</aside>
+
+<script>
+"use strict";
+const Q = new URLSearchParams(location.search), $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const B = document.body;
+B.dataset.dir = Q.get("dir") || "a";
+B.dataset.theme = Q.get("theme") || (B.dataset.dir === "c" ? "dark" : "light");
+B.dataset.reduced = Q.get("reduced") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches ? "1" : "0";
+B.dataset.device = Q.get("device") || "phone";
+B.dataset.chrome = Q.get("chrome") || "1";
+B.dataset.haptics = Q.get("haptics") || "1";
+B.dataset.motion = "full";
+B.dataset.solid = Q.get("solid") === "1" ? "1" : "0";
+B.dataset.improved = Q.get("improved") === "1" || Q.get("lowpower") === "1" ? "1" : "0";   // r12 suggestions
+B.dataset.lowpower = Q.get("lowpower") === "1" ? "1" : "0";
+B.dataset.mono = Q.get("mono") === "1" ? "1" : "0";
+B.dataset.accent = Q.get("accent") || "lime";   // r21: buttons and fills keep the lime the developer likes
+B.dataset.glow = Q.get("glow") || "lime";       // r22: the backdrop colour with black (lime, chosen by the developer; ?glow=teal for the earlier option)   // r13: black-and-white backdrop, colour only inside glass cards
+const reduced = () => B.dataset.reduced === "1" || B.dataset.motion === "off";
+const calm = () => B.dataset.motion === "calm";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const css = (n) => getComputedStyle(B).getPropertyValue(n).trim();
+
+/* ---------------- palettes for the Loom and covers ---------------- */
+const PAL = {
+  a: { light: ["#0f0f10", "#ff4f86", "#ff7a3d", "#5b5ff0", "#a9d40f", "#9aa0aa"], dark: ["#f5f5f6", "#ff7aa0", "#ff8a4c", "#8a8dff", "#d4f55a", "#6b6f78"] },
+  b: { light: ["#c8553d", "#2a2420", "#b7791f", "#4d7c4a", "#8c6d5a"], dark: ["#e0755b", "#f1e8dc", "#d9a441", "#7fb07a", "#bfae9e"] },
+  c: { light: ["#e8435a", "#7a6cff", "#2fb3ff", "#9d8bff", "#ff8fa0", "#3a3f8f"], dark: ["#ff6b7a", "#9d8bff", "#59d0ff", "#7a6cff", "#ffb3c0", "#5ee0c0"] },
+};
+const pal = () => PAL[B.dataset.dir][B.dataset.theme === "dark" ? "dark" : "light"];
+
+/* ---------------- the Loom: one procedural renderer, seven states ---------------- */
+// Parameters ease toward the state's targets (τ = 0.24 s, the "standard" spring); reduced motion jumps and freezes time.
+const TARGET = {
+  idle:       { amp: .35, speed: .25, gather: 0,   gx: .5,  gy: .5, twist: 0, knot: 0, slack: 0, fray: 0, bright: .8 },
+  receiving:  { amp: .18, speed: .9,  gather: .85, gx: .92, gy: .7, twist: 0, knot: 0, slack: 0, fray: 0, bright: 1 },
+  waiting:    { amp: .12, speed: .5,  gather: .8,  gx: .5,  gy: .5, twist: 1, knot: 0, slack: 0, fray: 0, bright: .95 },
+  streaming:  { amp: .22, speed: .45, gather: .2,  gx: .5,  gy: .5, twist: 0, knot: 0, slack: 0, fray: 0, bright: 1 },
+  generating: { amp: .26, speed: .35, gather: .15, gx: .5,  gy: .5, twist: 0, knot: 0, slack: 0, fray: 0, bright: 1 },
+  success:    { amp: .06, speed: .18, gather: .7,  gx: .5,  gy: .5, twist: 0, knot: 1, slack: 0, fray: 0, bright: 1.15 },
+  failed:     { amp: .04, speed: .04, gather: 0,   gx: .5,  gy: .5, twist: 0, knot: 0, slack: 1, fray: 1, bright: .55 },
+};
+const LOOMS = new Set();
+class Loom {
+  constructor(el, state = "idle") {
+    this.el = el; this.cv = document.createElement("canvas"); this.cv.setAttribute("aria-hidden", "true"); el.prepend(this.cv);
+    this.ctx = this.cv.getContext("2d"); this.p = { ...TARGET[state] }; this.state = state; this.t = Math.random() * 10;
+    this.weave = 0; this.weaveGoal = 0; this.scenes = 0; this.sceneIn = []; this.flash = 0; LOOMS.add(this);
+  }
+  set(state) { if (!this.el.closest("#states")) FLOW.mood(state); this.state = state; if (state === "streaming" && this.prev !== "streaming") { this.weave = this.weaveGoal = 0; } if (state === "generating" && this.prev !== "generating") { this.scenes = 0; this.sceneIn = []; } if (state === "success") this.flash = 1; this.prev = state; if (reduced()) Object.assign(this.p, TARGET[state]); this.draw(0); }
+  chunk(n = 1) { this.weaveGoal = Math.min(1, this.weaveGoal + 0.06 * n); }   // one real streamed chunk = one pass of the shuttle
+  scene() { this.scenes++; this.sceneIn.push(0); }                             // one real scene event = one woven frame
+  visible() { const s = this.el.closest(".screen"); return (!s || s.classList.contains("on")) && !document.hidden; }
+  draw(dt) {
+    const r = this.el.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2), w = r.width, h = r.height;
+    if (!w || !h) return;
+    if (this.cv.width !== Math.round(w * dpr)) { this.cv.width = Math.round(w * dpr); this.cv.height = Math.round(h * dpr); }
+    const still = reduced(), k = still ? 1 : 1 - Math.exp(-dt / (B.dataset.dir === "a" ? 0.5 : 0.24)),   // A: states morph over ~1.5 s so they blend, not switch
+      T = TARGET[this.state], p = this.p;
+    for (const key in T) p[key] += (T[key] - p[key]) * k;
+    if (!still) this.t += dt * (calm() && this.state === "idle" ? 0 : 1);
+    this.weave += (this.weaveGoal - this.weave) * (still ? 1 : 1 - Math.exp(-dt / 0.18));
+    this.sceneIn = this.sceneIn.map((v) => still ? 1 : v + (1 - v) * (1 - Math.exp(-dt / 0.35)));
+    this.flash = still ? 0 : Math.max(0, this.flash - dt * 1.4);
+    const c = this.ctx, dir = B.dataset.dir, cols = pal(), n = dir === "c" ? 13 : dir === "b" ? 6 : 9, t = this.t * p.speed * 2.2;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    c.globalCompositeOperation = dir === "c" && B.dataset.theme === "dark" ? "lighter" : "source-over";
+    const spread = h * (dir === "b" ? .5 : .62), cy = h * .5, gxp = p.gx, gyp = p.gy * h, slots = Math.max(4, this.scenes);
+    const yAt = (i, u) => {
+      const m = i - (n - 1) / 2, base = cy + m * spread / n;
+      let y = base + Math.sin(6.283 * (u * 1.2 + i * .13) + t + i * .7) * h * .2 * p.amp + Math.sin(6.283 * u * 2.3 - t * .7 + i) * h * .05 * p.amp;
+      const g = p.gather * Math.exp(-(((u - gxp) / .3) ** 2));
+      const braid = gyp + Math.sin(this.t * 2.6 * p.twist + i * 6.283 / n + u * 11) * h * .06 * (.3 + p.twist * .7);
+      y += (braid - y) * g;
+      if (u < this.weave) y += Math.sin(u * 46 + i * Math.PI) * h * .018 * Math.min(1, (this.weave - u) * 8);           // woven rows behind the shuttle
+      this.sceneIn.forEach((v, s) => { y += m * h * .085 * v * Math.exp(-(((u - (s + .5) / slots) / .045) ** 2)); });    // a frame per scene
+      y += (cy - y) * p.knot * Math.exp(-(((u - .5) / .12) ** 2)) * .9;                                                // knot at the centre
+      y += p.slack * h * .28 * (u * (1 - u) * 4) * (.6 + .4 * Math.sin(i * 1.7));                                        // slack threads droop
+      return y;
+    };
+    if (dir === "a") { this.aura(c, w, h, p); return; }   // r6: no line graphics in A; a soft orb carries the AI state
+    else for (let i = 0; i < n; i++) {
+      const col = cols[i % cols.length];
+      c.beginPath();
+      let drawing = false;
+      for (let x = -4; x <= w + 4; x += 6) {
+        const u = x / w;
+        if (p.fray > .5 && i === (n >> 1) && u > .52 && u < .6) { drawing = false; continue; }                       // the broken thread
+        const y = yAt(i, u);
+        drawing ? c.lineTo(x, y) : c.moveTo(x, y); drawing = true;
+      }
+      c.globalAlpha = Math.min(1, (dir === "c" ? .7 : .62) * p.bright + this.flash * .3);
+      c.strokeStyle = p.fray > .5 && i === (n >> 1) ? css("--err") : col;
+      c.lineWidth = dir === "b" ? 5 : dir === "c" ? 1.3 : 1.6;
+      c.shadowBlur = dir === "c" ? 10 : 0; c.shadowColor = col;
+      c.stroke();
+      if (dir === "b") { c.setLineDash([2, 9]); c.lineWidth = 1.2; c.strokeStyle = B.dataset.theme === "dark" ? "#1c1714" : "#fbf8f3"; c.globalAlpha = .9; c.stroke(); c.setLineDash([]); }
+    }
+    c.shadowBlur = 0;
+    if (dir === "c") for (let s = 1; s < 6; s++) for (let i = 0; i < n; i += 3) { const u = s / 6, y = yAt(i, u); c.globalAlpha = .55 * p.bright; c.fillStyle = cols[(i + s) % cols.length]; c.beginPath(); c.arc(u * w, y, 1.8, 0, 7); c.fill(); }
+    if (this.state === "streaming" && this.weave < .995) { const x = this.weave * w; c.globalAlpha = .9; c.fillStyle = dir === "a" ? css("--accent") : cols[0]; if (dir === "a") { c.shadowBlur = 12; c.shadowColor = css("--accent"); } c.beginPath(); c.arc(x, cy + Math.sin(this.t * 5) * h * .06, 3.2, 0, 7); c.fill(); }
+    if (p.knot > .05) { c.globalAlpha = p.knot; c.strokeStyle = css("--ok"); c.lineWidth = 2; c.beginPath(); c.arc(w * .5, cy, 7 + this.flash * 10, 0, 7); c.stroke(); }
+    if (p.fray > .5) { c.globalAlpha = .8; c.strokeStyle = css("--err"); c.lineWidth = 1; for (const [x0, sgn] of [[.52, -1], [.6, 1]]) for (let f = 0; f < 4; f++) { const y = yAt(n >> 1, x0); c.beginPath(); c.moveTo(x0 * w, y); c.lineTo(x0 * w + sgn * (6 + f * 2), y + (f - 1.5) * 3.5); c.stroke(); } }
+    c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+  }
+  // A r6 "aura": one soft pink orb (the reference's blurred circle) whose position, size and tone carry the AI state; a small lime orb
+  // marks progress (streaming moves it across, generating adds one per scene); success turns it calm, failure turns it grey. No lines, no gradients drawn.
+  aura(c, w, h, p) {   // r9: no orb and no dots; the full-screen Flow carries the state. Only the state sheet draws a small preview of the Flow mood.
+    if (!this.el.closest("#states")) return;
+    const e = { idle: .15, receiving: .7, waiting: .9, streaming: 1, generating: 1, success: .3, failed: .25 }[this.state], grey = this.state === "failed" ? 1 : 0, t = this.t;
+    const g = c.createLinearGradient(0, 0, w, 0), mix = (hx) => { const n = parseInt(hx.slice(1), 16), R = n >> 16, G = n >> 8 & 255, Bl = n & 255, m = (R + G + Bl) / 3; return `rgb(${R + (m - R) * grey} ${G + (m - G) * grey} ${Bl + (m - Bl) * grey})`; };
+    g.addColorStop(0, mix("#9ea0f7")); g.addColorStop(.5, mix("#f8c4d0")); g.addColorStop(1, mix("#a9c7f5"));
+    c.filter = `blur(${h * .28}px)`; c.globalAlpha = .25 + .45 * e; c.fillStyle = g;
+    const x = w * (.5 + Math.sin(t * (.3 + e * .8)) * .25 * e);
+    c.beginPath(); c.ellipse(x, h * .5, w * (.3 + .25 * e), h * .32, 0, 0, 7); c.fill();
+    c.filter = "none"; c.globalAlpha = 1;
+  }
+  // A r5 "silk" (superseded by aura in r6; kept for the record): threads fade in and out at the edges, overlap with alpha (light) or additive (dark) blending so colours mix where they cross,
+  // carry a soft glow, and neighbouring threads share a faint ribbon of colour. Curves are smoothed through midpoints.
+  silk(c, w, h, n, cols, yAt, p) {
+    const dark = B.dataset.theme === "dark", step = 5, pts = [];
+    for (let i = 0; i < n; i++) { const row = []; for (let x = -10; x <= w + 10; x += step) row.push([x, yAt(i, x / w)]); pts.push(row); }
+    const fade = (col, a) => { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, "transparent"); g.addColorStop(.18, col); g.addColorStop(.82, col); g.addColorStop(1, "transparent"); c.globalAlpha = a; return g; };
+    const path = (row) => { c.moveTo(...row[0]); for (let j = 1; j < row.length - 1; j++) { const [x0, y0] = row[j], [x1, y1] = row[j + 1]; c.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); } c.lineTo(...row[row.length - 1]); };
+    c.lineCap = c.lineJoin = "round";
+    c.globalCompositeOperation = dark ? "lighter" : "source-over";   // multiply/screen measured ~14 fps in headless capture; alpha + additive keep ~50
+    for (let i = 0; i < n - 1; i += 2) {                       // ribbons between thread pairs
+      c.beginPath(); path(pts[i]); for (let j = pts[i + 1].length - 1; j >= 0; j--) c.lineTo(...pts[i + 1][j]); c.closePath();
+      c.fillStyle = fade(cols[(i + 1) % cols.length], (dark ? .10 : .08) * p.bright); c.fill();
+    }
+    for (const [lw, a] of [[11, .07], [6, .12]])               // glow pass: two wide, faint strokes (no per-frame filter, cheap enough for every frame)
+      for (let i = 0; i < n; i++) { const col = cols[i % cols.length]; if ((p.fray > .5 && i === (n >> 1)) || (!dark && (col === "#0f0f10" || col === "#9aa0aa"))) continue; c.beginPath(); path(pts[i]); c.strokeStyle = fade(col, (dark ? a * 1.8 : a) * p.bright); c.lineWidth = lw; c.stroke(); }   // neutral threads stay crisp on white
+    for (let i = 0; i < n; i++) {                             // crisp pass
+      const broken = p.fray > .5 && i === (n >> 1);
+      c.beginPath(); path(broken ? pts[i].filter(([x]) => x < w * .52) : pts[i]); if (broken) { c.moveTo(w * .6, yAt(i, .6)); path(pts[i].filter(([x]) => x > w * .6)); }
+      c.strokeStyle = broken ? css("--err") : fade(cols[i % cols.length], Math.min(1, (.75 + this.flash * .3) * p.bright));
+      c.lineWidth = i % 3 ? 1.2 : 1.8; c.stroke();
+    }
+    c.globalCompositeOperation = "source-over";
+  }
+}
+/* ---------------- Flow: the animated glass gradient (A, r7) ---------------- */
+// Drawn at quarter resolution and blurred by CSS, so it is cheap. Energy e: rest 0.15 → working 1. sweep: 0 → 1 over ~2.4 s on each screen change (r11, slowed).
+// Rest: a soft ribbon in the top-right corner. Working: the ribbon travels around the screen edges, leaving the centre (text) clear.
+const FLOW = {
+  e: .15, eGoal: .15, grey: 0, greyGoal: 0, sweep: 1, t: 0, sp: 0,
+  mood(s) { this.eGoal = { idle: .15, receiving: .7, waiting: .9, streaming: 1, generating: 1, success: .3, failed: .25 }[s] ?? .15; this.greyGoal = s === "failed" ? 1 : 0; if (reduced()) { this.e = this.eGoal; this.grey = this.greyGoal; } },
+  pass() { if (!reduced() && this.sweep >= 1) this.sweep = 0; },   // r11: a sweep already under way is not restarted, so the liquid never jumps
+  draw(dt) {
+    const cv = $("#flow"); if (!cv || B.dataset.dir !== "a") return;
+    const r = cv.getBoundingClientRect(), w = Math.max(1, Math.round(r.width / 4)), h = Math.max(1, Math.round(r.height / 4));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const still = reduced() || B.dataset.lowpower === "1", k = still ? 1 : 1 - Math.exp(-dt / 1.2);
+    this.e += (this.eGoal - this.e) * k; this.grey += (this.greyGoal - this.grey) * k;
+    if (!still && !(this.rest > 10)) { this.t += dt * (.25 + this.e * .9) / 3; const s0 = this.sweep; this.sweep = Math.min(1, this.sweep + dt / 2.4); this.sp += (this.sweep - s0) * Math.PI * .8; } else this.sweep = 1;   // r11: a third of r10's pace
+    // r12 improved: at rest (idle mood, no sweep, easing done) the liquid holds still after 10 s and stops redrawing; any screen change or AI work wakes it
+    const resting = B.dataset.improved === "1" && !still && this.eGoal <= .15 && this.sweep >= 1 && Math.abs(this.e - this.eGoal) < .01;
+    this.rest = resting ? (this.rest || 0) + dt : 0;
+    const note = $("#perfnote"); if (note) { note.textContent = still ? "liquid still · 0 redraws (low power)" : "liquid resting · 0 redraws"; note.classList.toggle("on", B.dataset.improved === "1" && (this.rest > 10 || still)); }
+    if (this.rest > 10 && cv.dataset.drawn) return;
+    if (this.rest > 10) cv.dataset.drawn = "1"; else delete cv.dataset.drawn;
+    const sw = Math.sin(Math.PI * this.sweep), e = Math.min(1, this.e + sw * .35), dark = B.dataset.theme === "dark";
+    // r10 liquid: three soft-edged blobs whose outlines ripple (a few sine harmonics), plus one pale "studio light" fold.
+    // At rest they pool in the top-right; while working they travel around the edges and stretch; CSS blur melts them together.
+    const c = cv.getContext("2d"); c.clearRect(0, 0, w, h);
+    const t = this.t, th = t * .7 + this.sp;   // sp grows only during a sweep, so the swing is continuous
+    const grey = this.grey, mix = (hx) => { const n = parseInt(hx.slice(1), 16), R = n >> 16, G = n >> 8 & 255, Bl = n & 255, m = (R + G + Bl) / 3; return `rgb(${R + (m - R) * grey} ${G + (m - G) * grey} ${Bl + (m - Bl) * grey})`; };
+    const blob = (cx, cy, R, seed, col, a) => {
+      c.beginPath();
+      for (let i = 0; i <= 48; i++) { const q = i / 48 * 6.283, r = R * (1 + .16 * Math.sin(2 * q + t * .8 + seed) + .09 * Math.sin(3 * q - t * 1.1 + seed * 2) + .05 * Math.sin(5 * q + t * 1.7 + seed)); const x = cx + Math.cos(q) * r * 1.25, y = cy + Math.sin(q) * r * .85; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+      c.closePath(); c.globalAlpha = a; c.fillStyle = mix(col); c.fill();
+    };
+    const spot = (k, restX, restY) => { const a = th + k * 2.1; return [restX + (w * .5 + Math.cos(a) * w * .5 - restX) * e, restY + (h * .48 + Math.sin(a) * h * .42 - restY) * e]; };
+    const mono = B.dataset.mono === "1";
+    const P = mono ? (dark ? ["#5a5d63", "#e4e6e9", "#4a4d52", "#ffffff"] : ["#b4b8bd", "#08090b", "#c3c6ca", "#ffffff"]) : dark ? ["#4b4fd6", "#9a4fd0", "#3a7bd5", "#c9c6ff"] : ["#b8b5fb", "#f9cdd8", "#b9d4fb", "#ffffff"];
+    const S = Math.min(w, h * .6), A = (dark ? .55 : .62) * (.55 + .45 * e), R0 = S * (.34 + .14 * e);   // r25: sized by the shorter side, so wide desktop screens keep the phone's proportions instead of a wall of colour
+    if (mono) {
+      // r14 mono: a bold, near-solid black body (light theme) or pale fog (dark theme) like the developer's reference, over two grey washes
+      blob(...spot(0, w * .92, h * .06), R0, 1, P[0], A * .7);
+      blob(...spot(2, w * .1, h * .98), R0 * .7, 5, P[2], A * .7);
+      // r20: black + one colour in the backdrop only: the accent glows from behind the black body, like light around its edge, plus a faint wash in the opposite corner
+      const glow = { teal: dark ? "#1fb8a3" : "#2fd5bd", lime: dark ? "#d4f55a" : "#c9ea45" }[B.dataset.glow] || "#c9ea45";
+      this.gx = this.gx ?? 0;
+      // the black body stays one coherent shape on the right: it rises and falls along the right edge and swells while the AI works, never crossing the top titles
+      const [tx, ty] = { signin: [.96, .2], home: [1.06, .7] }[screen] || [1.06, .62], ka = still ? 1 : 1 - Math.exp(-dt / 1.2);   // each screen parks the body where it has empty space; it glides between parks
+      this.ax = this.ax == null ? tx : this.ax + (tx - this.ax) * ka; this.ay = this.ay == null ? ty : this.ay + (ty - this.ay) * ka;
+      const bx = w * (this.ax - .14 * e) + Math.sin(th * .9) * w * .04, by = h * (this.ay + .2 * e * Math.sin(th * .7)) + (1 - this.sweep) * h * .06;
+      // r24: lime never overlaps the black body (or the white fog in dark), so their blurred edges cannot mix into grey.
+      // The body takes the right side, lime owns the bottom-left corner; a ring around the lime is erased from the body, wider than the CSS blur, so they fade out before they meet.
+      const Rb = R0 * (1.3 + .25 * e), Rg = R0 * (.8 + .2 * e) * 1.15, gx = w * (.02 + .06 * Math.sin(th * .6)), gy = h * (.98 - .1 * e);
+      blob(bx, by, Rb, 3, P[1], dark ? .34 : .96);                   // the body: black on light; r23 dark: a pale white fog (was near-black, which hid the glow)
+      c.globalCompositeOperation = "destination-out"; c.filter = "blur(3px)"; blob(gx, gy, Rg + S * .09, 9, "#000000", 1); c.filter = "none"; c.globalCompositeOperation = "source-over";
+      blob(gx, gy, Rg, 9, glow, .85);                                   // lime glow, always whole: it wins its corner even when the body swells while the AI works
+      const [lx, ly] = spot(1.2, w * .86, h * .42);
+      c.save(); c.translate(lx, ly); c.rotate(-.9 + Math.sin(t * .5) * .2); blob(0, 0, R0 * .3, 7, P[3], dark ? .3 : .1); c.restore();
+      // text keep-out: the smoke parts around every line of text and dark control that sits on the backdrop, so ink never lands on black (or white on fog)
+      const now = performance.now(); if (!this.zt || now - this.zt > 200) { this.zt = now; this.zones = textZones(cv); }
+      c.globalCompositeOperation = "destination-out"; c.globalAlpha = 1; c.filter = "blur(7px)"; c.fillStyle = "#000";   // wide feather: the smoke fades softly around text instead of being cut
+      for (const [x, y, zw, zh] of this.zones) { c.beginPath(); c.roundRect(x / 4 - 9, y / 4 - 7, zw / 4 + 18, zh / 4 + 14, 10); c.fill(); }
+      c.filter = "none"; c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
+      return;
+    }
+    blob(...spot(0, w * .92, h * .06), R0, 1, P[0], A);
+    blob(...spot(1, w * .62, h * .02), R0 * .8, 3, P[1], A * .9);
+    blob(...spot(2, w * 1.02, h * .2), R0 * .7, 5, P[2], A * .85);
+    const [lx, ly] = spot(.5, w * .78, h * .1);                              // the light fold: a pale, thin crest across the liquid
+    c.save(); c.translate(lx, ly); c.rotate(-.6 + Math.sin(t * .5) * .25); blob(0, 0, R0 * .42, 7, P[3], dark ? .35 : .8); c.restore();
+    c.globalAlpha = 1;
+  },
+};
+// r14: rectangles (in canvas pixels) of text and dark controls that sit straight on the backdrop; text on glass panels and cards is already safe
+function textZones(cv) {
+  const box = cv.getBoundingClientRect(), out = [], safe = ".glass, .panel-glass, .cont, .opt, .field, .explain, .frame, .chip, .row, .board, .stagebox, .seg, .setting";
+  for (const el of $$('.screen.on :is(h1, h2, h3, p, .eyebrow, .sub, .meta, .tag, .a, .live, .caption, .q, .pill:not(.ghost):not(.accent))')) {
+    if (el.closest(safe) && !el.matches(".pill")) continue;
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    out.push([r.left - box.left, r.top - box.top, r.width, r.height]);
+  }
+  return out;
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  FLOW.draw(dt);
+  for (const l of LOOMS) if (l.visible()) l.draw(dt);      // paused when its screen is not shown or the page is hidden
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- procedural covers: from the project's own title and subject only ---------------- */
+function hash(s) { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
+function rng(seed) { return () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822507) ^ Math.imul(seed ^ (seed >>> 13), 3266489909), (seed ^= seed >>> 16) >>> 0) / 4294967296); }
+function cover(cv) {
+  const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2), w = r.width || 46, h = r.height || 46;
+  cv.width = w * dpr; cv.height = h * dpr; const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const R = rng(hash(cv.dataset.cover)), cols = B.dataset.dir === "a" ? pal().slice(1, 5) : pal(), dir = B.dataset.dir, subj = cv.dataset.subject, a = cols[Math.floor(R() * cols.length)], b2 = cols[Math.floor(R() * cols.length)];
+  const bg = c.createLinearGradient(0, 0, w, h);
+  if (dir === "b") { bg.addColorStop(0, B.dataset.theme === "dark" ? "#2d2620" : "#efe6d8"); bg.addColorStop(1, B.dataset.theme === "dark" ? "#241e1a" : "#e6dccb"); }
+  else if (dir === "c") { bg.addColorStop(0, "#14183a"); bg.addColorStop(1, "#0a0d18"); }
+  else { bg.addColorStop(0, a); bg.addColorStop(1, b2); }
+  if (dir === "a" && B.dataset.mono === "1") {    // r15: clear glass card (developer reference): a see-through grey glass top, a luminous colour field with a pale highlight below, bright rim (CSS)
+    const dark = B.dataset.theme === "dark", hues = {   // r16: sampled from the developer's reference: deep teal under the text, luminous mint, dark green-teal at the edge, pale mint and a cream highlight
+      nature:  ["#2a8a78", "#5fd3b8", "#2c6e58", "#a8ead8", "#eef0e8"],
+      systems: ["#2b7f9a", "#6cc7dc", "#2a5f7e", "#a9dff0", "#eef2f6"],
+      science: ["#b8582e", "#f0a45a", "#8a3a2a", "#f7c99a", "#fbefe2"] }[subj] || ["#2a8a78", "#5fd3b8", "#2c6e58", "#a8ead8", "#eef0e8"];
+    c.clearRect(0, 0, w, h);
+    const base = c.createLinearGradient(0, 0, 0, h); base.addColorStop(0, "rgb(0 0 0 / 0%)"); base.addColorStop(1, "rgb(0 0 0 / 0%)");   // r19: fully see-through: no glass tint at all, only the blurred backdrop and the colour   // r18: mostly clear, the blurred backdrop shows through
+    c.fillStyle = base; c.fillRect(0, 0, w, h);
+    const m = Math.min(w, h); c.filter = `blur(${Math.max(3, m * .2)}px)`;
+    // deeper hue behind the text (upper left) keeps white text readable; the luminous, paler hues and the cream highlight sit lower and to the right
+    const spots = cv.dataset.big ? [[.3, .62, .42, 0, .7], [.62, .82, .52, 1, .78], [1.02, .58, .34, 2, .75], [.5, 1.12, .4, 3, dark ? .35 : .5]] : [[.3, .55, .5, 0, .75], [.62, .8, .55, 1, .8], [1, .5, .35, 2, .75], [.5, 1.1, .4, 3, dark ? .35 : .5]];   // r18: no cream highlight (it cast white), softer pale mint
+    for (const [x, y, r, k, a] of spots) { c.globalAlpha = a; c.fillStyle = hues[k]; c.beginPath(); c.ellipse(w * x, h * y, m * r * 1.25, m * r, 0, 0, 7); c.fill(); }
+    c.filter = "none"; c.globalAlpha = 1;
+    if (cv.dataset.big) { const sh = c.createRadialGradient(w * .3, h * .42, 0, w * .3, h * .42, w * .45); sh.addColorStop(0, "rgb(0 0 0 / 26%)"); sh.addColorStop(1, "rgb(0 0 0 / 0%)"); c.fillStyle = sh; c.fillRect(0, 0, w, h); }   // a faint shade under the title keeps white text at 3:1 or more
+    if (!cv.dataset.big) {   // r17: the reference edge, drawn in the tile: bright along the top, gone down the sides, faint at the bottom
+      const rad = parseFloat(getComputedStyle(cv).borderTopLeftRadius) || Math.min(w, h) * .25, eg = c.createLinearGradient(0, 0, 0, h);
+      eg.addColorStop(0, "rgb(255 255 255 / 18%)"); eg.addColorStop(.35, "rgb(255 255 255 / 0%)"); eg.addColorStop(.55, "rgb(255 255 255 / 0%)"); eg.addColorStop(1, "rgb(255 255 255 / 0%)");
+      c.strokeStyle = eg; c.lineWidth = Math.min(w, h) > 90 ? 1.5 : 1; c.beginPath(); c.roundRect(.75, .75, w - 1.5, h - 1.5, Math.max(0, rad - .75)); c.stroke();
+    }
+    if (!cv.dataset.big && Math.min(w, h) > 90) {   // scene tiles: the same minimal diagram, drawn in white on the colour glass
+      const bw = w * .26, bh = h * .2, y0 = h * (.3 + R() * .1), x1 = w * .12, x2 = w * .62, y2 = y0 + (R() - .5) * h * .2;
+      c.fillStyle = "rgb(255 255 255 / 16%)"; c.strokeStyle = "rgb(255 255 255 / 92%)"; c.lineWidth = 1.5;
+      for (const [x, y] of [[x1, y0], [x2, y2]]) { c.beginPath(); c.roundRect(x, y, bw, bh, 8); c.fill(); c.stroke(); }
+      c.beginPath(); c.moveTo(x1 + bw, y0 + bh / 2); c.lineTo(x2, y2 + bh / 2); c.stroke();
+      c.fillStyle = "#fff"; c.beginPath(); c.arc(x2 + bw, y2, Math.max(4, w * .03), 0, 7); c.fill();
+    }
+    return;
+  }
+  if (dir === "a") {                              // r6: flat tile, one solid shape, no gradient and no line drawing
+    const dark = B.dataset.theme === "dark", tone = { systems: "#5b5ff0", nature: "#f5a9bb", science: "#cdee4a" }[subj] || "#f5a9bb";
+    c.fillStyle = dark ? "#1f1f23" : "#efeff0"; c.fillRect(0, 0, w, h);
+    if (!cv.dataset.big && Math.min(w, h) > 90) {   // scene tiles and board cards: a minimal diagram (two boxes, one link, one dot), not decoration
+      const ink = dark ? "#f5f5f6" : "#0f0f10", bw = w * .26, bh = h * .2, y0 = h * (.36 + R() * .12), x1 = w * .12, x2 = w * .62, y2 = y0 + (R() - .5) * h * .25;
+      c.fillStyle = dark ? "#2a2a30" : "#ffffff"; c.strokeStyle = ink; c.lineWidth = 1.5;
+      for (const [x, y] of [[x1, y0], [x2, y2]]) { c.beginPath(); c.roundRect(x, y, bw, bh, 8); c.fill(); c.stroke(); }
+      c.beginPath(); c.moveTo(x1 + bw, y0 + bh / 2); c.lineTo(x2, y2 + bh / 2); c.stroke();
+      c.fillStyle = tone; c.beginPath(); c.arc(x2 + bw, y2, Math.max(5, w * .035), 0, 7); c.fill();
+      return;
+    }
+    c.fillStyle = cv.dataset.big ? (dark ? "#d9668a" : "#f5a9bb") : tone;
+    const big = cv.dataset.big, rr = big ? h * .62 : Math.min(w, h) * (.28 + R() * .08);
+    c.beginPath(); c.arc(big ? w * .78 : w * (.42 + R() * .16), big ? h * .42 : h * (.42 + R() * .16), rr, 0, 7); c.fill();
+    return;
+  }
+  c.fillStyle = bg; c.fillRect(0, 0, w, h);
+  c.lineCap = "round";
+  if (subj === "systems") {                       // connected nodes
+    const pts = Array.from({ length: 6 }, () => [w * (.12 + R() * .76), h * (.15 + R() * .7)]);
+    c.strokeStyle = dir === "a" ? "rgba(255,255,255,.75)" : a; c.lineWidth = Math.max(1, w / 120);
+    pts.forEach((p, i) => { if (i) { c.beginPath(); c.moveTo(...pts[i - 1]); c.bezierCurveTo(p[0], pts[i - 1][1], pts[i - 1][0], p[1], ...p); c.stroke(); } });
+    pts.forEach((p) => { c.fillStyle = dir === "a" ? "#fff" : b2; c.beginPath(); c.arc(p[0], p[1], Math.max(2, w / 40), 0, 7); c.fill(); });
+  } else if (subj === "nature") {                 // organic petals of thread
+    const cx = w * (.55 + R() * .2), cyy = h * (.35 + R() * .2);
+    for (let i = 0; i < 18; i++) { const ang = i / 18 * 6.283; c.strokeStyle = i % 2 ? (dir === "a" ? "rgba(255,255,255,.7)" : a) : (dir === "a" ? "rgba(255,255,255,.35)" : b2); c.lineWidth = Math.max(1, w / 140); c.beginPath(); c.moveTo(cx, cyy); c.quadraticCurveTo(cx + Math.cos(ang + .6) * w * .3, cyy + Math.sin(ang + .6) * w * .3, cx + Math.cos(ang) * w * .42, cyy + Math.sin(ang) * w * .42); c.stroke(); }
+  } else {                                        // woven field
+    for (let i = 0; i < 10; i++) { c.strokeStyle = i % 2 ? (dir === "a" ? "rgba(255,255,255,.6)" : a) : (dir === "a" ? "rgba(255,255,255,.25)" : b2); c.lineWidth = Math.max(1, h / 60); c.beginPath(); for (let x = 0; x <= w; x += 4) { const y = h * (i + .5) / 10 + Math.sin(x / w * 9 + i) * h * .04; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+  }
+  if (cv.dataset.big && dir !== "b") { const g = c.createLinearGradient(0, h * .4, 0, h); g.addColorStop(0, "rgba(15,15,16,0)"); g.addColorStop(1, "rgba(15,15,16,.35)"); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+}
+const covers = () => $$("canvas[data-cover]").forEach(cover);
+
+/* ---------------- haptics (annotation only; the app calls its haptics service at the same points) ---------------- */
+let hTimer;
+function haptic(type) { const el = $("#haptic"); el.textContent = "haptic · " + type; el.classList.remove("on"); void el.offsetWidth; el.classList.add("on"); clearTimeout(hTimer); hTimer = setTimeout(() => el.classList.remove("on"), 1100); }
+
+/* ---------------- navigation ---------------- */
+let screen = null;
+function show(name) {
+  if (screen === name) return;
+  const prev = $(`.screen[data-screen="${screen}"]`), next = $(`.screen[data-screen="${name}"]`);
+  if (prev) { prev.classList.remove("on"); prev.classList.add("out"); setTimeout(() => prev.classList.remove("out"), 200); }
+  next.classList.add("on"); screen = name; FLOW.pass(); if (!["chat", "story", "studio"].includes(name)) FLOW.mood("idle");
+  $$('[data-ctl="screen"] button').forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === name));
+  requestAnimationFrame(covers);
+  if (name === "board") buildBoard();
+  if (name === "studio") paintStudio();
+}
+// shared-element move: the cover grows into the band of the next screen (FLIP)
+async function flip(fromEl, toName) {
+  const from = fromEl.getBoundingClientRect(), dev = $("#device").getBoundingClientRect();
+  const ghost = fromEl.cloneNode(true); ghost.removeAttribute("id");
+  Object.assign(ghost.style, { position: "absolute", zIndex: 25, margin: 0, left: from.left - dev.left + "px", top: from.top - dev.top + "px", width: from.width + "px", height: from.height + "px", transition: `all ${reduced() ? 0 : 520}ms cubic-bezier(.2,0,0,1)` });
+  const gc = ghost.querySelector("canvas"), oc = fromEl.querySelector("canvas"); if (gc && oc) { gc.width = oc.width; gc.height = oc.height; gc.getContext("2d").drawImage(oc, 0, 0); }
+  $("#device").append(ghost); show(toName);
+  const target = $(`.screen[data-screen="${toName}"] .loom-band`).getBoundingClientRect();
+  requestAnimationFrame(() => Object.assign(ghost.style, { left: target.left - dev.left + "px", top: target.top - dev.top + "px", width: target.width + "px", height: target.height + "px", borderRadius: "0px", opacity: .0 }));
+  await sleep(reduced() ? 0 : 560); ghost.remove();
+}
+
+/* ---------------- sign in ---------------- */
+const heroLoom = () => LOOM.hero;
+async function signinContinue() {
+  haptic("light impact"); heroLoom().set("receiving"); $("#stepEmail").hidden = true; $("#stepEmail").classList.add("back"); $("#stepCode").hidden = false;
+  await sleep(500); heroLoom().set("idle");
+}
+async function typeCode(code = "482913") {
+  const cells = $$("#cells span");
+  for (let i = 0; i < 6; i++) { cells[i].textContent = code[i]; cells[i].classList.add("filled"); haptic("selection"); await sleep(reduced() ? 60 : 190); }
+  $("#codeLive").textContent = "Checking…"; heroLoom().set("waiting"); await sleep(1300);
+  $("#cells").classList.add("ok"); $("#codeLive").className = "live ok"; $("#codeLive").textContent = "✓ Signed in"; heroLoom().set("success"); haptic("success");
+  await sleep(1100);
+}
+
+/* ---------------- chat: simulated events drive the band (a real stream drives the same calls) ---------------- */
+const ANSWER = ["A CDN keeps copies of your files on edge servers ", "spread around the world. ", "When you ask for a page, ", "the nearest edge answers ", "if it already has a fresh copy. ", "That is a cache hit, and it is fast.\n", "On a miss, the edge fetches the file ", "from the origin once, ", "stores it for its TTL, ", "and serves everyone after you from there."];
+let caption = (t) => { $("#bandCaption").lastChild.textContent = t; };
+async function runChat(fail = false) {
+  const L = LOOM.band, ans = $("#answer"); ans.innerHTML = "<p></p>"; $("#nextActs").classList.remove("on");
+  caption("Sent"); L.set("receiving"); haptic("light impact"); $("#sendBtn").classList.add("stop"); $("#sendBtn").textContent = "■"; await sleep(650);
+  caption("Thinking"); L.set("waiting"); await sleep(1700);
+  if (fail) { caption("Connection lost. Your question is saved."); L.set("failed"); haptic("error"); $("#sendBtn").classList.remove("stop"); $("#sendBtn").textContent = "↻"; return; }
+  caption("Answering"); L.set("streaming");
+  let p = ans.lastChild;
+  for (const part of ANSWER) {
+    const [a, rest] = part.split("\n"); const s = document.createElement("span"); s.className = "chunk"; s.textContent = a; p.append(s); L.chunk(1.6);
+    if (rest !== undefined) { p = document.createElement("p"); ans.append(p); }
+    await sleep(reduced() ? 120 : 230);
+  }
+  caption("Done"); L.set("success"); haptic("success"); $("#sendBtn").classList.remove("stop"); $("#sendBtn").textContent = "↑";
+  await sleep(500); $("#nextActs").classList.add("on"); await sleep(900); L.set("idle"); caption("Ready");
+}
+
+/* ---------------- quiz ---------------- */
+function answerQuiz(btn) {
+  $$(".opt").forEach((o) => { o.setAttribute("aria-checked", o === btn); o.classList.remove("sel", "right", "wrong"); });
+  btn.classList.add("sel"); haptic("selection");
+  setTimeout(() => {
+    const ok = btn.dataset.right === "1";
+    btn.classList.add(ok ? "right" : "wrong");
+    if (!ok) $$(".opt").find((o) => o.dataset.right).classList.add("right");
+    $("#explainHead").textContent = ok ? "Right." : "Not quite.";
+    $("#explain").classList.add("on"); LOOM.quiz.set(ok ? "success" : "idle"); haptic(ok ? "success" : "warning");
+  }, reduced() ? 0 : 260);
+}
+
+/* ---------------- story generation: each scene event weaves one frame ---------------- */
+async function runStory() {
+  const L = LOOM.story, fr = $$(".frame"); fr.forEach((f) => f.classList.remove("in")); $("#openBoard").disabled = true; $("#openBoard").style.opacity = .35;
+  $("#storyCaption").lastChild.textContent = "Planning the scenes"; L.set("waiting"); haptic("light impact"); await sleep(1500);
+  L.set("generating");
+  for (let i = 0; i < fr.length; i++) { await sleep(reduced() ? 200 : 900); fr[i].classList.add("in"); L.scene(); $("#storyCaption").lastChild.textContent = `${i + 1} ${i ? "scenes" : "scene"} ready`; }
+  await sleep(500); L.set("success"); haptic("success"); $("#storyCaption").lastChild.textContent = "Story ready";
+  $("#openBoard").disabled = false; $("#openBoard").style.opacity = 1;
+}
+
+/* ---------------- board ---------------- */
+let built = false, sceneAt = 0;
+const SPOTS = [[40, 60], [380, 60], [720, 60], [1060, 60]];
+function buildBoard() {
+  if (built) return; built = true;
+  SPOTS.forEach(([x, y], i) => { const cv = document.createElement("canvas"); cv.dataset.cover = ["Request", "Edge cache", "Cache miss", "TTL"][i]; cv.dataset.subject = "systems"; Object.assign(cv.style, { left: x + "px", top: y + "px", width: "300px", height: "240px" }); $("#world").append(cv); cover(cv); });
+  goScene(0, true);
+}
+function goScene(i, silent) {
+  sceneAt = Math.max(0, Math.min(3, i)); const bw = $("#board").clientWidth, bh = $("#board").clientHeight, [x, y] = SPOTS[sceneAt], z = Math.min((bw - 40) / 300, (bh - 40) / 240, 1.4);
+  $("#world").style.transform = `translate(${bw / 2 - (x + 150) * z}px, ${bh / 2 - (y + 120) * z}px) scale(${z})`;
+  $$("#world canvas").forEach((c, k) => c.classList.toggle("focus", k === sceneAt));
+  $("#trackFill").style.width = (sceneAt + 1) * 25 + "%"; $("#sceneNo").textContent = `${sceneAt + 1} / 4`;
+  if (!silent) haptic("selection");
+}
+
+/* ---------------- studio ---------------- */
+function paintStage(cv, orange) {
+  const r = cv.getBoundingClientRect(), dpr = 2; cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext("2d"); c.scale(dpr, dpr); const w = r.width, h = r.height;
+  const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#f7f4ff"); g.addColorStop(1, "#ebe6ff"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.fillStyle = "#172454"; c.font = "600 22px Plus Jakarta Sans"; c.fillText("Edge cache", 24, 44);
+  const box = (x, y, col, label) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w * .34, 70, 16); c.fill(); c.fillStyle = col === "#ffffff" ? "#172454" : "#fff"; c.font = "600 14px Plus Jakarta Sans"; c.fillText(label, x + 14, y + 40); };
+  box(w * .06, h * .4, "#ffffff", "Browser"); box(w * .6, h * .4, orange ? "#f08c00" : "#5b8cff", "Edge server");
+  c.strokeStyle = "#8b7cf6"; c.lineWidth = 2; c.setLineDash([5, 6]); c.beginPath(); c.moveTo(w * .4, h * .4 + 35); c.lineTo(w * .6, h * .4 + 35); c.stroke();
+}
+function paintStudio() { paintStage($("#before"), false); paintStage($("#after"), true); }
+async function previewEdit() { const s = $("#stagebox"); haptic("light impact"); s.classList.remove("show", "sweep"); void s.offsetWidth; s.classList.add("show", "sweep"); $("#stageBadge").textContent = "Preview · not saved"; }
+async function applyEdit() { haptic("medium impact"); $("#applyBtn").textContent = "Saving…"; await sleep(900); $("#applyBtn").textContent = "Applied"; $("#saved").classList.add("on"); $("#stageBadge").textContent = "Scene 02"; haptic("success"); }
+
+/* ---------------- settings ---------------- */
+function seg(id, value) { const s = $(id), btns = $$("button", s); btns.forEach((b) => b.setAttribute("aria-checked", b.dataset.v === value)); const on = btns.find((b) => b.dataset.v === value), k = $(".knob", s); k.style.left = on.offsetLeft + "px"; k.style.width = on.offsetWidth + "px"; }
+async function setTheme(v) {
+  haptic("selection"); seg("#themeSeg", v); const dark = v === "dark" || (v === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const veil = $("#veil");
+  if (!reduced()) { veil.style.transition = "none"; veil.style.clipPath = "circle(0 at 85% 15%)"; veil.style.background = dark ? "#0f1320" : "#f3f2f6"; void veil.offsetWidth; veil.style.transition = "clip-path 420ms cubic-bezier(.2,0,0,1)"; veil.style.clipPath = "circle(150% at 85% 15%)"; await sleep(420); }
+  B.dataset.theme = dark ? "dark" : "light"; covers(); veil.style.transition = "opacity 200ms"; veil.style.opacity = 0; await sleep(220); veil.style.clipPath = "circle(0 at 85% 15%)"; veil.style.opacity = 1;
+}
+
+/* ---------------- loom state sheet ---------------- */
+const STATE_NOTES_A = { idle: "Ready. The glow rests in a corner", receiving: "Question sent: the glow wakes and gathers", waiting: "Waiting: the glow circles the edges", streaming: "Answering: a steady, slow circle", generating: "Building scenes: a steady circle", success: "Done: the glow slows and settles", failed: "Stopped: the glow fades to grey" };
+const STATE_NOTES = { idle: "Ready. Slow breathing, 6 s cycle", receiving: "Question sent: threads gather to it", waiting: "Waiting for the first byte: a slow braid", streaming: "Each chunk moves the shuttle once", generating: "Each scene event weaves one frame", success: "Done: the threads knot and settle", failed: "Stopped: slack threads, one frayed" };
+function buildStates() {
+  for (const s of Object.keys(TARGET)) { const d = document.createElement("div"); d.className = "st glass loom"; d.innerHTML = `<label>${s}</label><small>${(B.dataset.dir === "a" ? STATE_NOTES_A : STATE_NOTES)[s]}</small>`; $("#states").append(d); const L = new Loom(d, s); L.set(s); if (s === "streaming") { L.weaveGoal = .62; } if (s === "generating") { L.scene(); L.scene(); L.scene(); } }
+}
+
+/* ---------------- wiring ---------------- */
+const LOOM = {};
+$$("[data-loom]").forEach((el) => { LOOM[el.dataset.loom] = new Loom(el); });
+buildStates();
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-act]"); if (!a) return; const act = a.dataset.act;
+  ({
+    continue: signinContinue, change: () => { $("#stepCode").hidden = true; $("#stepEmail").hidden = false; },
+    google: () => haptic("light impact"), resume: () => flip($("#contCard"), "chat").then(() => runChat()), open: () => show("board"), ask: () => show("chat"),
+    home: () => show("home"), chat: () => show("chat"), quiz: () => show("quiz"), story: () => { show("story"); runStory(); }, board: () => show("board"), studio: () => show("studio"),
+    prev: () => goScene(sceneAt - 1), nextScene: () => goScene(sceneAt + 1), previewEdit, apply: applyEdit,
+  })[act]?.();
+});
+$$(".opt").forEach((o) => o.addEventListener("click", () => answerQuiz(o)));
+$$("#themeSeg button").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.v)));
+$$("#motionSeg button").forEach((b) => b.addEventListener("click", () => { haptic("selection"); seg("#motionSeg", b.dataset.v); B.dataset.motion = b.dataset.v; }));
+$$(".switch").forEach((s) => s.addEventListener("click", () => { s.setAttribute("aria-checked", s.getAttribute("aria-checked") !== "true"); haptic("selection"); }));
+$$("[data-ctl] button").forEach((b) => b.addEventListener("click", () => { const k = b.parentElement.dataset.ctl, u = new URL(location.href); u.searchParams.set(k, b.dataset.v); if (k === "dir") u.searchParams.delete("theme"); if (k === "state") u.searchParams.set("screen", "chat"); location.href = u; }));
+$$("[data-tg]").forEach((b) => { const k = b.dataset.tg, on = { theme: B.dataset.theme === "dark", reduced: B.dataset.reduced === "1", device: B.dataset.device === "desktop", empty: Q.get("empty") === "1", solid: B.dataset.solid === "1", improved: Q.get("improved") === "1", lowpower: B.dataset.lowpower === "1", mono: B.dataset.mono === "1" }[k]; b.setAttribute("aria-pressed", on);
+  b.addEventListener("click", () => { const u = new URL(location.href); const val = { theme: on ? "light" : "dark", reduced: on ? "0" : "1", device: on ? "phone" : "desktop", empty: on ? "0" : "1", solid: on ? "0" : "1", improved: on ? "0" : "1", lowpower: on ? "0" : "1", mono: on ? "0" : "1" }[k]; u.searchParams.set(k, val); location.href = u; }); });
+$$('[data-ctl="dir"] button').forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === B.dataset.dir));
+$$('[data-ctl="state"] button').forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === Q.get("state")));
+$("#tourBtn").addEventListener("click", () => tour());
+document.addEventListener("visibilitychange", () => { last = performance.now(); });
+
+// personal greeting from the local clock; the name is the account's first name (synthetic here)
+const hr = new Date().getHours(), part = hr < 12 ? "morning" : hr < 18 ? "afternoon" : "evening";
+$("#dayline").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long" }) + " " + part;
+$(".greet").innerHTML = `Good ${part},<br><em>Mira.</em>`;
+if (Q.get("empty") === "1") { $("#homeFull").hidden = true; $("#homeList").hidden = true; $("#homeEmpty").hidden = false; }
+
+/* ---------------- the scripted journey (recordings) ---------------- */
+async function press(sel) { const el = typeof sel === "string" ? $(sel) : sel; el.classList.add("pressed"); await sleep(140); el.classList.remove("pressed"); }
+async function tour() {
+  show("signin"); await sleep(1600);
+  await press('[data-act="continue"]'); await signinContinue(); await sleep(500); await typeCode();
+  show("home"); await sleep(2600);
+  await press("#contCard"); await flip($("#contCard"), "chat"); await runChat(); await sleep(1200);
+  await press('[data-act="quiz"]'); show("quiz"); await sleep(1200); answerQuiz($$(".opt")[1]); await sleep(2200);
+  show("story"); await runStory(); await sleep(900);
+  await press("#openBoard"); show("board"); await sleep(1300); goScene(1); await sleep(1300); goScene(2); await sleep(1300);
+  show("studio"); await sleep(1100); await press('[data-act="previewEdit"]'); await previewEdit(); await sleep(1500); await press("#applyBtn"); await applyEdit(); await sleep(1200);
+  show("settings"); await sleep(1000); await setTheme(B.dataset.theme === "dark" ? "light" : "dark"); await sleep(1400);
+  show("chat"); await sleep(300); await runChat(true); await sleep(2000);
+  window.__tourDone = true;
+}
+
+/* ---------------- start ---------------- */
+document.fonts.ready.then(() => {
+  seg("#themeSeg", B.dataset.theme); seg("#motionSeg", "full");
+  show(Q.get("screen") || "signin");
+  if (Q.get("step") === "code") { $("#stepEmail").hidden = true; $("#stepCode").hidden = false; $$("#cells span").forEach((s, i) => { if (i < 4) { s.textContent = "4829"[i]; s.classList.add("filled"); } }); }
+  const st = Q.get("state");
+  if (st) {
+    const L = LOOM.band; $("#answer").innerHTML = st === "streaming" ? "<p><span>A CDN keeps copies of your files on edge servers spread around the world. When you ask for a page, the nearest edge</span></p>" : st === "success" ? "<p>" + ANSWER.join("").replace("\n", "</p><p>") + "</p>" : "";
+    L.set(st); if (st === "streaming") L.weaveGoal = L.weave = .55; if (st === "generating") { L.scene(); L.scene(); }
+    caption({ idle: "Ready", receiving: "Sent", waiting: "Thinking", streaming: "Answering", generating: "Weaving scenes", success: "Done", failed: "Connection lost. Your question is saved." }[st]);
+    if (st === "success") $("#nextActs").classList.add("on");
+    for (const k in LOOM) if (k !== "band") LOOM[k].set(st);
+  }
+  if (Q.get("answer")) answerQuiz($$(".opt")[Q.get("answer") === "wrong" ? 0 : 1]);
+  if (Q.get("screen") === "story" && !st) runStory();
+  if (Q.get("screen") === "studio" && Q.get("preview") === "1") setTimeout(previewEdit, 50);
+  requestAnimationFrame(frame);
+  if (Q.get("tour") === "1") tour();
+  window.__ready = true;
+});
+</script>
+</body>
+</html>
