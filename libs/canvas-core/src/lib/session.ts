@@ -91,6 +91,21 @@ export const storyBody = (r: StoryRequest, rehearse = false) => {
     ...(style === "creative" ? { creative: true } : style && { style }), ...((r.length === "short" || r.length === "standard") && { length: r.length }),
     ...(rehearse && { rehearse: true }) };
 };
+// the last few exchanges sent with a chat question, so a follow-up ("explain that more simply") continues the conversation
+// instead of restarting it: each question with the tutor's answer as plain text, shortened. Notes and failed replies are skipped
+const MATERIAL_QUESTION = "Teach me this material, in its own words."; // what a document sent without a question asks
+export function recentTurns(messages: Msg[], count = 4): { q: string; a: string }[] {
+  const turns: { q: string; a: string }[] = [];
+  messages.forEach((m, i) => {
+    const next = messages[i + 1];
+    const q = m.text || (m.doc ? MATERIAL_QUESTION : "");
+    if (m.role !== "user" || !q || next?.role !== "tutor" || next.error) return;
+    const a = (next.parts?.length ? partsText(next.parts) : next.text).replace(/\s+/g, " ").trim();
+    if (a) turns.push({ q: q.slice(0, 300), a: a.length > 1200 ? `${a.slice(0, 1200)}…` : a });
+  });
+  return turns.slice(-count);
+}
+
 // the source a story takes from a chat answer: its parts as plain text, as the create dialog previews it
 export const answerSource = (m: Msg) => (m.parts?.length ? partsText(m.parts) : m.text).trim().slice(0, MAX_STORY_SOURCE);
 // Q2: the chat does not take pictures; a picture can start a story, explicitly, in the create dialog
@@ -358,12 +373,12 @@ export class Session {
     }
     const abort = (this.abort = new AbortController());
     this.busy = true;
-    const reply: Msg = { role: "tutor", text: "" }, asked = this.messages.filter((m) => m.role === "user" && m.text).map((m) => m.text).slice(-3);
+    const reply: Msg = { role: "tutor", text: "" }, turns = recentTurns(this.messages);
     const doc = source && `📄 ${source.name} · ${source.text.trim().split(/\s+/).length} words`;
     this.messages.push({ role: "user", text, ...(doc && { doc }) }, reply);
     this.changed();
     let problem = "";
-    await this.read({ question: text || "Teach me this material, in its own words.", history: asked, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
+    await this.read({ question: text || MATERIAL_QUESTION, turns, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
       (raw) => { const r = obj(raw); if (typeof r.error === "string") { problem ||= r.error; return; } const part = cleanPart(raw); if (part) { (reply.parts ??= []).push(part); this.changed(false); } }, this.opts.answer)
       .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please ask again."; });
     if (!reply.parts?.length) { reply.text = problem || "I could not answer that. Try asking another way."; reply.error = true; }

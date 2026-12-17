@@ -74,3 +74,7 @@ The original 12A candidate formerly reported at `docs/context/12a-project-sharin
 ## UI V2
 
 [V2.02.01 design system and workspace](v2.02-foundational-ui/01-design-system-workspace.spec.md) and its [report](v2.02-foundational-ui/01-design-system-workspace.report.md).
+
+## Adaptive chat answers
+
+[AC.01 adaptive chat answers](adaptive-chat/01-adaptive-chat-answers.spec.md) (draft, written after implementation, awaiting approval) and its [evaluation report](adaptive-chat/evaluation-report.md).
