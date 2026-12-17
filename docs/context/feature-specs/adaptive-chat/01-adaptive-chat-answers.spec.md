@@ -66,8 +66,8 @@ Unit: `check-answer.spec.ts` (prompt/parser agreement, turns contract, continuat
 | D7 | Conversation context and session isolation (R6) | Live 6-turn + cold questions |
 | D8 | Web rendering light/dark | Screenshots |
 | D9 | iOS rendering light/dark, interactions with recorded answers | Simulator, isolated from PR 72 |
-| D9a | Full signed-in iOS app against a live tutor service | Pending (not demonstrated) |
-| D9b | Next.js workspace page (streaming, scroll) | Pending (not demonstrated) |
+| D9a | Full signed-in iOS app against a live tutor service | Partial: signed-in app, streaming and quiz gate shown in Rehearse mode; live provider answer not run (paid-usage approval) |
+| D9b | Next.js workspace page (streaming, scroll) | Demonstrated (report section 8) |
 | D10 | Latency and token cost not worse in total | Measured |
 | D11 | Tests, typecheck, lint, Nx affected, CI | Commands, CI |
 | D12 | Independent review, bounded corrections | Review record |

@@ -2,7 +2,7 @@
 
 Date: 2026-12-17 · Specification: [01-adaptive-chat-answers.spec.md](01-adaptive-chat-answers.spec.md) (approved with amendments, retrospective) · Branch: `feature/adaptive-chat-answers` from `dev` `e34f1bc` · Provider for the live runs: Gemini `gemini-3.5-flash-lite` (real calls, developer-approved, paid key)
 
-**Status: COMPLETE locally (functional); D9a full signed-in iOS and D9b Next.js workspace PENDING.** Acceptance matrix: section 11.
+**Status: COMPLETE locally (functional). D9b PASS (Next.js workspace). D9a PARTIAL: signed-in iOS verified end to end in Rehearse mode (no provider call); the live-provider run on iOS needs paid-usage approval. Codex round 4 (`c5f8361`) reported 1 P2 and 1 P1 that were not auto-corrected (budget 3 of 3 used): section 10.** Acceptance matrix: section 11.
 
 ## 0. Evidence types (read first)
 
@@ -159,7 +159,9 @@ Web (real answers rendered by `libs/canvas-web` `Parts` on a local page, light a
 
 iOS (iPhone 15 Pro simulator, Expo Go, iOS 26.5), `screenshots/ios-01` to `ios-07`: a separate detached worktree at PR 72's head `1b33d8c` with this change's canvas-core files and a throwaway harness (never committed) showing the real mobile `Chat` and `Parts` with the shared `Session`, fed the recorded answers line by line. Separate Metro port and simulator; PR 72's branch, worktree and simulator unchanged. Verified: table and code scroll sideways, quiz wrong-answer state, simulator running and finished, dark mode, long chat scrolling.
 
-**Pending:** full signed-in iOS app against a live tutor service (D9a); the Next.js workspace page with streaming and scroll (D9b).
+Next.js workspace (D9b), `screenshots/web-ws-01` to `web-ws-04`: the real `/ui-v2/editor` page of this branch (local stack `--local --tutor --diagram-persistence`, `ARCHLOOM_UI_V2_PREVIEW=enabled`), signed in as the Clerk development Editor test account, synthetic project "AC01 synthetic chat d9b". Verified: one live streamed answer (CDN, 1 Gemini call, made by mistake before the Rehearse switch applied; disclosed), the simulator running (cache miss), Rehearse answers with the "Rehearsal sample" note, "no quiz" removing the sample quiz, the quiz wrong-answer state, dark theme, scrolling of a long answer in the workspace chat.
+
+Signed-in iOS (D9a), `screenshots/ios-signed-01` to `ios-signed-03`: the real mobile app (no harness) from an isolated detached worktree at PR 72's head `1b33d8c` plus this change's tutor-service and canvas-core files, Expo Go on a separate Metro port (8090), local stack with canvas documents on (`ARCHLOOM_CANVAS_DOCUMENT=1`; without it the canvas route is absent and the app shows `load failed UNAVAILABLE`, which is what blocked the earlier attempt), Node 22 (Node 20 cannot load the Kafka native module, which the launcher reports only as the generic notification-preflight failure). Signed in as the Clerk development Editor test account; project opened, canvas loaded, chat streamed from the tutor service at 127.0.0.1:3004 through the authenticated mobile request path. Rehearse was on, so the service answered with the sample and made no provider call (`ai_usage` `attempts: 0` for both answers). Verified: "How does a CDN work? Don’t quiz me" (typographic apostrophe, typed on iOS): the sample streamed with its "Rehearsal sample" note and without its quiz; follow-up "Quiz me on it": the quiz is kept and its wrong-answer state works. PR 72's branch, worktree and simulator session were not changed. **Not verified on iOS:** a live provider answer (needs paid-usage approval).
 
 ## 9. Teaching weaknesses (review)
 
@@ -186,6 +188,8 @@ All five are prompt-level. Changing the prompt again needs a new live run to sho
 | Final acceptance corrections (developer review) | Typographic apostrophes ("don’t quiz me", "don’t test me", quoted ‘don’t quiz me’); continuation decided on what the learner was shown, so a filtered quiz cannot leave a heading-only answer; rehearsal enforces "no quiz" (R4), sample exception for R5 documented; spec branch metadata corrected. Regression tests in check-answer.spec.ts |
 | Codex review round 3 (`a6ddc3c`, last automatic correction round, 3 of 3) | 1 P2 finding fixed with regression test: a document sent without a question is kept as a turn (as "Teach me this material, in its own words.") so its follow-up has context |
 | Codex review round 2 (`cfe5f88`) | 1 P2 finding fixed with regression test: a no-quiz preference wins over a quiz-me preference in any order (the question still overrides both) |
+| CI (PR 73, `c5f8361`) | Secret scan, Quality checks, Archloom CI gate: PASS |
+| Codex review round 4 (`c5f8361`), **not auto-corrected** (budget 3 of 3 used) | P2: a contextual follow-up after "Quiz me on DNS", such as "Give me another one" or "Make those harder", matches neither the quiz request nor the learner rule, so the gate removes the quiz the model writes for it; a quiz-only reply then shows the generic failure. Proposed correction (not applied): decide the quiz choice from the recent turns too (the last learner question that asked for a quiz carries over), the current question's "no quiz" still wins; multi-turn regression test. P1: D9a needs the live tutor on signed-in iOS; recorded as PARTIAL in section 11 |
 
 Run jest and tsc with Node 22 (`.nvmrc`); Node 20 cannot load the jest TypeScript configs.
 
@@ -205,10 +209,10 @@ Run jest and tsc with Node 22 (`.nvmrc`); Node 20 cannot load the jest TypeScrip
 | D7 | Conversation context, isolation | Live | Section 7 | PASS (W5 open) |
 | D8 | Web rendering light/dark | Screenshots | 01–09 | PASS (component page) |
 | D9 | iOS rendering + interactions, recorded answers | Simulator | ios-01–07 | PASS |
-| D9a | Full signed-in iOS against live tutor | — | — | PENDING |
-| D9b | Next.js workspace page | — | — | PENDING |
-| D10 | Latency and tokens | Live measurements | Section 6 | PASS for total time and output; first byte REGRESSED (+712 ms), accepted trade-off pending your review |
-| D11 | Tests, typecheck, lint, Nx affected, CI | Commands, CI | Section 10, PR | See PR |
-| D12 | Independent review, bounded corrections | Codex via pipeline | PR | See PR |
+| D9a | Full signed-in iOS against live tutor | Simulator, real app, signed in | ios-signed-01–03, `ai_usage` log | PARTIAL: authenticated request path, streaming, quiz gate and quiz interaction PASS in Rehearse mode; live provider answer NOT RUN (paid-usage approval) |
+| D9b | Next.js workspace page | Browser, signed in, `/ui-v2/editor` | web-ws-01–04 | PASS |
+| D10 | Latency and tokens | Live measurements | Section 6 | PASS for total time and output; first byte REGRESSED (+712 ms), provisionally accepted by the developer 2026-12-17 07:14Z; no fresh measurement after whole-line filtering |
+| D11 | Tests, typecheck, lint, Nx affected, CI | Commands, CI | Section 10 | PASS |
+| D12 | Independent review, bounded corrections | Codex via pipeline | Section 10 | OPEN: round 4 P2 (contextual quiz follow-up) awaits a separately authorized correction |
 
 Transcripts: [transcripts/baseline.md](transcripts/baseline.md), [transcripts/final.md](transcripts/final.md).
