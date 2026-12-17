@@ -22,6 +22,7 @@ Status: DONE = scoped completion recorded; OPEN = implemented or partially imple
 | 01 | Design system (Lit, tokens, icons) | DONE | UI-01 token alignment decisions remain separate |
 | 02 | Editor layout | DONE | Later responsive/UI acceptance tracked below |
 | 03 | Clerk authentication | OPEN | Session, provider, identity and accessibility acceptance |
+| 03A | Passwordless authentication V2: email code (auto-verify), Google, Apple; web, iOS, Android | PLANNED — spec DRAFT 2026-12-17, custom web and mobile experience approved in principle (native Apple on iOS and browser Google SSO approved as directions); UI-22 V01 DRAFT; final spec and visual review pending; implementation not authorized | Spec `feature-specs/03a-passwordless-authentication/`, contract `ui-design/contracts/UI-22.md` (22 mocks). Base `dev` `d02cabd`. Units U1 web email OTP, U2 web social, U3 mobile, U4 password transition, U5 acceptance; STRICT. Dependencies proposed, none installed (`expo-web-browser ~58.1.0`, `expo-auth-session ~58.0.20`; `expo-apple-authentication ~58.0.3` only when Apple is enabled). Apple flagged off (no membership purchase). Clerk changes development instance only, each approved. Matrices A1–A30 NOT RUN; Android BLOCKED (no Android environment) |
 | 04 | Local project management | OPEN | Live identity switching; legacy storage preserved |
 | 05 | PostgreSQL + Prisma | DONE | Local database foundation verified |
 | 05A | Configuration and build | DONE | Scoped configuration/build checks passed |

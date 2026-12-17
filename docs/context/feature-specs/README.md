@@ -42,6 +42,16 @@ Use `NN-descriptive-name.spec.md` (and matching `NN-descriptive-name.report.md` 
 
 The Resend integration specification is historical and superseded by the SMTP delivery specification. Keep both. The two overview documents retain their original contents and feature IDs.
 
+## Feature 03A — Passwordless authentication V2 (DRAFT)
+
+| Unit | Specification | State (see tracker) |
+|---|---|---|
+| Overview | [overview.md](03a-passwordless-authentication/overview.md) | DRAFT 2026-12-17, approved in principle |
+| 03A.01 | [01-authentication-architecture.spec.md](03a-passwordless-authentication/01-authentication-architecture.spec.md) (flags, dependencies for approval, password transition) | DRAFT |
+| 03A.02 | [02-web-mobile-login-ui.spec.md](03a-passwordless-authentication/02-web-mobile-login-ui.spec.md) (UI-22 V01, reconciled with UI-21) | DRAFT |
+| 03A.03 | [03-otp-and-social-signin.spec.md](03a-passwordless-authentication/03-otp-and-social-signin.spec.md) | DRAFT |
+| 03A.04 | [04-security-and-acceptance.spec.md](03a-passwordless-authentication/04-security-and-acceptance.spec.md) (web, iOS, Android matrices) | DRAFT |
+
 ## Feature 13 — Diagram persistence
 
 | Unit | Specification | Report | State (see tracker) |
