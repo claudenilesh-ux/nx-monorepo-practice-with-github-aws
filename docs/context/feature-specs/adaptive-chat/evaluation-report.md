@@ -178,8 +178,9 @@ All five are prompt-level. Changing the prompt again needs a new live run to sho
 | tutor-service jest | PASS 70/70 (11 suites) |
 | canvas-core jest | PASS 185/185 (22 suites) |
 | tsc tutor-service, canvas-core | PASS |
-| eslint changed files | 2 errors `no-empty-function` in `session.ts`, the same 2 on `dev` (not introduced) |
-| Nx affected, CI, Codex review | See the PR |
+| eslint tutor-service, canvas-core, canvas-web, next-app | 0 errors (existing warnings only) |
+| CI (PR 73, `003c094`) | Secret scan, Quality checks, gate: PASS |
+| Codex review round 1 (`003c094`) | 5 P2 findings, all fixed with regression tests: negated "don't quiz me"; flat quiz in any property order (and broken quiz lines) now gated; comparison, code, debugging and plain-fact questions get no unasked quiz even from a learner; any `turns` array (empty or invalid) replaces legacy `history`; heading-only detection independent of JSON spacing |
 
 Run jest and tsc with Node 22 (`.nvmrc`); Node 20 cannot load the jest TypeScript configs.
 
