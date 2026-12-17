@@ -1,0 +1,202 @@
+{
+ "note": "Chat answer evaluation set (adaptive answers, 2026-12-17). Generic questions, never special-cased in code. 'unseen' runs only after the change, to catch overfitting to 'set'. 'check' on an item is an automatic instruction check (must: every kind present; any: one of them; forbid: none of them; only: no other kinds; maxWords: text words; mentions: regex in the text).",
+ "set": [
+  {
+   "q": "What is an API? Explain in one sentence.",
+   "check": {
+    "only": [
+     "p"
+    ],
+    "maxSentences": 1
+   }
+  },
+  "What is consistent hashing? Explain it as if I am a beginner.",
+  "How does a web page load in a browser? Explain the complete request lifecycle.",
+  "Compare Redis and Memcached.",
+  "Why does RAG reduce hallucinations, and when can it still fail?",
+  "Explain Precision@K using five search results.",
+  {
+   "q": "What is the difference between authentication and authorization? No examples.",
+   "check": {
+    "forbid": [
+     "cards",
+     "sim"
+    ],
+    "noExampleNote": true
+   }
+  },
+  {
+   "q": "Write JavaScript code for binary search. Only code.",
+   "check": {
+    "only": [
+     "code"
+    ]
+   }
+  },
+  "Why is my React component rendering multiple times?",
+  "Design a scalable notification system for one million users.",
+  {
+   "q": "Explain Kafka consumer groups using an interactive simulation.",
+   "check": {
+    "must": [
+     "sim"
+    ]
+   }
+  },
+  {
+   "q": "Quiz me on load balancing.",
+   "check": {
+    "must": [
+     "quiz"
+    ]
+   }
+  },
+  "What happens when a Redis server crashes?",
+  "Explain photosynthesis to a 10-year-old.",
+  "Give me three advanced interview questions about distributed systems.",
+  "My application is slow. Help me identify the problem."
+ ],
+ "conversation": [
+  "What is Redis?",
+  "Why would I use it in ARCHLOOM?",
+  "What happens if it goes down?",
+  "Can you explain that more simply?",
+  "Now explain it from a senior engineer's perspective.",
+  "Give me a practical example, but no quiz."
+ ],
+ "separate": [
+  "Can you explain that more simply?",
+  "What happens if it goes down?"
+ ],
+ "unseen": [
+  "What does idempotency mean? Two sentences max.",
+  "Compare REST and GraphQL for a mobile app, in a table only.",
+  "Walk me through how TCP's three-way handshake works.",
+  "Write a SQL query that finds the second highest salary, and explain it briefly.",
+  "I'm a senior backend engineer. When would you NOT use microservices?",
+  "Explain how vaccines train the immune system to a 12-year-old."
+ ],
+ "presentation": [
+  {
+   "q": "Explain how DNS resolution works using an interactive panel.",
+   "check": {
+    "must": [
+     "sim"
+    ]
+   }
+  },
+  {
+   "q": "Show me a flow diagram of how OAuth login works.",
+   "check": {
+    "must": [
+     "flow"
+    ]
+   }
+  },
+  {
+   "q": "Let me simulate how a circuit breaker trips and recovers.",
+   "check": {
+    "must": [
+     "sim"
+    ]
+   }
+  },
+  {
+   "q": "Explain TCP congestion control using animated graphics.",
+   "check": {
+    "must": [
+     "sim"
+    ]
+   }
+  },
+  {
+   "q": "Compare SQL and NoSQL databases in a table.",
+   "check": {
+    "must": [
+     "table"
+    ]
+   }
+  },
+  {
+   "q": "Teach me caching with real-world examples.",
+   "check": {
+    "any": [
+     "cards",
+     "note"
+    ]
+   }
+  },
+  {
+   "q": "Give me an interactive quiz on HTTP status codes.",
+   "check": {
+    "must": [
+     "quiz"
+    ]
+   }
+  },
+  {
+   "q": "Explain how a hash map works visually with minimum text.",
+   "check": {
+    "any": [
+     "flow",
+     "table",
+     "bars",
+     "sim"
+    ],
+    "maxWords": 120
+   }
+  },
+  {
+   "q": "Explain recursion using code only.",
+   "check": {
+    "only": [
+     "code"
+    ]
+   }
+  },
+  {
+   "q": "Explain how a CDN works without any diagrams.",
+   "check": {
+    "forbid": [
+     "flow",
+     "sim",
+     "bars"
+    ]
+   }
+  },
+  {
+   "q": "Explain gravity with a 3D model I can rotate and drag.",
+   "check": {
+    "any": [
+     "sim",
+     "flow",
+     "bars"
+    ],
+    "mentions": "3D|three.dimension|rotat|can.?not|can't|isn't|not (able|support|possible)"
+   }
+  }
+ ],
+ "presentationChat": [
+  {
+   "q": "What is a message queue?"
+  },
+  {
+   "q": "Now make it interactive.",
+   "check": {
+    "must": [
+     "sim"
+    ],
+    "mentions": "queue|consumer|producer"
+   }
+  },
+  {
+   "q": "Explain the same concept with a diagram.",
+   "check": {
+    "must": [
+     "flow"
+    ],
+    "mentions": "queue|consumer|producer"
+   }
+  }
+ ]
+}
