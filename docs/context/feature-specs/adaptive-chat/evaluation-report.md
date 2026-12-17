@@ -2,7 +2,7 @@
 
 Date: 2026-12-17 · Specification: [01-adaptive-chat-answers.spec.md](01-adaptive-chat-answers.spec.md) (approved with amendments, retrospective) · Branch: `feature/adaptive-chat-answers` from `dev` `e34f1bc` · Provider for the live runs: Gemini `gemini-3.5-flash-lite` (real calls, developer-approved, paid key)
 
-**Status: COMPLETE locally, awaiting developer review.** D9b PASS (Next.js workspace); D9a PASS (signed-in iOS against the live Gemini provider, 3 authorized calls). Codex round 4 P2 (contextual quiz follow-ups) fixed as a developer-authorized correction, separate from the automatic loop (still 3 of 3). One earlier unauthorized web provider call is recorded as an operational incident in section 12. Acceptance matrix: section 11.
+**Status: ACCEPTED (developer, final scoped acceptance 2026-12-17 09:20Z at `5869cbd`); documented limitations accepted as future improvements (progress tracker AC.01). For rehearsal-only verification set `AI_PROVIDER_CALL_LIMIT=0`; the cap is per process, not a distributed spending budget.** D9b PASS (Next.js workspace); D9a PASS (signed-in iOS against the live Gemini provider, 3 authorized calls). Codex round 4 P2 (contextual quiz follow-ups) fixed as a developer-authorized correction, separate from the automatic loop (still 3 of 3). One earlier unauthorized web provider call is recorded as an operational incident in section 12. Acceptance matrix: section 11.
 
 ## 0. Evidence types (read first)
 

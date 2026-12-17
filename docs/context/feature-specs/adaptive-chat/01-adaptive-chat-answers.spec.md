@@ -7,7 +7,7 @@
 - Descriptive filename: `01-adaptive-chat-answers.spec.md`; companion report `evaluation-report.md` (existing name kept)
 - Integration branch / base SHA: `dev` / `e34f1bc`
 - Feature branch: `feature/adaptive-chat-answers` (draft PR 73 to `dev`)
-- Status: **APPROVED with amendments** (developer, project thread, 2026-12-17 06:24Z). Retrospective: written after implementation and accepted as a documented one-time deviation; future features get spec approval before implementation.
+- Status: **APPROVED with amendments** (developer, project thread, 2026-12-17 06:24Z). Final scoped acceptance: **ACCEPTED** at `5869cbd` (developer, 2026-12-17 09:20Z); limitations recorded as future improvements in the progress tracker. Retrospective: written after implementation and accepted as a documented one-time deviation; future features get spec approval before implementation.
 - Approval reference: AC.01 Specification Approval, amendments 1–8 (incorporated below)
 
 ## Objective
