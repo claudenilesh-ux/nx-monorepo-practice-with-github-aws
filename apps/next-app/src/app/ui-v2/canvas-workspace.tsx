@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CanvasSession, COMPONENTS, parseCanvasDocument2, serializeCanvasDocument2, upgradeCanvasDocument, upgradeToFormat2, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
+import { CanvasSession, COMPONENTS, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
 import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design } from '@nx-learning/canvas-web';
 import { editStory, tutorClient, type EditStoryRequest } from '@nx-learning/tutor-api';
 import { BoardApiError, type BoardApi } from './board-api';
@@ -13,7 +13,8 @@ import type { PlanEdit } from './studio-edit';
 import CreatorStudio, { ExportDialog, type ExportJob } from './creator-studio';
 import { historyIcon } from '../editor/version-history';
 import { announcePanel, useOtherPanel } from './workspace-shell';
-import { CanvasStore, draftKey, dropLegacy, readDraft, route, writeDraft, type Draft, type Role } from './canvas-sync';
+import { CanvasStore, draftFor, draftKey, dropLegacy, route, writeDraft, type Offer, type Role } from './canvas-sync';
+export { draftFor } from './canvas-sync';
 import { DISABLED, pruneBoards } from './tutor-workspace';
 import './canvas-workspace.css';
 
@@ -90,46 +91,6 @@ type Phase =
   | { kind: 'offer'; canvas: LoadedCanvas; chat: Loaded; route: CanvasRoute; draft: Offer; discard: boolean; kept: boolean }
   | { kind: 'ready'; generation: number; canvas: LoadedCanvas; chat: Loaded; route: CanvasRoute; resume?: Offer; kept?: boolean };
 const IDLE: BoardState = { status: 'idle', unsafe: false };
-
-/** A draft to offer: where it is stored, and (upgraded) the v2 draft it continues. */
-type Offer = Draft & { key: string; legacy?: string };
-/** A draft worth offering: valid canvas text that differs from what the server holds. Anything else is dropped. */
-function usable(draft: Draft | null, canvas: LoadedCanvas, key: string, local?: Local | null): Draft | null {
-  if (!draft) return null;
-  let ok = false;
-  try { ok = draft.text !== canvas.text && upgradeCanvasDocument(JSON.parse(draft.text)).ok; } catch { ok = false; }
-  if (!ok) writeDraft(key, null, local);
-  return ok ? draft : null;
-}
-/**
- * C2a.4 (contract §9.5): the draft of this user and project for a canvas of the server's format. Format 1: the v2 draft,
- * exactly as before; a format-2 (v3) draft is kept, never offered or deleted here (kept). Format 2: the v3 draft, else the
- * v2 draft upgraded in memory with its base kept (upgraded); a v2 draft that cannot be upgraded is kept and reported.
- * Only a draft equal to the server's canvas, or one invalid in its own format, is removed.
- */
-export function draftFor(canvas: LoadedCanvas, userId: string, projectId: string, local?: Local | null): { offer: Offer | null; kept: boolean } {
-  const v2 = draftKey(userId, projectId, 1), v3 = draftKey(userId, projectId, 2);
-  if (canvas.schemaVersion === 1) {
-    const draft = usable(readDraft(v2, local), canvas, v2, local);
-    return { offer: draft && { ...draft, key: v2 }, kept: !!readDraft(v3, local) };
-  }
-  const own = readDraft(v3, local);
-  if (own) {
-    let ok = false;
-    try { ok = parseCanvasDocument2(JSON.parse(own.text)).ok; } catch { ok = false; }
-    if (ok && own.text !== canvas.text) return { offer: { ...own, key: v3, ...(own.upgraded && { legacy: v2 }) }, kept: false };
-    writeDraft(v3, null, local);
-    if (ok && own.upgraded) dropLegacy(v2, own, local); // its content is what the server holds (any other v2 draft stays)
-    return { offer: null, kept: false };
-  }
-  const old = readDraft(v2, local);
-  if (!old) return { offer: null, kept: false };
-  let text: string | null = null;
-  try { const up = upgradeToFormat2(JSON.parse(old.text)); if (up.ok) text = serializeCanvasDocument2(up.document); } catch { text = null; }
-  if (text === null) return { offer: null, kept: true }; // never deleted: an old client (W = 1) can still open it
-  if (text === canvas.text) { writeDraft(v2, null, local); return { offer: null, kept: false }; }
-  return { offer: { base: old.base, text, upgraded: true, from: old.text, fromBase: old.base, key: v2, legacy: v2 }, kept: false };
-}
 
 export default function CanvasWorkspace(props: Props) {
   const { enabled, canvasApi, boards } = props;
@@ -342,6 +303,8 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
   const session = tutor as CanvasSession;
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   useEffect(() => { onSession(session); }, [session]);
+  // Rehearse (canned replies, no AI call) is on by default in development and survives a reload; NEXT_PUBLIC_REHEARSE=off turns the default off
+  useEffect(() => { if (process.env.NODE_ENV !== 'production') session.setRehearse((localStorage.getItem('tutor.rehearse') ?? process.env.NEXT_PUBLIC_REHEARSE ?? 'on') === 'on'); }, [session]);
   useEffect(() => pruneBoards(userId), [userId]); // U5: another account's boards, canvas memory and drafts leave this browser
   const lesson = useRef(onLesson); lesson.current = onLesson;
   useEffect(() => { let was = session.busy; return session.subscribe(() => { if (session.busy && !was) lesson.current?.(); was = session.busy; }); }, [session]);
@@ -366,7 +329,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
         history={<button type="button" className="history-toggle" title="History" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>{historyIcon} <span className="nav-label">History</span></button>}
         // U5 F7: development only, the tutor answers from canned replies (no AI call); the tutor-service accepts it only outside production
         extras={process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
-          <input type="checkbox" checked={session.rehearse} onChange={(event) => session.setRehearse(event.target.checked)} /> Rehearse</label>}
+          <input type="checkbox" checked={session.rehearse} onChange={(event) => { session.setRehearse(event.target.checked); localStorage.setItem('tutor.rehearse', event.target.checked ? 'on' : 'off'); }} /> Rehearse</label>}
         canvas={({ inspector, onSelection }) => <>
           {/* developer, 2026-12-15: editors draw in Canvas view (shapes, arrows, text, freehand, eraser); Viewers stay read-only.
               The internal authoring flag still adds the architecture components (UNIFIED) and their panel. */}

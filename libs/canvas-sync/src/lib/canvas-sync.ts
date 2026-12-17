@@ -1,4 +1,4 @@
-import type { Store } from '@nx-learning/canvas-core';
+import { parseCanvasDocument2, serializeCanvasDocument2, upgradeCanvasDocument, upgradeToFormat2, type Store } from '@nx-learning/canvas-core';
 import { BOARD_FORMAT, type BoardApi, type DocumentSave } from './board-api';
 import { DocumentSync, canonical, combine, type BoardState, type Loaded } from './board-sync';
 import type { Authority, LoadedCanvas } from './canvas-api';
@@ -61,6 +61,46 @@ export function dropLegacy(key: string, source: Pick<Draft, 'from' | 'fromBase'>
 }
 export function writeDraft(key: string, draft: Draft | null, local: Local | null): void {
   try { if (draft) local?.setItem(key, JSON.stringify(draft)); else local?.removeItem(key); } catch { /* storage blocked: the page still warns before leaving */ }
+}
+
+/** A draft to offer: where it is stored, and (upgraded) the v2 draft it continues. */
+export type Offer = Draft & { key: string; legacy?: string };
+/** A draft worth offering: valid canvas text that differs from what the server holds. Anything else is dropped. */
+function usable(draft: Draft | null, canvas: LoadedCanvas, key: string, local: Local | null): Draft | null {
+  if (!draft) return null;
+  let ok = false;
+  try { ok = draft.text !== canvas.text && upgradeCanvasDocument(JSON.parse(draft.text)).ok; } catch { ok = false; }
+  if (!ok) writeDraft(key, null, local);
+  return ok ? draft : null;
+}
+/**
+ * C2a.4 (contract §9.5): the draft of this user and project for a canvas of the server's format. Format 1: the v2 draft,
+ * exactly as before; a format-2 (v3) draft is kept, never offered or deleted here (kept). Format 2: the v3 draft, else the
+ * v2 draft upgraded in memory with its base kept (upgraded); a v2 draft that cannot be upgraded is kept and reported.
+ * Only a draft equal to the server's canvas, or one invalid in its own format, is removed.
+ */
+export function draftFor(canvas: LoadedCanvas, userId: string, projectId: string, local: Local | null): { offer: Offer | null; kept: boolean } {
+  const v2 = draftKey(userId, projectId, 1), v3 = draftKey(userId, projectId, 2);
+  if (canvas.schemaVersion === 1) {
+    const draft = usable(readDraft(v2, local), canvas, v2, local);
+    return { offer: draft && { ...draft, key: v2 }, kept: !!readDraft(v3, local) };
+  }
+  const own = readDraft(v3, local);
+  if (own) {
+    let ok = false;
+    try { ok = parseCanvasDocument2(JSON.parse(own.text)).ok; } catch { ok = false; }
+    if (ok && own.text !== canvas.text) return { offer: { ...own, key: v3, ...(own.upgraded && { legacy: v2 }) }, kept: false };
+    writeDraft(v3, null, local);
+    if (ok && own.upgraded) dropLegacy(v2, own, local); // its content is what the server holds (any other v2 draft stays)
+    return { offer: null, kept: false };
+  }
+  const old = readDraft(v2, local);
+  if (!old) return { offer: null, kept: false };
+  let text: string | null = null;
+  try { const up = upgradeToFormat2(JSON.parse(old.text)); if (up.ok) text = serializeCanvasDocument2(up.document); } catch { text = null; }
+  if (text === null) return { offer: null, kept: true }; // never deleted: an old client (W = 1) can still open it
+  if (text === canvas.text) { writeDraft(v2, null, local); return { offer: null, kept: false }; }
+  return { offer: { base: old.base, text, upgraded: true, from: old.text, fromBase: old.base, key: v2, legacy: v2 }, kept: false };
 }
 
 export interface CanvasStoreOptions {

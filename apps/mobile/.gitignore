@@ -1,0 +1,6 @@
+node_modules/
+.expo/
+# Continuous native generation: `expo prebuild` / `expo run:*` recreate these from app.json
+ios/
+android/
+.env*.local

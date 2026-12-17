@@ -14,7 +14,11 @@ export type ClerkConfig = { publishableKey: string; secretKey: string; origin: s
 export function userGuard({ publishableKey, secretKey, origin, jwtKey, methods = 'GET, PUT, POST, OPTIONS' }: ClerkConfig & { jwtKey?: string; methods?: string }, fail: Fail<AuthErrorCode>): RequestHandler[] {
   // An own client, so an inherited CLERK_JWT_KEY or CLERK_API_URL cannot change which instance is trusted.
   const clerkClient = createClerkClient({ publishableKey, secretKey, jwtKey });
-  const verify = clerkMiddleware({ clerkClient, publishableKey, secretKey, authorizedParties: [origin] });
+  // azp is checked for browsers (they send Origin). Native clients send no Origin and their Clerk tokens carry no azp;
+  // a Bearer token (cookies are dropped below) is never ambient, so skipping azp there opens no CSRF path.
+  const browser = clerkMiddleware({ clerkClient, publishableKey, secretKey, authorizedParties: [origin] });
+  const native = clerkMiddleware({ clerkClient, publishableKey, secretKey });
+  const verify: RequestHandler = (request, response, next) => (request.get('Origin') === undefined ? native : browser)(request, response, next);
   return [
     (request, response, next) => {
       response.set('Cache-Control', 'no-store');
@@ -33,7 +37,9 @@ export function userGuard({ publishableKey, secretKey, origin, jwtKey, methods =
     (request, response, next) => { verify(request, response, (error?: unknown) => (error ? fail(response, 'ACCESS_UNAVAILABLE') : next())); },
     (request, response, next) => {
       const auth = getAuth(request, { acceptsToken: 'session_token' });
-      if (!auth.isAuthenticated || !isUserId(auth.userId)) { fail(response, 'UNAUTHORIZED'); return; }
+      // Without Origin a token may only lack azp (native) or carry ours: a token minted for another party stays refused.
+      const azp = auth.isAuthenticated ? auth.sessionClaims?.azp : undefined;
+      if (!auth.isAuthenticated || !isUserId(auth.userId) || (azp !== undefined && azp !== origin)) { fail(response, 'UNAUTHORIZED'); return; }
       response.locals.userId = auth.userId;
       next();
     },

@@ -8,7 +8,7 @@ import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesso
 import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, SURFACE_KEYS, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
 import { RESET_KEYS, sceneOf, type Base as EditBase, type EditPlan } from "./edit-plan";
 import { scopeGuard, type Authorised } from "./guard";
-import { applyOps, type OpsReport } from "./ops";
+import { applyOps, mustConfirm, type OpsReport } from "./ops";
 import { detachEnds, fromShot, move, type El } from "./elements";
 import { History } from "./history";
 import { loadMemory, recallIcon, rememberIcon } from "./memory";
@@ -447,6 +447,12 @@ export class CanvasSession extends Session {
 
   // ---- C3.4: settled staging (§4.6, §4.7). The host attaches its sync; without it nothing is ever settled ----
   attachEdits(host: EditHost | undefined) { this.editHost = host; }
+  /** The server has confirmed exactly this document (its last acknowledged text is this one's), as settle() reads it. */
+  savedAs(doc: AnyCanvasDocument): boolean {
+    const v = this.editHost?.sync.view();
+    if (!v?.ok || v.text === null) return false;
+    try { return serializeAnyCanvasDocument(doc) === v.text; } catch { return false; }
+  }
   get stageState(): StageState { return this.applying ? "applying" : !this.stagedEdit ? "none" : this.isStale(this.stagedEdit) ? "stale" : "staged"; }
   get staged(): Staged | undefined { return this.stagedEdit?.staged; }
   /** Read-only board: a preview is staged (or stale) or being applied. */
@@ -577,7 +583,7 @@ export class CanvasSession extends Session {
     const s = this.stagedEdit, h = this.editHost;
     if (!s || !h || this.applying) return { ok: false, reason: "NOTHING_STAGED" };
     if (this.isStale(s)) { s.stale = true; return { ok: false, reason: "STALE" }; }
-    if (s.staged.report.losses.length && confirm !== s.staged.lossDigest) return { ok: false, reason: "CONFIRMATION_REQUIRED" };
+    if (mustConfirm(s.staged.report.losses) && confirm !== s.staged.lossDigest) return { ok: false, reason: "CONFIRMATION_REQUIRED" };
     const r = await this.settledFor(SETTLE_MS, s);
     if (this.stagedEdit !== s) return { ok: false, reason: "NOTHING_STAGED" }; // cancelled meanwhile
     if (r.ok === false) return { ok: false, reason: "NOT_SETTLED" };

@@ -8,7 +8,7 @@ import { ownerOf, type Item } from "./board";
 import { compileLesson, recompileLesson2, sameScenes, scriptOf, type LessonSource } from "./compile";
 import { contrast } from "./design";
 import { canonical, fingerprint, parseCanvasDocument2, SCENE_OWNER, STYLE_KEYS, SURFACE_KEYS, type AnyCanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type MadeKey, type SurfaceKey } from "./document";
-import { eligibility, RESET_KEYS, sceneOf, STRUCTURAL_OPS, TEXT_FIELDS, type EditPlan, type Op, type SceneId, type Scope, type Target, type ThemeKey } from "./edit-plan";
+import { eligibility, PAGE_ITEM, RESET_KEYS, sceneOf, STRUCTURAL_OPS, TEXT_FIELDS, type EditPlan, type Op, type SceneId, type Scope, type Target, type ThemeKey } from "./edit-plan";
 import type { Kind } from "./elements";
 import { checkIdentity, EMPTY_FLOOR } from "./identity";
 import { filmOf, STORY_MAX_SECONDS } from "./timeline";
@@ -17,6 +17,9 @@ export type Loss = {
   kind: "style" | "surface" | "sceneTheme" | "storyOverride" | "duration" | "retiredScene" | "retiredElement" | "text";
   target: string; property?: string; old?: unknown; proposed?: unknown | null; // null = removed
 };
+// §4.5: text changes are listed for transparency; only a member's own change replaced needs their confirmation (a
+// user-edited text arrives as a style loss of its element's "text")
+export const mustConfirm = (losses: readonly Loss[]) => losses.some((l) => l.kind !== "text");
 export type OpsReport = { changed: { scenes: SceneId[]; elements: string[] }; issued: string[]; retired: string[]; relocated: string[]; losses: Loss[] };
 export type OpsReason = "FORMAT_REQUIRED" | "UNKNOWN_STORY" | "UNKNOWN_TARGET" | "UNSUPPORTED_TARGET" | "OUT_OF_SCOPE" | "SCOPE_WIDENS"
   | "STRUCTURE_UNSUPPORTED" | "SHARED_OWNER" | "LAST_SCENE" | "STORY_TOO_LONG" | "LOW_CONTRAST" | "OP_CONFLICT" | "NO_CHANGE";
@@ -114,6 +117,19 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
       case "setText": {
         // the footer is not a lesson item: its text is its rows (as scopeSummary and scriptOf read it)
         const rows = op.item === "footer" ? d.elements.filter((e) => e.of?.[0] === key && e.of[1] === "footer" && e.type === "text").map((e) => e.text ?? "") : [];
+        if (op.item === PAGE_ITEM) { // a board's page title or subtitle: its header, redrawn on its pages
+          const board = ((lessonOf(d, key).header as Rec | null)?.board ?? null) as Rec | null, k = op.field === "sub" ? "subtitle" : "title";
+          if (!board || typeof board.title !== "string" || (op.field !== "title" && op.field !== "sub")) no("UNKNOWN_TARGET", `${at}.item`);
+          const pages = framesOf(d, key).map((f) => f.id);
+          const out = pages.filter((f) => !scope.scenes.includes(f)); // drawn on every page: the scope holds them all (R5)
+          if (!pages.length || out.length) no("SCOPE_WIDENS", at, out);
+          write(op.item, op.field, op.text);
+          const old = (board as Rec)[k];
+          if (old === op.text) break;
+          lose({ kind: "text", target: op.item, property: op.field, old: (old as string | undefined) ?? null, proposed: op.text });
+          d = recompile(d, key, (src) => { const h = src.header as Rec; h.board = { ...(h.board as Rec), [k]: op.text }; }, pages.map((f) => `${SCENE_OWNER}${f}`), scope, at, issued, retired, lose);
+          break;
+        }
         const item = op.item === "footer" ? (rows.length ? ({ type: "footer", text: rows.join(" ").replace(/\s+/g, " ").trim() } as Item) : no("UNKNOWN_TARGET", `${at}.item`))
           : lessonOf(d, key).items.find((x) => ownerOf(x) === op.item) ?? no("UNKNOWN_TARGET", `${at}.item`);
         if (!TEXT_FIELDS[item.type]?.includes(op.field)) no("UNSUPPORTED_TARGET", `${at}.field`);
@@ -171,13 +187,14 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
     // and a recompile (a theme, new words) never turns an owner's readable ink unreadable on its paper, whoever chose it
     const was = new Map(input.elements.map((e) => [e.id, e.stroke])), frames = framesOf(d, key), frames0 = framesOf(input, key);
     const paper0 = (e: CanvasElement) => frames0.find((x) => x.id === sceneOf(e, frames0))?.paper ?? DEFAULT_PAPER;
-    const readable = new Set(input.elements.filter((e) => e.of?.[0] === key && INKED.has(e.type) && HEX.test(e.stroke ?? "") && contrast(e.stroke as string, paper0(e)) >= MIN_CONTRAST).map((e) => (e.of as [string, string])[1]));
+    const readable = new Set(input.elements.filter((e) => e.of?.[0] === key && INKED.has(e.type) && HEX.test(e.stroke ?? "") && contrast(e.stroke as string, paper0(e)) >= MIN_CONTRAST).map((e) => `${(e.of as [string, string])[1]}|${e.stroke}`));
     for (const e of d.elements) {
       if (!e.of || e.of[0] !== key || !INKED.has(e.type) || !HEX.test(e.stroke ?? "") || e.edited?.includes("stroke") || was.get(e.id) === e.stroke) continue;
       const f = frames.find((x) => x.id === sceneOf(e, frames)), low = contrast(e.stroke as string, f?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST;
       const before = input.elements.find((x) => x.id === e.id);
-      const lost = before ? HEX.test(before.stroke ?? "") && contrast(before.stroke as string, paper0(before)) >= MIN_CONTRAST : readable.has(e.of[1]); // it read before (a new word: its owner did)
-      if (low && (f?.edited?.includes("paper") || lost)) no("LOW_CONTRAST", `elements[${e.id}]`);
+      const lost = before ? HEX.test(before.stroke ?? "") && contrast(before.stroke as string, paper0(before)) >= MIN_CONTRAST : readable.has(`${e.of[1]}|${e.stroke}`); // it read before (a new word: its owner's same ink did)
+      const kept = input.elements.some((x) => x.of?.[0] === key && x.of[1] === e.of?.[1] && x.stroke === e.stroke && sceneOf(x, frames0) === sceneOf(e, frames)); // that ink already there: not made worse
+      if (low && ((f?.edited?.includes("paper") && !kept) || lost)) no("LOW_CONTRAST", `elements[${e.id}]`);
     }
   }
   // a reset ink that was readable and no longer is (compiled ink meant for its own card is not the reset's doing)
@@ -189,8 +206,11 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   // its own card, is not the paper's doing)
   for (const [id, at, was] of painted) {
     const now = d.frames.find((f) => f.id === id)?.paper ?? DEFAULT_PAPER, frames = framesOf(d, key);
+    // ink on a solid card reads against the card, not the paper (a box's subtitle, a link's label)
+    const onCard = (e: CanvasElement) => d.elements.some((r) => r !== e && (r.type === "rect" || r.type === "note") && HEX.test(r.fill ?? "") && (r.opacity ?? 1) >= 0.9 && sceneOf(r, frames) === id
+      && r.x <= e.x && r.y <= e.y && r.x + r.w >= e.x + e.w && r.y + r.h >= e.y + e.h);
     for (const e of d.elements) if (INKED.has(e.type) && HEX.test(e.stroke ?? "") && (!e.of || e.of[0] === key) && sceneOf(e, frames) === id
-      && contrast(e.stroke, was ?? DEFAULT_PAPER) >= MIN_CONTRAST && contrast(e.stroke, now) < MIN_CONTRAST) no("LOW_CONTRAST", at);
+      && contrast(e.stroke, was ?? DEFAULT_PAPER) >= MIN_CONTRAST && contrast(e.stroke, now) < MIN_CONTRAST && !onCard(e)) no("LOW_CONTRAST", at);
   }
   // R11: a valid document, identities kept, losses, and a real change
   const parsed = parseCanvasDocument2(d);
@@ -319,6 +339,8 @@ function editItem(src: Src, owner: string, field: string, text: string, at: stri
   const fix = (v: unknown) => { const i = v as Item; if (i && typeof i === "object" && ownerOf(i) === owner) { hit++; return { ...i, [field]: text }; } return v; };
   src.steps = src.steps.map((s) => { const st = s as Rec; return Array.isArray(st.add) ? { ...st, add: st.add.map(fix) } : s; });
   if (src.previous) src.previous = src.previous.map(fix) as Item[];
+  const h = src.header as Rec | undefined; // a card the header adds (a board's first card)
+  if (h && Array.isArray(h.add)) src.header = { ...h, add: h.add.map(fix) };
   if (!hit) no("UNSUPPORTED_TARGET", at); // drawn by the header: not an item a step adds
 }
 // the lesson step (and its source step) that tells a scene: the one step adding the scene's owner

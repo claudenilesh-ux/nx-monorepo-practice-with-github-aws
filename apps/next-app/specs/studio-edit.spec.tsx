@@ -1,16 +1,16 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
-import { StrictMode, useRef, useSyncExternalStore } from 'react';
+import { StrictMode, useRef, useState, useSyncExternalStore } from 'react';
 import { runInThisContext } from 'node:vm';
 import {
   CanvasSession, compileLesson, parseCanvasDocument2, parseInstruction, serializeCanvasDocument2, SAMPLES,
   type Board, type CanvasDocument2, type EditRequest,
 } from '@nx-learning/canvas-core';
 import type { BoardApi } from '@nx-learning/canvas-web';
-import type { DocumentSave } from '../src/app/ui-v2/board-api';
+import { BoardApiError, type DocumentSave } from '../src/app/ui-v2/board-api';
 import type { LoadedCanvas } from '../src/app/ui-v2/canvas-api';
 import { CanvasStore } from '../src/app/ui-v2/canvas-sync';
 import CreatorStudio from '../src/app/ui-v2/creator-studio';
-import { changeCount, EDIT_TEXT, type PlanEdit } from '../src/app/ui-v2/studio-edit';
+import { changeCount, holdNotes, EDIT_TEXT, type PlanEdit } from '../src/app/ui-v2/studio-edit';
 
 // C3.5 (03-c3-structured-ai-editing.spec.md rev 3 §5 C3.5, UI-19 V01 r2): the Studio's AI edit command, preview banner,
 // loss confirmation and scene menu on the real CanvasSession, CanvasStore and DocumentSync with a fake server. The
@@ -44,7 +44,7 @@ const EVC = (): CanvasDocument2 => {
 const TEXT = serializeCanvasDocument2(EVC());
 const loaded = (revision: number, text: string): LoadedCanvas => ({ schemaVersion: 2, revision, text, document: JSON.parse(text), authority: { state: 'CANVAS', writable: true } } as LoadedCanvas);
 
-let session: CanvasSession, store: CanvasStore, puts: DocumentSave[], requests: unknown[], report: (ids: string[]) => void;
+let session: CanvasSession, store: CanvasStore, puts: DocumentSave[], requests: unknown[], report: (ids: string[]) => void, conflicts = 0, bump = () => undefined as void;
 const opened: { dispose(): void }[] = [];
 // the deterministic planner, as tutor-service runs it, behind the same signature as editStory
 const planEdit: PlanEdit = async (request) => {
@@ -55,6 +55,7 @@ const planEdit: PlanEdit = async (request) => {
 
 function Host({ writable = true, title }: { writable?: boolean; title?: HTMLElement }) {
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
+  const [, setSaves] = useState(0); bump = () => setSaves((n) => n + 1); // the page re-renders on its store's save state (canvas-workspace onChange)
   const board = useRef<BoardApi>({ addNode: jest.fn(), connect: jest.fn(), keepClear: jest.fn(), select: jest.fn(), frame: jest.fn() } as unknown as BoardApi);
   return <CreatorStudio session={session} fonts={{} as never} writable={writable} exporting={false} onExport={() => undefined} board={board} line="Saved to this project." planEdit={planEdit} header={title ? { title, start: null, end: null } : undefined}
     canvas={({ onSelection }) => { report = onSelection; return <div aria-label="Whiteboard" />; }} />;
@@ -62,10 +63,10 @@ function Host({ writable = true, title }: { writable?: boolean; title?: HTMLElem
 async function open(writable = true, title?: HTMLElement): Promise<RenderResult> {
   puts = []; requests = [];
   store = new CanvasStore({
-    canvasApi: { save: async (_p, request) => { puts.push(request); return { revision: request.expectedRevision + 1 }; } },
+    canvasApi: { save: async (_p, request) => { puts.push(request); if (conflicts > 0) { conflicts--; throw new BoardApiError('REVISION_CONFLICT', 9); } return { revision: request.expectedRevision + 1 }; } },
     boards: { save: async (_p, _d, r) => ({ revision: r.expectedRevision + 1 }) },
     projectId: 'p1', storeKey: KEY, draft: 'draft', canvas: loaded(3, TEXT), chat: { revision: 0, document: null }, writable: true,
-    busy: () => false, onChange: () => undefined, onUnauthorized: () => undefined, onAccessLost: () => undefined, onReadOnly: () => undefined, local: null,
+    busy: () => false, onChange: () => bump(), onUnauthorized: () => undefined, onAccessLost: () => undefined, onReadOnly: () => undefined, local: null,
   });
   opened.push(store);
   session = new CanvasSession({ endpoint: '/lesson', store, storeKey: KEY, fetch: (async () => { throw new Error('no tutor'); }) as unknown as typeof fetch });
@@ -149,7 +150,7 @@ describe('C3.5 D5.1 the edit command (UI-19)', () => {
     await type(view, 'make the heading orange');
     const b = banner(view);
     expect(b.textContent).toContain('1 replaces your own change');
-    expect(b.textContent).toContain('This replaces 1 of your own change');
+    expect(b.textContent).toContain('This replaces one of your own changes');
     expect(b.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(b.querySelector('tbody')?.textContent).toContain('“A third of our food');
     expect(b.querySelector('.v2-studio-also')).toBeNull(); // the scene holding the heading is not a second change
@@ -160,6 +161,22 @@ describe('C3.5 D5.1 the edit command (UI-19)', () => {
     await act(async () => { fireEvent.click(apply); });
     await settle();
     expect(puts).toHaveLength(1);
+  });
+
+  it('an apply refused by a conflict says Not saved, and becomes Applied · saved only once Keep mine is confirmed by the server', async () => {
+    const view = await open();
+    conflicts = 1;
+    await seek(view, 1);
+    await type(view, 'make the heading orange');
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Apply' })); });
+    await settle();
+    expect(banner(view).textContent).toContain('Not saved');
+    expect(view.getByText(EDIT_TEXT.notSaved)).toBeTruthy();
+    await act(async () => { store.canvas.keepMine(); });
+    await settle();
+    expect(puts).toHaveLength(2);
+    expect(banner(view).textContent).toContain('Applied · saved');
+    expect(view.queryByText(EDIT_TEXT.notSaved)).toBeNull();
   });
 
   it('a refusal is an alert with what to do; nothing is staged', async () => {
@@ -282,5 +299,20 @@ describe('C3.5 changeCount', () => {
     const st = await session.stageOps(plan, { projectId: 'p1', story: 'cr', scope: plan.scope, ops: ['setStyle'] });
     if (st.ok === false) throw new Error(st.reason);
     expect(changeCount(s, st.staged)).toBe(1);
+  });
+});
+
+describe('self-test: a duration shorter than the scene plays', () => {
+  it('stays a plan (a floor), and the preview says the scene keeps its length', async () => {
+    const view = await open();
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Storyboard' })); });
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Scene 02 actions' })); });
+    await act(async () => { fireEvent.change(view.getByLabelText(/Duration/), { target: { value: '1' } }); });
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Set' })); });
+    await settle();
+    const st = session.staged;
+    if (!st) throw new Error('not staged');
+    expect(holdNotes(st)).toHaveLength(1);
+    expect(view.getByRole('note').textContent).toMatch(/^Scene 02 needs [\d.]+ s to play, so it stays [\d.]+ s\. A duration can only hold a scene longer\.$/);
   });
 });

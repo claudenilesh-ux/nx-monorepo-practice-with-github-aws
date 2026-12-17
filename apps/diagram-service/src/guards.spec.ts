@@ -68,7 +68,8 @@ describe('authenticated user guard', () => {
     ['not yet valid', { authorization: `Bearer ${session({ nbf: Math.floor(Date.now() / 1000) + 600 })}` }],
     ['signed by another instance', { authorization: `Bearer ${session({}, stranger.privateKey)}` }],
     ['wrong authorized party', { authorization: `Bearer ${session({ azp: 'http://evil.example' })}` }],
-    ['missing authorized party', { authorization: `Bearer ${session({ azp: undefined })}` }],
+    ['missing authorized party from a browser', { origin, authorization: `Bearer ${session({ azp: undefined })}` }],
+    ['wrong authorized party from a browser', { origin, authorization: `Bearer ${session({ azp: 'http://evil.example' })}` }],
     ['unsigned', { authorization: `Bearer ${session().replace(/\.[^.]+$/, '.AAAA')}` }],
     ['JWT template token', { authorization: `Bearer ${session({}, instance.privateKey, 'cl_B7d4PD222AAA')}` }],
     ['API key', { authorization: 'Bearer ak_1234567890' }],
@@ -81,6 +82,11 @@ describe('authenticated user guard', () => {
     expect(await code(response)).toBe('UNAUTHORIZED');
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('admits a native session (no Origin, no azp) and a browser session from the configured origin', async () => {
+    expect((await call(`/test-only/${projectId}`, session({ azp: undefined }))).status).toBe(200);
+    expect((await call(`/test-only/${projectId}`, session(), { headers: { origin } })).status).toBe(200);
   });
 
   it('allows only the exact configured CORS origin', async () => {
