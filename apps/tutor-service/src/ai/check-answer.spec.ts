@@ -75,6 +75,10 @@ test('answer checks', async () => {
   assert.deepEqual(bodies[0].turns, [], "a first question has no earlier turns");
   assert.deepEqual(bodies[1].turns, [{ q: "What is Redis?", a: "Answer 1." }], "the follow-up sends the earlier question and answer");
   assert.equal(new Session({ endpoint: "/l", answer: "/a", fetch: echo, speak: () => undefined }).messages.length, 0, "a new session starts with no turns");
+  // Codex round 3: a document sent without a question is still context for the follow-up
+  await chat.ask("", undefined, { name: "notes.txt", text: "Kafka keeps an ordered log per partition." });
+  await chat.ask("Explain that more simply");
+  assert.deepEqual((bodies.at(-1)?.turns as { q: string }[]).at(-1)?.q, "Teach me this material, in its own words.", "a document-only exchange is kept for the follow-up");
 
   // the handler: turns reach the model; a complete short answer is never padded by a second call; a lone heading is
   const sent: { messages: { content: string }[] }[] = [];

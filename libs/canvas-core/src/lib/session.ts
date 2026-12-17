@@ -93,13 +93,15 @@ export const storyBody = (r: StoryRequest, rehearse = false) => {
 };
 // the last few exchanges sent with a chat question, so a follow-up ("explain that more simply") continues the conversation
 // instead of restarting it: each question with the tutor's answer as plain text, shortened. Notes and failed replies are skipped
+const MATERIAL_QUESTION = "Teach me this material, in its own words."; // what a document sent without a question asks
 export function recentTurns(messages: Msg[], count = 4): { q: string; a: string }[] {
   const turns: { q: string; a: string }[] = [];
   messages.forEach((m, i) => {
     const next = messages[i + 1];
-    if (m.role !== "user" || !m.text || next?.role !== "tutor" || next.error) return;
+    const q = m.text || (m.doc ? MATERIAL_QUESTION : "");
+    if (m.role !== "user" || !q || next?.role !== "tutor" || next.error) return;
     const a = (next.parts?.length ? partsText(next.parts) : next.text).replace(/\s+/g, " ").trim();
-    if (a) turns.push({ q: m.text.slice(0, 300), a: a.length > 1200 ? `${a.slice(0, 1200)}…` : a });
+    if (a) turns.push({ q: q.slice(0, 300), a: a.length > 1200 ? `${a.slice(0, 1200)}…` : a });
   });
   return turns.slice(-count);
 }
@@ -376,7 +378,7 @@ export class Session {
     this.messages.push({ role: "user", text, ...(doc && { doc }) }, reply);
     this.changed();
     let problem = "";
-    await this.read({ question: text || "Teach me this material, in its own words.", turns, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
+    await this.read({ question: text || MATERIAL_QUESTION, turns, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
       (raw) => { const r = obj(raw); if (typeof r.error === "string") { problem ||= r.error; return; } const part = cleanPart(raw); if (part) { (reply.parts ??= []).push(part); this.changed(false); } }, this.opts.answer)
       .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please ask again."; });
     if (!reply.parts?.length) { reply.text = problem || "I could not answer that. Try asking another way."; reply.error = true; }

@@ -184,6 +184,7 @@ All five are prompt-level. Changing the prompt again needs a new live run to sho
 | CI (PR 73, `003c094`) | Secret scan, Quality checks, gate: PASS |
 | Codex review round 1 (`003c094`) | 5 P2 findings, all fixed with regression tests: negated "don't quiz me"; flat quiz in any property order (and broken quiz lines) now gated; comparison, code, debugging and plain-fact questions get no unasked quiz even from a learner; any `turns` array (empty or invalid) replaces legacy `history`; heading-only detection independent of JSON spacing |
 | Final acceptance corrections (developer review) | Typographic apostrophes ("don’t quiz me", "don’t test me", quoted ‘don’t quiz me’); continuation decided on what the learner was shown, so a filtered quiz cannot leave a heading-only answer; rehearsal enforces "no quiz" (R4), sample exception for R5 documented; spec branch metadata corrected. Regression tests in check-answer.spec.ts |
+| Codex review round 3 (`a6ddc3c`, last automatic correction round, 3 of 3) | 1 P2 finding fixed with regression test: a document sent without a question is kept as a turn (as "Teach me this material, in its own words.") so its follow-up has context |
 | Codex review round 2 (`cfe5f88`) | 1 P2 finding fixed with regression test: a no-quiz preference wins over a quiz-me preference in any order (the question still overrides both) |
 
 Run jest and tsc with Node 22 (`.nvmrc`); Node 20 cannot load the jest TypeScript configs.
