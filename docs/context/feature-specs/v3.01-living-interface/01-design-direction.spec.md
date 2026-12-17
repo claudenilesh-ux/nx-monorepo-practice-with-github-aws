@@ -1,6 +1,6 @@
 # V3.01.01 — Design direction, audit and the Loom
 
-**Status:** DRAFT 17 December 2026. Visual contract: [UI-23 V01](../../ui-design/contracts/UI-23.md) (DRAFT).
+**Status:** DRAFT 17 December 2026; D-1 APPROVED 17 December 2026 (A Clear Glass); D-2 approved in principle 18 December 2026; reconciled with the PR #76 review on 18 December 2026. Visual contract: [UI-23](../../ui-design/contracts/UI-23.md) canonical revision 25, the only authoritative visual source. Source references below were taken at `d02cabd`; `dev` at `e7945b5` has no change under `apps/` or `libs/` since then, so every reference still holds.
 
 ## 1. Purpose
 
@@ -37,7 +37,7 @@ The developer supplied six still images and two screen recordings on 17 December
 
 **Principles taken:** depth from translucency, one expressive graphic per screen, big light type with one emphasised word, pills, motion that preserves continuity (shared elements, branching threads) and a personal greeting. **Not taken:** any layout, logo, illustration, colour set or copy from these works, photography-led cards and 3D renders.
 
-### 3.2 Direction A — Clear Glass (recommended; r4)
+### 3.2 Direction A — Clear Glass (APPROVED, D-1; final form in UI-23 revision 25)
 
 A clean white ground with only a trace of warmth, a few saturated orbs (pink, orange, indigo, lime) blurred behind frosted white glass panels, and punchy contrast: black pills, one electric-lime highlight (`#d4f55a`) per region, flat covers (r6: one solid shape on a light tile, no gradients, no line drawings), and the AI state shown only by the soft full-screen Flow gradient (02 §2.8; r9 removed the orb and dots). Display type is Plus Jakarta Sans 300 in soft graphite with one word at 700 in ink. **History (17 December 2026):** r2 recoloured A to a rosy-sand reference ("Rose Porcelain"), r3 added glass panels, and r4 replaced the cream palette after the developer found it dull, keeping the glass (02 §2.5, §2.6).
 Mocks: `UI-23-V01-a-porcelain-01…09`, dark home and chat `02b` and `03e`, desktop `10` and `11`. Recording: `UI-23-V01-a-porcelain-journey.webm`.
@@ -45,7 +45,7 @@ Mocks: `UI-23-V01-a-porcelain-01…09`, dark home and chat `02b` and `03e`, desk
 - **Strengths:** it keeps the current type (Plus Jakarta Sans) and token roles, so web and mobile change by new values for the same roles (02 §2.5) rather than a rewrite. It gives the best reading comfort for long answers. Light and dark both come naturally, and glass can fall back to solid surfaces where blur is expensive.
 - **Trade-offs:** glass and blur cost GPU time on older phones and on web (05 §4 sets a fallback). It is quieter than C, so the Loom carries most of the personality. If the Loom and the type are not done well, it risks looking like other "glass" apps.
 
-### 3.3 Direction B — Atelier Weave
+### 3.3 Direction B — Atelier Weave (not chosen; history only)
 
 Warm paper and ink. Display type is Instrument Serif with italic accent words, and hairline rules replace cards. The palette is terracotta, ochre and sage, and the Loom becomes thick stitched ribbons with an over-under pattern.
 Mocks: `UI-23-V01-b-atelier-01…09`, desktop `10`. Recording: `UI-23-V01-b-atelier-journey.webm`.
@@ -53,7 +53,7 @@ Mocks: `UI-23-V01-b-atelier-01…09`, desktop `10`. Recording: `UI-23-V01-b-atel
 - **Strengths:** it is the most distinctive and "crafted". It solves the card problem (F-07) most completely. The serif is already in the token package, and with no blur it is the cheapest to render.
 - **Trade-offs:** it is furthest from today's look, which means a bigger visual migration and more regression surface. The serif display needs careful Dynamic Type handling. The editorial tone may feel less like an AI tool, and the dark theme (espresso) is less proven.
 
-### 3.4 Direction C — Night Loom
+### 3.4 Direction C — Night Loom (not chosen; history only)
 
 Deep ink with luminous, additive threads and node points, like a constellation of connected ideas. Display type is a thin 200 weight with one gradient word, on dark glass.
 Mocks: `UI-23-V01-c-night-01…09`, desktop `10`. Recording: `UI-23-V01-c-night-journey.webm`.
@@ -63,11 +63,15 @@ Mocks: `UI-23-V01-c-night-01…09`, desktop `10`. Recording: `UI-23-V01-c-night-
 
 ### 3.5 Recommendation
 
-Choose **A Clear Glass** as the product identity, and use **C's luminous thread rendering as the Loom's dark-theme style** (A's dark mocks already lean that way). Keep B's lesson as a rule rather than a theme: use fewer cards, and let hairlines and type carry hierarchy. A serif greeting on Home is an option if the developer wants an editorial touch (decision D-1).
+**Decided (D-1, 17 December 2026):** A Clear Glass, in the form fixed by [UI-23](../../ui-design/contracts/UI-23.md) revision 25. B's lesson stays as a rule: fewer cards, hairlines and type carry hierarchy.
+
+> SUPERSEDED (kept as history): the r4 recommendation to use C's luminous thread rendering as the dark-theme Loom, and the optional serif greeting. Line and thread graphics were dropped in r6; the dark theme is the white-fog and lime backdrop of UI-23 §4.
 
 ## 4. The Loom
 
-### 4.1 Form
+> **Rendering is superseded, states are not (r25).** The state machine in §4.2 (D-2, approved in principle) is what the product implements. Its picture is the Flow backdrop's mood (UI-23 §4.5) plus one short status text. The thread band described in §4.1 and in the "Visual" column of §4.2 is design history (UI-23 §6) and is **not** a requirement.
+
+### 4.1 Form (SUPERSEDED rendering, history)
 
 The Loom is an abstract band of 7 to 13 threads, depending on the direction and size, drawn procedurally. Each thread is a smooth curve with parameters for amplitude, speed, convergence, twist and spacing. The parameters ease toward the current state's targets with the `standard` spring (02 §2.3).
 
@@ -102,12 +106,12 @@ The Loom is decorative (`aria-hidden`, `accessibilityElementsHidden`). Its meani
 
 ### 4.4 Unobtrusive while reading
 
-During and after streaming, the band collapses to a 3 px thread line (240 ms) once the answer reaches it or the person scrolls, and it stays idle. Ambient motion stops while text is selected or read aloud, and in the Calm motion setting.
+Decorative motion pauses while the person reads or works (UI-23 §4.6, the r26 reading pause): the backdrop holds its last frame for 6 s after any scroll, text selection, typing, or touch on the board or Studio stage, and stops entirely while text is read aloud, in the Calm and Minimal settings and under Reduce Motion. State changes still show (a still picture of the new mood and the status text). Measured on the prototype: see 06 §4 L13.
 
 ## 5. Visual contract
 
-- UI ID / revision: UI-23 / V01 (DRAFT)
-- PNG: `docs/context/ui-design/mocks/UI-23-V01-*.png` (40) and recordings `UI-23-V01-*.webm` (5)
+- UI ID / revision: UI-23 / V01, **canonical revision 25** (r26 added accessibility fixes to the prototype only)
+- Canonical PNG and recordings: the `UI-23-V01-a-porcelain-20*`, `-21*` and `-22*` files listed in UI-23 §1; everything else under `UI-23-V01-*` is history (asset proposal: 05 §6)
 - Contract: `docs/context/ui-design/contracts/UI-23.md`
 - Source: `docs/context/ui-design/previews/UI-23-V01-living-interface.html`
 - Approval: D-1 APPROVED 17 December 2026: **A Clear Glass** as shown in UI-23 revision 25. B and C were not chosen; their mocks predate the glass work and are kept for history only.

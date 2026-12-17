@@ -1,6 +1,6 @@
 # V3.01.05 — Rendering and performance
 
-**Status:** DRAFT 17 December 2026. The budgets below are gates for every implementation unit. Nothing is measured yet: all results are NOT RUN.
+**Status:** DRAFT 17 December 2026; reconciled with UI-23 revision 25 on 18 December 2026. The budgets below are gates for every implementation unit; on real devices they are NOT RUN. Prototype measurements (headless Chrome on the developer's Mac) are recorded below as indications only.
 
 ## 1. Representative devices
 
@@ -31,13 +31,16 @@ A unit that fails a budget is not accepted. The fix is in scope; a new dependenc
 
 **r12 preview measurement (17 Dec 2026, headless Chrome on the developer's Mac, 390×844, CPU 1× and 4× throttled, 2 runs each):** frame rate stayed at about 60 fps in all modes, so this machine cannot show the gain; the measurable change is live blur layers on screen: home 6 → 2 (improved) → 0 (low power), chat 4 → 1 → 1. Real evidence still needs one low-end Android phone and an older iPhone (LI-0).
 
+**r25 prototype measurement (18 Dec 2026, final lime and black backdrop, same method):** backdrop drawing 0.1–0.3 ms per frame at CPU 1× and 1.1–1.3 ms at 6× throttle; 50–57 fps on home and chat, light and dark. Indication only: the gate is §2 on the §1 devices (LI-2, LI-10).
+
 ## 3. Pausing rules
 
-1. A Loom renders only when its screen is shown **and** its element is on screen. Web: `IntersectionObserver` plus `document.visibilityState`. Mobile: screen focus plus `AppState` `active` (the existing listeners in `app.tsx:89, 211` are the pattern).
+1. The Flow backdrop (and any state graphic) renders only when its screen is shown **and** its element is on screen. Web: `IntersectionObserver` plus `document.visibilityState`. Mobile: screen focus plus `AppState` `active` (the existing listeners in `app.tsx:89, 211` are the pattern).
 2. Background or hidden: the rAF loop stops completely (not just the drawing). It resumes on return with no catch-up.
-3. Idle for more than 20 s on a screen with no interaction: the ambient Loom eases to still. Any interaction or state change wakes it.
+3. Idle for 10 s with no state change: the backdrop holds still and stops redrawing (UI-23 §4.6). A state change or screen change wakes it.
+3a. **Reading pause (r26):** for 6 s after any scroll, text selection, typing, or touch on the board or Studio stage, the backdrop holds its last frame and stops redrawing; continued activity extends the hold. Verified on the prototype (06 §4 L13).
 4. During canvas drawing, pan or zoom, and while a lesson plays (narration and video export), every decorative animation is paused so the canvas has the frame budget.
-5. Reduced motion, Calm and Minimal: still Loom; redraw only on state change.
+5. Reduced motion, Calm and Minimal: still backdrop; redraw only on state change.
 
 ## 4. Rendering constraints
 
@@ -49,3 +52,32 @@ A unit that fails a budget is not accepted. The fix is in scope; a new dependenc
 ## 5. Evidence per unit
 
 Each unit stores in its evidence folder: before/after recordings (the same journey, the same data), one performance trace per platform, a numbers table against §2, and the device and build. Previously passed measurements are reused when nothing in their path changed (global rule: avoid repeated verification).
+
+## 6. Repository assets: size breakdown and archive proposal (r26)
+
+The UI-23 mocks are 138 files, 66.6 MB (`docs/context/ui-design/mocks/UI-23-V01-*`, measured 18 December 2026 on the PR #76 branch).
+
+| Set | PNG | Recordings | Size | Proposal |
+|---|---|---|---|---|
+| **20** r24 phone set, light and dark, no-blend overview, `20-journey(-dark).webm` | 8 | 2 | 5.8 MB | **keep** (canonical) |
+| **21** r25 desktop set | 7 | 0 | 6.3 MB | **keep** (canonical) |
+| **22** r26 accessibility variants and `22-reduced-motion-journey.webm` | 8 | 1 | 4.7 MB | **keep** (canonical) |
+| **23** r26 contrast corrections (home light and dark, settings, desktop home, desktop reading) | 5 | 0 | 3.7 MB | **keep** (canonical) |
+| Canonical subtotal | 28 | 3 | **20.5 MB** | |
+| 01–11 r4–r11 base set, 12, 13 (r12 improved) | 30 | 0 | 7.9 MB | archive |
+| Base journeys (`journey`, `journey-dark`, `journey-reduced-motion`, `loom-states`), duplicated by the 20 and 22 recordings | 0 | 4 | 2.4 MB | archive |
+| 14 (mono r13), 15 and 16 (teal), 17 (teal vs lime), 18 (r22 lime), 19 (r23 dark fix) | 45 | 6 | 25.8 MB | archive |
+| B Atelier Weave, C Night Loom (not chosen) | 20 | 2 | 10.0 MB | archive |
+| Superseded subtotal | 95 | 12 | **46.1 MB** | |
+
+The interactive prototype (`previews/UI-23-V01-living-interface.html`, one file) is kept: it is the source of every mock and the reference for LI-1 and LI-2.
+
+Moving files inside the branch (`git mv` to an `archive/` folder) does not make the repository smaller, because every file is already in the PR #76 commits. Three options, none applied without the developer's approval:
+
+| Option | What happens | Repository size on `dev` | History |
+|---|---|---|---|
+| **A (recommended)** | Push a tag `ui-23-history-r25` at the current branch head (every file preserved there), remove the superseded 46.1 MB in a new commit on the branch, and **squash-merge** PR #76 | grows by about 20.5 MB, not 66.6 MB | nothing rewritten; the tag keeps every superseded file reachable |
+| B | `git mv` the superseded files to `mocks/archive/UI-23/` and merge as usual | grows by 66.6 MB | nothing rewritten; working tree tidier only |
+| C | Keep everything as is | grows by 66.6 MB | nothing rewritten |
+
+No file is deleted and no history is rewritten until the developer chooses. Git LFS is not proposed (new tooling and a hosting quota).

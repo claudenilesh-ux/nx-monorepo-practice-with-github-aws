@@ -1,6 +1,6 @@
 # V3.01.04 — Personalised experience
 
-**Status:** DRAFT 17 December 2026. Uses only data the app already has for the signed-in person. No new tracking, no profiling, no new LLM call, no server change.
+**Status:** DRAFT 17 December 2026; data use (D-5) and preferences (D-6) approved in principle 18 December 2026. Implemented in LI-5 and LI-9 only, each on its own approval; **not** part of LI-1. Visual reference: UI-23 revision 25 (covers and subject cards per UI-23 §3.2). Uses only data the app already has for the signed-in person. No new tracking, no profiling, no new LLM call, no server change.
 
 ## 1. Data that may be used (overview D-5)
 

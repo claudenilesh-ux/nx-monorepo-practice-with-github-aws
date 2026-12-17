@@ -33,7 +33,7 @@
 
 /* ---------- direction A: Clear Glass (r4, 17 Dec: developer asked for white, clean glass, punchy contrast; replaces the r2/r3 Rose Porcelain cream; spec 02 §2.5–2.6) ---------- */
 [data-dir="a"] {
-  --bg: #f9f9f8; --bg2: #ffffff; --ink: #0f0f10; --muted: #5c5f66; --faint: #6e727a; --line: rgb(15 15 16 / 8%);
+  --bg: #f9f9f8; --bg2: #ffffff; --ink: #0f0f10; --muted: #53565c; --faint: #53565c; /* r26: muted darkened from #5c5f66 and faint folded into it; both failed 4.5:1 over the animated cycle */ --line: rgb(15 15 16 / 8%);
   --glass: rgb(255 255 255 / 50%); --glass-rim: rgb(255 255 255 / 92%); --glass-shadow: 0 1px 2px rgb(16 18 24 / 5%), 0 14px 36px rgb(16 18 24 / 8%);
   --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 72%), rgb(255 255 255 / 18%) 52%, rgb(255 255 255 / 38%));
   --glass-blur: blur(30px) saturate(1.8); --glass-hi: inset 0 1px 0 rgb(255 255 255 / 100%), inset 0 0 0 1px rgb(15 15 16 / 4%); --glass-solid: #ffffff; --glass-strong: rgb(255 255 255 / 86%);
@@ -43,7 +43,7 @@
   --body: "Plus Jakarta Sans", -apple-system, sans-serif; --radius: 28px; --radius-sm: 18px; --pill: 999px;
 }
 [data-dir="a"][data-theme="dark"] {
-  --bg: #0c0c0e; --bg2: #151518; --ink: #f5f5f6; --muted: #a9acb4; --faint: #8f939b; --line: rgb(255 255 255 / 9%);
+  --bg: #0c0c0e; --bg2: #151518; --ink: #f5f5f6; --muted: #a9acb4; --faint: #a9acb4; /* r26: faint folded into muted */ --line: rgb(255 255 255 / 9%);
   --glass: rgb(30 30 34 / 46%); --glass-rim: rgb(255 255 255 / 13%); --glass-shadow: 0 18px 40px rgb(0 0 0 / 45%);
   --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 2%) 52%, rgb(255 255 255 / 5%));
   --glass-hi: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(255 255 255 / 4%); --glass-solid: #1c1c20; --glass-strong: rgb(22 22 26 / 88%);
@@ -155,6 +155,10 @@ button, input { font: inherit; color: inherit; }
   background: linear-gradient(180deg, rgb(255 255 255 / 18%), rgb(255 255 255 / 0%) 35%);   /* r19: barely there */
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 [data-mono="1"][data-dir="a"] .cont .over .title, [data-mono="1"][data-dir="a"] .cont .tag { text-shadow: 0 1px 14px rgb(0 0 0 / 28%); }
+[data-mono="1"][data-dir="a"] .cont .over { z-index: 1; }
+[data-dir="a"] ::placeholder { color: var(--muted); opacity: 1; }
+[data-dir="a"] .scenebar .meta { color: var(--ink); font-weight: 600; }   /* r26: the scene counter sits on the backdrop edge; ink keeps it ≥ 4.5:1 */   /* r26: placeholders at the muted colour, ≥ 4.5:1 */
+[data-mono="1"][data-dir="a"] .cont .over::before { content: ""; position: absolute; inset: -14px -14px 30% -18px; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgb(10 12 14 / 52%), rgb(10 12 14 / 30%) 60%, transparent); }   /* r26: title scrim, white title ≥ 3:1 and tag ≥ 4.5:1 even when the card top is pale */
 
 /* r16: board cards: no black or lime ring; a soft white glass rim, and focus is a white halo with a coloured lift */
 [data-mono="1"][data-dir="a"] .board .world canvas { border-radius: 22px; box-shadow: 0 10px 26px rgb(16 18 24 / 12%); }
@@ -193,7 +197,8 @@ button, input { font: inherit; color: inherit; }
 .rail { display: none; }
 [data-device="desktop"] .rail { display: flex; position: absolute; left: 24px; top: 24px; bottom: 24px; width: 64px; z-index: 4; flex-direction: column; align-items: center; gap: 14px; padding: 18px 0; border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-rim); backdrop-filter: blur(24px); }
 .rail b { width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(var(--accent), #8b7cf6, #2463eb, var(--accent)); }
-.rail span { width: 36px; height: 36px; border-radius: 12px; background: var(--line); }
+.railbtn { width: 52px; padding: 6px 0 4px; border: 0; border-radius: 14px; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; font: 600 10px/1 var(--body); cursor: pointer; }   /* r26: icon plus visible label */
+.railbtn:hover, .railbtn[aria-current="page"] { background: var(--line); color: var(--ink); }
 
 /* ---------- type ---------- */
 .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 0; }
@@ -220,7 +225,8 @@ button, input { font: inherit; color: inherit; }
 [data-dir="b"] .pill.ghost { background: transparent; border-color: var(--ink); }
 .pill.wide { width: 100%; }
 .pill .go { width: 34px; height: 34px; margin-right: -14px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 14%); }
-.pill:focus-visible, .field input:focus-visible, .opt:focus-visible, .seg button:focus-visible, .switch:focus-visible { outline: 3px solid #2463eb; outline-offset: 3px; }
+:is(button, a, input, textarea, select, [tabindex]):focus-visible { outline: 3px solid #2463eb; outline-offset: 3px; }   /* r26: every control, not only pills and options */
+[data-theme="dark"] :is(button, a, input, textarea, select, [tabindex]):focus-visible { outline-color: #8ab4ff; }
 .field { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px; border-radius: var(--pill); background: var(--glass); border: 1px solid var(--glass-rim); backdrop-filter: blur(18px); box-shadow: var(--glass-shadow); }
 [data-dir="b"] .field { border-radius: 0; background: transparent; border: 0; border-bottom: 1.5px solid var(--ink); box-shadow: none; padding: 0 2px; }
 .field input { border: 0; background: transparent; outline: 0; flex: 1; min-width: 0; font-size: 16px; }
@@ -288,7 +294,8 @@ button, input { font: inherit; color: inherit; }
 .row { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .row canvas { width: 46px; height: 46px; border-radius: 14px; flex: none; }
 [data-dir="b"] .row canvas { border-radius: 2px; }
-.row div { flex: 1; min-width: 0; }
+.row .rt { flex: 1; min-width: 0; display: block; text-align: left; }
+button.row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: inherit; text-align: left; }   /* r26: rows are buttons, so the keyboard reaches them */
 .row b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-dir="b"] .row b { font: 400 21px/1.15 var(--display); }
 .row .arrow { color: var(--faint); transition: transform var(--dur-quick) var(--ease-standard); }
@@ -309,7 +316,7 @@ button, input { font: inherit; color: inherit; }
 .q { align-self: flex-end; max-width: 82%; padding: 12px 16px; border-radius: 22px 22px 6px 22px; background: var(--primary); color: var(--primary-ink); }
 [data-dir="b"] .q { background: transparent; color: var(--ink); border-left: 2px solid var(--accent); border-radius: 0; font: italic 400 22px/1.2 var(--display); padding: 2px 0 2px 14px; align-self: stretch; max-width: none; }
 .a { font-size: 16px; line-height: 1.6; }
-.a p { margin: 0 0 10px; }
+.a p { margin: 0 0 12px; max-width: 36em; }   /* r26: long answers keep a 45–75 character measure on desktop */
 .a .chunk { animation: ink var(--dur-gentle) var(--ease-enter) both; }
 @keyframes ink { from { opacity: 0; filter: blur(2px); } }
 [data-reduced="1"] .a .chunk { animation: none; }
@@ -417,7 +424,7 @@ button, input { font: inherit; color: inherit; }
   <div class="ambient" aria-hidden="true"></div>
   <canvas class="flow" id="flow" aria-hidden="true"></canvas>
   <div class="status" aria-hidden="true"><span>9:41</span><i></i><span>●●● ▮</span></div>
-  <nav class="rail" aria-hidden="true"><b></b><span></span><span></span><span></span><span></span></nav>
+  <nav class="rail" aria-label="Main"><b aria-hidden="true"></b><button class="railbtn" data-act="home" aria-label="Home"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg><small>Home</small></button><button class="railbtn" data-act="chat" aria-label="Chat"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v10H9l-4 4z"/></svg><small>Chat</small></button><button class="railbtn" data-act="studio" aria-label="Studio"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M9 21h6"/></svg><small>Studio</small></button><button class="railbtn" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><small>Settings</small></button></nav>
 
   <!-- 1. Passwordless sign-in: UI-22 structure, with motion -->
   <section class="screen" data-screen="signin" aria-label="Sign in">
@@ -472,13 +479,13 @@ button, input { font: inherit; color: inherit; }
       <div id="homeList">
         <p class="eyebrow rise" style="--i:4; margin: 18px 0 0">Projects</p>
         <div class="list panel-glass rise" style="--i:4">
-          <div class="row" data-act="open"><canvas data-cover="How a web page loads" data-subject="systems"></canvas><div><b>How a web page loads</b><span class="meta">Owner · 4 scenes · yesterday</span></div><span class="arrow">→</span></div>
-          <div class="row"><canvas data-cover="Instagram system design" data-subject="systems"></canvas><div><b>Instagram system design</b><span class="meta">Editor · 6 scenes · Mon</span></div><span class="arrow">→</span></div>
-          <div class="row"><canvas data-cover="Photosynthesis for kids" data-subject="science"></canvas><div><b>Photosynthesis for kids</b><span class="meta">Owner · 5 scenes · 12 Dec</span></div><span class="arrow">→</span></div>
+          <button class="row" data-act="open"><canvas data-cover="How a web page loads" data-subject="systems" aria-hidden="true"></canvas><span class="rt"><b>How a web page loads</b><span class="meta">Owner · 4 scenes · yesterday</span></span><span class="arrow" aria-hidden="true">→</span></button>
+          <button class="row"><canvas data-cover="Instagram system design" data-subject="systems" aria-hidden="true"></canvas><span class="rt"><b>Instagram system design</b><span class="meta">Editor · 6 scenes · Mon</span></span><span class="arrow" aria-hidden="true">→</span></button>
+          <button class="row"><canvas data-cover="Photosynthesis for kids" data-subject="science" aria-hidden="true"></canvas><span class="rt"><b>Photosynthesis for kids</b><span class="meta">Owner · 5 scenes · 12 Dec</span></span><span class="arrow" aria-hidden="true">→</span></button>
         </div>
       </div>
     </div>
-    <div class="askbar composer"><label class="field"><span class="sr">Ask anything</span><input placeholder="Ask anything…" tabindex="-1"></label><button class="send" aria-label="Ask" data-act="ask">↑</button></div>
+    <div class="askbar composer"><label class="field"><span class="sr">Ask anything</span><input placeholder="Ask anything…"></label><button class="send" aria-label="Ask" data-act="ask">↑</button></div>
   </section>
 
   <!-- 3. AI chat and response streaming -->
@@ -490,7 +497,7 @@ button, input { font: inherit; color: inherit; }
       <div class="a" id="answer"></div>
       <div class="next" id="nextActs"><button class="pill accent" data-act="story">Create visual story</button><button class="pill ghost" data-act="quiz">Quick check</button></div>
     </div>
-    <div class="composer"><label class="field"><span class="sr">Ask a follow-up</span><input placeholder="Ask a follow-up…" tabindex="-1"></label><button class="send" id="sendBtn" aria-label="Send">↑</button></div>
+    <div class="composer"><label class="field"><span class="sr">Ask a follow-up</span><input placeholder="Ask a follow-up…"></label><button class="send" id="sendBtn" aria-label="Send">↑</button></div>
   </section>
 
   <!-- 4. Interactive explanation: quiz -->
@@ -533,7 +540,7 @@ button, input { font: inherit; color: inherit; }
     <div class="top"><button class="icon" aria-label="Close" data-act="board">✕</button><h2 class="title">Studio</h2><span class="saved" id="saved">✓ Saved</span></div>
     <div class="stagebox" id="stagebox"><canvas id="before"></canvas><canvas id="after" class="after"></canvas><span class="seam"></span><span class="badge" id="stageBadge">Scene 02</span></div>
     <div class="editbar glass">
-      <label class="field" style="height: 48px"><span class="sr">Describe one change</span><input value="Make the edge server card orange" tabindex="-1"></label>
+      <label class="field" style="height: 48px"><span class="sr">Describe one change</span><input value="Make the edge server card orange"></label>
       <div class="row2"><button class="pill ghost" data-act="previewEdit">Preview edit</button><button class="pill primary" data-act="apply" id="applyBtn">Apply</button></div>
     </div>
   </section>
@@ -579,7 +586,9 @@ B.dataset.dir = Q.get("dir") || "a";
 B.dataset.theme = Q.get("theme") || (B.dataset.dir === "c" ? "dark" : "light");
 B.dataset.reduced = Q.get("reduced") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches ? "1" : "0";
 B.dataset.device = Q.get("device") || "phone";
-B.dataset.chrome = Q.get("chrome") || "1";
+const fitDevice = () => { if (Q.get("device") === "desktop") B.dataset.device = innerWidth < 768 && B.dataset.chrome === "0" ? "phone" : "desktop"; };   // r26: reflow at 200 % zoom
+addEventListener("resize", fitDevice);
+B.dataset.chrome = Q.get("chrome") || "1"; fitDevice();
 B.dataset.haptics = Q.get("haptics") || "1";
 B.dataset.motion = "full";
 B.dataset.solid = Q.get("solid") === "1" ? "1" : "0";
@@ -714,6 +723,15 @@ class Loom {
 /* ---------------- Flow: the animated glass gradient (A, r7) ---------------- */
 // Drawn at quarter resolution and blurred by CSS, so it is cheap. Energy e: rest 0.15 → working 1. sweep: 0 → 1 over ~2.4 s on each screen change (r11, slowed).
 // Rest: a soft ribbon in the top-right corner. Working: the ribbon travels around the screen edges, leaving the centre (text) clear.
+// r26 reading pause (PR 76 review): decorative motion holds still for 6 s after the person scrolls, selects text, types or
+// touches the board or Studio stage, so long answers stay calm to read and the canvas keeps the frame budget
+const QUIET = { until: 0, hold() { if (B.dataset.dir === "a") this.until = performance.now() + 6000; } };
+document.addEventListener("scroll", () => QUIET.hold(), true);
+document.addEventListener("wheel", () => QUIET.hold(), { passive: true });
+document.addEventListener("selectionchange", () => { if (String(getSelection()).trim()) QUIET.hold(); });
+document.addEventListener("input", () => QUIET.hold(), true);
+document.addEventListener("focusin", (ev) => { if (ev.target.matches?.("input, textarea")) QUIET.hold(); });
+document.addEventListener("pointerdown", (ev) => { if (ev.target.closest?.(".board, .stagebox, canvas")) QUIET.hold(); }, true);
 const FLOW = {
   e: .15, eGoal: .15, grey: 0, greyGoal: 0, sweep: 1, t: 0, sp: 0,
   mood(s) { this.eGoal = { idle: .15, receiving: .7, waiting: .9, streaming: 1, generating: 1, success: .3, failed: .25 }[s] ?? .15; this.greyGoal = s === "failed" ? 1 : 0; if (reduced()) { this.e = this.eGoal; this.grey = this.greyGoal; } },
@@ -721,7 +739,8 @@ const FLOW = {
   draw(dt) {
     const cv = $("#flow"); if (!cv || B.dataset.dir !== "a") return;
     const r = cv.getBoundingClientRect(), w = Math.max(1, Math.round(r.width / 4)), h = Math.max(1, Math.round(r.height / 4));
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; delete cv.dataset.drawn; }
+    if (performance.now() < QUIET.until && cv.dataset.drawn) return;   // r26 reading pause: hold the last frame while the person reads, types, selects or works on the canvas
     const still = reduced() || B.dataset.lowpower === "1", k = still ? 1 : 1 - Math.exp(-dt / 1.2);
     this.e += (this.eGoal - this.e) * k; this.grey += (this.greyGoal - this.grey) * k;
     if (!still && !(this.rest > 10)) { this.t += dt * (.25 + this.e * .9) / 3; const s0 = this.sweep; this.sweep = Math.min(1, this.sweep + dt / 2.4); this.sp += (this.sweep - s0) * Math.PI * .8; } else this.sweep = 1;   // r11: a third of r10's pace
@@ -729,8 +748,9 @@ const FLOW = {
     const resting = B.dataset.improved === "1" && !still && this.eGoal <= .15 && this.sweep >= 1 && Math.abs(this.e - this.eGoal) < .01;
     this.rest = resting ? (this.rest || 0) + dt : 0;
     const note = $("#perfnote"); if (note) { note.textContent = still ? "liquid still · 0 redraws (low power)" : "liquid resting · 0 redraws"; note.classList.toggle("on", B.dataset.improved === "1" && (this.rest > 10 || still)); }
-    if (this.rest > 10 && cv.dataset.drawn) return;
-    if (this.rest > 10) cv.dataset.drawn = "1"; else delete cv.dataset.drawn;
+    if (this.rest > 10 && this.restDrawn) return;
+    this.restDrawn = this.rest > 10;
+    cv.dataset.drawn = "1";
     const sw = Math.sin(Math.PI * this.sweep), e = Math.min(1, this.e + sw * .35), dark = B.dataset.theme === "dark";
     // r10 liquid: three soft-edged blobs whose outlines ripple (a few sine harmonics), plus one pale "studio light" fold.
     // At rest they pool in the top-right; while working they travel around the edges and stretch; CSS blur melts them together.
@@ -768,7 +788,7 @@ const FLOW = {
       // text keep-out: the smoke parts around every line of text and dark control that sits on the backdrop, so ink never lands on black (or white on fog)
       const now = performance.now(); if (!this.zt || now - this.zt > 200) { this.zt = now; this.zones = textZones(cv); }
       c.globalCompositeOperation = "destination-out"; c.globalAlpha = 1; c.filter = "blur(7px)"; c.fillStyle = "#000";   // wide feather: the smoke fades softly around text instead of being cut
-      for (const [x, y, zw, zh] of this.zones) { c.beginPath(); c.roundRect(x / 4 - 9, y / 4 - 7, zw / 4 + 18, zh / 4 + 14, 10); c.fill(); }
+      for (const [x, y, zw, zh] of this.zones) { c.beginPath(); c.roundRect(x / 4 - 14, y / 4 - 11, zw / 4 + 28, zh / 4 + 22, 12); c.fill(); }
       c.filter = "none"; c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
       return;
     }
@@ -780,14 +800,18 @@ const FLOW = {
     c.globalAlpha = 1;
   },
 };
-// r14: rectangles (in canvas pixels) of text and dark controls that sit straight on the backdrop; text on glass panels and cards is already safe
+// r14: rectangles (in canvas pixels) of text and dark controls on the backdrop.
+// r26: every visible line of text on the screen, including text on glass panels and subject cards (see-through glass over black,
+// fog or lime failed 4.5:1 in the full-cycle contrast sweep), plus dark pills and fields. Board paper and the Studio stage are opaque, and the subject
+// card keeps the backdrop showing through: its white text sits on its own scrim instead.
 function textZones(cv) {
-  const box = cv.getBoundingClientRect(), out = [], safe = ".glass, .panel-glass, .cont, .opt, .field, .explain, .frame, .chip, .row, .board, .stagebox, .seg, .setting";
-  for (const el of $$('.screen.on :is(h1, h2, h3, p, .eyebrow, .sub, .meta, .tag, .a, .live, .caption, .q, .pill:not(.ghost):not(.accent))')) {
-    if (el.closest(safe) && !el.matches(".pill")) continue;
-    const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
-    out.push([r.left - box.left, r.top - box.top, r.width, r.height]);
+  const box = cv.getBoundingClientRect(), out = [], scr = document.querySelector(".screen.on"); if (!scr) return out;
+  const W = document.createTreeWalker(scr, NodeFilter.SHOW_TEXT), rg = document.createRange(); let n;
+  while ((n = W.nextNode())) {
+    const el = n.parentElement; if (!n.textContent.trim() || el.closest(".board, .stagebox, .cont") || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    rg.selectNodeContents(n); for (const r of rg.getClientRects()) if (r.width && r.height) out.push([r.left - box.left, r.top - box.top, r.width, r.height]);
   }
+  for (const el of scr.querySelectorAll(".pill:not(.ghost):not(.accent), input, textarea")) { const r = el.getBoundingClientRect(); if (r.width) out.push([r.left - box.left, r.top - box.top, r.width, r.height]); }
   return out;
 }
 let last = performance.now();
@@ -1008,7 +1032,7 @@ document.addEventListener("click", (e) => {
   ({
     continue: signinContinue, change: () => { $("#stepCode").hidden = true; $("#stepEmail").hidden = false; },
     google: () => haptic("light impact"), resume: () => flip($("#contCard"), "chat").then(() => runChat()), open: () => show("board"), ask: () => show("chat"),
-    home: () => show("home"), chat: () => show("chat"), quiz: () => show("quiz"), story: () => { show("story"); runStory(); }, board: () => show("board"), studio: () => show("studio"),
+    home: () => show("home"), chat: () => show("chat"), quiz: () => show("quiz"), story: () => { show("story"); runStory(); }, board: () => show("board"), studio: () => show("studio"), settings: () => show("settings"),
     prev: () => goScene(sceneAt - 1), nextScene: () => goScene(sceneAt + 1), previewEdit, apply: applyEdit,
   })[act]?.();
 });
