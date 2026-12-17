@@ -131,4 +131,15 @@ Sources: `compose.yaml`, `tools/dev-archloom.cjs` (`--cloud` default, `--local`)
 | E11 | CI (GitHub Actions `ci.yml`, `ai-*.yml`) | None (no database service, no persistent data) | workflow files | KNOWN, not a data environment |
 | E12 | Clerk: development instance only (every local key is `pk_test_`/`sk_test_`; mobile `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` likewise). No production Clerk key, hosting config (Dockerfile, Vercel, EAS, Terraform, CDK) or deployment workflow exists in the repository | No production users or data are documented | file search | **UNKNOWN** whether any deployment exists outside the repository (e.g. another machine or a hosted instance) — the developer must confirm "none" |
 
-**Rule (developer condition 2026-12-17):** any UNKNOWN row (E4–E8, E12) or any environment where R0 finds LEGACY/FROZEN/MAINTENANCE projects, projects with legacy rows but no authority row, or counts that cannot be verified **blocks R4 and R5** (destructive steps). R0–R3 may proceed because they delete nothing and keep every server reader. An UNKNOWN row is cleared only by (a) a read-only R0 inventory of it, or (b) the developer recording that it is disposable and will never be restored or served to users.
+**Categories (developer amendment 74-5, 2026-12-17):**
+
+| Category | Rows | Handling |
+|---|---|---|
+| Active environments (serve users or the developer's daily work) | E1, E8; E12 once G-EXT lists any | R0.1 inventory; R3 activation per environment after R3.8; R0.3 dump before a runtime-touching unit |
+| Isolated test data | E2 | counts only; never an activation target |
+| Isolated rehearsal and acceptance data | E3; E4–E7 until inspected (R0.1c) | read-only inspection or isolated copy; never migrated, activated or modified; DISPOSABLE only by explicit developer confirmation |
+| Historical backups | E9 | read-only inputs; sha256 before/after; restored only into new disposable databases (R0.3a, R0.7); must stay recoverable, so format-1 readers, migration CLI and legacy GET routes stay |
+| Client devices | E10 | drafts assumed to exist; readers kept; survival proven with synthetic drafts (R0.8, R3.9) |
+| Not a data environment | E11 | none |
+
+**Rule (developer condition 2026-12-17, amended):** any UNKNOWN row (E4–E8, E12) or any environment where R0 finds LEGACY/FROZEN/MAINTENANCE projects, projects with legacy rows but no authority row, or counts that cannot be verified **blocks R4 and R5** (destructive steps). R0–R3 may proceed because they delete nothing and keep every server reader. An UNKNOWN row is cleared only by (a) a read-only R0 inventory of it (stopped stacks: read-only mount or isolated copy, R0.1c), or (b) the developer's explicit confirmation that it is disposable and will never be restored or served to users. E12 is cleared only by the developer's written confirmation gate G-EXT; the spec never assumes external deployments do not exist.

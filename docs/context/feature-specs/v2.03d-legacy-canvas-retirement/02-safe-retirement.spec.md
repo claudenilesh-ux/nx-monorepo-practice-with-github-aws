@@ -6,13 +6,29 @@
 - Directory: `docs/context/feature-specs/v2.03d-legacy-canvas-retirement/`
 - Base: `dev` `d02cabd` (re-audited; first draft at `e1cfa92`); inventory and environments in `01-dependency-audit.md`
 - Branches (on approval): one per unit, `feature/v2.03d-r1-shared-moves`, `…-r2-consumers`, `…-r3-redirect`, `…-r4-react-flow-removal`, `…-r5-legacy-client` ; PRs to `dev`
-- Status: **DRAFT** (revised 2026-12-17); direction conditionally approved 2026-12-17; final review pending. Implementation not authorized
+- Status: **DRAFT** (revision 3, 2026-12-17): review amendments of 2026-12-17 applied (§"Review amendments"); directions approved subject to those amendments; final spec review pending. Implementation not authorized
 - Risk class: **STRICT** for every unit (deletion, routes, persistence compatibility)
 - Companion report: `02-safe-retirement.report.md` (after units close)
 
 ## Objective
 
 Make Canvas V2 the sole supported user-facing canvas, then remove the React Flow editor and the bridge code it needs, in reversible stages. Prove nothing users can reach or store is lost — projects, saved documents, versions, drafts, chats and sharing permissions — and keep every reader, migration utility and route old data needs. One canvas engine remains.
+
+## Review amendments (developer, 2026-12-17) and where each is applied
+
+| # | Amendment | Applied in |
+|---|---|---|
+| 74-1 | D-A2 approved: one server-side Canvas V2 rollout switch, default OFF | R3.1, §Decisions |
+| 74-2 | Resolve the contradictory R3 flag/preview-gate requirements; add a truth table | R3.1, §"R3 flag-state truth table", §States (old contradictory line removed) |
+| 74-3 | Redirect code behind a disabled switch may be built in R3; activation needs verified legacy project accessibility in the target environment | R3.8, Rollout stage 3 gate |
+| 74-4 | D-A7: inspect stopped stacks read-only or via isolated copies; never classify as disposable without developer confirmation | R0.1c, R0.5, audit §9 |
+| 74-5 | Distinguish active environments, historical backups and isolated rehearsal data; backups stay recoverable without modifying their originals | audit §9 class column, R0.3a |
+| 74-6 | Backup restoration test on a disposable database | R0.7 |
+| 74-7 | Prove unsaved browser and mobile drafts survive; never assume none exist | R0.8, R3.9, DoD A12 |
+| 74-8 | D-A4 and D-A5 approved | §Decisions |
+| 74-9 | R5 deferred until the mobile legacy message is resolved and user-facing access to restored legacy projects is verified | R5 gate, R5.1, R5.3a |
+| 74-10 | External deployments not assumed absent; developer confirmation gate | R0.1b, Gate G-EXT |
+| 74-11 | R4 and R5 separately approved destructive units; no database deletion | R4/R5 gates, §Retained |
 
 ## Retained for the life of this feature (never removed by any unit)
 
@@ -40,11 +56,15 @@ Make Canvas V2 the sole supported user-facing canvas, then remove the React Flow
 |---|---|
 | R0.1 | For **every** environment E1–E12 in audit §9: Diagram Service databases — count projects by `CanvasWriteAuthority` state and reason, projects with legacy rows and no authority row, `CanvasDocument` by `schemaVersion`, `CanvasVersion` by source; Project Service databases (incl. E8 cloud) — count projects, members and share grants by role. Read-only role, one bounded query set per database, target identity (`current_database()`, `current_user`) verified first. Output saved outside Git (`~/.archloom/v203d-r0/`, 0700/0600); summary numbers only in the report, never emails or project names. Stopped containers (E5–E7) are started only with developer approval, or the developer records them disposable instead (audit §9 rule). |
 | R0.1a | E8 (cloud profile): record what `/editor/<id>` and `/ui-v2/editor/<id>` show for a cloud project with no Diagram Service (browser check, test identity). R3 must behave correctly in this profile too. |
-| R0.1b | E12: the developer confirms in writing whether any deployment or Clerk production instance exists outside the repository; "unknown" keeps R4/R5 blocked. |
+| R0.1b | **Gate G-EXT (developer confirmation):** the developer states in writing which deployments or Clerk instances exist outside the repository (hosted app, another machine, a shared database). The spec does **not** assume none exist. Until this is recorded, E12 is UNKNOWN, R3 activation is limited to environments listed in audit §9, and R4/R5 stay blocked. Each confirmed external environment is added to §9 and goes through R0.1. |
+| R0.1c | **Stopped stacks E4–E7 (D-A7):** inspected without changing them — either (a) start the stopped container with its volume mounted **read-only** and query with a read-only role, or (b) copy the volume (`docker run --rm -v <vol>:/from:ro -v <copy>:/to alpine cp -a`) and start a separate disposable container on the copy. The original volume is never written, migrated or removed. Classification as DISPOSABLE needs the developer's explicit confirmation; inspection alone never makes a stack disposable. Starting a container needs developer approval in R0. |
 | R0.2 | Legacy-rows hash, **project scope only** (U6 lesson: personal chat rows change by design) — baseline for every later unit. |
-| R0.3 | `pg_dump -Fc` of each environment that a later unit touches at runtime, sha256 recorded, `pg_restore --list` succeeds. Run by the developer or under explicit approval (U6 B2 precedent). |
+| R0.3 | `pg_dump -Fc` of each **active** environment that a later unit touches at runtime, sha256 recorded, `pg_restore --list` succeeds. Run by the developer or under explicit approval (U6 B2 precedent). |
+| R0.3a | **Historical backups (E9) are read-only inputs.** Each archive's sha256 is recorded before any use and re-checked after; restores always go to a new disposable database; the archive file, its directory and the database it came from are never modified. |
 | R0.4 | Baseline: `nx run-many -t typecheck lint test build -p next-app canvas-core canvas-react canvas-sync canvas-web tutor-api diagram-service`, counts recorded. |
-| R0.5 | Decision record per environment: CLEAR, BLOCKED (any LEGACY/FROZEN/MAINTENANCE project, legacy rows without an authority row, unverifiable counts) or DISPOSABLE (developer-recorded). **Any UNKNOWN or BLOCKED environment blocks R4 and R5.** A BLOCKED environment gets the U6 runbook first, separately approved. R1–R3 are not blocked: they delete nothing and every server reader stays. |
+| R0.5 | Decision record per environment: CLEAR, BLOCKED (any LEGACY/FROZEN/MAINTENANCE project, legacy rows without an authority row, unverifiable counts) or DISPOSABLE (**only with the developer's explicit confirmation**; historical backups E9 are never DISPOSABLE, they stay recoverable). **Any UNKNOWN or BLOCKED environment blocks R4 and R5.** A BLOCKED environment gets the U6 runbook first, separately approved. R1–R3 are not blocked: they delete nothing and every server reader stays. |
+| R0.7 | **Backup restoration test (disposable database).** Restore one pre-U6 E9 archive and one current active-environment dump into a new disposable database (`archloom_diagrams_restore_<date>`, loopback, dropped only after the developer accepts the evidence). Verify: (1) `pg_restore` exits 0; (2) counts by authority state equal the archive's recorded counts; (3) a restored LEGACY and a restored CANVAS project open for their Owner test identity on the web (legacy read-only view / Canvas V2) and on iOS (read-only legacy notice / canvas) when the services point at the disposable database; (4) a format-1 document and version load through the format-1 reader; (5) archive sha256 unchanged. Repeated after R3, R4 and R5 (A13). |
+| R0.8 | **Draft survival baseline.** Create synthetic unsaved drafts before the transition: web `localStorage` v2 (format-1) and v3 keys, iOS `AsyncStorage` v2 and v3 keys (development build or Expo Go), for a CANVAS project and for a LEGACY fixture. Record key names and content hashes (never content). Unsaved drafts are assumed to exist for real users. |
 | R0.6 | Sharing baseline: per CLEAR environment, the count of share grants by role and one Owner/Editor/Viewer/Outsider access check on a synthetic project, repeated after each later unit (A9). |
 
 ### R1 — Move shared pieces out of V1 files (moves only)
@@ -66,21 +86,39 @@ Make Canvas V2 the sole supported user-facing canvas, then remove the React Flow
 | R2.3 | Importers of `ui-v2/board-api.ts` and `ui-v2/canvas-api.ts` import `@nx-learning/canvas-sync` directly; the two shims are deleted. `board-sync.ts`/`canvas-sync.ts` (browser wiring) stay. |
 | R2.4 | Zero network change: loading and idling a project issues GET only (R15 parity); Owner/Editor/Viewer/Outsider behaviour unchanged (test identities, `ai-workflow-rules.md` procedure). |
 
-### R3 — Flag-controlled temporary redirect of V1 routes
+### R3 — Canvas V2 rollout switch and temporary redirect of V1 routes
+
+Building R3 (code merged with the switch OFF) is part of this unit's approval. **Activating** the switch in any environment is a separate step with its own gate (R3.8).
 
 | ID | Requirement |
 |---|---|
-| R3.1 | O8 decided first (D-A2). Recommended: a new server-only `ARCHLOOM_V1_REDIRECT=1` turns the redirect on **and** opens the Canvas V2 routes (equivalent to `ARCHLOOM_UI_V2_PREVIEW=enabled`), so "V2 is the sole supported canvas" is one switch with one rollback. Default off. |
+| R3.1 | **D-A2 approved:** one server-side switch `ARCHLOOM_CANVAS_V2_ROLLOUT`, exact value `enabled`, any other value or absent = **OFF** (default). It is the only new flag. When ON it (a) opens the Canvas V2 routes regardless of `ARCHLOOM_UI_V2_PREVIEW` and (b) redirects the V1 routes. When OFF, behaviour is exactly today's: the existing preview gate alone decides whether V2 routes are reachable and V1 is never redirected. The switch never changes `ARCHLOOM_CANVAS_DOCUMENT`; ON with `ARCHLOOM_CANVAS_DOCUMENT` ≠ `1` is a misconfiguration: the switch is treated as OFF and the server logs one warning (no redirect into a workspace that cannot load the project's canvas). |
 | R3.2 | `/editor` → `/ui-v2/editor`, `/editor/<id>` → `/ui-v2/editor/<id>`, status **307** (temporary), query preserved; unauthenticated users still go through Clerk first (middleware unchanged). |
 | R3.3 | Flag off restores V1 with no data change (R18). Verified by HTTP status and browser for both flag states. |
 | R3.4 | `/editor` with no project ID lands on a valid project list / empty state (R17) in both states. |
 | R3.5 | Outsider following an old `/editor/<id>` link gets the existing access-denied screen (UI-09), never another project. |
 | R3.6 | Verified in the local (`--local --diagram-persistence`) and cloud (`--cloud`, E8) launcher profiles; in a profile without the Diagram Service, Canvas V2 shows its existing unavailable/empty state and never falls back to React Flow. |
+| R3.8 | **Activation gate (per target environment):** before setting the switch ON, verify in that environment, with the switch still OFF and then ON on a single instance: every project class R0 found (CANVAS, NEW, and any LEGACY/FROZEN/MAINTENANCE or restored-legacy fixture) opens for its Owner and a Viewer test identity, on web and iOS, with the expected view (Canvas V2, or the read-only legacy view/notice). Any project that cannot be opened blocks activation there. |
+| R3.9 | Drafts survive the switch: the R0.8 synthetic drafts are offered (or upgraded v2→v3) after the switch ON exactly as before, on web and iOS; no draft key is deleted except by the user's own Discard/Save (hash comparison). |
 | R3.7 | "Sole supported canvas" check: with the flag on, no navigation path in the web app (project list, share link, invitation email link, sign-in redirect, bookmark) renders React Flow (DOM assertion: no `.react-flow` element). |
+
+#### R3 flag-state truth table
+
+`P` = `ARCHLOOM_UI_V2_PREVIEW=enabled`, `C` = `ARCHLOOM_CANVAS_DOCUMENT=1`, `R` = `ARCHLOOM_CANVAS_V2_ROLLOUT=enabled`. All server-only.
+
+| P | C | R | `/editor`, `/editor/<id>` | `/ui-v2/editor[/<id>]` | Effective state |
+|---|---|---|---|---|---|
+| off | any | OFF | V1 (today) | 404 (today) | Today, V2 hidden |
+| on | off | OFF | V1 (today) | V2 shell, legacy board path (today, flag-off U5) | Today, preview |
+| on | on | OFF | V1 (today; read-only for CANVAS projects, E8) | Canvas V2 (today) | Today, preview — **R3 merged state** |
+| any | on | ON | **307** → `/ui-v2/editor[/<id>]`, query kept | Canvas V2, open without P | **Rollout: Canvas V2 sole supported canvas** |
+| any | off | ON | V1 (switch treated OFF) | as P/C rows above | Misconfiguration: warning logged, no redirect |
+
+Rollback from rollout: set `R` OFF and restart; state returns to the matching OFF row. Unauthenticated requests are handled by Clerk middleware before any row applies; project authorization is unchanged in every row.
 
 ### R4 — Remove React Flow (deletion; **separate explicit approval**)
 
-Gate: R3 accepted in the browser; R0.5 shows no UNKNOWN or BLOCKED environment; the developer approves R4 by name. Approval of this spec does **not** approve R4.
+Gate: R3 accepted in the browser and active (R3.8) in every reachable environment; R0.5 shows no UNKNOWN or BLOCKED environment; G-EXT recorded; R0.7 restore test PASS; the developer approves R4 by name. Removes client code only; no database object or row is deleted. Approval of this spec does **not** approve R4.
 
 | ID | Requirement |
 |---|---|
@@ -93,7 +131,7 @@ Gate: R3 accepted in the browser; R0.5 shows no UNKNOWN or BLOCKED environment; 
 
 ### R5 — Legacy client views (conditional; **separate explicit approval**)
 
-Gate: as R4, plus R5.1 and M-1 below. Approval of this spec or of R4 does **not** approve R5.
+Status: **DEFERRED** (developer, 2026-12-17). Gate to leave DEFERRED: as R4, plus (a) the mobile legacy message (M-1) resolved by a separately approved change, (b) actual user-facing access to **restored** legacy projects verified on web and iOS (R0.7 step 3 repeated after R4), and (c) R5.1. Approval of this spec or of R4 does **not** approve R5. No database deletion.
 
 | ID | Requirement |
 |---|---|
@@ -114,7 +152,7 @@ Developer accepts the retirement on the integrated `dev`. A **permanent** (308) 
 | 0 (R0) | Inventory, backups, baseline | — | nothing to undo | none (read-only) |
 | 1 (R1, R2) | Moves and consumer swaps, merged to `dev` | merge | revert the merge commit | none |
 | 2 (R3, flag off) | Redirect code merged, default off | merge | revert | none |
-| 3 (R3, flag on) | Canvas V2 becomes the sole supported canvas in one environment at a time (E1 first, then each CLEAR environment) | `ARCHLOOM_V1_REDIRECT=1` + restart | set `0` + restart; V1 returns (R3.3, R18) | none (V1 already read-only for CANVAS projects, E8) |
+| 3 (R3, switch on) | Canvas V2 becomes the sole supported canvas in one **active** environment at a time (E1 first, then each CLEAR environment), only after R3.8 passes there | `ARCHLOOM_CANVAS_V2_ROLLOUT=enabled` + restart | unset + restart; V1 returns (R3.3, R18) | none (V1 already read-only for CANVAS projects, E8) |
 | 4 (R4) | React Flow code removed | merge after separate approval | revert the merge commit and reinstall from the reverted lockfile; flag off then restores V1 | none (proved by R0.2 hash before/after) |
 | 5 (R5) | Legacy web views removed | merge after separate approval | revert the merge commit | none |
 | 6 (R6) | 308 permanent redirect, V1 page files removed | separate approval | revert; browsers may cache 308, so stage 6 is the only stage not fully reversible for clients — hence its own approval | none |
@@ -126,7 +164,8 @@ Each stage records: revision, flag value per environment, R0.2 hash before/after
 - Open V1 tab during R3 deploy: the next navigation is redirected; an unsaved V1 edit cannot exist (V1 is read only for CANVAS projects since E8).
 - Browser drafts in v1 key format: upgraded or dropped by the retained `dropLegacy` path; no reader is removed (D-A4).
 - Bookmark to `/editor/<deleted project>`: existing 404/access screen.
-- Preview gate off with redirect flag on: no redirect (R3.1), V1 stays.
+- Rollout switch ON in an environment with `ARCHLOOM_CANVAS_DOCUMENT` ≠ `1`: treated OFF, warning logged (truth table last row).
+- Unsaved V1 or V2 draft present when the switch flips: retained and offered on the next open (R3.9); never silently dropped.
 
 ## Out of scope
 
@@ -160,17 +199,20 @@ Dropping or altering tables; schema migrations; server legacy routes; `Session`/
 | A8 | Visual: V2 workspace and gallery at 1440/768/390, light/dark, no change except approved gallery fixture | Screenshot compare | NOT RUN |
 | A9 | Sharing permissions unchanged: share-grant counts equal; Owner/Editor/Viewer/Outsider access identical before/after every stage | R0.6 counts + browser with test identities | NOT RUN |
 | A10 | Mobile unaffected: `apps/mobile` typecheck/lint/test green; signed-in iOS smoke (project list, open CANVAS project, open a LEGACY fixture read-only) on the iOS simulator; Android BLOCKED | CI + simulator | NOT RUN |
-| A11 | Every environment classified CLEAR or DISPOSABLE before R4/R5; rollback rehearsed per stage | R0.5 record, stage log | NOT RUN |
+| A11 | Every environment classified CLEAR or developer-confirmed DISPOSABLE before R4/R5; G-EXT recorded; rollback rehearsed per stage | R0.5 record, stage log | NOT RUN |
+| A12 | Unsaved web and iOS drafts (v2 and v3 keys, CANVAS and LEGACY fixtures) survive every stage and are offered to the user | R0.8/R3.9 hash comparison, browser + simulator | NOT RUN |
+| A13 | Backups restore into a disposable database and restored CANVAS and LEGACY projects are reachable by users on web and iOS; archives unchanged | R0.7 before and after R3/R4 | NOT RUN |
+| A14 | R3 truth table: every row verified by HTTP status and browser | R3.1 table | NOT RUN |
 
 ## Decisions requested
 
 | ID | Question | Recommendation |
 |---|---|---|
 | D-A1 | Directory and feature ID `v2.03d-legacy-canvas-retirement` / V2.03D | **APPROVED** 2026-12-17 |
-| D-A2 | O8: how Canvas V2 becomes the sole supported canvas | One server-only switch `ARCHLOOM_V1_REDIRECT=1` that redirects V1 and opens the V2 routes; default off; per-environment rollout (R3.1) |
-| D-A3 | Which environments exist | **RESOLVED by derivation** (developer instruction 2026-12-17): audit §9 lists E1–E12; six UNKNOWN rows need R0 inventory or a developer "disposable" record; E12 needs the developer's confirmation that no outside deployment exists |
-| D-A4 | Keep browser-draft v1 readers indefinitely (cannot measure users' localStorage) | Keep; revisit with real telemetry only |
-| D-A5 | Keep the V2 gallery (`/ui-v2/gallery`) as the visual reference | Keep; retire separately if wanted |
-| D-A6 | R5 in this feature, or defer until every environment is CANVAS | Defer unless R0 shows zero non-CANVAS projects everywhere and M-1 is resolved |
-| D-A7 | E4–E7 stopped local Docker stacks: inventory each (start read-only) or record them disposable | Developer records each; inventory any that may hold real projects |
-| D-A8 | M-1 mobile legacy copy | Keep R5 deferred rather than change mobile in this feature |
+| D-A2 | O8: how Canvas V2 becomes the sole supported canvas | **APPROVED** 2026-12-17: one server-side switch, default OFF (`ARCHLOOM_CANVAS_V2_ROLLOUT`, R3.1, truth table); activation per environment behind R3.8 |
+| D-A3 | Which environments exist | **RESOLVED by derivation** (2026-12-17): audit §9 lists E1–E12 with classes; external deployments are not assumed absent (G-EXT) |
+| D-A4 | Keep browser-draft v1 readers indefinitely (cannot measure users' localStorage) | **APPROVED** 2026-12-17: keep browser and device draft readers; drafts are assumed to exist (R0.8, R3.9) |
+| D-A5 | Keep the V2 gallery (`/ui-v2/gallery`) as the visual reference | **APPROVED** 2026-12-17: keep the V2 gallery as the visual reference |
+| D-A6 | R5 in this feature, or defer until every environment is CANVAS | **DEFERRED** (developer 2026-12-17): R5 waits for M-1 and verified access to restored legacy projects |
+| D-A7 | E4–E7 stopped local Docker stacks: inventory each (start read-only) or record them disposable | **AMENDED** 2026-12-17: inspect read-only or via isolated copies (R0.1c); DISPOSABLE only with explicit developer confirmation |
+| D-A8 | M-1 mobile legacy copy | Open: resolved by a separately approved mobile change; R5 stays deferred until then |
