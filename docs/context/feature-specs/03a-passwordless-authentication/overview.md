@@ -6,8 +6,8 @@
 - Numbered feature directory: `03a-passwordless-authentication` (requested as `passwordless-authentication/`; renamed to carry the feature prefix)
 - Execution sequence: `01-authentication-architecture.spec.md` → `02-web-mobile-login-ui.spec.md` → `03-otp-and-social-signin.spec.md` → `04-security-and-acceptance.spec.md`
 - Base: `dev` **`d02cabd`** (PR #72 mobile and PR #73 merged; developer-verified). First draft at `e1cfa92`; the audit below was repeated at `d02cabd` (mobile auth code is now on `dev`: `apps/mobile/src/auth.tsx`).
-- Spec branch: `docs/03a-passwordless-authentication-spec` → documentation PR to `dev` (spec, UI-22 contract, preview source, 22 mocks, indexes, tracker). Implementation branches later, each approved: `feature/03a-u1-web-email-otp`, `feature/03a-u2-web-social`, `feature/03a-u3-mobile-passwordless`, `feature/03a-u4-password-transition`
-- Status: **DRAFT** (revised 2026-12-17). Custom web and mobile passwordless experience **approved in principle** 2026-12-17; native Apple sign-in on iOS and browser-based Google SSO **approved as architectural directions**. The specification itself awaits final review. No implementation, Clerk configuration change, dependency installation, native build, paid membership or SMS before approval.
+- Spec branch: `docs/03a-passwordless-authentication-spec` → documentation PR to `dev` (spec, UI-22 contract, preview source, 42 mocks, indexes, tracker). Implementation branches later, each approved: `feature/03a-u1-web-email-otp`, `feature/03a-u2-web-social`, `feature/03a-u3-mobile-passwordless`, `feature/03a-u4-password-transition`
+- Status: **DRAFT** (revision 3, 2026-12-17). Review amendments of 2026-12-17 applied (§"Review amendments"). Custom web and mobile passwordless experience **approved in principle** 2026-12-17; native Apple sign-in on iOS and browser-based Google SSO **approved as architectural directions**. The specification itself awaits final review. No implementation, Clerk configuration change, dependency installation, native build, paid membership or SMS before approval.
 - Risk class: **STRICT** (authentication; `engineering-standards.md` §24)
 - UI: **UI-22 V01** (`ui-design/contracts/UI-22.md`), DRAFT
 - Amends on approval: Feature 03 rule "reuse Clerk's built-in authentication UI" for the sign-in/sign-up screens only (D-B1); `ai-workflow-rules.md` "Automated Browser Authentication" script (the password branch becomes dead once passwords are gone; updated in unit 04).
@@ -15,6 +15,24 @@
 ## Objective
 
 One premium, minimal sign-in for ARCHLOOM web, iOS and Android with three methods: **email + verification code** (primary), **Continue with Google**, **Continue with Apple**. No password field anywhere. Existing accounts, user IDs, project ownership, roles and sessions are preserved; password users move over safely before the password strategy is turned off.
+
+## Review amendments (developer, 2026-12-17) and where each is applied
+
+| # | Amendment | Applied in |
+|---|---|---|
+| 75-1 | D-B2 approved: `libs/auth-flow`, platform-independent; Clerk sole authority | 01 Principle 1, §Platform, §Decisions |
+| 75-2 | D-B3, D-B7, D-B11, D-B12 approved | 01, 03 §Decisions |
+| 75-3 | `expo-web-browser`, `expo-auth-session`, `expo-linking`, `expo-application` approved for U3 only; reconfirm and review lockfile before install | 01 §Dependencies pre-install gate |
+| 75-4 | `expo-apple-authentication` deferred; Apple OFF until credentials and explicit approval | 01 §Dependencies, §Feature flags |
+| 75-5 | Clerk-managed automatic linking only; no application-level merging | 01 §Linking rule, 04 SEC12 |
+| 75-6 | Linking covers Clerk verification challenges and reserved-email cases; unverified identity never gains access | 01 L2–L5, 03 S11, 04 A37–A38 |
+| 75-7 | Apple private relay must not suggest projects disappeared; resolve UX before Apple | 01 L6 (gate G-APPLE-UX), 03 S8 |
+| 75-8 | One dedicated MFA development identity during the testing unit | 04 D-B13 |
+| 75-9 | Dedicated Google/Apple test accounts only; never personal credentials | 04 D-B14 |
+| 75-10 | Separate password UI removal from credential retirement; document remaining paths; propose retirement separately; keep stored credentials | 01 §"Password UI removal vs credential retirement", U4/U6, 04 SEC13 |
+| 75-11 | Retries after network failure, resend generations, stale responses, background/resume; no permanent block | 03 O18–O21, 04 A31–A35 |
+| 75-12 | Account switching never exposes the previous account's cached projects | 03 O22, 04 SEC11, A36 |
+| UI-22 | Google-only, email-only and mobile MFA mocks; no Verify button; AutoFill/manual/paste; small screens, a11y, long emails, contrast; legal links only with valid destinations | `ui-design/contracts/UI-22.md` r2 (rows 08–14, rules 10–14, contrast table) |
 
 ## Developer requirements (2026-12-17) and where each is specified
 
@@ -55,7 +73,8 @@ One premium, minimal sign-in for ARCHLOOM web, iOS and Android with three method
 | U1 | Web email OTP sign-in-or-up custom flow + UI-22 web; no password UI | Specs 01–03 approved, UI-22 approved | Next.js |
 | U2 | Web Google + Apple (redirect SSO, callback route, linking, errors) | U1; provider credentials on the **development** instance | Next.js |
 | U3 | Mobile: UI-22 mobile, unified sign-in-or-up, auto-verify OTP, browser Google SSO, native Apple on iOS (behind flag, off) | PR #72 merged (done, `d02cabd`); dependency approval (01 §Dependencies); development build | iOS (Android BLOCKED: no Android SDK/emulator on this Mac) |
-| U4 | Password-user audit and transition; then password strategy off on the development instance only; production change separate | U1 (+U3 if mobile users exist) | Clerk config |
+| U4 | Password **UI** removal: password-user audit, verified per-account transition, then Password OFF on the development instance only; remaining paths probed and recorded; stored credentials **kept** | U1 (+U3 if mobile users exist) | Clerk config |
+| U6 | Password **credential** retirement — proposal only, own spec and explicit approval; not part of 03A execution | U4 + separate approval | Clerk Backend API |
 | U5 | Acceptance (spec 04): roles, sessions, a11y, light/dark, platforms | U1–U4 | all |
 
 Angular: its `/sign-in` keeps the prebuilt component (D-B7); with passwords off at the instance it simply stops offering them.
@@ -68,4 +87,4 @@ Angular: its `/sign-in` keeps the prebuilt component (D-B7); with passwords off 
 
 ## Decisions requested
 
-D-B1 … D-B10 and D-B15 in `01-authentication-architecture.spec.md`, D-B11 … D-B12 in `03-otp-and-social-signin.spec.md`, D-B13 … D-B14 in `04-security-and-acceptance.spec.md`. Decided 2026-12-17: custom flow in principle (D-B1), mobile social direction (D-B4), Apple flagged off without a membership purchase (D-B5), no SMS (D-B10).
+D-B1 … D-B10 and D-B15 in `01-authentication-architecture.spec.md`, D-B11 … D-B12 in `03-otp-and-social-signin.spec.md`, D-B13 … D-B14 in `04-security-and-acceptance.spec.md`. Decided 2026-12-17: D-B1 (custom flow, in principle), D-B2, D-B3, D-B4 (direction), D-B5 (Apple OFF, no purchase), D-B6 (Clerk-managed linking only), D-B7, D-B10 (no SMS), D-B11, D-B12, D-B13, D-B14, D-B15 (U3 dependencies; Apple module deferred). Open: D-B8, D-B9, G-APPLE-UX (relay screen mock before Apple), final UI-22 visual approval.

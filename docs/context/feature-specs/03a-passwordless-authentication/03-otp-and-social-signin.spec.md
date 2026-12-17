@@ -3,7 +3,7 @@
 ## Specification metadata
 
 - Feature / unit: 03A.03 (behaviour for U1, U2, U3)
-- Status: **DRAFT** (revised 2026-12-17)
+- Status: **DRAFT** (revision 3, 2026-12-17)
 - Risk class: **STRICT**
 
 ## Email OTP — requirements
@@ -27,7 +27,11 @@
 | O15 | **Never log OTP values**, emails, tokens, Clerk URLs with `__clerk_db_jwt` or `redirect_url` query. Errors are logged by code only. No analytics event contains the code. Web: the code input has `autocomplete="one-time-code"` and is not persisted in any storage. |
 | O16 | Development: `+clerk_test` identities and the documented test code only in the development instance; production code paths contain no test-code shortcut. |
 | O17 | **No background access.** No `navigator.clipboard.readText`, `Clipboard.getString`/`expo-clipboard`, SMS Retriever / User Consent API, `READ_SMS`, Mail/Gmail access or polling for codes anywhere. Verified by code search and by the `app.json`/manifest permission diff (04 SEC5). |
-| O18 | **Duplicate prevention across triggers:** AutoFill insert, paste, typing the 6th digit and Enter all go through one `verifyOnce(attemptId, code)`; a second call with the same attempt and code returns the in-flight promise; two tabs/devices each verify their own attempt and Clerk rejects a reused code. |
+| O18 | **Duplicate prevention across triggers:** AutoFill insert, paste, typing the 6th digit and Enter all go through one `verifyOnce(generation, code)`; a second call with the same generation and code while one is **in flight** returns the in-flight promise; two tabs/devices each verify their own attempt and Clerk rejects a reused code. |
+| O19 | **Never permanently blocked:** the single-flight lock is released when a verify settles with any outcome. After a **network failure or timeout** the same code may be retried by the user (Retry, Enter, or re-entering the 6th digit) and is sent again exactly once per retry; a definitive Clerk answer (incorrect, expired, too many) clears the field instead. No outcome leaves the field read-only. |
+| O20 | **Resend generations:** each successful send increments a generation. Responses to a verify or send from an older generation are ignored (stale); the code field is cleared on a new generation; an older code typed after a resend is sent to Clerk, which rejects it, and shows the invalid state. Change email starts a new attempt (generation reset). |
+| O21 | **Background and resume (mobile; also hidden web tabs):** if the app is backgrounded with a verify in flight, on resume the flow first reads the current sign-in state from Clerk (`signIn.status`): `complete` → finalize once; still needing the code → keep the entered code and allow one retry (O19); unknown/expired → show the expired state. It never re-sends the same code automatically on resume. The resend countdown is computed from timestamps, so it is correct after resume. |
+| O22 | **Account switching:** sign-out clears, before the next sign-in screen renders, every in-memory cache and every device/browser cache keyed to the previous user (project list, project metadata, canvas, chat, tutor state, drafts index in memory). Device drafts stay on the device but are keyed by `userId` and are offered **only** to that user; a different user signing in on the same device never sees another account's project names, drafts, chat or cached canvas, even for one frame or offline. |
 
 ## Social sign-in — requirements
 
@@ -37,13 +41,13 @@
 | S2 | Web: full-page redirect (`signIn.sso`), public callback route (`/sso-callback`, added to the middleware's public matcher), then finalize and land per D-B8. `redirect_url` must be same-origin; anything else is dropped. |
 | S3 | Mobile: per D-B4. Native Apple on iOS (`useSignInWithApple`, nonce handled by Clerk/`expo-crypto`), Google and Android Apple via `useSSO` with redirect `archloom://sso-callback` registered as an allowed native redirect in Clerk. |
 | S4 | First-time user: account created with the provider's verified email; lands like any new user (empty project list). |
-| S5 | Returning user, same verified email as an existing email-code/password account: signs into the **same** `userId` (spec 01 §Linking). Verified with a test identity that owns a project: the project and role are still there. |
+| S5 | Returning user, same verified email as an existing email-code/password account: signs into the **same** `userId` only through Clerk's linking procedure (spec 01 §Linking L1–L4), including any verification challenge Clerk raises. Verified with a test identity that owns a project: the project and role are still there. |
 | S6 | Cancellation (user closes the sheet/window; Apple `ERR_REQUEST_CANCELED`, Google `SIGN_IN_CANCELLED`, or `createdSessionId` null): no error toast; the start screen stays; a quiet note "Sign-in cancelled." is acceptable. |
 | S7 | Provider error / denied consent / misconfiguration: start screen alert naming the provider; email remains available. |
-| S8 | Apple private relay email on a **new** account: account is created (Clerk behaviour) and the relay hint is shown once (spec 01 §Linking). |
+| S8 | Apple private relay email on a **new** account: account is created (Clerk behaviour); the approved L6 screen makes clear it is a new, empty account and offers "Sign in with your email instead". Apple stays OFF until L6 is approved (G-APPLE-UX). |
 | S9 | A provider disabled by flag or missing credentials (e.g. D-B5) hides its button; the layout stays balanced. |
 | S10 | Deep links: only the registered scheme and Clerk's callback are accepted; unknown deep links open the app's normal start. |
-| S11 | **Linking security:** an external account is linked to an existing user only when the provider returns a **verified** email equal to that user's verified email (Clerk automatic linking, D-B6); an unverified provider email never links and never takes over an account. Tested: (a) same verified email → same `userId`; (b) provider email different from every account → new user, existing user unchanged; (c) Apple private relay for a person with an email account → new user + relay hint, no merge, no access to the first user's projects; (d) the Clerk user count changes only in (b) and (c). |
+| S11 | **Linking security:** linking happens only inside Clerk's documented procedures (spec 01 L1–L5); an unverified provider email never links without Clerk's verification challenge succeeding, and never takes over an account; reserved (unverified) existing addresses follow L3/L4. No application-level merging exists. Tested: (a) same verified email → same `userId`; (b) provider email different from every account → new user, existing user unchanged; (c) Apple private relay for a person with an email account → new user + the approved L6 "new, empty account" screen, no merge, no access to the first user's projects (BLOCKED while Apple is OFF); (d) the Clerk user count changes only in (b) and (c). |
 | S12 | **Apple flagged off (D-B5):** no Apple button, no `oauth_apple` call, no Apple module loaded on any platform; the matrices mark Apple rows BLOCKED, not FAIL. |
 
 ## States (UI-22 IDs)
@@ -58,5 +62,5 @@ SMS OTP, magic links, passkeys, phone numbers, enterprise SSO, account settings 
 
 | ID | Question | Recommendation |
 |---|---|---|
-| D-B11 | Resend cooldown | 30 s (Clerk also rate-limits server-side) |
-| D-B12 | Extra sign-up fields (name) | None at sign-up; name comes from the provider or is set later in the profile |
+| D-B11 | Resend cooldown | **APPROVED** 2026-12-17: 30 s |
+| D-B12 | Extra sign-up fields (name) | **APPROVED** 2026-12-17: none at sign-up |

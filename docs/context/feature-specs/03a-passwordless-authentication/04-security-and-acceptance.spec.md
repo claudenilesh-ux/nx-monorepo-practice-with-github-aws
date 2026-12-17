@@ -3,7 +3,7 @@
 ## Specification metadata
 
 - Feature / unit: 03A.04 (U5 acceptance; security gates for U1–U4)
-- Status: **DRAFT** (revised 2026-12-17)
+- Status: **DRAFT** (revision 3, 2026-12-17)
 - Risk class: **STRICT** — independent STRICT review and CI before each merge; developer merge approval
 
 ## Security requirements
@@ -20,6 +20,9 @@
 | SEC8 | Service authorization unchanged: Project, Diagram and Tutor services accept the new sessions and still enforce OWNER/EDITOR/VIEWER; Outsider 404 as before. |
 | SEC9 | Configuration changes only on the **development** instance during this feature; each listed and approved; production changes separately approved. |
 | SEC10 | Mobile tokens stay in `expo-secure-store`; sign-out clears them (existing behaviour re-verified). |
+| SEC11 | **No cross-account exposure:** after sign-out and sign-in as another user, no cached project information of the previous account is shown or readable through the UI (O22, A36). |
+| SEC12 | **No application-level account merging** and no Clerk linking API calls from ARCHLOOM code (code search); every link comes from Clerk's own procedure (A13, A37, A38). |
+| SEC13 | Stored password credentials are not removed or disabled by any 03A unit (Backend API count of `passwordEnabled` users equal before/after U4; credential retirement is the separate U6 proposal). |
 
 ## Test plan
 
@@ -27,7 +30,7 @@ Identities: existing development identities (Owner, Editor, Viewer, Outsider `+c
 
 ## Acceptance matrices (web, iOS, Android)
 
-Status of every cell is **NOT RUN** until implementation; Apple cells are **BLOCKED** (D-B5, flag off); the **Android column is BLOCKED** until a suitable Android testing environment (SDK + emulator or device) is available, after which each row is run with the iOS method's Android equivalent (Custom Tabs for SSO, `autoComplete="one-time-code"`, TalkBack).
+Rows A1–A38. Status of every cell is **NOT RUN** until implementation; Apple cells are **BLOCKED** (D-B5, flag off); the **Android column is BLOCKED** until a suitable Android testing environment (SDK + emulator or device) is available, after which each row is run with the iOS method's Android equivalent (Custom Tabs for SSO, `autoComplete="one-time-code"`, TalkBack).
 
 | ID | Scenario | Web (Next.js) method | iOS method | Android |
 |---|---|---|---|---|
@@ -47,7 +50,7 @@ Status of every cell is **NOT RUN** until implementation; Apple cells are **BLOC
 | A14 | Google cancellation (window/sheet closed) → quiet note, start screen | browser — NOT RUN | dev build — NOT RUN | BLOCKED |
 | A15 | Google failure (denied consent / misconfiguration) → provider alert, email still works | browser — NOT RUN | dev build — NOT RUN | BLOCKED |
 | A16 | Apple success, cancellation, failure | BLOCKED (flag off, D-B5); flag-off check: no button, no `oauth_apple` request — NOT RUN | BLOCKED (flag off); flag-off check as web — NOT RUN | BLOCKED |
-| A17 | Apple private relay: new user + hint, no merge, no access to the email user's projects (S11c) | BLOCKED (D-B5) | BLOCKED (D-B5) | BLOCKED |
+| A17 | Apple private relay: new user + approved L6 screen, no merge, no access to the email user's projects (S11c) | BLOCKED (D-B5) | BLOCKED (D-B5) | BLOCKED |
 | A18 | Social linking security S11 a–d (unverified email never links) | browser + Clerk user count — NOT RUN | dev build (Google only) — NOT RUN | BLOCKED |
 | A19 | Session persistence across reload / app restart; expired token refresh; revoked session → sign-in | browser — NOT RUN | simulator (kill + relaunch; SecureStore) — NOT RUN | BLOCKED |
 | A20 | Logout clears session; protected routes redirect to sign-in; mobile token removed | browser — NOT RUN | simulator — NOT RUN | BLOCKED |
@@ -61,6 +64,14 @@ Status of every cell is **NOT RUN** until implementation; Apple cells are **BLOC
 | A28 | Canvas V2 regression: open a CANVAS project, Editor edit autosaves (1 PUT), Viewer read-only, Studio opens | browser — NOT RUN | simulator — NOT RUN | BLOCKED |
 | A29 | Legacy canvas regression: `/editor/<id>` V1 view behaves as before (read-only for CANVAS projects); a LEGACY fixture opens read-only (disposable DB) | browser — NOT RUN | LEGACY fixture shows the read-only legacy notice — NOT RUN | BLOCKED |
 | A30 | Security gates SEC2–SEC4 (middleware, open redirect, log scrubbing), SEC5 (no clipboard/SMS/mail access, permission diff) | negative tests + grep — NOT RUN | `app.json`/Info.plist diff + code search — NOT RUN | BLOCKED |
+| A31 | Network failure during verify (offline/timeout), then retry with the same code → exactly one further request, success; field never stuck read-only (O19) | offline emulation + request count — NOT RUN | network off/on in simulator + request count — NOT RUN | BLOCKED |
+| A32 | Resend generation change: verify response from the old generation arrives after a resend → ignored; old code then rejected; new code works (O20) | Jest (fake Clerk with delayed responses) + browser — NOT RUN | Jest + simulator — NOT RUN | BLOCKED |
+| A33 | Stale responses: Change email or leave the screen while a send/verify is in flight → late response ignored, no navigation, no session (O5, O20) | Jest + browser — NOT RUN | Jest + simulator — NOT RUN | BLOCKED |
+| A34 | Background/resume with a verify in flight: resume reads Clerk status, finalizes once or allows one retry; no automatic resend; countdown correct (O21) | hidden-tab (visibilitychange) test in browser — NOT RUN | simulator: home → wait → return (and app kill → relaunch) — NOT RUN | BLOCKED |
+| A35 | Concurrent duplicate triggers (AutoFill + Enter + paste within 100 ms) → 1 request; a legitimate retry after failure still allowed (O18/O19) | Jest + request count — NOT RUN | Jest + simulator request count — NOT RUN | BLOCKED |
+| A36 | Account switching: Owner signs out, Viewer signs in on the same browser/device → no Owner project names, drafts, chat or canvas visible at any time, online and offline (O22) | browser, two identities, screenshot sequence + storage inspection (key names only) — NOT RUN | simulator, two identities, airplane mode check — NOT RUN | BLOCKED |
+| A37 | Linking L2: provider returns an unverified email matching an existing account → Clerk verification step shown; cancel → existing user untouched, no session; complete → same `userId` | browser (dedicated Google test account) — NOT RUN | dev build (Google) — NOT RUN | BLOCKED |
+| A38 | Linking L3/L4 reserved address: existing account with an unverified email → behaviour per Clerk (sessions on other devices signed out in L3; verification step in L4); no project data change | browser + session list via Backend API counts — NOT RUN | dev build — NOT RUN | BLOCKED |
 
 Angular `/sign-in` (D-B7): after Password off on the development instance, the prebuilt component no longer offers a password (browser) — NOT RUN.
 
@@ -71,11 +82,11 @@ Automated: Jest for the shared state machine (D-B2) covering O2–O14 with a fak
 | DoD | Requirement | Evidence | Status |
 |---|---|---|---|
 | B1 | No password UI anywhere we own | SEC1 assertions | NOT RUN |
-| B2 | Email OTP sign-in and sign-up with auto-verify, single flight, resend, change email, expiry, invalid, network | A1–A2, A5–A12 | NOT RUN |
+| B2 | Email OTP sign-in and sign-up with auto-verify, single flight, resend, change email, expiry, invalid, network, retry, generations, stale responses, background/resume | A1–A2, A5–A12, A31–A35 | NOT RUN |
 | B3 | Google on web and iOS with linking and no duplicate users; Apple BLOCKED behind its flag | A13–A18 | NOT RUN |
 | B4 | Password users transitioned and verified; Password off on development instance; rollback documented | A3, A4 + audit counts | NOT RUN |
-| B5 | Sessions, logout, expiry, MFA; role boundaries and project access unchanged | A19–A21, A27 | NOT RUN |
-| B6 | Security gates SEC1–SEC10 | A21, A26, A30, config record | NOT RUN |
+| B5 | Sessions, logout, expiry, MFA, account switching; role boundaries and project access unchanged | A19–A21, A27, A36 | NOT RUN |
+| B6 | Security gates SEC1–SEC13 | A21, A26, A30, A36–A38, config record | NOT RUN |
 | B7 | Accessibility, keyboard, light/dark | A22–A25 | NOT RUN |
 | B8 | Platform matrices: web PASS, iOS PASS, Android BLOCKED or PASS; canvas regression A28–A29 PASS | matrices | NOT RUN |
 | B9 | Canonical browser-auth procedure in `ai-workflow-rules.md` updated (password branch removed) | doc diff | NOT RUN |
@@ -85,5 +96,5 @@ Automated: Jest for the shared state machine (D-B2) covering O2–O14 with a fak
 
 | ID | Question | Recommendation |
 |---|---|---|
-| D-B13 | Create one MFA-enabled development identity for A21 | Approve (development instance only) |
-| D-B14 | Real Google/Apple test accounts for A13–A18 | Developer supplies dedicated test accounts; never personal accounts |
+| D-B13 | Create one MFA-enabled development identity for A21 | **APPROVED** 2026-12-17: one dedicated MFA development identity, created only during the approved testing unit (U5), development instance only, removed afterwards |
+| D-B14 | Real Google/Apple test accounts for A13–A18 | **DECIDED** 2026-12-17: dedicated Google and Apple test accounts only; personal account credentials are never requested or used |

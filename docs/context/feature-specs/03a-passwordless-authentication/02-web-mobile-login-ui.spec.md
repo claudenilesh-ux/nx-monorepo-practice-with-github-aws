@@ -3,7 +3,7 @@
 ## Specification metadata
 
 - Feature / unit: 03A.02 (UI contract for U1 web, U3 mobile)
-- Mock: **UI-22 V01** — contract `ui-design/contracts/UI-22.md`, source `ui-design/previews/UI-22-V01-passwordless-auth.html`, 22 rendered PNGs in `ui-design/mocks/UI-22-V01-*.png`
+- Mock: **UI-22 V01** — contract `ui-design/contracts/UI-22.md`, source `ui-design/previews/UI-22-V01-passwordless-auth.html`, 42 rendered PNGs (r2) in `ui-design/mocks/UI-22-V01-*.png`
 - Status: **DRAFT** (revised 2026-12-17); visual approval pending
 - Risk class: STRICT (part of authentication)
 
