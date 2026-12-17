@@ -22,6 +22,9 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown, max: number) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "") : ""); // never half an emoji
 const arr = (v: unknown, max: number) => (Array.isArray(v) ? v.slice(0, max) : []);
+// 2026-12-17 live Gemini: a quiz explanation came as "]] Plants make oxygen…": JSON brackets the model left before the
+// prose. Only the quiz explanation is cleaned (prose by its nature), never code, cells or list items, where "}}" or "]0, 1]" are real
+const STRAY = /^[\]}]{2,}\s+(?=\p{Lu})/u; // then a capital: a sentence starts there
 const strs = (v: unknown, count: number, max: number) => arr(v, count).map((x) => str(x, max)).filter(Boolean);
 const tone = (v: unknown): Tone | undefined => (TONES.has(v as string) ? (v as Tone) : undefined);
 const opt = <T extends Obj>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")) as T;
@@ -36,7 +39,7 @@ export function cleanPart(raw: unknown): Part | undefined {
   const o = obj(raw);
   if (typeof o.h === "string") { const text = str(o.h, 90); return text ? { kind: "h", text } : undefined; }
   if (typeof o.p === "string") { const text = str(o.p, 700); return text ? { kind: "p", text } : undefined; }
-  if (Array.isArray(o.list) || Array.isArray(o.steps)) { const items = strs(o.list ?? o.steps, 10, 220); return items.length ? { kind: "list", items, ordered: o.ordered === true || Array.isArray(o.steps) } : undefined; }
+  if (Array.isArray(o.list) || Array.isArray(o.steps)) { const items = strs(o.list ?? o.steps, 10, 400); return items.length ? { kind: "list", items, ordered: o.ordered === true || Array.isArray(o.steps) } : undefined; }
   if (o.table) {
     const t = obj(o.table), head = strs(t.head, 4, 40), rows = arr(t.rows, 10).map((r) => strs(r, head.length || 4, 120)).filter((r) => r.length);
     return head.length >= 2 && rows.length ? { kind: "table", head, rows: rows.map((r) => head.map((_, i) => r[i] ?? "")) } : undefined;
@@ -56,9 +59,9 @@ export function cleanPart(raw: unknown): Part | undefined {
     const runs = arr(s.runs, 5).map((r) => { const ro = obj(r); return opt({ label: str(ro.label, 40), path: arr(ro.path, 12).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < ns.length), result: str(ro.result, 120), tone: tone(ro.tone) }); }).filter((r) => r.label && r.result && r.path.length >= 2);
     return ns.length >= 2 && runs.length ? opt({ kind: "sim" as const, title: str(s.title, 50) || "Try it", intro: str(s.intro, 200), nodes: ns, runs }) : undefined;
   }
-  if (o.quiz) {
-    const q = obj(o.quiz), options = strs(q.options, 4, 90), answer = Number(q.answer);
-    return str(q.q, 200) && options.length >= 2 && Number.isInteger(answer) && answer >= 0 && answer < options.length ? opt({ kind: "quiz" as const, q: str(q.q, 200), options, answer, why: str(q.why, 220) }) : undefined;
+  if (o.quiz || (typeof o.q === "string" && Array.isArray(o.options))) { // a model sometimes leaves out the "quiz" wrapper
+    const q = obj(o.quiz ?? o), options = strs(q.options, 4, 90), answer = Number(q.answer);
+    return str(q.q, 200) && options.length >= 2 && Number.isInteger(answer) && answer >= 0 && answer < options.length ? opt({ kind: "quiz" as const, q: str(q.q, 200), options, answer, why: str(q.why, 220).replace(STRAY, "") }) : undefined;
   }
   if (o.code) { const c = obj(o.code), lines = arr(c.lines, 20).filter((l): l is string => typeof l === "string").map((l) => l.slice(0, 90)); return lines.length ? { kind: "code", lang: str(c.lang, 12) || "text", lines } : undefined; }
   if (o.note) {
@@ -81,7 +84,7 @@ export const partsText = (parts: Part[]) => parts.map((p) => {
     case "flow": return [p.title, p.rows.map((r) => r.nodes.map((n) => n.t).join(", ")).join(" → ")].filter(Boolean).join("\n");
     case "bars": return [p.title, ...p.rows.map((r) => `${r.label}: ${r.value} ${p.unit}`)].filter(Boolean).join("\n");
     case "cards": return p.items.map((n) => `• ${n.t}${n.s ? ` — ${n.s}` : ""}`).join("\n");
-    case "sim": return "";
+    case "sim": return [p.title, ...p.runs.map((r) => `${r.label}: ${r.result}`)].join("\n"); // what each run shows, so a follow-up and a copy keep it
     case "quiz": return `Quick check: ${p.q}`;
     case "code": return p.lines.join("\n");
     case "note": return [p.title, p.text].filter(Boolean).join(": ");

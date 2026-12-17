@@ -57,7 +57,9 @@ export function rehearsal(question: string, creative: boolean, asked: boolean): 
 }
 
 // the chat answer (/api/answer) as rehearsal plays it: a "how does a CDN work" lesson that uses every kind of part
+// It says so first: with Rehearse on (the development default) every question gets this same lesson, and it must not pass for a real answer
 export const ANSWER: unknown[] = [
+  { note: { tone: "tip", title: "Rehearsal sample", text: "Rehearse is on, so no AI was asked: every question gets this same sample lesson. Turn Rehearse off in Settings for a real answer." } },
   { h: "Lesson — How does a CDN work?" },
   { h: "1. Understanding the problem" },
   { p: "Imagine your web app runs on one server in the **United States**, and your users live in India, Japan and the UK." },
