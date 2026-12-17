@@ -108,6 +108,8 @@ Baseline sequences were "distinct" only by shuffling the same ~12 parts.
 
 The first-byte regression is real: a longer prompt and the earlier turns are read before the first token. Total time is lower because answers are shorter. Tokens are characters ÷ 4; actual provider usage is not available for streamed replies (the `ai_usage` log has no token counts for them). The whole-line relay (quiz rule) holds each line until it is complete; it was added after the live runs and its latency was not measured (each line is a whole part, which the client already waited for).
 
+**Acceptance decision (developer, 2026-12-17 07:14Z):** the latency trade-off is provisionally accepted. Recorded as open: the first-byte regression (+712 ms) and the absence of fresh latency measurements after whole-line filtering (and after the later quiz-gate and continuation corrections). A fresh live measurement needs separate paid-usage approval.
+
 ## 7. Conversation, isolation, presentation, interaction, quizzes
 
 **Conversation (6 turns, live):** every turn stays on Redis in ARCHLOOM; "more simply" rewrites the last answer; "senior engineer" goes deeper (stampede, failover, `min-replicas-to-write`); "practical example, no quiz" gives a scenario with no quiz. PASS.
@@ -181,6 +183,7 @@ All five are prompt-level. Changing the prompt again needs a new live run to sho
 | eslint tutor-service, canvas-core, canvas-web, next-app | 0 errors (existing warnings only) |
 | CI (PR 73, `003c094`) | Secret scan, Quality checks, gate: PASS |
 | Codex review round 1 (`003c094`) | 5 P2 findings, all fixed with regression tests: negated "don't quiz me"; flat quiz in any property order (and broken quiz lines) now gated; comparison, code, debugging and plain-fact questions get no unasked quiz even from a learner; any `turns` array (empty or invalid) replaces legacy `history`; heading-only detection independent of JSON spacing |
+| Final acceptance corrections (developer review) | Typographic apostrophes ("don’t quiz me", "don’t test me", quoted ‘don’t quiz me’); continuation decided on what the learner was shown, so a filtered quiz cannot leave a heading-only answer; rehearsal enforces "no quiz" (R4), sample exception for R5 documented; spec branch metadata corrected. Regression tests in check-answer.spec.ts |
 | Codex review round 2 (`cfe5f88`) | 1 P2 finding fixed with regression test: a no-quiz preference wins over a quiz-me preference in any order (the question still overrides both) |
 
 Run jest and tsc with Node 22 (`.nvmrc`); Node 20 cannot load the jest TypeScript configs.

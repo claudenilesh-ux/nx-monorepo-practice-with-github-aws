@@ -45,6 +45,10 @@ test('answer checks', async () => {
   assert.ok(rehearsed.length > 20 && rehearsed.every(Boolean), "every rehearsal line is a part");
   assert.equal(new Set(rehearsed.map((p) => p!.kind)).size, 10, "the sample uses every kind of part but code");
   assert.equal((await handleAnswer(new Request("http://x/api/answer", { method: "POST", body: JSON.stringify({ question: "" }) }))).status, 400);
+  // final acceptance item 3: the sample keeps its demo quiz when unasked (R5 sample exception) but "no quiz" (R4) still removes it
+  const sample = async (body: Record<string, unknown>) => (await (await handleAnswer(new Request("http://x/api/answer", { method: "POST", body: JSON.stringify({ rehearse: true, ...body }) }))).text()).split("\n").filter(Boolean).map((l) => cleanPart(JSON.parse(l))?.kind);
+  assert.ok((await sample({ question: "How does a CDN work, no quiz?" })).every((k) => k !== "quiz"), "rehearsal respects no quiz in the question");
+  assert.ok((await sample({ question: "How does a CDN work?", prefs: ["Don’t quiz me"] })).every((k) => k !== "quiz"), "rehearsal respects a no-quiz preference");
   assert.deepEqual(rehearsed[0], { kind: "note", tone: "tip", title: "Rehearsal sample", text: rehearsed[0]!.kind === "note" ? rehearsed[0]!.text : "" }, "a rehearsal answer says it is a sample first");
 
   // the session (C1 D-6): a chat question calls /answer only; nothing is drawn or prepared
@@ -90,6 +94,15 @@ test('answer checks', async () => {
     await ask({ question: "Explain Kafka." });
     assert.equal(sent.length, 2, "a reply that stopped after its heading is continued once");
     sent.length = 0;
+    globalThis.fetch = model('{"h":"Kafka"}\n{"quiz":{"q":"Which?","options":["a","b","c"],"answer":0}}');
+    await ask({ question: "Explain Kafka, no quiz." });
+    assert.equal(sent.length, 2, "a heading left alone after its quiz was filtered out is continued (bounded, once)");
+    sent.length = 0;
+    globalThis.fetch = model('{"quiz":{"q":"Which?","options":["a","b"],"answer":0}}');
+    await ask({ question: "What is Kafka?" });
+    assert.equal(sent.length, 2, "an answer that was only a dropped quiz is continued");
+    assert.equal(sent[1].messages.length, 3, "nothing shown: no empty assistant turn is sent");
+    sent.length = 0;
     globalThis.fetch = model('{ "h" : "Kafka" }');
     await ask({ question: "Explain Kafka." });
     assert.equal(sent.length, 2, "a spaced heading-only reply is continued too");
@@ -126,7 +139,7 @@ test('answer checks', async () => {
     for (const q of ["Explain DNS without any quizzes", "Explain DNS. I don't want a quiz.", "Explain DNS, do not include a quiz", "Skip the quiz", "no pop quiz please"]) assert.equal(quizGate(q, ["Quiz me after each answer"])(three), false, `banned: ${q}`);
     assert.equal(quizGate("Explain DNS")('{"p":"A quiz is fun"}'), true, "only quiz parts are ever dropped");
     // Codex round 1: negated "quiz me", flat quizzes in any property order, direct questions from a learner
-    for (const q of ["Explain DNS, but don't quiz me", "Explain DNS. Do not quiz me.", "Never test me on this", "Stop quizzing me"]) assert.equal(quizGate(q, ["Quiz me after each answer"])(three), false, `banned: ${q}`);
+    for (const q of ["Explain DNS, but don't quiz me", "Explain DNS. Do not quiz me.", "Never test me on this", "Stop quizzing me", "Explain DNS, but don’t quiz me", "Explain DNS, don’t test me", "I don’t want a quiz", "Explain DNS, donʼt quiz me"]) assert.equal(quizGate(q, ["Quiz me after each answer"])(three), false, `banned: ${q}`);
     for (const prefs of [["Quiz me after each answer", "No quizzes please"], ["No quizzes please", "Quiz me after each answer"]]) assert.equal(quizGate("Explain DNS", prefs)(three), false, `a no-quiz preference wins in any position: ${prefs}`);
     assert.equal(quizGate("Quiz me on DNS", ["Quiz me after each answer", "No quizzes please"])(two), true, "the question still overrides conflicting preferences");
     const reordered = '{"options":["a","b","c"],"q":"Which?","answer":0}';
@@ -135,6 +148,11 @@ test('answer checks', async () => {
     for (const q of ["Compare Redis and Memcached for a beginner", "Write Python for binary search", "Why does my build fail with this error?", "What is the default Redis port?"])
       assert.equal(quizGate(q, ["I'm a beginner"])(three), false, `a learner's direct question gets no unasked quiz: ${q}`);
     assert.equal(quizGate("Explain Redis", ["I'm a beginner"])(three), true, "a learner's open explanation keeps a real check");
+    assert.equal(quizGate("Explain Redis", ["I’m a beginner"])(three), true, "a typographic apostrophe reads the same");
+    for (const q of ["What does ‘don’t quiz me’ mean?", "What does 'don't quiz me' mean?"]) {
+      assert.equal(quizGate(q)(two), false, `a quoted phrase asks for nothing: ${q}`);
+      assert.equal(quizGate(q, ["Quiz me after each answer"])(two), true, `a quoted phrase bans nothing: ${q}`);
+    }
 
     // the conversation-turn contract (AC.01 R6): bounded, validated, old clients, untrusted earlier answers
     const userMsg = async (body: Record<string, unknown>) => { sent.length = 0; globalThis.fetch = model('{"p":"ok"}'); await ask({ question: "And then?", ...body }); return sent[0].messages[1].content; };
