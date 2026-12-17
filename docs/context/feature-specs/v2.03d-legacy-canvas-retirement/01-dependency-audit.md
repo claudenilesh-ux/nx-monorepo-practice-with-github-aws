@@ -1,6 +1,6 @@
 # V2.03D.01 — Legacy canvas dependency audit
 
-- Status: **DRAFT** (revised 2026-12-17) — evidence document, no code change
+- Status: **APPROVED** with the V2.03D specification (developer, 2026-12-17; revision 4) — evidence document, no code change
 - Audited revision: `dev` **`d02cabd`** (PR #72 mobile and PR #73 merged). First pass at `e1cfa92` with mobile read from PR #72 head `c8df6ca`; repeated in full at `d02cabd` (§0)
 - Method: `git grep` import graph over `apps/` and `libs/` (specs included, `*.tsbuildinfo` excluded), root `package.json` dependency usage, and the prior P5 inventory (`v2.03c-unified-canvas/u6-p4-p5-execution-plan.md` §4.2, §6.4) re-checked line by line. Data state from the U6 execution record (`u6-cutover.runbook.md` §9, 2026-12-09). **No database or environment was queried for this draft**; R0 does that.
 
@@ -137,9 +137,9 @@ Sources: `compose.yaml`, `tools/dev-archloom.cjs` (`--cloud` default, `--local`)
 |---|---|---|
 | Active environments (serve users or the developer's daily work) | E1, E8; E12 once G-EXT lists any | R0.1 inventory; R3 activation per environment after R3.8; R0.3 dump before a runtime-touching unit |
 | Isolated test data | E2 | counts only; never an activation target |
-| Isolated rehearsal and acceptance data | E3; E4–E7 until inspected (R0.1c) | read-only inspection or isolated copy; never migrated, activated or modified; DISPOSABLE only by explicit developer confirmation |
+| Isolated rehearsal and acceptance data | E3; E4–E7 until inspected (R0.1c) | inspection only through an isolated copy (PostgreSQL never started on an original volume, R0.1c); never migrated, activated or modified; PROTECTED, not a blocker for its historical LEGACY records (E4–E7 count as user-serving until inspection shows otherwise); DISPOSABLE only by explicit developer confirmation |
 | Historical backups | E9 | read-only inputs; sha256 before/after; restored only into new disposable databases (R0.3a, R0.7); must stay recoverable, so format-1 readers, migration CLI and legacy GET routes stay |
 | Client devices | E10 | drafts assumed to exist; readers kept; survival proven with synthetic drafts (R0.8, R3.9) |
 | Not a data environment | E11 | none |
 
-**Rule (developer condition 2026-12-17, amended):** any UNKNOWN row (E4–E8, E12) or any environment where R0 finds LEGACY/FROZEN/MAINTENANCE projects, projects with legacy rows but no authority row, or counts that cannot be verified **blocks R4 and R5** (destructive steps). R0–R3 may proceed because they delete nothing and keep every server reader. An UNKNOWN row is cleared only by (a) a read-only R0 inventory of it (stopped stacks: read-only mount or isolated copy, R0.1c), or (b) the developer's explicit confirmation that it is disposable and will never be restored or served to users. E12 is cleared only by the developer's written confirmation gate G-EXT; the spec never assumes external deployments do not exist.
+**Rule (developer conditions 2026-12-17, final):** protected historical backups (E9), isolated rehearsal copies (E3) and isolated legacy fixtures (E2) are **not** blockers merely because they contain historical LEGACY records; restore compatibility for them is mandatory. Any UNKNOWN **user-serving** row (E4–E7 until inspected, E8, E12) or any user-serving environment where R0 finds LEGACY/FROZEN/MAINTENANCE projects, projects with legacy rows but no authority row, or counts that cannot be verified **blocks R4 and R5** (destructive steps). R0–R3 may proceed because they delete nothing and keep every server reader. An UNKNOWN row is cleared only by (a) a read-only R0 inventory of it (stopped stacks: isolated copy only, R0.1c), or (b) the developer's explicit confirmation that it is disposable and will never be restored or served to users. E12 is cleared only by the developer's written confirmation gate G-EXT; the spec never assumes external deployments do not exist.

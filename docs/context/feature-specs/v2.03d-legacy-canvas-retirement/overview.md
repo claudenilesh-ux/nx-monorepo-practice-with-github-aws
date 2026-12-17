@@ -7,7 +7,7 @@
 - Execution sequence: `01-dependency-audit.md` (evidence), `02-safe-retirement.spec.md` (units R0–R6, rollout and rollback)
 - Integration branch / base: `dev` at `d02cabd80830a41fdb5c5f2d59cf520e184ff869` (PR #72 mobile and PR #73 adaptive chat merged; independently verified by the developer). First draft was written at `e1cfa92`; the audit was repeated at `d02cabd` (`01-dependency-audit.md` §0)
 - Spec branch: `docs/v2.03d-legacy-canvas-retirement-spec` → PR to `dev` (documentation only). Implementation later: one `feature/v2.03d-rN-…` branch per unit
-- Status: **DRAFT** (revision 3, 2026-12-17). Architectural direction approved subject to the review amendments of 2026-12-17 (applied; list in `02-safe-retirement.spec.md` §"Review amendments"); the specification itself awaits final review. No implementation, deletion, redirect or dependency removal is authorized by this document.
+- Status: **APPROVED** (revision 4, 2026-12-17): specification approved by the developer after independent review; review amendments and final corrections applied (`02-safe-retirement.spec.md` §"Review amendments", §"Final corrections"). Execution units R0–R6 each still need their own approval; R4 and R5 separate explicit approval; R5 DEFERRED.
 - Risk class: **STRICT** (deletion, persistence compatibility, routes; `engineering-standards.md` §24)
 - Supersedes nothing. It is the execution spec for **V2.03C phase P5 and Final** (`v2.03c-unified-canvas/unified-canvas-retirement.spec.md`) and inherits its approval rules: each retirement item is approved separately; no table is dropped; a permanent redirect needs its own approval. It carries forward the P5 inventory from `u6-p4-p5-execution-plan.md` §4.2 and §6.4 and E11 from `u6-p4-consolidated-approval.md`, re-verified against `d02cabd`.
 
@@ -44,7 +44,7 @@ Make **Canvas V2** (the unified Magic Canvas engine: `canvas-core`, `canvas-reac
 | R0 | All-environment inventory (every environment in audit §9), backups, baseline tests | No | Approval of this spec |
 | R1 | Move shared helpers out of V1 files (CSS shell lines, `exactRecord`/`isUuid`, `version-history.css`, catalog duplicate) | No (moves only) | R0 complete for the environments it touches |
 | R2 | Replace V1 consumers: gallery fixture, `ui-v2/*` re-export shims → direct `@nx-learning/canvas-sync`, V2 fallback `ProjectCanvas` branch in `editor.tsx` | Shims only, after imports move | R1 |
-| R3 | One server-side rollout switch `ARCHLOOM_CANVAS_V2_ROLLOUT`, default OFF (D-A2, truth table): when ON, Canvas V2 routes open and `/editor[/<id>]` → **temporary 307**. Built with the switch OFF; activated per environment only after verified legacy project access there (R3.8) | No | R2; activation: R3.8 |
+| R3 | One server-side rollout switch `ARCHLOOM_CANVAS_V2_ROLLOUT`, default OFF (D-A2, truth table): when ON, Canvas V2 routes open and `/editor[/<id>]` → **temporary 307**. Built with the switch OFF; activated per environment only after verified legacy project access there (R3.8) and an isolated enabled-switch test (R3.10) | No | R2; activation: R3.8 |
 | R4 | React Flow removal: `project-canvas.*`, V1 branches of `editor.tsx`, `use-diagram.ts`, `diagram-api.ts` (client), flow mappers, RF CSS, RF specs (rewritten), `@xyflow/react` | **Yes (client code only)** | R3 accepted in the browser in every reachable environment, no UNKNOWN environment left, **separate explicit approval** |
 | R5 | Legacy *client* views that only serve LEGACY/FROZEN projects on the web (`TutorWorkspace` legacy board view, `SessionStore`) | **Yes (client code only)** | **DEFERRED** (developer 2026-12-17) until the mobile legacy message is resolved and user-facing access to restored legacy projects is verified; then R0 proof for every environment and **separate explicit approval** |
 | R6 | Final retirement acceptance; permanent (308) redirect only with its own approval | No | Developer acceptance |
@@ -59,4 +59,4 @@ Added to `progress-tracker.md` §2 in this documentation PR:
 
 ## Open decisions
 
-See `02-safe-retirement.spec.md` §"Decisions": D-A1, D-A2, D-A4, D-A5 approved; D-A3 resolved by derivation; D-A6 R5 deferred; D-A7 amended (read-only or isolated-copy inspection, disposable only by developer confirmation); D-A8 open. Gate G-EXT (external deployments) awaits the developer's written confirmation.
+See `02-safe-retirement.spec.md` §"Decisions": D-A1, D-A2, D-A4, D-A5 approved; D-A3 resolved by derivation; D-A6 R5 deferred; D-A7 final (isolated copies only, disposable only by developer confirmation); D-A8 open. Gate G-EXT (external deployments) awaits the developer's written confirmation.
