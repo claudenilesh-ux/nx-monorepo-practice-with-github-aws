@@ -21,8 +21,8 @@
 | A3 | Codex P2: export comparison not run | real `drawFilm` / `drawPage` / `paint` on the same deterministic stories, `dev` `84afd0b` worktree vs branch | `export-compare/`: 48/48 outputs pixel-identical and PNG bytes identical; a second `dev` run is identical to the first, so no metadata is nondeterministic | PASS |
 | B4 | legacy capture taken while loading, different viewport | both captures after load, 1440×900 at scale 1, same document, theme and account | `legacy-editor-compare.result.txt`: identical except 191 px inside the Clerk avatar image (max channel delta 14) | PASS |
 | B5 | Viewer and Outsider not checked | Viewer granted on the LI-1 fixture, checked, grant revoked; Outsider ungranted | `permissions.result.txt`, `web-viewer-clear-glass-light.png`, `web-outsider-clear-glass-light.png` | PASS |
-| B6 | iOS Reduce Motion not shown to change state and tokens | temporary on-screen probe of `useMotion()` (not committed: `regression/ios-motion-probe.patch`) | off: `ios-reduce-motion-off.png` (`reduceMotion:false`, durations 90…6000, travel 4/8/16/32). On: not captured, see Blockers | BLOCKED |
-| B7 | evidence not mapped to UI-19/20/21 | mapping below, gaps named | this file | DONE (gaps open) |
+| B6 | iOS Reduce Motion not shown to change state and tokens | temporary on-screen probe of `useMotion()` (not committed: `regression/ios-motion-probe.patch`) | off: `ios-reduce-motion-off.png` (`reduceMotion:false`, durations 90…6000, travel 4/8/16/32). On (round 2): `ios-reduce-motion-on.png` (`reduceMotion:true`, instant 90, every other duration 120, travel 0/0/0/0). The setting was switched while the simulator was shut down (its accessibility preferences file), then the app was cold-started; a live toggle with the app open is not shown, see Blockers | PASS (on/off states); live toggle BLOCKED |
+| B7 | evidence not mapped to UI-19/20/21 | round 2: Clear Glass captures of the UI-19 and UI-20 states in `states/`, UI-21 Projects and Settings in both themes; mapping below names what is still missing | this file, `states/` | DONE (gaps named) |
 | B8 | test counts attributed to the wrong projects | per-project counts from this run below | this file | DONE |
 | C | `shared-ui` outside 02 §8.3 | scoped deviation in 02 §8.3.1 | `regression/angular-shared-ui.result.txt` (Angular on `dev` and branch identical), B4, F5 | PASS |
 
@@ -53,25 +53,34 @@
 | V5 | Web reduced motion | `prefers-reduced-motion: reduce` emulated | durations 120 ms, travel 0, stagger 0, sidebar 0 | PASS |
 | V6 | Web reduced transparency and no-blur fallback, both themes | A1 | `glass-fallback-check.result.txt` | PASS |
 | V7 | iOS reduce transparency | simulator accessibility setting on, app reloaded | `ios-glass-sheet-reduce-transparency.png` vs `ios-glass-sheet-clear-glass-light.png` | PASS |
-| V8 | iOS reduce motion changes shared state, durations and travel (06 L3) | on-screen probe of `useMotion()` | off state only (`ios-reduce-motion-off.png`); on state and live toggle not captured | BLOCKED |
+| V8 | iOS reduce motion changes shared state, durations and travel (06 L3) | on-screen probe of `useMotion()` | off `ios-reduce-motion-off.png`, on `ios-reduce-motion-on.png` (`reduceMotion:true`, durations ≤ 120, travel 0) | PASS (live toggle BLOCKED) |
 
 Choreography under Reduce Motion is LI-2 (no animation is migrated in LI-1).
 
 ## UI-19, UI-20, UI-21 and legacy mapping (02 §8.4)
 
-| Contract | State | Before | After (Clear Glass) | Status |
+Before = classic look on `dev` (runtime captures in `creator-first/c3-evidence/` or this folder). After = Clear Glass on this branch, LI-1 fixture, Owner, 1440×900 unless stated. Web states are driven by `regression/states-driver.js` (`window.li1(state)`, the page's own controls). UI-19 runs on the deterministic edit planner with Rehearse on: no provider call. iOS captures still show the temporary motion probe line at the bottom (debug only, not committed; Metro did not pick up its revert before the simulator stalled).
+
+| Contract | State | Before (classic) | After (Clear Glass) | Status |
 |---|---|---|---|---|
-| UI-20 Studio focus layout | default, light | `web-studio-classic-light.png` | `web-studio-clear-glass-light.png` | captured |
-| UI-20 | default, dark | — | `web-studio-clear-glass-dark.png` | before missing |
-| UI-20 | storyboard, chat and projects panels; tablet and mobile widths | `dev` captures `creator-first/c3-evidence/ui20-02…06` | — | after missing |
-| UI-20 | Viewer read-only | — | `web-viewer-clear-glass-light.png` | after only |
-| UI-20 | no access (Outsider) | — | `web-outsider-clear-glass-light.png` | after only |
-| UI-12 chat + canvas (V2 workspace) | light and dark | `web-chat-canvas-classic-{light,dark}.png` | `web-chat-canvas-clear-glass-{light,dark}.png` | captured |
-| UI-19 AI scene editing | proposal, preview with losses, applied | — | — | missing: needs an edit plan, which needs a tutor provider call (zero paid calls in this unit) or a recorded fixture |
-| UI-21 V01 mobile | projects, light and dark | classic rollback captures | `ios-projects-clear-glass-{light,dark}.png` | captured |
+| UI-20 Studio | default, light | `web-studio-classic-light.png`, `ui20-01-desktop-default.png` | `states/clear-glass-ui20-default-light.png`, `web-studio-clear-glass-light.png` | captured |
+| UI-20 | default, dark | `ui20-10-dark-story-picker.png` (dark, picker open) | `states/clear-glass-ui20-default-dark.png` | captured |
+| UI-20 | storyboard panel, light / dark | `ui20-02-desktop-storyboard.png` | `states/clear-glass-ui20-storyboard-{light,dark}.png` | captured |
+| UI-20 | projects panel | `ui20-04-desktop-projects.png` | `states/clear-glass-ui20-projects-light.png` | captured |
+| UI-20 | chat panel | `ui20-03-desktop-chat.png` | `states/clear-glass-ui20-chat-light.png` | captured (dark not captured) |
+| UI-20 | mobile width 390 | `ui20-05-mobile-default.png` | `states/clear-glass-ui20-mobile-390-dark.png` | captured (light not captured) |
+| UI-20 | tablet width 820 | `ui20-07-tablet-default.png` | `states/clear-glass-ui20-tablet-820-dark.png` | captured (light not captured) |
+| UI-20 | Viewer read-only / Outsider no access | — | `web-viewer-clear-glass-light.png`, `web-outsider-clear-glass-light.png` | after only |
+| UI-12 chat + canvas | light and dark | `web-chat-canvas-classic-{light,dark}.png` | `web-chat-canvas-clear-glass-{light,dark}.png` | captured |
+| UI-19 AI scene edit | preview (before / after, Apply / Cancel) | `ui20-09…17` (edit states on `dev`) | `states/clear-glass-ui19-preview-light.png` ("make the heading red") | captured |
+| UI-19 | preview with a note | `ui20-11-contrast-suggests-colours.png` | `states/clear-glass-ui19-preview-note-light.png` ("make the background light yellow") | captured |
+| UI-19 | refused edit | — | `states/clear-glass-ui19-refused-light.png` ("That edit is not supported…") | after only |
+| UI-19 | applied and saved | `ui20-15-moved-in-preview.png` | — | missing: Apply writes to the fixture; not run in this round |
+| UI-21 V01 mobile | projects, light and dark | `ios-projects-classic-{light,dark}-rollback.png` | `ios-projects-clear-glass-{light,dark}.png`, `states/clear-glass-ui21-ios-projects-{light,dark}.png` | captured |
+| UI-21 V01 | settings, light and dark | UI-21 mocks | `states/clear-glass-ui21-ios-settings-{light,dark}.png` | after only |
 | UI-21 V01 | glass sheet, reduce transparency | — | `ios-glass-sheet-*.png` | after only |
-| UI-21 V01 | sign-in, intro, story board, chat, sidebar, settings | UI-21 mocks (runtime captures on `dev`) | — | after missing |
-| UI-21 V02 mobile Studio | storyboard, preview, applied | UI-21 V02 mocks | — | after missing |
+| UI-21 V01 | sign-in, intro, story board, chat, sidebar | UI-21 mocks | — | BLOCKED: board stuck on "Loading canvas…" and the simulator stopped answering under host load (see Blockers) |
+| UI-21 V02 mobile Studio | storyboard, preview, applied | UI-21 V02 mocks | — | BLOCKED (same) |
 | Legacy editor | loaded project | `legacy-editor-before.png` | `legacy-editor-after.png` | captured, identical |
 
 ## Tests (this revision)
@@ -93,8 +102,9 @@ The PR #78 description attributed counts to the wrong projects ("design-tokens (
 
 ## Blockers
 
-- **V8 / B6 iOS Reduce Motion on state.** The off state was read on the simulator through the shared store. Turning the setting on failed on this host: the iOS 26.5 simulator's Settings app hung (Preferences at 150 % CPU, host load average above 200) and `simctl spawn defaults write` hung, before and after a simulator reboot. To verify by hand: `git apply docs/context/feature-specs/v3.01-living-interface/li1-evidence/regression/ios-motion-probe.patch`, run the app, toggle Settings › Accessibility › Motion › Reduce Motion; the yellow line must switch to `reduceMotion:true`, every duration ≤ 120 (`instant` 90 stays 90) and every `move` 0, without restarting the app; revert the patch.
-- **Mapping gaps** listed above (UI-19 all states; UI-20 panels and widths after; UI-21 screens other than projects and the glass sheet).
+- **iOS Reduce Motion live toggle.** On and off states are verified (V8), each after a cold start. Toggling with the app open was not possible: the iOS 26.5 simulator's Settings app froze on every attempt (host load average 80–200 from another session's simulator). To verify by hand: `git apply docs/context/feature-specs/v3.01-living-interface/li1-evidence/regression/ios-motion-probe.patch`, run the app, toggle Settings › Accessibility › Motion › Reduce Motion with the app open; the yellow line must switch between the two recorded states without a restart; revert the patch.
+- **UI-21 iOS screens beyond Projects and Settings** (sign-in, intro, story board, chat, sidebar, V02 Studio): the simulator stalled on "Loading canvas…" and then stopped answering screenshots under the same host load. Needs a re-run on a quieter host or the developer's manual pass.
+- **Remaining web gaps:** UI-19 applied/saved (writes to the fixture), UI-20 chat dark and narrow widths in light.
 
 ## Not in LI-1
 
