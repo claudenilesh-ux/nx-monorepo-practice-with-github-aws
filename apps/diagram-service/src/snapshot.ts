@@ -7,7 +7,7 @@ export const MAX_COORDINATE = 1_000_000;
 /** The column is a 32-bit integer and the save itself adds one. */
 const MAX_EXPECTED_REVISION = 2_147_483_646;
 
-/** The IDs of apps/next-app/src/app/editor/component-catalog.ts, which stays the authority; snapshot.spec.ts fails on any difference. */
+/** The authority on valid component IDs; the client catalog (libs/canvas-core/src/lib/catalog.ts COMPONENTS) must match (snapshot.spec.ts). */
 export const COMPONENT_IDS: ReadonlySet<string> = new Set([
   'aws-ec2', 'aws-lambda', 'aws-ecs', 'postgresql', 'mongodb', 'aws-dynamodb',
   'aws-api-gateway', 'load-balancer', 'aws-cloudfront', 'aws-s3', 'frontend', 'backend',

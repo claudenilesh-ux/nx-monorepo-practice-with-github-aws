@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type ReactNode } from 'react';
 import { ReactFlow, Background, BackgroundVariant, Handle, NodeChangeset, Position, useNodesState, useEdgesState, type Connection, type Edge, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import '../ui-v2/canvas-shell.css';
 import './project-canvas.css';
 import { componentCatalog } from './component-catalog';
 import { nodeAriaLabel, toFlow, toFlowEdge, type FlowNode, type Snapshot } from './diagram-mapper';

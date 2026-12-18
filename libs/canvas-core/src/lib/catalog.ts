@@ -3,22 +3,23 @@
 // Only types come from ./elements, so the two modules do not load each other.
 import type { El, Pt, Style, Surface } from "./elements";
 
-export type Component = { id: string; label: string; category: string; icon: string };
-// Same ids, labels and icons as apps/next-app/src/app/editor/component-catalog.ts (a next-app spec fails on any
-// difference). The Diagram Service's COMPONENT_IDS stays the authority on what may be saved.
+export type Component = { id: string; label: string; category: string; icon: string; aliases: readonly string[] };
+// The one client-side catalog (V2.03D R1.4, D1): ids, labels, categories, icons, order and the library search aliases.
+// icon is a uic-icon name (canvas-catalog.spec.ts checks). The Diagram Service's COMPONENT_IDS stays the authority on
+// what may be saved (its snapshot.spec.ts and canvas-catalog.spec.ts fail on any difference).
 export const COMPONENTS: readonly Component[] = [
-  { id: "aws-ec2", label: "EC2", category: "Compute", icon: "server" },
-  { id: "aws-lambda", label: "Lambda", category: "Compute", icon: "zap" },
-  { id: "aws-ecs", label: "ECS", category: "Compute", icon: "container" },
-  { id: "postgresql", label: "PostgreSQL", category: "Database", icon: "database" },
-  { id: "mongodb", label: "MongoDB", category: "Database", icon: "database" },
-  { id: "aws-dynamodb", label: "DynamoDB", category: "Database", icon: "table" },
-  { id: "aws-api-gateway", label: "API Gateway", category: "Networking", icon: "network" },
-  { id: "load-balancer", label: "Load Balancer", category: "Networking", icon: "git-branch" },
-  { id: "aws-cloudfront", label: "CloudFront", category: "Networking", icon: "globe" },
-  { id: "aws-s3", label: "S3", category: "Storage", icon: "archive" },
-  { id: "frontend", label: "Frontend", category: "Applications", icon: "monitor" },
-  { id: "backend", label: "Backend", category: "Applications", icon: "server" },
+  { id: "aws-ec2", label: "EC2", category: "Compute", icon: "server", aliases: ["amazon", "aws", "compute", "virtual machine"] },
+  { id: "aws-lambda", label: "Lambda", category: "Compute", icon: "zap", aliases: ["aws", "serverless", "function", "compute"] },
+  { id: "aws-ecs", label: "ECS", category: "Compute", icon: "container", aliases: ["amazon", "aws", "elastic container service", "compute"] },
+  { id: "postgresql", label: "PostgreSQL", category: "Database", icon: "database", aliases: ["sql", "relational", "postgres"] },
+  { id: "mongodb", label: "MongoDB", category: "Database", icon: "database", aliases: ["nosql", "document"] },
+  { id: "aws-dynamodb", label: "DynamoDB", category: "Database", icon: "table", aliases: ["amazon", "aws", "nosql", "database"] },
+  { id: "aws-api-gateway", label: "API Gateway", category: "Networking", icon: "network", aliases: ["amazon", "aws", "networking", "api"] },
+  { id: "load-balancer", label: "Load Balancer", category: "Networking", icon: "git-branch", aliases: ["networking", "traffic", "elb"] },
+  { id: "aws-cloudfront", label: "CloudFront", category: "Networking", icon: "globe", aliases: ["amazon", "aws", "cdn", "networking"] },
+  { id: "aws-s3", label: "S3", category: "Storage", icon: "archive", aliases: ["amazon", "aws", "object", "bucket", "storage"] },
+  { id: "frontend", label: "Frontend", category: "Applications", icon: "monitor", aliases: ["client", "web", "browser", "ui", "application"] },
+  { id: "backend", label: "Backend", category: "Applications", icon: "server", aliases: ["server", "api", "application"] },
 ];
 export const componentOf = (id?: string) => COMPONENTS.find((c) => c.id === id);
 

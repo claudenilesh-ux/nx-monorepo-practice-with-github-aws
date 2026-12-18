@@ -2,15 +2,13 @@
 import type { DetailedHTMLProps, HTMLAttributes } from 'react';
 import { MAX_VERSIONS, type VersionMetadata } from './diagram-api';
 import type { HistoryOutcome, useDiagram } from './use-diagram';
-import './version-history.css';
+import '../ui-v2/version-history.css';
 
 /* Feature 13.06, approved V1 exception: reuses the Copilot panel footprint (UI-04 V03, UI-07 V03) and existing UIC controls. */
 type ElementProps = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement>;
 const Button = 'uic-button' as React.ElementType<ElementProps & { variant?: string; disabled?: boolean }>;
 const Icon = 'uic-icon' as React.ElementType<ElementProps & { name?: string; size?: string }>;
 type Diagram = ReturnType<typeof useDiagram>;
-
-export const historyIcon = <svg className="history-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>;
 
 /** Failures stay until dismissed; successes are transient feedback in the navbar. */
 export const outcomeText: Record<HistoryOutcome, string> = {

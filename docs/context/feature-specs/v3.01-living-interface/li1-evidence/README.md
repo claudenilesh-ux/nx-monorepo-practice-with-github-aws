@@ -54,7 +54,7 @@
 | F8 | Viewer and Outsider unchanged | B5 | `permissions.result.txt` | PASS |
 | F9 | Angular and classic hosts of `shared-ui` unchanged | C | `regression/angular-shared-ui.result.txt` | PASS |
 | F10 | Zero paid AI calls | stacks run with `TUTOR_PROVIDER_CALLS=off`, `AI_PROVIDER_CALL_LIMIT=0`; no chat or story sent | — | PASS |
-| F11 | Isolated test data | Owner, Viewer and Outsider Clerk development test accounts; fixture `LI-1 synthetic 51wo4d` (created for LI-1); one VIEWER grant, revoked after the check; mock email | `permissions.result.txt` | PASS |
+| F11 | Isolated test data | Rounds 1–3: Owner, Viewer and Outsider Clerk development test accounts; fixture `LI-1 synthetic 51wo4d` (created for LI-1); one VIEWER grant, revoked after the check; mock email (PASS for those rounds). Coordinated pass of 18 Dec 2026: writes were meant for the fixture only, but 5 saves reached another Owner project, "History tes" (incident C7). Fixture residuals: two `edited: ["stroke"]` markers and 22 history saves (revisions 14–35) | `permissions.result.txt`, `fixture-writes.result.txt` | **FAIL** (coordinated pass: isolation breached; History tes not restored, pending the developer) |
 
 ## Visual and accessibility DoD
 
@@ -93,7 +93,7 @@ Choreography under Reduce Motion is LI-2 (no animation is migrated in LI-1).
 | C4 | Stale + Revalidate, `VALUES_CHANGED`, MAINTENANCE, `OUT_OF_SCOPE` copy | reasons in `state-matrix.md` | BLOCKED: no normal app path; not faked |
 | C5 | Fixture restored after each scenario with the editor's own Undo and inspector | final revision 35: content equal to revision 13 apart from two `edited: ["stroke"]` markers on "page" and "Name, connect,"; 22 saves (revisions 14–35) stay in the history | DONE with residual history |
 | C6 | Viewer grant removed (Share › Remove › Confirm) | Viewer canvas GET 404, page "You don't have access to this workspace." | DONE |
-| C7 | **Incident: writes outside the fixture.** During the conflict test, "Load latest" moved the tab to another Owner project, "History tes" (`21b7815b…`). One selection click and an attempted undo there made 5 saves (revisions 12–16, 13:44:23–13:45:35Z) that changed one element, "Client" (font, x, width, height). Writes stopped at once; no later write reached that project (max revision still 16). Reported to the developer; not restored, pending their decision. Possible product bug: "Load latest" should reload the same project | `fixture-writes.result.txt` | OPEN (developer decision) |
+| C7 | **Incident: writes outside the fixture (F11 FAIL).** During the conflict test, "Load latest" moved the tab to another Owner project, "History tes" (`21b7815b…`). One selection click and an attempted undo there made 5 saves (revisions 12–16, 13:44:23–13:45:35Z) that changed one element, "Client" (font, x, width, height). Writes stopped at once; no later write reached that project (max revision still 16). Reported to the developer; not restored, pending their decision. Possible product bug: "Load latest" should reload the same project | `fixture-writes.result.txt` | OPEN (developer decision) |
 | C8 | UI-21, live Reduce Motion, Dynamic Type AX, iOS Projects error contrast, spec 05 measurements | host load average 10–30 throughout (another session's VM and Chrome), never quiet | BLOCKED (environment) |
 
 ## UI-19, UI-20, UI-21 and legacy mapping (02 §8.4)
