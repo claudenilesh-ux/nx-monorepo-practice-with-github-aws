@@ -6,8 +6,7 @@ import {
   type Board, type CanvasDocument2, type EditRequest,
 } from '@nx-learning/canvas-core';
 import type { BoardApi } from '@nx-learning/canvas-web';
-import { BoardApiError, type DocumentSave } from '../src/app/ui-v2/board-api';
-import type { LoadedCanvas } from '../src/app/ui-v2/canvas-api';
+import { BoardApiError, type DocumentSave, type LoadedCanvas } from '@nx-learning/canvas-sync';
 import { CanvasStore } from '../src/app/ui-v2/canvas-sync';
 import CreatorStudio from '../src/app/ui-v2/creator-studio';
 import { changeCount, holdNotes, EDIT_TEXT, type PlanEdit } from '../src/app/ui-v2/studio-edit';
