@@ -1,5 +1,6 @@
 #!/bin/zsh
-# A/B for DV-1: check-ops.spec.ts with dev's catalog.ts (A) vs R1's (B), interleaved under the same load.
+# A/B for DV-1: check-ops.spec.ts with dev's catalog.ts (A) vs R1's (B). Each round runs A then B;
+# load averages are sampled once, before each pair, so equal load within a pair is not shown.
 # catalog.ts is the only canvas-core file R1 changes. The file is restored from HEAD on exit.
 set -u
 W=$(git rev-parse --show-toplevel); F=libs/canvas-core/src/lib/catalog.ts
