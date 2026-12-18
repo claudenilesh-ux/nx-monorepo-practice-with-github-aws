@@ -32,8 +32,8 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
         <View style={s.looks} accessibilityRole="radiogroup">
           {([["system", "Automatic", "phone"], ["light", "Light", "sun"], ["dark", "Dark", "moon"]] as const).map(([v, name, icon]) => (
             <Tap key={v} label={`${name} appearance`} selected={look === v} style={[s.look, look === v && s.lookOn]} onPress={() => onLook(v)}>
-              <Icon name={icon} size={20} color={look === v ? "#fff" : C.text} />
-              <Text maxFontSizeMultiplier={1.2} style={[s.lookText, look === v && { color: "#fff" }]}>{name}</Text>
+              <Icon name={icon} size={20} color={look === v ? C.onInverse : C.text} />
+              <Text maxFontSizeMultiplier={1.2} style={[s.lookText, look === v && { color: C.onInverse }]}>{name}</Text>
             </Tap>
           ))}
         </View>
@@ -44,8 +44,8 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
         <View style={s.looks} accessibilityRole="radiogroup">
           {([["dots", "Dots"], ["grid", "Grid"], ["lines", "Lines"], ["plain", "Plain"]] as const).map(([v, name]) => (
             <Tap key={v} label={`${name} board`} selected={paper === v} style={[s.look, paper === v && s.lookOn]} onPress={() => onPaper(v)}>
-              <Icon name={v} size={22} color={paper === v ? "#fff" : C.text} width={v === "dots" ? 2.6 : 1.4} />
-              <Text maxFontSizeMultiplier={1.2} style={[s.lookText, paper === v && { color: "#fff" }]}>{name}</Text>
+              <Icon name={v} size={22} color={paper === v ? C.onInverse : C.text} width={v === "dots" ? 2.6 : 1.4} />
+              <Text maxFontSizeMultiplier={1.2} style={[s.lookText, paper === v && { color: C.onInverse }]}>{name}</Text>
             </Tap>
           ))}
         </View>
@@ -56,9 +56,9 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
         <View style={s.looks} accessibilityRole="radiogroup">
           {([["square", "Square", "1:1"], ["portrait", "Portrait", "9:16"], ["landscape", "Landscape", "16:9"]] as const).map(([v, name, ratio]) => (
             <Tap key={v} label={`${name} page, ${ratio}`} selected={session.shape === v} style={[s.look, { height: 84 }, session.shape === v && s.lookOn]} onPress={() => { session.setShape(v); void AsyncStorage.setItem("tutor.shape", v); }}>
-              <Icon name={v} size={22} color={session.shape === v ? "#fff" : C.text} width={1.6} />
-              <Text maxFontSizeMultiplier={1.2} style={[s.lookText, session.shape === v && { color: "#fff" }]}>{name}</Text>
-              <Text maxFontSizeMultiplier={1.2} style={[s.ratio, session.shape === v && { color: "#fff" }]}>{ratio}</Text>
+              <Icon name={v} size={22} color={session.shape === v ? C.onInverse : C.text} width={1.6} />
+              <Text maxFontSizeMultiplier={1.2} style={[s.lookText, session.shape === v && { color: C.onInverse }]}>{name}</Text>
+              <Text maxFontSizeMultiplier={1.2} style={[s.ratio, session.shape === v && { color: C.onInverse }]}>{ratio}</Text>
             </Tap>
           ))}
         </View>
@@ -117,7 +117,7 @@ function Row({ icon, label, hint, detail, value, onToggle, onPress, chevron, ope
   );
 }
 const Chip = ({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) => (
-  <Tap label={label} selected={on} onPress={onPress} style={[s.chip, on && s.chipOn]}><Text maxFontSizeMultiplier={1.2} style={[s.chipText, on && { color: "#fff" }]}>{label}</Text></Tap>
+  <Tap label={label} selected={on} onPress={onPress} style={[s.chip, on && s.chipOn]}><Text maxFontSizeMultiplier={1.2} style={[s.chipText, on && { color: C.onInverse }]}>{label}</Text></Tap>
 );
 
 const s = themed(() => StyleSheet.create({
@@ -145,7 +145,7 @@ const s = themed(() => StyleSheet.create({
   footer: { color: C.control, fontSize: 12, textAlign: "center", marginTop: 24 },
   btn: { minHeight: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: C.base },
   primary: { backgroundColor: C.inverse },
-  primaryText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  primaryText: { color: C.onInverse, fontSize: 15, fontWeight: "700" },
   chip: { minWidth: 0, minHeight: 36, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.base },
   chipOn: { backgroundColor: C.inverse },
   chipText: { color: C.text, fontSize: 13, fontWeight: "600" },

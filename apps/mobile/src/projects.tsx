@@ -51,7 +51,7 @@ export default function Projects({ api, top, onOpen, onSettings, onUnauthorized 
       <View style={s.head}>
         <Text style={s.title} accessibilityRole="header">Projects</Text>
         <Tap label="Settings" style={s.round} onPress={onSettings}><Icon name="gear" size={22} color={C.text} /></Tap>
-        <Tap label="New project" style={[s.round, s.add]} onPress={() => setNaming({ mode: "create" })}><Icon name="plus" size={22} color="#fff" width={2.2} /></Tap>
+        <Tap label="New project" style={[s.round, s.add]} onPress={() => setNaming({ mode: "create" })}><Icon name="plus" size={22} color={C.onAction} width={2.2} /></Tap>
       </View>
       {error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
       <SectionList sections={items ? sections : []} keyExtractor={(p) => p.id} stickySectionHeadersEnabled={false} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
@@ -99,7 +99,7 @@ function NameSheet({ naming, projects, onSave, onClose }: { naming: Naming; proj
           <View style={s.actions}>
             <Tap label="Cancel" style={s.btn} onPress={onClose}><Text style={s.btnText}>Cancel</Text></Tap>
             <Tap label={naming.mode === "create" ? "Create" : "Save"} disabled={busy || !!check.error} style={[s.btn, s.primary, (busy || !!check.error) && { opacity: 0.5 }]} onPress={() => void save()}>
-              {busy ? <ActivityIndicator color="#fff" /> : <Text style={[s.btnText, { color: "#fff" }]}>{naming.mode === "create" ? "Create" : "Save"}</Text>}
+              {busy ? <ActivityIndicator color={C.onAction} /> : <Text style={[s.btnText, { color: C.onAction }]}>{naming.mode === "create" ? "Create" : "Save"}</Text>}
             </Tap>
           </View>
         </View>
@@ -133,7 +133,7 @@ function ShareSheet({ api, project, onClose, onUnauthorized, onAccessLost }: { a
     <View style={s.seg} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {(["VIEWER", "EDITOR"] as const).map((r) => (
         <Tap key={r} label={`${label}: ${r === "VIEWER" ? "Viewer" : "Editor"}`} selected={value === r} disabled={busy} style={[s.segItem, value === r && s.segOn]} onPress={() => onPick(r)}>
-          <Text style={[s.segText, value === r && { color: "#fff" }]}>{r === "VIEWER" ? "Viewer" : "Editor"}</Text>
+          <Text style={[s.segText, value === r && { color: C.onInverse }]}>{r === "VIEWER" ? "Viewer" : "Editor"}</Text>
         </Tap>
       ))}
     </View>
@@ -151,7 +151,7 @@ function ShareSheet({ api, project, onClose, onUnauthorized, onAccessLost }: { a
           <View style={s.actions}>
             {roles(role, setRole, "Role")}
             <Tap label="Grant access" disabled={busy || !email.trim()} style={[s.btn, s.primary, (busy || !email.trim()) && { opacity: 0.5 }]} onPress={() => void run(() => api.grant(project.id, email.trim(), role))}>
-              <Text style={[s.btnText, { color: "#fff" }]}>Grant access</Text>
+              <Text style={[s.btnText, { color: C.onAction }]}>Grant access</Text>
             </Tap>
           </View>
           {!!error && <Text style={s.fieldError} accessibilityRole="alert">{error}</Text>}
@@ -179,7 +179,7 @@ const s = themed(() => StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 },
   title: { flex: 1, fontSize: 32, fontWeight: "700", color: C.text },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border, alignItems: "center", justifyContent: "center" },
-  add: { backgroundColor: C.accent, borderColor: C.accent },
+  add: { backgroundColor: C.action, borderColor: C.action },
   row: { flexDirection: "row", alignItems: "center", backgroundColor: C.surface, borderRadius: 18, paddingVertical: 12, paddingLeft: 12, paddingRight: 4, marginBottom: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
   more: { padding: 10 },
   open: { flex: 1, flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: 12 },
@@ -196,7 +196,7 @@ const s = themed(() => StyleSheet.create({
   fieldError: { color: C.error, fontSize: 13 },
   actions: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 10 },
   btn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: C.hover, minWidth: 64, alignItems: "center" },
-  primary: { backgroundColor: C.accent },
+  primary: { backgroundColor: C.action },
   btnText: { color: C.text, fontSize: 15, fontWeight: "600" },
   sheet: { flex: 1, backgroundColor: C.base, padding: 16 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 8, marginBottom: 8 },

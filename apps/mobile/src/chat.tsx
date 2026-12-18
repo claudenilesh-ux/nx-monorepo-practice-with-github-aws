@@ -146,7 +146,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
         scrollEventThrottle={100} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; atEnd.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 120; }} keyboardShouldPersistTaps="handled">
         {!messages.length && (
           <View style={s.welcome}>
-            <View style={s.badge}><Icon name="draw" size={30} color={C.accent} width={2} /></View>
+            <View style={s.badge}><Icon name="draw" size={30} color={C.indicator} width={2} /></View>
             <Text style={s.hello}>What should I draw for you?</Text>
             <Text style={s.helloSub}>Ask anything. Your chat is private. When an answer is ready, choose Create visual story to turn it into a story on the canvas.</Text>
             <View style={s.ideas}>
@@ -180,7 +180,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
             {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && <Working done={!!m.text || !!m.parts?.length} />}
             {!disabled && m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && ( // an answer: make a story of it, explicitly
               <Tap label="Create visual story" style={[s.drawBtn, SHADOW, { marginTop: 6 }]} onPress={() => setStory({ brief: asked(i).slice(0, 500), source: answerSource(m) })} disabled={busy}>
-                <Icon name="sparkle" size={20} color="#fff" width={1.8} /><Text style={s.drawText}>Create visual story</Text>
+                <Icon name="sparkle" size={20} color={C.onAccent} width={1.8} /><Text style={s.drawText}>Create visual story</Text>
               </Tap>
             )}
             {m.file && (
@@ -196,7 +196,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
                 {/* the reply's own actions, quiet outline icons like the Claude app's */}
                 {session.held(m.lesson) && ( // the lesson is ready but waits for the learner: one clear way to see it
                   <Tap label="Draw it on the board" style={[s.drawBtn, SHADOW]} onPress={() => session.draw(m.lesson)} disabled={busy}>
-                    <Icon name="draw" size={20} color="#fff" width={1.8} /><Text style={s.drawText}>Draw it on the board</Text>
+                    <Icon name="draw" size={20} color={C.onAccent} width={1.8} /><Text style={s.drawText}>Draw it on the board</Text>
                   </Tap>
                 )}
                 <View style={s.acts}>
@@ -223,9 +223,9 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
       <Fade at="bottom" height={bottom + 26} />
       <Fade at="top" height={top + 22} />
       <View style={[s.top, { top }]} pointerEvents="box-none">
-        <Glass style={s.topBtn} radius={27}><Tap label="Open the sidebar" style={s.topTap} onPress={onMenu}><Icon name="menu" size={24} color={C.text} /></Tap></Glass>
+        <Glass small style={s.topBtn} radius={27}><Tap label="Open the sidebar" style={s.topTap} onPress={onMenu}><Icon name="menu" size={24} color={C.text} /></Tap></Glass>
         <View style={{ flex: 1 }} />
-        <Glass style={s.topBtn} radius={27}><Tap label="New board" style={s.topTap} onPress={() => confirmNewBoard(session)}><Icon name="compose" size={24} color={C.text} /></Tap></Glass>
+        <Glass small style={s.topBtn} radius={27}><Tap label="New board" style={s.topTap} onPress={() => confirmNewBoard(session)}><Icon name="compose" size={24} color={C.text} /></Tap></Glass>
       </View>
       {/* the composer floats over the messages (they scroll on under its glass) */}
       {disabled && !voice && <View style={[s.dock, { paddingBottom: bottom + 8 }]} onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
@@ -283,10 +283,10 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
               <Icon name={cancel && talk === "rec" ? "trash" : "mic"} size={22} color={talk === "rec" ? "#fff" : C.text} />
             </View>}
             {busy
-              ? <Tap label="Stop" style={[s.round, s.go]} onPress={() => { session.stop(); stopSpeaking(); }}><Icon name="stop" size={16} color="#fff" fill="#fff" /></Tap>
+              ? <Tap label="Stop" style={[s.round, s.go]} onPress={() => { session.stop(); stopSpeaking(); }}><Icon name="stop" size={16} color={C.onAccent} fill={C.onAccent} /></Tap>
               : text.trim() || att || !VOICE
-                ? <Tap label="Send" disabled={!text.trim() && !att} style={[s.round, s.go]} onPress={() => send()}><Icon name="send" size={20} color="#fff" width={2} /></Tap>
-                : <Tap label="Voice mode" style={[s.round, s.voiceBtn]} onPress={() => { setSaid(""); setVoice("ready"); }}><Icon name="voice" size={22} color="#fff" width={2} /></Tap>}
+                ? <Tap label="Send" disabled={!text.trim() && !att} style={[s.round, s.go]} onPress={() => send()}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
+                : <Tap label="Voice mode" style={[s.round, s.voiceBtn]} onPress={() => { setSaid(""); setVoice("ready"); }}><Icon name="voice" size={22} color={C.onInverse} width={2} /></Tap>}
           </View>
         </Glass>
       </View>}
@@ -366,12 +366,12 @@ const s = themed(() => StyleSheet.create({
   qActs: { flexDirection: "row", gap: 2, marginRight: -6 },
   qAct: { width: 40, height: 36, minHeight: 36, borderRadius: 18 },
   drawBtn: { flexDirection: "row", alignSelf: "flex-start", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: C.accent },
-  drawText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  drawText: { color: C.onAccent, fontSize: 16, fontWeight: "700" },
   act: { width: 48, height: 48 },
   working: { alignItems: "flex-start", justifyContent: "flex-start", gap: 4, paddingVertical: 4 },
   workingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   dots: { flexDirection: "row", gap: 3, width: 24 },
-  pulse: { width: 5, height: 5, borderRadius: 3, backgroundColor: C.accent },
+  pulse: { width: 5, height: 5, borderRadius: 3, backgroundColor: C.indicator },
   workingText: { flexShrink: 1, color: C.text, fontSize: 16, fontWeight: "500" },
   asks: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   ask: { paddingHorizontal: 14, minHeight: 40, borderRadius: 20, backgroundColor: C.learningSoft },
