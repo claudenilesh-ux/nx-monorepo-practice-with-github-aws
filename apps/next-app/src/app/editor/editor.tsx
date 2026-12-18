@@ -20,8 +20,7 @@ import { historyIcon } from '../ui-v2/canvas-history';
 import ShareDialog from './share-dialog';
 import WorkspaceShell, { ACCOUNT_APPEARANCE, announcePanel, useOtherPanel } from '../ui-v2/workspace-shell';
 import TutorWorkspace, { pruneBoards } from '../ui-v2/tutor-workspace';
-import { BoardApi } from '../ui-v2/board-api';
-import { CanvasApi } from '../ui-v2/canvas-api';
+import { BoardApi, CanvasApi } from '@nx-learning/canvas-sync';
 import CanvasWorkspace from '../ui-v2/canvas-workspace';
 import type { BoardState } from '../ui-v2/board-sync';
 import './access-state.css';
@@ -822,6 +821,9 @@ export default function Editor({
                   {notice.other && <Button variant="secondary" disabled={access.status !== "loaded" || diagram.departing} onClick={notice.reconcile}>{notice.other}</Button>}
                 </section>}
               </ProjectCanvas>
+            ) : ui ? (
+              // V2.03D R2.2: the V2 route never mounts React Flow; without a user ID it waits like the rest of the editor
+              <p role="status">Loading editor…</p>
             ) : <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} appearance={ui} editable={access.status === 'loaded' && selected.accessRole !== 'VIEWER'} />
           ) : projectId && access.status === 'loading' ? (
             <p role="status">Checking project access…</p>

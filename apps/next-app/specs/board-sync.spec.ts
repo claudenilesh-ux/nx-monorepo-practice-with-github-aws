@@ -1,5 +1,5 @@
 import { Session } from '@nx-learning/canvas-core';
-import { BoardApi, BoardApiError, type BoardDoc, type DocumentSave } from '../src/app/ui-v2/board-api';
+import { BoardApi, BoardApiError, type BoardDoc, type DocumentSave } from '@nx-learning/canvas-sync';
 import { AUTOSAVE_MS, BACKOFF_MS, SessionStore, canonical, splitSession, type BoardState } from '../src/app/ui-v2/board-sync';
 
 // V2.03 unit 05 (A1.4-A1.7): U05-D7 autosave, D8 conflict, D9 save failures, D11 personal content, the client half of D2.

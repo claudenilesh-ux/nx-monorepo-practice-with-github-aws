@@ -2,9 +2,8 @@ import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-lib
 import { StrictMode } from 'react';
 import { runInThisContext } from 'node:vm';
 import { compileLesson, DEFAULT, EMPTY_DOCUMENT, SAMPLES, serializeCanvasDocument, serializeCanvasDocument2, upgradeToFormat2, type Board, type CanvasDocument, type CanvasDocument2 } from '@nx-learning/canvas-core';
-import { BoardApiError, type DocumentSave } from '../src/app/ui-v2/board-api';
+import { BoardApiError, type DocumentSave, type LoadedCanvas, type VersionMeta } from '@nx-learning/canvas-sync';
 import { AUTOSAVE_MS } from '../src/app/ui-v2/board-sync';
-import type { LoadedCanvas, VersionMeta } from '../src/app/ui-v2/canvas-api';
 import { HISTORY_TEXT } from '../src/app/ui-v2/canvas-history';
 import { draftKey, readDraft, writeDraft, type Role } from '../src/app/ui-v2/canvas-sync';
 import CanvasWorkspace, { CANVAS_TEXT, canvasStoreKey } from '../src/app/ui-v2/canvas-workspace';

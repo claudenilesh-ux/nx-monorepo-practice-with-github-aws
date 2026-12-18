@@ -1,7 +1,6 @@
 import { runInThisContext } from 'node:vm';
 import { DEFAULT, EMPTY_DOCUMENT } from '@nx-learning/canvas-core';
-import { BoardApiError } from '../src/app/ui-v2/board-api';
-import { CanvasApi } from '../src/app/ui-v2/canvas-api';
+import { BoardApiError, CanvasApi } from '@nx-learning/canvas-sync';
 
 // V2.03C-U5 G2: the client of the U3 /canvas routes. Anything that is not exactly the contract is UNAVAILABLE, so a
 // broken or hostile answer can never open an empty writable canvas.

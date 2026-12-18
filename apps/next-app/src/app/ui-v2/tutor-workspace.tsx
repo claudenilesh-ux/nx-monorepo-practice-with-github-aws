@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import type { Session, Store } from '@nx-learning/canvas-core';
 import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor } from '@nx-learning/canvas-web';
 import { tutorClient } from '@nx-learning/tutor-api';
-import { BoardApiError, type BoardApi } from './board-api';
+import { BoardApiError, type BoardApi } from '@nx-learning/canvas-sync';
 import { SessionStore, type BoardState, type Loaded } from './board-sync';
 
 /**

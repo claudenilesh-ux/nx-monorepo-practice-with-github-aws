@@ -1,7 +1,6 @@
 import { DEFAULT, EMPTY_DOCUMENT, serializeCanvasDocument, type CanvasDocument } from '@nx-learning/canvas-core';
-import { BoardApiError, type BoardDoc, type DocumentSave } from '../src/app/ui-v2/board-api';
+import { BoardApiError, type BoardDoc, type DocumentSave, type LoadedCanvas } from '@nx-learning/canvas-sync';
 import { AUTOSAVE_MS, BACKOFF_MS, DocumentSync, type BoardState } from '../src/app/ui-v2/board-sync';
-import type { LoadedCanvas } from '../src/app/ui-v2/canvas-api';
 import { CanvasStore, draftKey, dropLegacy, readDraft, route, writeDraft } from '../src/app/ui-v2/canvas-sync';
 
 // V2.03C-U5: U5.2 routing, U5.3/U5.8 one canvas document and private chat, G1 autosave, G3 restore coordination, G5.
