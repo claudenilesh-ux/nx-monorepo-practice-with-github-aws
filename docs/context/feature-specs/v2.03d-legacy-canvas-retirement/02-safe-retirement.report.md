@@ -290,9 +290,43 @@ Verification after cleanup:
 
 No `docker system prune`, `docker volume prune` or database drop was run. No Clerk configuration changed; no paid AI provider called.
 
-### Still needed from the developer
+R0 closed: PR #77 squash-merged into `dev` at `84afd0b` (2026-12-18). R4 and R5 stay blocked by developer instruction. U1 not started.
 
-1. Manual merge of PR #77.
-2. Approval of the R1 execution plan before any R1 work.
+## R1 — Move shared pieces out of V1 files (moves only)
 
-R4 and R5 stay blocked by developer instruction. U1 not started.
+- Unit: **R1**. Execution plan approved 2026-12-18 with amendments D1 and D2 (spec §"R1 amendments"); implementation approved 2026-12-18 06:23 UTC after PR #77 merged
+- Base: `dev` **`84afd0b`** (docs only since `0830a65`, so the R0.4 baseline applies). Branch `feature/v2-03d-r1-shared-moves` (the spec's example name used `v2.03d`; the developer approved this spelling), worktree `.claude/worktrees/r1-moves`. Draft PR to `dev`; no merge without the developer
+- Not in R1: R2 and later, React Flow removal, redirects, the rollout switch, server routes, mobile code, schema or data changes. R4, R5 and P5 not approved
+
+### Execution plan (approved)
+
+One commit per item so each can be reverted alone; moves and import edits only (no selector, markup, logic, API or persistence change).
+
+1. **Baselines on `dev` before any edit:** library search results for 49 queries (every alias, label and category, including virtual machine, serverless, CDN, bucket, browser, SQL, NoSQL); visual captures of the V2 workspace and the gallery at 1440, 768 and 390 px, light and dark; R0 permission and persistence checks on a disposable stack.
+2. **R1.1 CSS:** `project-canvas.css` lines 1-10, 32-33, 37-75 and the `.save-feedback` / `.discard-dialog` rules of `diagram-persistence.css` move byte for byte to a V2-owned stylesheet under `ui-v2/`, loaded where the V1 files were loaded so selectors, specificity and loading order stay the same.
+3. **R1.2:** `editor/diagram-api.ts` imports `exactRecord` and `isUuid` from `@nx-learning/canvas-sync`; the re-export in `diagram-mapper.ts` goes. One definition remains, in `libs/canvas-sync`; validation behaviour unchanged.
+4. **R1.3 (D2):** `historyIcon` and `version-history.css` move under `ui-v2/`; every importer (V2 and V1) points at the new place.
+5. **R1.4 (D1):** canvas-core `COMPONENTS` gains the required `aliases`; `canvas-tools.tsx` imports from `@nx-learning/canvas-core`; `editor/component-catalog.ts` only re-exports canvas-core until R4. The Diagram Service `COMPONENT_IDS` stays the authority. No new dependency edge (next-app → canvas-core exists; canvas-core imports nothing from the app or shared-sections).
+6. **R1.5:** `git diff -M` shows moves and import edits only; then the verification below.
+
+### Test stack (Option A, approved 2026-12-18)
+
+A new disposable PostgreSQL container labelled `archloom.r1`, on its own port, restored from the preserved E1 dumps and E9 archives (checksums verified before and after restoring). Writes go only to that container, for synthetic fixtures and permission and persistence tests. Existing development and test databases are not modified. The app stack runs on its own ports with the Clerk development test identities; no AI provider key is present in any service's environment and the tutor service is not started, so no paid provider call can be made. After testing, evidence is kept and only the R1 resources are removed by exact identifier.
+
+### Acceptance matrix
+
+| ID | Requirement | Method | Status |
+|---|---|---|---|
+| R1-F1 | Moves and import edits only (R1.5) | `git diff -M --stat`, `--name-status` | NOT RUN |
+| R1-F2 | One definition of `exactRecord` / `isUuid`; validation unchanged (R1.2) | `git grep`; existing specs | NOT RUN |
+| R1-F3 | Catalog parity: 12 ids, labels, categories, icons, order, aliases; server authority (R1.4, D1) | `canvas-catalog.spec.ts`, `component-catalog.spec.ts` | NOT RUN |
+| R1-F4 | 49 library search results identical | baseline vs after | NOT RUN |
+| R1-F5 | Selection, drag and drop, connections, undo, version history | jest + browser | NOT RUN |
+| R1-F6 | `typecheck lint test build` ≥ baseline (A7) | nx `--skip-nx-cache` | NOT RUN |
+| R1-F7 | Mobile unaffected (A10) | `apps/mobile` typecheck + lint | NOT RUN |
+| R1-F8 | GET-only load and idle (R15 parity) | browser network log | NOT RUN |
+| R1-F9 | Owner / Editor / Viewer / Outsider unchanged (A9) | disposable stack, test identities | NOT RUN |
+| R1-F10 | Persistence and data unchanged (A2) | legacy hash + canvas counts; save round trip | NOT RUN |
+| R1-V1 | No visual change, 1440 / 768 / 390, light / dark (A8) | before/after capture compare | NOT RUN |
+| R1-CM | No conflict markers | `ai-workflow-rules.md` commands | NOT RUN |
+| R1-LI | No overlap with LI-1 | file lists, read only | NOT RUN |
