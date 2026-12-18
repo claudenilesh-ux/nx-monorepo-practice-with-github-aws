@@ -161,9 +161,25 @@ The PR #78 description attributed counts to the wrong projects ("design-tokens (
 - **iOS Reduce Motion live toggle.** On and off states are verified (V8), each after a cold start. Toggling with the app open was not possible: the iOS 26.5 simulator's Settings app froze on every attempt (host load average 80–200 from another session's simulator). To verify by hand: `git apply docs/context/feature-specs/v3.01-living-interface/li1-evidence/regression/ios-motion-probe.patch`, run the app, toggle Settings › Accessibility › Motion › Reduce Motion with the app open; the yellow line must switch between the two recorded states without a restart; revert the patch.
 - **UI-21 iOS screens beyond Projects and Settings** (sign-in, intro, story board, chat, sidebar, V02 Studio): the simulator stalled on "Loading canvas…" and then stopped answering screenshots under the same host load. Needs a re-run on a quieter host or the developer's manual pass.
 - **UI-19 states with no normal app path** (stale + Revalidate, `VALUES_CHANGED`, MAINTENANCE, `OUT_OF_SCOPE` copy): BLOCKED, not faked; see `state-matrix.md`. Classic pairs for the save conflict and dark Viewer were not taken (PARTIAL).
-- **"History tes" incident** (C7): developer decision pending on restoring that project.
+- **"History tes" incident** (C7): recovered to revision 11 content by one developer-approved guarded save (F1 below, `history-tes-recovery.result.txt`). F11 stays FAIL; revisions 12–16 stay in the save history.
 - **Spec 05 performance (frame rate, draw cost, input latency, cold start ×3 before/after, before/after recordings):** not measured. During round 3 the host load average was 170–460 from another session's simulator, so any number would measure that load. To run on a quiet host.
 - **Contrast amendments, remaining evidence.** Applied and verified on web. The two UI-19 "applied and saved" captures are now refreshed (`*-ui19-applied-r4-*.png`); the older pair stays as HISTORICAL. Not retaken: the iOS Projects error in light (simulator). Every other Clear Glass capture in `states/` that shows the AI action or PREVIEW tag in dark was retaken on the corrected build.
+
+## Final consolidated execution (18 Dec 2026, developer instruction 17:05Z; correction loop stays at 3/3)
+
+| Item | Action | Evidence | Status |
+|---|---|---|---|
+| F1 | "History tes" guarded recovery: one save through the normal canvas API (expectedRevision 16, fresh operation ID), no SQL, no restore, no retry | `history-tes-recovery.result.txt`: revision 17 document equal to revision 11 of the verified R0 backup (86 elements; "Client" font, x, width, height restored); only server-managed fields differ (revision, timestamp, identity floor) | PASS (content); history of revisions 12–16 kept |
+| F2 | `dev` 1149052 (PR #80) merged into the branch; tracker conflict kept both the V2.03D R2 row and the V3.01 LI-1 row | merge `c90986b`; LI-1 product diff against `dev` unchanged (same patch-id as before the merge); no product-code conflict | DONE |
+| F3 | Audit of all 39 UI-19/UI-20 rows | `state-matrix.md` "Final execution audit" | 31 MATCHED, 5 PARTIAL, 3 BLOCKED (unchanged; no further fixture writes or permission changes) |
+| F4 | iOS UI-21 | `ios/`: Projects, Settings (dark), sidebar (dark), Settings and lesson view (light), Clear Glass only. Another session was driving the same simulator during this capture, so these are not a controlled V01/V02 set and have no classic pair. Sign-in, intro, Studio, board/lesson comparisons, Dynamic Type AX, live Reduce Motion, reduced transparency and the iOS Projects error contrast were not captured | PARTIAL / BLOCKED (shared simulator, host load) |
+| F5 | Spec 05 performance | none taken: host load average 146–986 during the pass (a VM, another simulator and Chrome) | NOT RUN (environment) |
+| F6 | Regression on the merged tree | see "Tests (final pass)" | see below |
+| F7 | Five Codex review threads on PR #78 | not resolved here (developer's call). Current: `v2.scss:334` focus dimensions in shadow roots: the tokens are set on the look root and inherit into shadow roots; Lit controls read `var(--focus-ring-width, var(--focus-width))` (`uic-modal`, `uic-profile`, `uic-textarea`, `uic-scroll-area`, `uic-button`). Outdated (code or docs changed since): solid-glass dark overrides, pre-change export comparison, contrast rejection mapped apart from preview notes, and one more README item | OPEN for developer disposition |
+
+### Tests (final pass, merged tree `c90986b`)
+
+First run after the merge: all suites passed (design-tokens 19, canvas-web 9, shared-ui 13, next-app 607, canvas-core 190, diagram-service 497 + 95 skipped). A second full run at host load 300–975 failed in timing-bound tests only: next-app `studio-edit.spec.tsx` and `editor-persistence.spec.tsx` (5 s test timeouts), diagram-service `reconciliation.spec.ts` and `access-client.spec.ts` (real-transport deadline tests: `UNCERTAIN` for `EXISTS`), canvas-core `check-ops.spec.ts` (p95 ≤ 50 ms timing). None of these files, nor diagram-service or canvas-core, are in the LI-1 diff against `dev`. Rerun at load ~220: the two next-app suites pass (61/61); the two diagram-service suites still fail (6 of 102), consistent with load-sensitive deadlines. CI on the pushed head is the clean-host result. Lint: 0 errors (warnings only).
 
 ## Not in LI-1
 

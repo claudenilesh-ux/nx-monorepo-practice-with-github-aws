@@ -1,0 +1,16 @@
+History tes exact recovery (developer-approved, 18 Dec 2026, one guarded save). Project 21b7815b-8572-46e5-9867-4e0a57505246.
+This record is separate from the incident (README C7). F11 stays FAIL for the coordinated pass; the incident history is kept.
+
+Before the write:
+- Backup ~/.archloom/v203d-r0/E1-archloom_diagrams-20261218T042600Z.dump: sha256 789d81e5ddd11a5782956ab8b41d48768eeb7cfb9a62f594dcacfcac6a5b3f8b, equal to the V2.03D R0 report (02-safe-retirement.report.md:72). Read with pg_restore to text only; never restored into a database.
+- Environment: local Docker Postgres (nx-learning), local Diagram Service on localhost:3003, Clerk development instance. Identity: Owner test account archloom-owner+clerk_test (the actor of saves 1-16 on this project).
+- Private copies outside the repository (mode 600, not committed): ~/.archloom/li1-recovery/rev16.json (sha256 b2099713…b02804) and rev11.json (sha256 d3368147…ce0920).
+- No tab open on the project and no save since 13:45:35Z; the browser was on the editor home with no project open.
+- GET: revision 16, schemaVersion 2, authority CANVAS writable, document equal to the private revision 16 copy.
+- Revision 11 vs 16, repeated: 86 elements, same order; format, frames, lessons equal; only "Client" (mxq26lda:1) differs in edited, font, h, w, x. Same as disclosed. Precondition rechecked inside the save step.
+
+The write (exactly one, no retry): PUT /api/projects/21b7815b…/canvas with {operationId 12984732-e628-4a08-8145-f8dd79fc5d33, expectedRevision 16, schemaVersion 2, document = revision 11}. Response 200 {revision 17, updatedAt 2026-12-18T17:12:13.209Z}. Normal service validation; no SQL, restore or bypass.
+
+After the write:
+- GET revision 17: document deep-equal to revision 11 (86 elements, order, frames, lessons, geometry, font, edited flags; no differing element). "Client": font sans, x 267.996, y 1499.612, w 201.5616, h 80.04, no edited flags. Database row deep-equal to revision 11 too. Key order in the stored JSON differs (jsonb normalises key order); content is identical.
+- Server-managed metadata, reported apart: revision 17; updatedAt 17:12:13.209Z; identity floor lesson stamps advanced to 17 (["mxpsqek0",65,17], ["mxq26lda",23,17]); save receipts 12-17 in CanvasSaveOperation (receipts are pruned after 24 h); CanvasVersion unchanged (1 version); write authority unchanged (CANVAS, NEW_PROJECT, 2026-12-16).
