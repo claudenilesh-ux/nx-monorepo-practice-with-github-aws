@@ -3,24 +3,29 @@
 () => {
   const w = (ms) => new Promise((r) => setTimeout(r, ms));
   const deep = (root, f) => { for (const e of root.querySelectorAll('*')) { if (f(e)) return e; if (e.shadowRoot) { const x = deep(e.shadowRoot, f); if (x) return x; } } return null; };
-  const btn = (label) => deep(document, (e) => e.tagName === 'BUTTON' && e.getAttribute('aria-label') === label);
+  const btn = (label) => deep(document, (e) => e.tagName === 'BUTTON' && (e.getAttribute('aria-label') ?? e.textContent.trim()) === label);
   const text = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(t));
   const reset = async () => {
-    text('Cancel')?.click(); await w(400);
-    for (const l of ['Storyboard', 'AI', 'History']) { const b = document.querySelector(`nav button[aria-label="${l}"]`); if (b?.getAttribute('aria-expanded') === 'true') { b.click(); await w(600); } }
-    if (document.body.innerText.includes('My Projects')) { btn('Open projects sidebar')?.click(); await w(800); }
+    const ta = document.querySelector('textarea[aria-label="Describe the edit"]'); if (ta) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, ''); ta.dispatchEvent(new Event('input', { bubbles: true })); await w(300); }
+    for (const b of [...document.querySelectorAll('main button')].filter((x) => /^(Cancel|Close)\b/.test(x.textContent.trim()))) { b.click(); await w(400); }
+    for (const l of ['Storyboard', 'AI', 'History']) { const b = btn(l); if (b?.getAttribute('aria-expanded') === 'true') { b.click(); await w(600); } }
+    if (btn('Close projects sidebar')) { btn('Close projects sidebar').click(); await w(1500); }
   };
-  const seek = async () => { const st = document.querySelector('[aria-label^="Story preview"]'); if (!st) return; st.focus(); st.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })); for (let i = 0; i < 5; i++) { st.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await w(120); } st.blur(); };
-  const edit = async (say) => { const ta = document.querySelector('textarea[aria-label="Describe the edit"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, say); ta.dispatchEvent(new Event('input', { bubbles: true })); await w(300); text('Preview edit').click(); for (let i = 0; i < 30; i++) { await w(400); if (/not supported|Cancel/.test(document.querySelector('main').innerText)) break; } };
+  // the playhead is a range input: put it at 5 s the way a drag would, so every capture shows the same frame
+  const seek = async () => { const p = document.querySelector('input[aria-label="Playhead"]'); if (!p) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(p, '5'); p.dispatchEvent(new Event('input', { bubbles: true })); p.dispatchEvent(new Event('change', { bubbles: true })); await w(600); };
+  const edit = async (say) => { const ta = document.querySelector('textarea[aria-label="Describe the edit"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, say); ta.dispatchEvent(new Event('input', { bubbles: true })); await w(300); text('Preview edit').click(); for (let i = 0; i < 30; i++) { await w(400); if (/not supported|hard to read|Cancel/.test(document.querySelector('main').innerText)) break; } };
   window.li1 = async (state) => {
     await reset(); await seek();
-    if (state === 'storyboard') document.querySelector('nav button[aria-label="Storyboard"]').click();
-    if (state === 'chat') document.querySelector('nav button[aria-label="AI"]').click();
+    if (state === 'storyboard') btn('Storyboard').click();
+    if (state === 'chat') btn('AI').click();
     if (state === 'projects') btn('Open projects sidebar').click();
     if (state === 'ui19-preview') await edit('make the heading red');
     if (state === 'ui19-refused') await edit('make the accent green');
+    if (state === 'ui19-note') await edit('make the background light yellow');
+    if (state === 'ui19-contrast') await edit('make the heading yellow');
+    if (state === 'ui19-applied') { await edit('make the heading red'); text('Apply')?.click(); for (let i = 0; i < 30; i++) { await w(400); if (/Saved|saved/.test(document.querySelector('main').innerText) && !text('Apply')) break; } }
     await w(2500); await document.fonts.ready;
-    return { state, look: document.querySelector('[data-ui="v2"]')?.dataset.look, theme: document.querySelector('[data-ui="v2"]')?.dataset.theme, w: innerWidth, h: innerHeight, t: document.querySelector('[role="slider"]')?.getAttribute('aria-valuenow') };
+    return { state, look: document.querySelector('[data-ui="v2"]')?.dataset.look, theme: document.querySelector('[data-ui="v2"]')?.dataset.theme, w: innerWidth, h: innerHeight, t: document.querySelector('input[aria-label="Playhead"]')?.value, sidebar: !!document.querySelector('main aside h2')?.textContent.includes('Projects'), banner: (document.querySelector('main').innerText.match(/(PREVIEW|APPLIED[^\n]*|UNDONE)\n([^\n]*)/) || []).slice(1).join(' '), error: (document.querySelector('main').innerText.match(/[^\n]*(hard to read|not supported)[^\n]*/) || [''])[0].slice(0, 50), notice: [...document.querySelectorAll('main [role="alert"], main [role="status"]')].map((e) => e.textContent.trim().slice(0, 40)).filter(Boolean) };
   };
   return 'installed';
 }

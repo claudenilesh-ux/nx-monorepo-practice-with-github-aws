@@ -191,3 +191,19 @@ test('mobile: Clear Glass colours are the web roles, in a form React Native pars
     for (const v of Object.values(m)) expect(v).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+,\d+,\d+,(0|1|0?\.\d+)\))$/);
   }
 });
+
+// LI-1 round 3 token amendments (developer-approved 18 Dec 2026): both were below WCAG AA 4.5:1 for text
+const lum = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+test('Clear Glass amendments: text on copilot and error text reach 4.5:1; classic keeps its values', () => {
+  const CL = tokens.look.clearGlass.light, CD = tokens.look.clearGlass.dark;
+  expect([CD.textOnCopilot, CL.danger]).toEqual(['#0f0f10', '#b42318']);
+  expect(contrast(CD.textOnCopilot, CD.copilot)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(CL.textOnCopilot, CL.copilot)).toBeGreaterThanOrEqual(4.5);
+  for (const bg of [CL.app, CL.surface, '#fdeceb']) expect(contrast(CL.danger, bg)).toBeGreaterThanOrEqual(4.5);
+  expect([tokens.color.light.textOnCopilot, tokens.color.dark.textOnCopilot, tokens.color.light.danger]).toEqual(['#ffffff', '#ffffff', '#b91c1c']);
+});

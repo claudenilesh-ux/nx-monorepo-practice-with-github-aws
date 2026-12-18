@@ -99,6 +99,7 @@
   --accent-primary: #fc575b;
   --accent-hover: #ff777a;
   --accent-copilot: #6d28d9;
+  --text-on-copilot: #ffffff;
   --focus-ring: #2463eb;
   --text-primary: #172454;
   --text-muted: #5d6b82;
@@ -227,7 +228,8 @@
   --text-faint: #53565c;
   --border-default: rgb(15 15 16 / 8%);
   --control-border: #8b8f97;
-  --state-error: #d92d20;
+  --text-on-copilot: #ffffff;
+  --state-error: #b42318;
   --state-error-contrast: #ffffff;
   --state-success: #12813c;
   --state-warning: #b45309;
@@ -275,6 +277,7 @@
   --text-faint: #a9acb4;
   --border-default: rgb(255 255 255 / 9%);
   --control-border: #8f939b;
+  --text-on-copilot: #0f0f10;
   --state-error: #ff7a6e;
   --state-error-contrast: #0c0c0e;
   --state-success: #4ade80;

@@ -1,0 +1,49 @@
+V3.01 LI-1 review round 3: two contrast findings (18 Dec 2026). WCAG 2.x relative-luminance ratio; text needs 4.5:1.
+
+1. Dark Studio: white text on the AI accent
+   Runtime (branch stack, LI-1 fixture, Owner, 1440x900, theme dark, UI-19 preview open), getComputedStyle:
+     Clear Glass  .v2-studio-ai-go "Preview edit"  color rgb(255,255,255) on rgb(168,139,250)  2.71:1  FAIL
+     Clear Glass  .v2-studio-tag   "Preview"       color rgb(255,255,255) on rgb(168,139,250)  2.71:1  FAIL
+     classic      same two elements, same colours                                               2.71:1  FAIL (pre-existing)
+   Source: apps/next-app/src/app/ui-v2/creator-studio.css lines 190 and 213 hard-code `color: #fff`;
+   --accent-copilot is #a88bfa in dark in both looks (v2.scss line 186; Clear Glass does not set it).
+   Light is fine: white on #6d28d9 = 7.10:1.
+   Captures: states/clear-glass-ui19-preview-dark.png, states/classic-ui19-preview-dark.png.
+
+   Proposal (needs approval; Clear Glass only, classic unchanged):
+     creator-studio.css  .v2-studio-ai-go and .v2-studio-tag: color: var(--text-on-copilot, #fff)
+     v2.scss  [data-look="clear-glass"][data-theme="dark"]: --text-on-copilot: #0f0f10
+     Result: #0f0f10 on #a88bfa = 7.06:1. The accent hue stays; classic has no --text-on-copilot, so it keeps #fff.
+     (Darkening the accent instead would need about #7c5cf0 for 4.5:1 with white, and that colour then drops to
+     4.03:1 where it is used as text on the dark surface, so the text colour is the smaller change.)
+   The classic dark failure is pre-existing and outside LI-1 (classic must not change); recorded only.
+
+2. Light iOS Projects: error text
+   Resolved the way the app resolves it (node, libs/design-tokens/src/tokens.ts, tokens.mobile.clearGlass.light):
+     error #d92d20 on base #eceef0  4.15:1  FAIL      (the Projects load error sits on the screen base)
+     error #d92d20 on errorSoft #fdeceb  4.23:1  FAIL (field errors on the soft error fill)
+     error #d92d20 on surface #ffffff  4.83:1  pass
+   Classic mobile error is #b91c1c: 5.56:1 on #eceef0. The web Clear Glass --state-error is the same #d92d20
+   (v2.scss line 230), so web error text on --bg-base has the same 4.15:1.
+   On-device confirmation of the rendered colour is pending: the simulator stalled under host load before this
+   screen could be re-read (see README Blockers).
+
+   Proposal (needs approval; Clear Glass light only, one value in two files kept in parity by tokens.spec.ts):
+     clearLight.danger and v2.scss Clear Glass light --state-error: #d92d20 -> #b42318
+     Result: 5.65:1 on #eceef0, 5.75:1 on #fdeceb, 6.57:1 on white, 4.64:1 on the darkest ground stop #d6d9dd;
+     white on #b42318 (destructive buttons) 6.57:1. Classic and dark untouched.
+
+Applied (developer approval 18 Dec 2026 10:32Z, exact values; spec 02 §8.3.2)
+   libs/design-tokens: new role textOnCopilot (--text-on-copilot): #ffffff classic and Clear Glass light,
+     #0f0f10 Clear Glass dark; Clear Glass light danger (--state-error, mobile error) #d92d20 -> #b42318.
+   creator-studio.css .v2-studio-ai-go and .v2-studio-tag: color: var(--text-on-copilot).
+   tokens.spec.ts: 19 tests pass, including the new check that both pairs reach 4.5:1 and classic is unchanged.
+
+   Runtime on the corrected build (same stack, fixture, Owner, 1440x900, Clear Glass), getComputedStyle:
+     dark   .v2-studio-ai-go "Preview edit"  color rgb(15,15,16) on rgb(168,139,250)  7.06:1  PASS
+     dark   .v2-studio-tag   "Preview"       color rgb(15,15,16) on rgb(168,139,250)  7.06:1  PASS
+     light  --state-error on the V2 root = #b42318 (5.65:1 on --bg-base #eceef0)               PASS
+     light  UI-19 refusal text is --studio-danger #b42318 (unchanged; it already was this value)
+   Mobile: tokens.mobile.clearGlass.light.error = #b42318 (parity test). On-device re-read of the iOS Projects
+   error BLOCKED (simulator, see README Blockers).
+   Classic: --text-on-copilot resolves to #fff in both themes; classic light danger stays #b91c1c.

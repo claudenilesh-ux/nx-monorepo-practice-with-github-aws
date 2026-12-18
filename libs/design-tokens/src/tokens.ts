@@ -10,6 +10,7 @@ const light = {
   primary: '#fc575b', // --accent-primary
   primaryHover: '#ff777a', // --accent-hover
   copilot: '#6d28d9', // --accent-copilot
+  textOnCopilot: '#ffffff', // --text-on-copilot (text on a copilot fill; Clear Glass dark amends it, LI-1 round 3)
   focus: '#2463eb', // --focus-ring
   textPrimary: '#172454', // --text-primary
   textSecondary: '#5d6b82', // --text-muted
@@ -80,6 +81,7 @@ export const cssVar: Record<ColorRole, `--${string}`> = {
   primary: '--accent-primary',
   primaryHover: '--accent-hover',
   copilot: '--accent-copilot',
+  textOnCopilot: '--text-on-copilot',
   focus: '--focus-ring',
   textPrimary: '--text-primary',
   textSecondary: '--text-muted',
@@ -128,7 +130,8 @@ const clearLight: Partial<Record<ChromeRole, string>> = {
   textFaint: '#53565c',
   divider: 'rgb(15 15 16 / 8%)',
   controlBorder: '#8b8f97',
-  danger: '#d92d20',
+  textOnCopilot: '#ffffff',
+  danger: '#b42318', // LI-1 round 3 amendment (was #d92d20: 4.15:1 on --bg-base)
   dangerContrast: '#ffffff',
   success: '#12813c',
   warning: '#b45309',
@@ -153,6 +156,7 @@ const clearDark: typeof clearLight = {
   textFaint: '#a9acb4',
   divider: 'rgb(255 255 255 / 9%)',
   controlBorder: '#8f939b',
+  textOnCopilot: '#0f0f10', // LI-1 round 3 amendment: white on #a88bfa was 2.71:1
   danger: '#ff7a6e',
   dangerContrast: '#0c0c0e',
   success: '#4ade80',

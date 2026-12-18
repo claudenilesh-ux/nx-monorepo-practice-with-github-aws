@@ -11,6 +11,7 @@
 5. The legacy editor (`/editor/*`) is outside `[data-ui="v2"]`, never gets `data-look`, and is unchanged.
 6. Rollback is one line per platform (`LOOK = 'classic'`) or a revert of this PR. On mobile `LOOK` is a build-time constant: changing it needs a Metro reload in development or a new build; it is not a runtime switch.
 7. `shared-ui` semantic action and focus tokens: approved in principle on condition of regression evidence; recorded as a scoped deviation in 02 §8.3.1 with that evidence.
+8. Round 3 token amendments (approved 18 Dec 2026 10:32Z, exact values): Clear Glass dark `--text-on-copilot: #0f0f10`; Clear Glass light error `#b42318`. Classic unchanged. Recorded in 02 §8.3.2.
 
 ## Review corrections (round 1, on `1ce1f20`)
 
@@ -26,11 +27,24 @@
 | B8 | test counts attributed to the wrong projects | per-project counts from this run below | this file | DONE |
 | C | `shared-ui` outside 02 §8.3 | scoped deviation in 02 §8.3.1 | `regression/angular-shared-ui.result.txt` (Angular on `dev` and branch identical), B4, F5 | PASS |
 
+## Review corrections (round 3 of 3, on `0fcbdfa`)
+
+| Item | Finding | Correction | Evidence | Status |
+|---|---|---|---|---|
+| P1 | Codex P1: the contrast rejection was paired with a preview note | contrast rejection captured in both looks and themes and mapped separately; every web pair recaptured under identical conditions; unmatched pairs marked PARTIAL | mapping below, `states/` | DONE |
+| R3-2a | Dark Studio: white on `#a88bfa` 2.71:1 | approved fix applied: new role `--text-on-copilot`, `#0f0f10` in Clear Glass dark, white elsewhere | runtime on the corrected build: AI action and PREVIEW tag 7.06:1; `contrast-findings.result.txt`; dark captures retaken | PASS (Clear Glass); classic dark pre-existing, unchanged by rule |
+| R3-2b | Light iOS Projects error `#d92d20` on `#eceef0` 4.15:1 | approved fix applied: Clear Glass light `danger` / `--state-error` `#b42318` (web and mobile from one token) | web computed `--state-error` `#b42318` (5.65:1 on base); mobile `tokens.mobile.clearGlass.light.error` `#b42318` by parity test | PASS (web, tokens); on-device re-read BLOCKED |
+| R3-3 | UI-19 applied/saved, dark chat, responsive light, contract states | captured, matched pairs | mapping below | DONE (web); UI-21 BLOCKED |
+| R3-4 | spec 05 performance, startup, recordings | not run: host load average 170–460 during this round would measure the other session, not LI-1 | — | BLOCKED (environment) |
+| R3-5 | live iOS Reduce Motion OFF→ON→OFF, Dynamic Type AX, UI-21 V01/V02, clean captures, simulator settings restored | not run: simulator unusable under the same load | — | BLOCKED (environment) |
+
+**Functional DoD and Visual DoD are reported separately below (developer item 6).**
+
 ## Functional DoD
 
 | ID | Requirement | Method | Evidence | Status |
 |---|---|---|---|---|
-| F1 | Token parity web ↔ mobile, chrome and canvas roles separate | `libs/design-tokens/src/tokens.spec.ts`; a mutated value fails the suite | design-tokens: 18 tests pass | PASS |
+| F1 | Token parity web ↔ mobile, chrome and canvas roles separate; round 3 amendments reach 4.5:1 | `libs/design-tokens/src/tokens.spec.ts`; a mutated value fails the suite | design-tokens: 19 tests pass | PASS |
 | F2 | Saved diagrams, new connection strokes and frame paint byte-identical in both looks | `libs/canvas-web/src/lib/check-look.spec.ts` (5 of the 9 canvas-web tests) | canvas-web: 9 tests pass | PASS |
 | F3 | Canvas roles identical under both looks in the real app | computed `--canvas-*` on the V2 root, classic vs Clear Glass, light and dark | light `#fff/#c5cbd4/#e8eaec/#2463eb/#fff/#e8eaec/#172454/#fc575b`, dark `#0d0d0d/#555/#363636/#80aaff/#181818/#363636/#f5f5f5/#fc575b` in both looks | PASS |
 | F4 | Legacy editor unchanged | B4 | `legacy-editor-before.png` (`dev` `84afd0b`), `legacy-editor-after.png` (branch) | PASS |
@@ -48,7 +62,7 @@
 |---|---|---|---|---|
 | V1 | Web Clear Glass light and dark (Studio, chat, canvas) | archloom-browser, 1440×900 | `web-studio-clear-glass-{light,dark}.png`, `web-chat-canvas-clear-glass-{light,dark}.png`; before: `web-studio-classic-light.png`, `web-chat-canvas-classic-{light,dark}.png` | PASS (gaps in the mapping below) |
 | V2 | Mobile Clear Glass light and dark, glass sheet | iPhone 17 Pro simulator (iOS 26.5, Expo Go) | `ios-projects-clear-glass-{light,dark}.png`, `ios-glass-sheet-clear-glass-light.png` | PASS (gaps below) |
-| V3 | Contrast on the real build | computed token pairs, WCAG ratio | light: text 19.16, muted 7.36 (6.33 on base), black pill 19.16, ink on lime 15.52, focus 5.17, control border 3.24, error 4.83, success 4.96, warning 5.02. Dark: text 16.73, muted 8.02, pill 17.94, lime 15.83, focus 8.72, border 5.91, error 7.17, success 10.46, warning 10.92 | PASS |
+| V3 | Contrast on the real build | computed token pairs, WCAG ratio | light: text 19.16, muted 7.36 (6.33 on base), black pill 19.16, ink on lime 15.52, focus 5.17, control border 3.24, error (amended `#b42318`) 5.65 on the base `#eceef0`, 5.75 on the error fill, 6.57 on white (was `#d92d20`: 4.15 / 4.23 / 4.83), success 4.96, warning 5.02. Dark: text 16.73, muted 8.02, pill 17.94, lime 15.83, focus 8.72, border 5.91, error 7.17, success 10.46, warning 10.92. Dark AI action and PREVIEW tag: `#0f0f10` on `#a88bfa` 7.06 at runtime (was white, 2.71; classic dark keeps white, pre-existing). `contrast-findings.result.txt` | PASS (Clear Glass, after the approved amendments) |
 | V4 | Focus indicator | keyboard Tab on the V2 page | 3 px solid `#2463eb`, offset 3 px, native and shadow-root controls (A2) | PASS |
 | V5 | Web reduced motion | `prefers-reduced-motion: reduce` emulated | durations 120 ms, travel 0, stagger 0, sidebar 0 | PASS |
 | V6 | Web reduced transparency and no-blur fallback, both themes | A1 | `glass-fallback-check.result.txt` | PASS |
@@ -59,44 +73,59 @@ Choreography under Reduce Motion is LI-2 (no animation is migrated in LI-1).
 
 ## UI-19, UI-20, UI-21 and legacy mapping (02 §8.4)
 
-Before = classic look on `dev` (runtime captures in `creator-first/c3-evidence/` or this folder). After = Clear Glass on this branch, LI-1 fixture, Owner, 1440×900 unless stated. Web states are driven by `regression/states-driver.js` (`window.li1(state)`, the page's own controls). UI-19 runs on the deterministic edit planner with Rehearse on: no provider call. iOS captures still show the temporary motion probe line at the bottom (debug only, not committed; Metro did not pick up its revert before the simulator stalled).
+**Round 3 pairing audit.** The round 2 table paired branch captures with `dev` captures from another project, viewport and moment, and paired the contrast rejection with a preview note (Codex P1 on `0fcbdfa`). Both errors are corrected. Every web pair below is now recaptured on the same branch stack, the same project (`LI-1 synthetic 51wo4d`, story "How a web page loads"), the same Owner account, theme and viewport, with the playhead at 0:05 and panels, sidebar and notices reset between states. `regression/states-driver.js` (`window.li1(state)`) drives each state through the page's own controls and reports look, theme, size, playhead, banner and error text for each capture. "Before" is the classic look on the same build (`LOOK = 'classic'` in `ui-v2/theme.tsx` for the capture only, reverted afterwards; the rollback switch of F5). UI-19 uses the deterministic edit planner with Rehearse on: no provider call. "Applied and saved" wrote one edit to the LI-1 fixture and **Undo** restored it after each capture (4 apply + 4 undo writes, all on that fixture). All files are in `states/`.
 
-| Contract | State | Before (classic) | After (Clear Glass) | Status |
-|---|---|---|---|---|
-| UI-20 Studio | default, light | `web-studio-classic-light.png`, `ui20-01-desktop-default.png` | `states/clear-glass-ui20-default-light.png`, `web-studio-clear-glass-light.png` | captured |
-| UI-20 | default, dark | `ui20-10-dark-story-picker.png` (dark, picker open) | `states/clear-glass-ui20-default-dark.png` | captured |
-| UI-20 | storyboard panel, light / dark | `ui20-02-desktop-storyboard.png` | `states/clear-glass-ui20-storyboard-{light,dark}.png` | captured |
-| UI-20 | projects panel | `ui20-04-desktop-projects.png` | `states/clear-glass-ui20-projects-light.png` | captured |
-| UI-20 | chat panel | `ui20-03-desktop-chat.png` | `states/clear-glass-ui20-chat-light.png` | captured (dark not captured) |
-| UI-20 | mobile width 390 | `ui20-05-mobile-default.png` | `states/clear-glass-ui20-mobile-390-dark.png` | captured (light not captured) |
-| UI-20 | tablet width 820 | `ui20-07-tablet-default.png` | `states/clear-glass-ui20-tablet-820-dark.png` | captured (light not captured) |
-| UI-20 | Viewer read-only / Outsider no access | — | `web-viewer-clear-glass-light.png`, `web-outsider-clear-glass-light.png` | after only |
-| UI-12 chat + canvas | light and dark | `web-chat-canvas-classic-{light,dark}.png` | `web-chat-canvas-clear-glass-{light,dark}.png` | captured |
-| UI-19 AI scene edit | preview (before / after, Apply / Cancel) | `ui20-09…17` (edit states on `dev`) | `states/clear-glass-ui19-preview-light.png` ("make the heading red") | captured |
-| UI-19 | preview with a note | `ui20-11-contrast-suggests-colours.png` | `states/clear-glass-ui19-preview-note-light.png` ("make the background light yellow") | captured |
-| UI-19 | refused edit | — | `states/clear-glass-ui19-refused-light.png` ("That edit is not supported…") | after only |
-| UI-19 | applied and saved | `ui20-15-moved-in-preview.png` | — | missing: Apply writes to the fixture; not run in this round |
-| UI-21 V01 mobile | projects, light and dark | `ios-projects-classic-{light,dark}-rollback.png` | `ios-projects-clear-glass-{light,dark}.png`, `states/clear-glass-ui21-ios-projects-{light,dark}.png` | captured |
-| UI-21 V01 | settings, light and dark | UI-21 mocks | `states/clear-glass-ui21-ios-settings-{light,dark}.png` | after only |
-| UI-21 V01 | glass sheet, reduce transparency | — | `ios-glass-sheet-*.png` | after only |
-| UI-21 V01 | sign-in, intro, story board, chat, sidebar | UI-21 mocks | — | BLOCKED: board stuck on "Loading canvas…" and the simulator stopped answering under host load (see Blockers) |
-| UI-21 V02 mobile Studio | storyboard, preview, applied | UI-21 V02 mocks | — | BLOCKED (same) |
-| Legacy editor | loaded project | `legacy-editor-before.png` | `legacy-editor-after.png` | captured, identical |
+| Contract | State | Theme, viewport | Before (classic) | After (Clear Glass) | Pairing |
+|---|---|---|---|---|---|
+| UI-20 | default | light, 1440×900 | `classic-ui20-default-light.png` | `clear-glass-ui20-default-light.png` | MATCHED |
+| UI-20 | default | dark, 1440×900 | `classic-ui20-default-dark.png` | `clear-glass-ui20-default-dark.png` | MATCHED |
+| UI-20 | storyboard panel | light, 1440×900 | `classic-ui20-storyboard-light.png` | `clear-glass-ui20-storyboard-light.png` | MATCHED |
+| UI-20 | storyboard panel | dark, 1440×900 | `classic-ui20-storyboard-dark.png` | `clear-glass-ui20-storyboard-dark.png` | MATCHED |
+| UI-20 | projects panel | light, 1440×900 | `classic-ui20-projects-light.png` | `clear-glass-ui20-projects-light.png` | MATCHED |
+| UI-20 | projects panel | dark, 1440×900 | `classic-ui20-projects-dark.png` | `clear-glass-ui20-projects-dark.png` | MATCHED |
+| UI-20 | chat (AI) panel | light, 1440×900 | `classic-ui20-chat-light.png` | `clear-glass-ui20-chat-light.png` | MATCHED |
+| UI-20 | chat (AI) panel | dark, 1440×900 | `classic-ui20-chat-dark.png` | `clear-glass-ui20-chat-dark.png` | MATCHED |
+| UI-19 | preview: Before/After, Apply/Cancel ("make the heading red") | light, 1440×900 | `classic-ui19-preview-light.png` | `clear-glass-ui19-preview-light.png` | MATCHED |
+| UI-19 | preview: Before/After, Apply/Cancel ("make the heading red") | dark, 1440×900 | `classic-ui19-preview-dark.png` | `clear-glass-ui19-preview-dark.png` | MATCHED |
+| UI-19 | preview with a note ("make the background light yellow") | light, 1440×900 | `classic-ui19-preview-note-light.png` | `clear-glass-ui19-preview-note-light.png` | MATCHED |
+| UI-19 | preview with a note ("make the background light yellow") | dark, 1440×900 | `classic-ui19-preview-note-dark.png` | `clear-glass-ui19-preview-note-dark.png` | MATCHED |
+| UI-19 | refused: unsupported edit ("make the accent green") | light, 1440×900 | `classic-ui19-refused-light.png` | `clear-glass-ui19-refused-light.png` | MATCHED |
+| UI-19 | refused: unsupported edit ("make the accent green") | dark, 1440×900 | `classic-ui19-refused-dark.png` | `clear-glass-ui19-refused-dark.png` | MATCHED |
+| UI-19 | refused: contrast ("make the heading yellow", "That colour would be hard to read.") | light, 1440×900 | `classic-ui19-contrast-light.png` | `clear-glass-ui19-contrast-light.png` | MATCHED |
+| UI-19 | refused: contrast ("make the heading yellow", "That colour would be hard to read.") | dark, 1440×900 | `classic-ui19-contrast-dark.png` | `clear-glass-ui19-contrast-dark.png` | MATCHED |
+| UI-19 | applied and saved, then Undo ("make the heading red") | light, 1440×900 | `classic-ui19-applied-light.png` | `clear-glass-ui19-applied-light.png` | MATCHED |
+| UI-19 | applied and saved, then Undo ("make the heading red") | dark, 1440×900 | `classic-ui19-applied-dark.png` | `clear-glass-ui19-applied-dark.png` | MATCHED |
+| UI-20 | default, mobile width | light, 390×844 | `classic-ui20-mobile-390-light.png` | `clear-glass-ui20-mobile-390-light.png` | MATCHED |
+| UI-20 | default, mobile width | dark, 390×844 | `classic-ui20-mobile-390-dark.png` | `clear-glass-ui20-mobile-390-dark.png` | MATCHED |
+| UI-20 | default, tablet width | light, 820×1180 | `classic-ui20-tablet-820-light.png` | `clear-glass-ui20-tablet-820-light.png` | MATCHED |
+| UI-20 | default, tablet width | dark, 820×1180 | `classic-ui20-tablet-820-dark.png` | `clear-glass-ui20-tablet-820-dark.png` | MATCHED |
+| UI-20 | Viewer read-only | light, 1440×900 | — | `web-viewer-clear-glass-light.png` | PARTIAL (no classic pair) |
+| UI-20 | no access (Outsider) | light, 1440×900 | — | `web-outsider-clear-glass-light.png` | PARTIAL (no classic pair) |
+| UI-12 chat + canvas | light, dark | 1440×900 | `web-chat-canvas-classic-{light,dark}.png` | `web-chat-canvas-clear-glass-{light,dark}.png` | PARTIAL: round 0 captures, taken at different times; superseded for UI-20 by the matched `ui20-chat` pairs |
+| UI-20 | default (round 0) | light | `web-studio-classic-light.png` | `web-studio-clear-glass-light.png` | PARTIAL: round 0, different project state; kept only as the F5 rollback baseline (`web-studio-classic-light-rollback.png` is pixel-identical to it) |
+| UI-21 V01 mobile | projects | light, dark, iPhone 17 Pro | `ios-projects-classic-{light,dark}-rollback.png` | `ios-projects-clear-glass-{light,dark}.png`, `states/clear-glass-ui21-ios-projects-{light,dark}.png` | PARTIAL: classic captured before the LI-1 fixture existed (different project list); the round 2 iOS captures also show the temporary motion-probe line |
+| UI-21 V01 | settings | light, dark | — | `states/clear-glass-ui21-ios-settings-{light,dark}.png` | PARTIAL (no classic pair; probe line visible) |
+| UI-21 V01 | glass sheet, reduce transparency | light | — | `ios-glass-sheet-*.png` | PARTIAL (no classic pair) |
+| UI-21 V01 | sign-in, intro, story board, chat, sidebar | — | — | — | BLOCKED (simulator, see Blockers) |
+| UI-21 V02 mobile Studio | storyboard, preview, applied | — | — | — | BLOCKED (simulator) |
+| Legacy editor | loaded project | light, 1440×900 | `legacy-editor-before.png` (`dev` `84afd0b`) | `legacy-editor-after.png` | MATCHED: same document, viewport, theme and account; identical except 191 px in the Clerk avatar |
+
+The iOS captures with the probe line are to be replaced by clean captures when the simulator is usable (developer item 5).
 
 ## Tests (this revision)
 
-`npx nx run-many -t test -p design-tokens canvas-web canvas-core canvas-react shared-ui next-app --skip-nx-cache`: 5 projects, 63 suites, 837 tests, all pass.
+`npx nx run-many -t test -p design-tokens canvas-web canvas-core canvas-react shared-ui next-app --skip-nx-cache`: 5 projects, 63 suites, 838 tests, all pass (round 3 rerun after the token amendments: design-tokens 19, canvas-web 9, shared-ui 13, next-app 607; canvas-core unchanged by round 3, 190 from round 1).
 
 | Project | Suites | Tests |
 |---|---|---|
-| design-tokens | 1 | 18 |
+| design-tokens | 1 | 19 |
 | canvas-web | 4 | 9 (5 are `check-look.spec.ts`) |
 | shared-ui | 7 | 13 |
 | next-app | 28 | 607 |
 | canvas-core | 23 | 190 |
 | canvas-react | — | no test target (typecheck and lint only) |
 
-Typecheck and lint (`design-tokens canvas-web canvas-core shared-ui next-app`): 0 errors (warnings 114, 41, 28 and smaller, unchanged in kind). Mobile `tsc --noEmit`: 0 errors. `nx build next-app`: success.
+Typecheck and lint (`design-tokens canvas-web canvas-core shared-ui next-app`; round 3 rerun `next-app design-tokens mobile`): 0 errors (warnings 114, 41, 28 and smaller, unchanged in kind). Mobile `tsc --noEmit`: 0 errors. `nx build next-app`: success.
 
 The PR #78 description attributed counts to the wrong projects ("design-tokens (18), canvas-web (13), shared-ui (9), canvas-core (607) and next-app (190)"): 13 is shared-ui, 9 is canvas-web, 607 is next-app and 190 is canvas-core. The table above is the corrected per-project count from this run.
 
@@ -104,7 +133,8 @@ The PR #78 description attributed counts to the wrong projects ("design-tokens (
 
 - **iOS Reduce Motion live toggle.** On and off states are verified (V8), each after a cold start. Toggling with the app open was not possible: the iOS 26.5 simulator's Settings app froze on every attempt (host load average 80–200 from another session's simulator). To verify by hand: `git apply docs/context/feature-specs/v3.01-living-interface/li1-evidence/regression/ios-motion-probe.patch`, run the app, toggle Settings › Accessibility › Motion › Reduce Motion with the app open; the yellow line must switch between the two recorded states without a restart; revert the patch.
 - **UI-21 iOS screens beyond Projects and Settings** (sign-in, intro, story board, chat, sidebar, V02 Studio): the simulator stalled on "Loading canvas…" and then stopped answering screenshots under the same host load. Needs a re-run on a quieter host or the developer's manual pass.
-- **Remaining web gaps:** UI-19 applied/saved (writes to the fixture), UI-20 chat dark and narrow widths in light.
+- **Spec 05 performance (frame rate, draw cost, input latency, cold start ×3 before/after, before/after recordings):** not measured. During round 3 the host load average was 170–460 from another session's simulator, so any number would measure that load. To run on a quiet host.
+- **Contrast amendments, remaining evidence.** Applied and verified on web. Not retaken: the two UI-19 "applied and saved" Clear Glass captures (they predate the amendment; retaking them writes to the fixture again, which round 3 does not authorize) and the iOS Projects error in light (simulator). Every other Clear Glass capture in `states/` that shows the AI action or PREVIEW tag in dark was retaken on the corrected build.
 
 ## Not in LI-1
 

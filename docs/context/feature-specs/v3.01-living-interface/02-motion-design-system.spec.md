@@ -171,6 +171,17 @@ The developer approved, in principle, a minimal `libs/shared-ui` change, conditi
 
 **Regression evidence (LI-1 evidence folder).** Angular app on `dev` `84afd0b` and on the LI-1 branch, focused controls computed inside their shadow roots: identical (`regression/angular-shared-ui.result.txt`). Legacy editor after load, same document, viewport and theme: identical apart from the Clerk avatar image (`legacy-editor-compare.result.txt`). Classic look in V2: `--focus-ring-*` unset, the classic `--action-primary` equals the classic accent `#fc575b`, and the classic rollback capture is pixel-identical (F5).
 
+#### 8.3.2 Token amendments: Clear Glass contrast (approved 18 December 2026, LI-1 review round 3)
+
+Two Clear Glass pairs measured below WCAG AA 4.5:1 for text on the LI-1 build. The developer approved these exact values. Classic is unchanged.
+
+| Role | Look and theme | Was | Now | Ratio before → after |
+|---|---|---|---|---|
+| `textOnCopilot` / `--text-on-copilot` (new role: text on a copilot fill; Studio AI action, PREVIEW tag) | Clear Glass dark | white (hard-coded `#fff`) | `#0f0f10` | 2.71 → 7.06 on `#a88bfa` |
+| `danger` / `--state-error` (also the mobile `error` key) | Clear Glass light | `#d92d20` | `#b42318` | 4.15 → 5.65 on `#eceef0`; 4.23 → 5.75 on `#fdeceb`; 4.83 → 6.57 on white |
+
+`--text-on-copilot` is `#ffffff` in classic (both themes) and in Clear Glass light, so every other consumer keeps today's colour. `tokens.spec.ts` keeps web and mobile in parity and checks both ratios. Classic dark keeps its pre-existing 2.71:1 AI action (classic must not change in LI-1); recorded in `li1-evidence/contrast-findings.result.txt`.
+
 ### 8.4 LI-1 Definition of Done (for the later approval)
 
 Token unit tests on both platforms (same names and values; chrome and canvas roles separate); existing suites green (`design-tokens`, `canvas-web`, `canvas-core`, `next-app` UI-V2 specs, mobile tests); a document snapshot proves saved diagrams and new connections are unchanged; before/after captures of UI-19, UI-20, UI-21 and the legacy editor (legacy unchanged); Viewer and Outsider permission checks unchanged; reduced motion and reduced transparency verified on web and the iOS simulator; contrast measured on the real build; rollback demonstrated by flipping the switch. Functional and visual DoD reported separately.
