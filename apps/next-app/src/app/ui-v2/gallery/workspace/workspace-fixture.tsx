@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useMemo, useState, type FunctionComponent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FunctionComponent } from 'react';
 import { UserButton } from '@clerk/nextjs';
 import { fromSnapshot, MIGRATION_LOOK, upgradeToFormat2, CanvasSession, type AnyCanvasDocument } from '@nx-learning/canvas-core';
-import { TutorFrame, TutorStyles, Whiteboard, useTutor } from '@nx-learning/canvas-web';
+import { TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi } from '@nx-learning/canvas-web';
 import type { CanvasApi, VersionMeta } from '@nx-learning/canvas-sync';
 import CanvasHistory, { historyIcon } from '../../canvas-history';
 import type { DocumentSync } from '../../board-sync';
@@ -41,6 +41,28 @@ const SYNC = { revision: 14, hold: async () => undefined, release: () => undefin
 const FIXTURE_STORE = { getItem: (key: string) => (key.endsWith('.canvas') ? JSON.stringify(fixtureDocument()) : null), setItem: () => undefined };
 const noNetwork = (async () => { throw new Error('Fixture: no network'); }) as unknown as typeof fetch;
 
+type Box = { left: number; right: number; top: number; bottom: number };
+const PAD = 48; // as canvas-core fit()
+/**
+ * The world rectangle for Whiteboard.frame() that puts `content` fully inside the part of the board no overlay covers
+ * (the sidebar or the History panel over the board at narrow widths). An overlay that covers most of the board is
+ * ignored: the board is not on display then. Fixture only; the workspace keeps its own camera.
+ */
+export function frameRect(content: { x: number; y: number; w: number; h: number }, board: Box, overlays: Box[]) {
+  const w = board.right - board.left, h = board.bottom - board.top;
+  let left = 0, right = 0;
+  for (const o of overlays) {
+    if (o.right <= board.left || o.left >= board.right || o.bottom <= board.top || o.top >= board.bottom) continue;
+    const covers = Math.min(o.right, board.right) - Math.max(o.left, board.left);
+    if (covers > w * 0.6) continue;
+    if (o.left <= board.left) left = Math.max(left, o.right - board.left); else right = Math.max(right, board.right - o.left);
+  }
+  const free = w - left - right, z = Math.max(0.15, Math.min(1.6, (free - PAD) / content.w, (h - PAD) / content.h));
+  const cx = content.x + content.w / 2 - (left + free / 2 - w / 2) / z, cy = content.y + content.h / 2;
+  const fw = (w - PAD) / z, fh = (h - PAD) / z; // fit() of this rectangle gives exactly zoom z centred on (cx, cy)
+  return { x: cx - fw / 2, y: cy - fh / 2, w: fw, h: fh };
+}
+
 export default function WorkspaceFixture() {
   const [ready, setReady] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -52,6 +74,31 @@ export default function WorkspaceFixture() {
   const session = tutor as CanvasSession;
   // a version opens read only in its own session, as in the workspace: nothing in it reaches the fixture board
   const previewSession = useMemo(() => { if (!preview) return null; const s = new CanvasSession({ endpoint: '', fetch: noNetwork }); s.recover(preview); return s; }, [preview]);
+  // History shows a version only while it is open: closing it by any path (its close button, the History or AI
+  // toggle, the sidebar toggle) returns to the editable board
+  useEffect(() => { if (panel !== 'history') setPreview(null); }, [panel]);
+  // Back to current also clears the version selected in History: the panel opens again with nothing selected
+  const [historyKey, setHistoryKey] = useState(0);
+  const backToCurrent = () => { setPreview(null); setHistoryKey((k) => k + 1); };
+  // Fit the fixture's diagram into the visible part of the board whenever the board or what covers it changes
+  const board = useRef<BoardApi>(null);
+  const shown = previewSession ?? session;
+  useEffect(() => {
+    const frame = () => {
+      const canvas = document.querySelector('.v2-canvas-board canvas'), els = shown.scene().els;
+      if (!canvas || !els.length) return false;
+      const xs = els.flatMap((e) => [e.x, e.x + e.w]), ys = els.flatMap((e) => [e.y, e.y + e.h]);
+      const content = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      const overlays = [...document.querySelectorAll('sic-sidebar, #version-history, #ai-copilot')].map((o) => o.getBoundingClientRect()).filter((r) => r.width && r.height);
+      board.current?.frame(frameRect(content, canvas.getBoundingClientRect(), overlays));
+      return true;
+    };
+    let framed = frame();
+    const stop = shown.subscribe(() => { if (!framed) framed = frame(); }); // the document arrives from the store after mount
+    const later = window.setTimeout(frame, 350); // after the sidebar and panel transitions
+    window.addEventListener('resize', frame);
+    return () => { stop(); window.clearTimeout(later); window.removeEventListener('resize', frame); };
+  }, [shown, ready, sidebarOpen, panel]);
   useEffect(() => { void import('@nx-learning/shared-sections').then(() => { setSidebarOpen(window.innerWidth >= 768); setReady(true); }); }, []);
   useEffect(() => {
     const update = () => setNarrow(window.innerWidth < 1200);
@@ -76,15 +123,15 @@ export default function WorkspaceFixture() {
     <main className={`editor-workspace${sidebarOpen ? ' has-sidebar' : ''}${panel ? ' has-copilot' : ''}${panel === 'history' ? ' has-history' : ''}`}
       style={{ position: 'relative', flex: 1, minHeight: 0, margin: 0, padding: 0, maxWidth: 'none' }}>
       {panel === 'ai' && <><div className="copilot-backdrop" aria-hidden="true" onClick={() => setPanel(null)} /><aside id="ai-copilot" className="copilot-panel" aria-label="AI Copilot"><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={() => setPanel(null)}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div></aside></>}
-      {panel === 'history' && <CanvasHistory api={API} projectId="fixture" writer sync={SYNC} state={{ status: 'idle', unsafe: false }} message={null} onMessage={() => undefined}
+      {panel === 'history' && <CanvasHistory key={historyKey} api={API} projectId="fixture" writer sync={SYNC} state={{ status: 'idle', unsafe: false }} message={null} onMessage={() => undefined}
         onClose={() => { setPreview(null); setPanel(null); }} onPreview={setPreview} onRestored={() => undefined} onBusy={() => undefined} onUnauthorized={() => undefined} onAccessLost={() => undefined} />}
       <Sidebar isOpen={sidebarOpen} activeTab="mine" projects={PROJECTS} selectedId="0" onsidebar-close={() => setSidebarOpen(false)}><span slot="brand" className="v2-wordmark">ARCH<b>LOOM</b></span></Sidebar>
       <div className="project-canvas-wrap v2-tutor-stage" style={{ height: '100%' }}>
         <TutorStyles />
         <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-board">
-          <Whiteboard key={preview ? 'preview' : 'canvas'} session={previewSession ?? session} fonts={fonts} readOnly={!!preview} />
+          <Whiteboard key={preview ? 'preview' : 'canvas'} ref={board} session={shown} fonts={fonts} readOnly={!!preview} />
         </TutorFrame>
-        {preview && <section className="preview-banner" aria-live="polite"><strong>Viewing a version · Read-only</strong><Button variant="secondary" onClick={() => setPreview(null)}>Back to current</Button></section>}
+        {preview && <section className="preview-banner" aria-live="polite"><strong>Viewing a version · Read-only</strong><Button variant="secondary" onClick={backToCurrent}>Back to current</Button></section>}
         {unknown && !preview && <section className="diagram-card v2-board-card" role="alert"><strong>Save outcome unknown</strong><p>We could not confirm whether your last save reached the server. Your draft is kept.</p><Button variant="secondary" onClick={() => setUnknown(false)}>Retry save</Button></section>}
       </div>
     </main>
