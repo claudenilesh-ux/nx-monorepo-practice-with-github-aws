@@ -48,7 +48,31 @@ Online reload -> dialog 'You have unsaved changes to this canvas.' -> Continue w
 ## Gallery fixture (R2.1), every width/theme
 board canvas present, .react-flow absent, History lists 2 versions; preview V2 read-only, Back to current; app fetches: none (only Clerk); localStorage: no app keys
 
-## Captures, before vs after (pixel diff)
+## Review corrections (2026-12-18, after the 15:55Z review)
+History sync (browser, 1440 px, Owner): open V2 -> preview, aria-current=true; Back to current -> no banner, aria-current none; one click on V2 -> preview again;
+closed by the History toggle, the AI toggle and the panel's close button -> no banner, History closed; reopened -> nothing selected
+Framing: 768 px History open and 390 px no panel: Backend and PostgreSQL fully inside the visible board (gallery-768-*-history-after, gallery-390-{light,dark}-after)
+Network after the sync flows: fetch/xhr = 2 Clerk requests only; localStorage = 3 Clerk keys only (no app key); sessionStorage empty
+Gallery pairs recaptured: before = dev 8fc042d tree (R1 head 3640bb1 worktree, unchanged) served by next dev on :3221, after = this branch on :3220;
+each capture from a fresh load at its width, theme and History set by script (tmp/r2/gal.js); recorded state, identical in each pair:
+1440: sidebar open + History closed / sidebar open + History open; 768: sidebar open + History closed / sidebar closed + History open (narrow);
+390: sidebar closed + History closed / sidebar closed + History open (the panel covers the board at 390, before and after)
+New before captures vs the first-pass baselines: 11/12 pixel-identical; gallery-768-light differed (the first-pass baseline had the sidebar closed: the state mismatch the review found)
+After vs before (the rail is identical in every pair; diffs are the board and the History list contents):
+gallery-1440-dark-history.png DIFF 95754px bbox (91, 11, 1430, 900)
+gallery-1440-dark.png DIFF 101284px bbox (318, 11, 1430, 900)
+gallery-1440-light-history.png DIFF 35747px bbox (91, 11, 1430, 900)
+gallery-1440-light.png DIFF 37836px bbox (318, 11, 1430, 900)
+gallery-390-dark-history.png DIFF 532px bbox (33, 42, 113, 53)
+gallery-390-dark.png DIFF 64217px bbox (8, 9, 382, 782)
+gallery-390-light-history.png DIFF 532px bbox (33, 42, 113, 53)
+gallery-390-light.png DIFF 19200px bbox (8, 9, 382, 782)
+gallery-768-dark-history.png DIFF 60499px bbox (91, 11, 758, 1024)
+gallery-768-dark.png DIFF 49612px bbox (66, 10, 758, 1024)
+gallery-768-light-history.png DIFF 19318px bbox (91, 11, 758, 1024)
+gallery-768-light.png DIFF 20923px bbox (66, 10, 758, 1024)
+
+## Captures, before vs after (pixel diff, first pass; gallery superseded by the review corrections above)
 gallery-1440-dark-history.png	DIFF 76392px bbox (91, 11, 1430, 900)
 gallery-1440-dark.png	DIFF 80159px bbox (318, 11, 1430, 900)
 gallery-1440-light-history.png	DIFF 40058px bbox (91, 11, 1430, 900)
@@ -75,7 +99,7 @@ workspace-768-light-history.png	IDENTICAL
 workspace-768-light.png	IDENTICAL
 
 ## Tests and builds (after)
-next-app jest 29 suites, 610/610 (R0.4/R1 607 + 1 R2.2 test + 2 workspace-fixture tests)
+next-app jest 29 suites, 610/610 (R0.4/R1 607 + 1 R2.2 test + 2 workspace-fixture tests); after the review corrections 618/618 (+8 workspace-fixture tests: History sync 4, frameRect 4)
 canvas-sync 9/9; next-app lint 0 errors; next-app tsc --noEmit 0 errors; nx run next-app:build --skip-nx-cache PASS (CI synthetic Clerk values)
 mobile: nx typecheck + lint 0 errors (21 warnings, unchanged); no apps/mobile or libs file changed
 R2.2 negative check: the new test also passes without the fix, because the V2 fallback was unreachable (editor.tsx returns 'Loading editor…' at the top while the user ID is missing); it pins the invariant

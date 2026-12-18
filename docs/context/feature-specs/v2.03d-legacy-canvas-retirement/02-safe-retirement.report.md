@@ -401,23 +401,33 @@ Three commits on `8fc042d` + `af457dd`, one per requirement: `1bd9eb4` R2.3, `d0
 - **R2.2:** `editor.tsx` V2 branch renders `<p role="status">Loading editor…</p>` where it rendered `ProjectCanvas`; the V1 route is unchanged. New `editor-v2.spec` test.
 - **R2.1:** `workspace-fixture.tsx` renders the unified canvas (`useTutor` + `TutorFrame` + `Whiteboard`, the engine `CanvasWorkspace` uses) and the canvas History (`CanvasHistory`) over in-memory data: a synthetic format-2 document (the same backend → PostgreSQL picture, made with `fromSnapshot` + `upgradeToFormat2`) and two versions. The board's store opens that document and keeps nothing; fetch is refused; a version preview opens in its own read-only session. It imports `canvas-shell.css` itself, since the real editor gets it only through `project-canvas.tsx`. New `workspace-fixture.spec.tsx`.
 
+### Review corrections (2026-12-18, developer review 15:55Z)
+
+The developer approved the in-memory fixture architecture, R2.2, R2.3 and the recorded CSS prerequisite for R4, and asked for three gallery corrections. Changes are in the gallery fixture and its spec only; the production workspace, `CanvasWorkspace`, `CanvasHistory` and canvas libraries are unchanged.
+
+- **Framing at 390 and 768 px.** The fixture fits the diagram into the part of the board that no sidebar or History panel covers (`frameRect` + `Whiteboard.frame()`), on load, on resize and when the sidebar or a panel opens or closes. A panel that covers most of the board (History at 390 px) is ignored, since the board is not on display then. Backend and PostgreSQL are fully visible in every capture where the board shows.
+- **History preview sync.** Back to current clears the selected version (the History list remounts with nothing selected), so the same version opens again on the first click. Closing History by any path (its close button, the History toggle, the AI toggle) clears the preview and restores the editable board.
+- **Captures.** All 12 gallery pairs were retaken, each from a fresh load with the same sidebar and History state on both sides. The before side is the unchanged `dev` `8fc042d` tree; 11 of its 12 captures are pixel-identical to the first-pass baselines, and the twelfth (768 light) is the one whose sidebar state did not match before.
+- **Tests.** 8 new `workspace-fixture.spec.tsx` tests: Back to current and first-click reopen; closing by each of the three paths; `frameRect` keeps both nodes inside the visible board at 768 px with History or the sidebar open and at 390 px.
+
 ### Acceptance matrix
 
-Tested revision: `3909226`. Baselines were taken on a `dev` `8fc042d` build on the same disposable stack before any R2 edit.
+Tested revision: `3909226`; review corrections on the working tree after `92a7c39` (commit named in the PR). Baselines were taken on a `dev` `8fc042d` build on the same disposable stack before any R2 edit.
 
 **Functional DoD**
 
 | ID | Requirement | Method | Evidence | Status |
 |---|---|---|---|---|
-| R2-F1 | R2.1: gallery workspace renders the unified canvas, synthetic, no network; no `ProjectCanvas`/`VersionHistory` | `workspace-fixture.spec.tsx` (V1 modules mocked to throw on import); browser at 3 widths × 2 themes | Spec 2/2. Browser: board canvas present, `.react-flow` absent, History lists 2 versions, preview read only and back; only Clerk requests; no app keys in `localStorage` | PASS |
+| R2-F1 | R2.1: gallery workspace renders the unified canvas, synthetic, no network; no `ProjectCanvas`/`VersionHistory` | `workspace-fixture.spec.tsx` (V1 modules mocked to throw on import); browser at 3 widths × 2 themes | Spec 2/2 (10/10 with the review corrections). Browser: board canvas present, `.react-flow` absent, History lists 2 versions, preview read only and back; only Clerk requests; no app keys in `localStorage` | PASS |
 | R2-F2 | R2.2: V2 never mounts React Flow, also without a user ID | `editor-v2.spec.tsx` | 26/26 incl. the new test (no "Project canvas", Whiteboard after the user ID arrives, 0 React Flow mounts). Negative check: the test also passes without the fix, because the old fallback was unreachable (the editor already returns "Loading editor…" at the top while the user ID is missing); the change removes the dead React Flow branch and the test pins the invariant | PASS |
 | R2-F3 | R2.3: importers use `@nx-learning/canvas-sync`; shims deleted; `board-sync.ts`/`canvas-sync.ts` stay | `git grep`, tsc, tests | No `ui-v2/board-api` or `ui-v2/canvas-api` import left; both shims deleted; both wiring files unchanged | PASS |
 | R2-F4 | R2.4: GET-only load and idle (R15 parity) | CDP network list, load + 15 s idle | CANVAS project: GET project, projects, canvas ×2, board/chat ×2 (identical to baseline). LEGACY project on the pre-U6 DB: same request multiset as the baseline (canvas, board, board/chat), all GET | PASS |
 | R2-F5 | R2.4: Owner/Editor/Viewer/Outsider unchanged | `access.js` and `ui-state.js`, four Clerk test identities | All 8 result sets identical to the baseline (Owner 200 OWNER; Editor 200 EDITOR, collaborators 403; Viewer 200 VIEWER, collaborators 403, diagram and canvas writes 403, "View only"; Outsider 404 everywhere, no board) | PASS |
 | R2-F6 | Editing, history, persistence | browser, synthetic CANVAS project (Owner) | Drawn rectangle autosaved (PUT canvas; revision 2 → 3, 3 → 4 elements in the DB); version created (V3 at revision 3), V1 preview opens read only and closes | PASS |
 | R2-F7 | Draft compatibility | browser offline → online | Offline edit kept as `archloom.v3.canvas-draft:<user>:<project>`; reload offers "You have unsaved changes to this canvas."; Continue saves (revision 4, 5 elements) and removes the draft | PASS |
-| R2-F8 | Tests, typecheck, lint, build ≥ baseline | `jest`, `tsc --noEmit`, `nx lint`, `nx run next-app:build --skip-nx-cache` | next-app 610/610 (607 + 3 new), canvas-sync 9/9; lint and tsc 0 errors; build PASS | PASS |
+| R2-F8 | Tests, typecheck, lint, build ≥ baseline | `jest`, `tsc --noEmit`, `nx lint`, `nx run next-app:build --skip-nx-cache` | next-app 610/610 (607 + 3 new), canvas-sync 9/9; lint and tsc 0 errors; build PASS. After the review corrections: next-app 618/618 (+8), lint and tsc 0 errors, build PASS | PASS |
 | R2-F9 | Mobile unaffected | `nx run-many -t typecheck lint -p mobile` | 0 errors, 21 warnings (unchanged); no `apps/mobile` or `libs` file changed | PASS |
+| R2-F10 | Gallery History preview sync (review) | `workspace-fixture.spec.tsx`; browser at 1440 px | 4 tests pass. Browser: V2 opens (selected), Back to current clears the banner and the selection, one click reopens V2; closing by the History toggle, the AI toggle and the close button each clears the preview and History; after the flows only 2 Clerk requests and only Clerk keys in `localStorage` | PASS |
 | R2-CM | No conflict markers | `git grep`, `git diff --check` | none | PASS |
 | R2-LI | No overlap with LI-1 | file lists | R2 changes only `apps/next-app` files and this spec folder, plus the tracker row | PASS (tracker-only) |
 
@@ -426,7 +436,8 @@ Tested revision: `3909226`. Baselines were taken on a `dev` `8fc042d` build on t
 | ID | Requirement | Evidence | Status |
 |---|---|---|---|
 | R2-V1 | V2 workspace unchanged at 1440 / 768 / 390, light / dark, History closed and open | 12/12 captures pixel-identical to the baseline | PASS |
-| R2-V2 | Gallery captures re-approved (R2.1) | 12 before/after pairs in `r2-evidence/gallery/`. Changes by design: the React Flow canvas (nodes, handles, Components panel, React Flow attribution) becomes the unified board (same backend → PostgreSQL picture, the board's edit control); the History panel is the canvas History ("2 versions" instead of "2 of 50 versions"). Shell, sidebar, title, navigation and History panel layout unchanged | AWAITING DEVELOPER APPROVAL |
+| R2-V3 | Gallery framing at 768 and 390 px (review) | `gallery-768-{light,dark}-history-after.png`, `gallery-390-{light,dark}-after.png`: Backend and PostgreSQL fully inside the visible board; `frameRect` tests 4/4 | PASS |
+| R2-V2 | Gallery captures re-approved (R2.1) | 12 before/after pairs in `r2-evidence/gallery/`, retaken after the review with matching sidebar and History states (`r2-evidence/results.txt`, "Review corrections"). Changes by design: the React Flow canvas (nodes, handles, Components panel, React Flow attribution) becomes the unified board (same backend → PostgreSQL picture, the board's edit control); the History panel is the canvas History ("2 versions" instead of "2 of 50 versions"). Shell, sidebar, title, navigation and History panel layout unchanged | AWAITING DEVELOPER APPROVAL |
 
 ### Deviations and limits
 
