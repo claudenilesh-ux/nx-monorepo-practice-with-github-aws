@@ -49,8 +49,8 @@ export const uicButtonStyles = css`
   }
 
   button:focus-visible {
-    outline: var(--focus-width) solid var(--focus-ring);
-    outline-offset: var(--space-1);
+    outline: var(--focus-ring-width,var(--focus-width)) solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset, var(--space-1));
   }
 
   button:disabled {

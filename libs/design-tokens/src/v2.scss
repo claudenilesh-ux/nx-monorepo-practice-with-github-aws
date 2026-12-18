@@ -314,18 +314,22 @@
   --glass-sheen: none;
   --glass-blur: none;
 }
+// Both selectors list the dark one too, so the fallback outranks the dark palette (0,3,0) as well as the light one.
 @media (prefers-reduced-transparency: reduce) {
-  [data-ui="v2"][data-look="clear-glass"] { @include solid-glass; }
+  [data-ui="v2"][data-look="clear-glass"], [data-ui="v2"][data-look="clear-glass"][data-theme="dark"] { @include solid-glass; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  [data-ui="v2"][data-look="clear-glass"] { @include solid-glass; }
+  [data-ui="v2"][data-look="clear-glass"], [data-ui="v2"][data-look="clear-glass"][data-theme="dark"] { @include solid-glass; }
 }
 
-// UI-23 §2: a 3 px focus ring on every focusable control, over component outlines (which keep their own offset)
+// UI-23 §2: a 3 px focus ring with a 3 px offset on every focusable control, over component outlines. Lit controls
+// (shadow roots) read the same --focus-ring-width / --focus-ring-offset, which classic does not set, so classic keeps
+// --focus-width and each component's own offset.
 :where([data-ui="v2"][data-look="clear-glass"]) :focus-visible {
   outline-color: var(--focus-ring) !important;
   outline-style: solid !important;
   outline-width: var(--focus-ring-width) !important;
+  outline-offset: var(--focus-ring-offset) !important;
 }
 
 @media (max-width: 767px) {
