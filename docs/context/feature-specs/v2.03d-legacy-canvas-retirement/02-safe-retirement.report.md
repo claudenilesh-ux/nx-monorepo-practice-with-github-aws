@@ -365,3 +365,30 @@ Correction: PR #78 and PR #79 both edit `docs/context/progress-tracker.md`, in d
 
 - Synthetic project `R1 synthetic 1797581889048` (`4842b3ac-…`, Owner) created through the API on the disposable stack for R1-F5 and R1-F10, deleted through the API afterwards; its 7 leftover rows in the disposable diagrams DB (1 `Diagram`, 4 `DiagramSaveOperation`, 1 `Board`, 1 `BoardSaveOperation`) removed by project id. No other write.
 - No AI provider key in any service environment; the tutor service was not started; no paid call possible. No Clerk configuration change. Existing development and test databases untouched.
+
+### R1 closure (2026-12-18)
+
+- **Merged:** PR #79 into `dev` as merge commit `8fc042d` (head `3640bb1`), merged by the developer. The tree of `8fc042d` equals `3640bb1`.
+- **Final CI:** #194 on `3640bb1` PASS (quality checks for the affected projects, secret scan, CI gate); #190 (`6188b27`) and #192 (`6a5dcc2`) PASS before it.
+- **Independent review:** three native GitHub Codex reviews (requested with `@codex review` PR comments; the round limit of three was used). `6188b27`: P1, obtain an independent canvas-core run for DV-1, addressed by the DV-1 reruns. `6a5dcc2`: confirmed the P1 addressed; P2, limit the DV-1 conclusion to the observed results, corrected in `3640bb1`. `3640bb1`: no major issues. The Actions advisory review (`ai-review.yml`) was skipped by its guard on `main` and not re-run.
+- **Open at close (unchanged):** idle-machine §7 P2 comparison NOT RUN (non-blocking, developer); DV-2 and DV-3 as recorded above.
+
+## R2 — Replace remaining V1 consumers
+
+- Unit: **R2** (spec rev 4, R2.1–R2.4). Approved by the developer 2026-12-18 13:43 UTC after R1 merged
+- Base: `dev` **`8fc042d`**. Branch `feature/v2-03d-r2-consumers`, worktree `.claude/worktrees/r2-consumers`. Draft PR to `dev`; no merge without the developer
+- Not in R2: R3 and later, React Flow removal (`project-canvas.tsx`, `version-history.tsx` and `@xyflow/react` stay for the V1 route), redirects, the rollout switch, server routes, mobile code, schema or data changes, new dependencies. LI-1 (PR #78) untouched
+
+### Execution plan
+
+One commit per requirement so each can be reverted alone.
+
+1. **Baselines on `dev` `8fc042d` before any edit:** gallery and V2 workspace captures at 1440, 768 and 390 px, light and dark, with History closed and open; GET-only load and 15 s idle on a CANVAS and a LEGACY project; Owner/Editor/Viewer/Outsider API probes (incl. refused Viewer/Outsider writes) and V2 workspace state per role; disposable DB fingerprints.
+2. **R2.3:** the 12 importers of `ui-v2/board-api.ts` and `ui-v2/canvas-api.ts` (5 sources, 7 specs) import `@nx-learning/canvas-sync`; the two re-export shims are deleted. `ui-v2/board-sync.ts` and `ui-v2/canvas-sync.ts` stay.
+3. **R2.2:** in `editor.tsx`, the V2 branch without a user ID renders the existing "Loading editor…" status instead of `ProjectCanvas`; V1 keeps `ProjectCanvas`. `editor-v2.spec.tsx` asserts that React Flow is never mounted on the V2 route, including while the user ID is missing.
+4. **R2.1:** the gallery `workspace-fixture.tsx` renders the real `CanvasWorkspace` (unified canvas, Creator Studio, canvas History) over an in-memory canvas and chat API with a synthetic document and two versions: no project, diagram, canvas or tutor request, and drafts kept in memory. The gallery captures change by design and need the developer's approval.
+5. **R2.4 verification:** repeat step 1 on the R2 build; compare.
+
+### Test stack (fresh disposable resources, same approach as R1)
+
+Container `archloom-r2-restore` (label `archloom.purpose=v203d-r2-disposable`, 127.0.0.1:55452): `archloom_test` from the R0.7 c2a2 project dump, `archloom_diagrams_test` from the E1 diagrams dump (all five Diagram migrations, so V2 canvas saves work, unlike R1's DV-2 stack). Container `archloom-r2-legacy` (same label, 127.0.0.1:55453): `archloom_diagrams_test` from the pre-U6 dump, for the LEGACY route check only (the Diagram Service accepts only a database of that name). New role passwords; Express 3121, Diagram Service 3123, Next 3220; Clerk development test identities; no tutor service and no AI provider key. Backup checksums verified before restoring: E1 2/2, R0.7 1/1, pre-U6 1/1, E9 18/18. Existing databases are not touched; no migration is run.
