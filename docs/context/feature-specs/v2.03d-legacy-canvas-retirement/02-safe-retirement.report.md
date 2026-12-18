@@ -332,13 +332,34 @@ Tested revision: **`2e252e2`** (R1.1–R1.4 on `dev` `84afd0b`). Baseline captur
 | R1-V1 | No visual change, 1440 / 768 / 390, light / dark (A8) | before/after captures; computed styles | V1 legacy editor pixel-identical at all three widths. Canvas, version history and V2 legacy project identical at all 18 width/theme pairs outside the board's own pixels (DV-3). Computed styles of every moved selector identical in 6 snapshots | PASS (DV-3) |
 | R1-CM | No conflict markers | `git grep -nE '^(<<<<<<<\|>>>>>>>)( \|$)' HEAD`; `git diff --check` | None; clean | PASS |
 | R1-LI | No overlap with LI-1 | file lists, read only | No file in common with LI-1 at `f04dd28` | PASS |
-| R1-CI | CI and independent review | PR checks and Codex review | Draft PR opened | PENDING |
+| R1-CI | CI and independent review | PR checks and Codex review | CI #190 PASS (incl. `reconciliation.spec.ts`, secret scan); CI does not run canvas-core tests. Codex review dispatch skipped by the workflow guard on `main` | CI PASS; review BLOCKED |
 
 ### Deviations and limits
 
-- **DV-1 — timing-only test failures under load.** The machine was shared with other sessions (load average 250–500) during the run. Seven diagram-service, four next-app and one canvas-core failures were wall-clock assertions. Re-run alone: `access-client.spec.ts` 68/68, `c3-staging.spec.ts` 46/46, `studio-edit.spec.tsx` 16/16 PASS. Still failing alone: `reconciliation.spec.ts` 2 tests ("existence deadline on the real transport": a stalled call answered `UNCERTAIN` instead of `EXISTS`, a deadline expiry) and `check-ops.spec.ts` P2 (p95 1,209 ms against a 1,000 ms cap; the spec target is 150 ms on an idle machine). R1 changes no code those tests run: in diagram-service only a comment in `snapshot.ts`; in canvas-core only the `aliases` data in `catalog.ts`. Hosted CI on the draft PR is the independent check.
+- **DV-1 — timing-only test failures under load.** The machine was shared with other sessions (load average 250–500) during the run. Seven diagram-service, four next-app and one canvas-core failures were wall-clock assertions. Re-run alone: `access-client.spec.ts` 68/68, `c3-staging.spec.ts` 46/46, `studio-edit.spec.tsx` 16/16 PASS. Still failing alone: `reconciliation.spec.ts` 2 tests ("existence deadline on the real transport": a stalled call answered `UNCERTAIN` instead of `EXISTS`, a deadline expiry) and `check-ops.spec.ts` P2 (p95 1,209 ms against the test's 1,000 ms gross-regression cap; the §7 targets, p95 ≤ 50 ms largest sample and ≤ 150 ms for 40 scenes, are judged in the C3.2a evidence). R1 changes no code those tests run: in diagram-service only a comment in `snapshot.ts`; in canvas-core only the `aliases` data in `catalog.ts`. Hosted CI on the draft PR is the independent check.
 - **DV-2 — V2 canvas persistence on this stack.** The restored `archloom_diagrams_test` (from the preserved pre-U6 dump) stops at migration `20261208120000_canvas_persistence`; `20261214120000_canvas_format_2` is not applied, so canvas-format-2 queries fail (P2010, 503). The baseline fingerprint already recorded this, so the result is the same before and after R1. Applying the migration to the disposable DB was not authorised and was not done. V1 diagram persistence (the path R1 touches in `project-canvas.tsx`) was round-tripped.
 - **DV-3 — board pixels.** The canvas boards fit their zoom when they load, so the board's own pixels (and the zoom percentage) differ between any two loads, with or without R1. Comparisons blank the board area and keep the interiors of the overlays on it (Components panel, its buttons, the drawing toolbar, the history panel). The baseline light captures had the Component drawing tool active; the after captures repeat that state. V1 legacy uses React Flow and compares pixel for pixel, with `prefers-color-scheme: light` as in the baseline (React Flow's attribution follows it).
+
+### DV-1 follow-up — canvas-core P2 (2026-12-18, Codex P1)
+
+The machine could not be made idle: other sessions' iOS simulators held the load average at 110–500 on 12 cores throughout (recorded per run below). Nothing was changed; thresholds untouched.
+
+1. `npx nx run canvas-core:test --skip-nx-cache`, twice on R1 `6188b27` (load 230 → 218 and 207 → 152): **23/23 suites, 190/190 tests passed** both times, equal to the R0.4 baseline (190). The P2 guard (p95 < 1,000 ms) held; the full run does not print the P2 timings.
+2. `check-ops.spec.ts` alone, three rounds, **interleaved A/B under the same load**: A = `dev` `84afd0b` `catalog.ts` (the only canvas-core file R1 changes), B = R1. Script and raw output: `r1-evidence/dv1-ab.sh`, `r1-evidence/dv1-ab.log`; `catalog.ts` restored to HEAD afterwards.
+
+| Round (load 1-min) | Build | Largest, style p50 / p95 | Largest, style + duration p50 / p95 | 40 scenes, style p50 / p95 | 40 scenes, style + duration p50 / p95 | Spec |
+|---|---|---|---|---|---|---|
+| 1 (385) | A dev | 138.3 / 376.6 | 308.1 / 660.8 | 558.3 / 1,073.7 | 738.3 / 1,547.5 | 8/9, P2 FAIL |
+| 1 | B R1 | 87.3 / 343.4 | 193.1 / 439.7 | 197.0 / 421.5 | 213.3 / 474.7 | 9/9 |
+| 2 (148) | A dev | 74.3 / 348.0 | 224.1 / 643.2 | 175.6 / 609.7 | 310.1 / 917.3 | 9/9 |
+| 2 | B R1 | 78.1 / 301.4 | 197.7 / 538.6 | 228.6 / 516.4 | 302.6 / 884.1 | 9/9 |
+| 3 (116) | A dev | 81.1 / 473.5 | 255.3 / 637.4 | 255.6 / 2,257.3 | 985.1 / 2,255.3 | 8/9, P2 FAIL |
+| 3 | B R1 | 75.6 / 147.9 | 151.6 / 260.8 | 190.8 / 410.8 | 278.8 / 532.8 | 9/9 |
+| C3.2a evidence (idle Mac) | — | 22.9 / 23.9 | 48.8 / 53.5 | 48.5 / 54.0 | 65.0 / 75.2 | §7: ≤ 50 / ≤ 50 / ≤ 150 / ≤ 150 |
+
+Times in ms, 100 runs each. **Result:** under the same load, unchanged `dev` fails the P2 guard in 2 of 3 rounds and R1 in 0 of 3; R1's p95 is at or below dev's in every cell. The timings track load, not the build, so DV-1 is environmental and R1 introduces no P2 regression. **Open:** none of these runs meets the §7 targets because the machine is loaded, so the §7 comparison on an idle machine is NOT RUN; it needs the other sessions' simulators stopped (not done: not this session's processes). The `reconciliation.spec.ts` part of DV-1 is closed by CI #190.
+
+Correction: PR #78 and PR #79 both edit `docs/context/progress-tracker.md`, in different rows; no application source file is shared.
 
 ### Test fixtures and cleanup
 

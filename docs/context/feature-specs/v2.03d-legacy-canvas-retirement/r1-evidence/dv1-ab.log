@@ -1,0 +1,18 @@
+# round 1 385.44 348.35 369.99
+A-dev r1     C3.2a P2 (largest = codereel, 12 scenes, 139 elements; forty = 40 scenes, 280 elements) {"largestStyle":{"n":100,"p50":138.3,"p95":376.6},"largestStyleDuration":{"n":100,"p50":308.1,"p95":660.8},"fortyStyle":{"n":100,"p50":558.3,"p95":1073.7},"fortyStyleDuration":{"n":100,"p50":738.3,"p95":1547.5}}
+A-dev r1       324 |   console.log(`C3.2a P2 (largest = codereel, 12 scenes, ${reel.elements.length} elements; forty = 40 scenes, ${forty.elements.length} elements) ${JSON.stringify(out)}`);
+A-dev r1 Tests:       1 failed, 8 passed, 9 total
+B-r1  r1     C3.2a P2 (largest = codereel, 12 scenes, 139 elements; forty = 40 scenes, 280 elements) {"largestStyle":{"n":100,"p50":87.3,"p95":343.4},"largestStyleDuration":{"n":100,"p50":193.1,"p95":439.7},"fortyStyle":{"n":100,"p50":197,"p95":421.5},"fortyStyleDuration":{"n":100,"p50":213.3,"p95":474.7}}
+B-r1  r1 Tests:       9 passed, 9 total
+# round 2 147.69 206.20 293.97
+A-dev r2     C3.2a P2 (largest = codereel, 12 scenes, 139 elements; forty = 40 scenes, 280 elements) {"largestStyle":{"n":100,"p50":74.3,"p95":348},"largestStyleDuration":{"n":100,"p50":224.1,"p95":643.2},"fortyStyle":{"n":100,"p50":175.6,"p95":609.7},"fortyStyleDuration":{"n":100,"p50":310.1,"p95":917.3}}
+A-dev r2 Tests:       9 passed, 9 total
+B-r1  r2     C3.2a P2 (largest = codereel, 12 scenes, 139 elements; forty = 40 scenes, 280 elements) {"largestStyle":{"n":100,"p50":78.1,"p95":301.4},"largestStyleDuration":{"n":100,"p50":197.7,"p95":538.6},"fortyStyle":{"n":100,"p50":228.6,"p95":516.4},"fortyStyleDuration":{"n":100,"p50":302.6,"p95":884.1}}
+B-r1  r2 Tests:       9 passed, 9 total
+# round 3 116.09 109.12 175.29
+A-dev r3     C3.2a P2 (largest = codereel, 12 scenes, 139 elements; forty = 40 scenes, 280 elements) {"largestStyle":{"n":100,"p50":81.1,"p95":473.5},"largestStyleDuration":{"n":100,"p50":255.3,"p95":637.4},"fortyStyle":{"n":100,"p50":255.6,"p95":2257.3},"fortyStyleDuration":{"n":100,"p50":985.1,"p95":2255.3}}
+A-dev r3       324 |   console.log(`C3.2a P2 (largest = codereel, 12 scenes, ${reel.elements.length} elements; forty = 40 scenes, ${forty.elements.length} elements) ${JSON.stringify(out)}`);
+A-dev r3 Tests:       1 failed, 8 passed, 9 total
+B-r1  r3     C3.2a P2 (largest = codereel, 12 scenes, 139 elements; forty = 40 scenes, 280 elements) {"largestStyle":{"n":100,"p50":75.6,"p95":147.9},"largestStyleDuration":{"n":100,"p50":151.6,"p95":260.8},"fortyStyle":{"n":100,"p50":190.8,"p95":410.8},"fortyStyleDuration":{"n":100,"p50":278.8,"p95":532.8}}
+B-r1  r3 Tests:       9 passed, 9 total
+catalog.ts restored to HEAD
