@@ -462,13 +462,13 @@ Tested revision: `3909226`; review corrections on the working tree after `92a7c3
 | `page.tsx` (`/`) | Signed-in users go to `/ui-v2/editor` with the preview flag or the rollout |
 | `ui-v2/layout.tsx`, `ui-v2/editor/{layout,page,[projectId]/page}.tsx` | `requireCanvasV2()` instead of `requireV2Preview()`; the gallery keeps the preview flag alone |
 | `.env.example` | The switch documented, commented out (default OFF) |
-| `specs/canvas-v2-rollout.spec.tsx` | 34 tests: every truth-table row, exact-value parsing, the warning (once), query preservation, Clerk before redirect, 404 gates |
+| `specs/canvas-v2-rollout.spec.tsx` | 18 tests: every truth-table row, exact-value parsing, the warning (once), query preservation, Clerk before redirect, 404 gates |
 
 Project authorization is untouched: every V2 page still loads the project through the same API, so Editor/Viewer/Outsider see exactly what they saw before. Clerk middleware is unchanged and runs before any row applies.
 
 ### Isolated test instance (R3.10)
 
-Fresh disposable container `archloom-r3-restore` (label `archloom.purpose=v203d-r3-disposable`, 127.0.0.1:55462) restored from checksum-verified backups (E1 project and diagrams dumps OK, R07 c2a2 OK, E9 18/18 OK): `archloom_test` ← R07 c2a2 project dump, `archloom_diagrams_test` ← E1 diagrams dump (all five migrations), plus read-only `restore_e1_*` copies for fingerprints. Express :3131, Diagram Service :3133 (persistence, isolated-test, write format 2), Next :3230, Metro :8081. Development test identities only; the instance is linked from nowhere. Each truth-table row = restart Next with the row's three flags. Rows recorded in `r3-evidence/truth-table-rows.jsonl`.
+Fresh disposable container `archloom-r3-restore` (label `archloom.purpose=v203d-r3-disposable`, 127.0.0.1:55462) restored from checksum-verified backups (E1 project and diagrams dumps OK, R07 c2a2 OK, E9 18/18 OK): `archloom_test` ← R07 c2a2 project dump, `archloom_diagrams_test` ← **the pre-U6 E9 archive `dev-before-u6.dump`** (four migrations), plus read-only `restore_e1_*` copies of the two E1 dumps for fingerprints. *(Corrected by the review below: this line first said the E1 diagrams dump; the build script restored the pre-U6 archive. Only the `restore_e1_*` copies came from E1, and no app read them.)* Express :3131, Diagram Service :3133 (persistence, isolated-test, write format 2), Next :3230, Metro :8081. Development test identities only; the instance is linked from nowhere. Each truth-table row = restart Next with the row's three flags. Rows recorded in `r3-evidence/truth-table-rows.jsonl`.
 
 ### Acceptance matrix
 
@@ -476,7 +476,7 @@ Fresh disposable container `archloom-r3-restore` (label `archloom.purpose=v203d-
 
 | ID | Requirement | Method | Evidence | Status |
 |---|---|---|---|---|
-| R3-F1 | R3.1 switch: exact `enabled`, default OFF, only new flag | spec tests; `git grep ARCHLOOM_CANVAS_V2_ROLLOUT` | 34/34; the flag is read only in `preview-gate.ts`; absent from launcher, CI and env files except the commented `.env.example` line | PASS |
+| R3-F1 | R3.1 switch: exact `enabled`, default OFF, only new flag | spec tests; `git grep ARCHLOOM_CANVAS_V2_ROLLOUT` | 18/18; the flag is read only in `preview-gate.ts`; absent from launcher, CI and env files except the commented `.env.example` line | PASS |
 | R3-F2 | Truth table row P off, R OFF | browser (Owner) at P0C0R0 and P0C1R0 | `/` → `/editor`; V1 200 with React Flow on project pages; `/ui-v2/*` 404 | PASS |
 | R3-F3 | Row P on, C off, R OFF | P1C0R0 | V1 200 (React Flow); V2 shell 200 | PASS |
 | R3-F4 | Row P on, C on, R OFF (merged state) | P1C1R0 | V1 200; Canvas V2 200; `/` → `/ui-v2/editor` | PASS |
@@ -485,13 +485,13 @@ Fresh disposable container `archloom-r3-restore` (label `archloom.purpose=v203d-
 | R3-F7 | R3.2 Clerk first | unauthenticated `curl` with the switch ON and OFF | 307 to `/sign-in?redirect_url=…` before any redirect to V2 | PASS |
 | R3-F8 | R3.3 rollback | R ON → OFF, restart | redirects stop; V1 with React Flow returns on every project; `/ui-v2/*` 404 again; drafts and data unchanged (F11, F13) | PASS |
 | R3-F9 | R3.4 `/editor` without ID | both states | OFF: V1 project list; ON: redirect to the V2 project list / "Create Project" empty state (Outsider) | PASS |
-| R3-F10 | Roles, A9 (Owner/Editor/Viewer/Outsider), R3.5 | browser, four Clerk test identities, switch ON | Owner: V2 board on CANVAS, NEW, SHARED and restored LEGACY. Editor: SHARED V2 board; CANVAS (no grant) UI-09. Viewer: SHARED "View only."; with two temporary VIEWER grants (my fixtures, removed after): CANVAS V2 board + "View only: you can watch and play stories.", restored LEGACY "View only."; ungranted UI-09. Outsider: every old `/editor/<id>` link, incl. `?invite=1`, → UI-09 (`outsider-legacy-denied.png`), never another project | PASS |
+| R3-F10 | Roles, A9 (Owner/Editor/Viewer/Outsider), R3.5 — **superseded by RC-3/RC-4**: the "restored LEGACY" project here was `7772fbed…`, which has a LEGACY pin but no diagram rows, so it proved routing only, not legacy content | browser, four Clerk test identities, switch ON | Owner: V2 board on CANVAS, NEW, SHARED and restored LEGACY. Editor: SHARED V2 board; CANVAS (no grant) UI-09. Viewer: SHARED "View only."; with two temporary VIEWER grants (my fixtures, removed after): CANVAS V2 board + "View only: you can watch and play stories.", restored LEGACY "View only."; ungranted UI-09. Outsider: every old `/editor/<id>` link, incl. `?invite=1`, → UI-09 (`outsider-legacy-denied.png`), never another project | PASS |
 | R3-F11 | R3.7 no React Flow with the switch ON | `.react-flow` DOM assertion on every probed path, four identities, sign-in redirect, bookmark, share and invitation URLs | 0 `.react-flow` elements in every ON row | PASS |
 | R3-F12 | R3.6 without the Diagram Service | switch ON, Diagram Service stopped | CANVAS, LEGACY, NEW: "Unable to load the canvas. Check your connection and try again." + Retry; no React Flow (`no-diagram-service.png`) | PASS |
 | R3-F13 | R3.9 web drafts | the four R0.8 synthetic drafts seeded with the switch OFF, then ON, then OFF (Owner, isolated context) | CANVAS via `/editor/<id>` redirect: "You have unsaved changes to this canvas." (Discard / Continue with my changes, `w-r39-canvas-draft-offered-rollout-on.png`); LEGACY: no offer, board shown; all four hashes = R0.8 table after seeding, after ON, after reload and after rollback; no other draft key; keys removed afterwards | PASS |
 | R3-F14 | R3.9 iOS drafts + signed-in smoke | iPhone 15 Pro simulator (iOS 26.5), Expo Go from the worktree via Metro, Owner signed in, drafts seeded by `r08-ios.py` with the app terminated | Project list (6); CANVAS: the draft offer (`ios-r39-canvas-draft-offered-rollout-on.png`); LEGACY opens, no offer (`ios-r39-legacy-no-offer.png`); four hashes = R0.8 after open, after app restart and after rollback; keys cleared afterwards. The switch is Next-only; the app's requests are unchanged | PASS |
 | R3-F15 | Backup restore compatibility, data unchanged | `fp.sh` on all four DBs before and after | identical, except `archloom_test` projects 11 → 12: my own NEW-class fixture "R3 NEW fixture" (`da939082…`, created 16:31 UTC to cover the NEW class); legacy hashes, authority counts, grants unchanged | PASS |
-| R3-F16 | Tests, typecheck, lint, build | see "Checks" | next-app 636/636 (30 suites, incl. 34 new); `tsc --noEmit` 0 errors; lint 0 errors (28 warnings, none in R3 files); `nx run next-app:build --skip-nx-cache` PASS. A first full run under load (Next, Metro and the simulator running) timed out the untouched `studio-edit.spec` suite; it passed 16/16 alone and in the clean full run | PASS |
+| R3-F16 | Tests, typecheck, lint, build | see "Checks" | next-app 636/636 (30 suites; 618 at R2 → 636 = **18 additional tests**, all in the one new suite; the earlier "34 new" was wrong); `tsc --noEmit` 0 errors; lint 0 errors (28 warnings, none in R3 files); `nx run next-app:build --skip-nx-cache` PASS. A first full run under load (Next, Metro and the simulator running) timed out the untouched `studio-edit.spec` suite; it passed 16/16 alone and in the clean full run | PASS |
 | R3-F17 | Mobile unaffected | `nx run-many -t typecheck lint -p mobile` | typecheck and lint PASS; no `apps/mobile` or `libs` file changed | PASS |
 | R3-CM | No conflict markers | `git diff --check`, `git grep` | none | PASS |
 | R3-LI | LI-1 overlap | file lists vs `origin/feature/v3.01-li1-clear-glass-foundation` | only `progress-tracker.md` is shared (different row) | PASS (tracker-only) |
@@ -504,8 +504,75 @@ Fresh disposable container `archloom-r3-restore` (label `archloom.purpose=v203d-
 
 ### Deviations and limits
 
-- **DV-R3-1 — launcher profiles.** R3.6 names the `--local --diagram-persistence` and `--cloud` (E8) launcher profiles. The isolated instance used the same environment variables as the local persistence profile through a separate script (own ports and disposable DBs), so the developer's normal stack and `tools/dev-archloom.cjs` were not touched. The cloud profile is **NOT RUN**: E8 is NOT IN USE and no cloud credentials were used.
+- **DV-R3-1 — launcher profiles** (see RC-5). R3.6 names the `--local --diagram-persistence` and `--cloud` (E8) launcher profiles. The isolated instance used the same environment variables as the local persistence profile through a separate script (own ports and disposable DBs), so the developer's normal stack and `tools/dev-archloom.cjs` were not touched. The cloud profile is **NOT RUN**: E8 is NOT IN USE and no cloud credentials were used.
 - **DV-R3-2 — Viewer coverage.** The restored data has Viewer grants only on projects without an authority row. Two VIEWER grants (CANVAS `b597c106…`, restored LEGACY `7772fbed…`) were inserted as my own fixtures in the disposable `archloom_test`, used, and deleted by their fixed IDs; the after-fingerprint confirms grant counts are back to the baseline.
-- **DV-R3-3 — dark theme.** The visual comparison covers light only; the switch changes no CSS or component and R2 already proved light/dark parity of the same workspace.
+- **DV-R3-3 — dark theme.** Closed by RC-6 (dark 1440/768/390, workspace and gallery).
 - **Observation:** the gallery shows "Recoverable error. Try again." by design (its error-state sample, `gallery.tsx`), in both states.
 - **R3.8 activation gate per environment** is not executed: no environment has the switch ON. E1 (the only user-serving environment) remains OFF until the developer approves activation.
+
+### Review corrections (2026-12-18, developer review 17:18 UTC)
+
+PR #81 stays draft. Fresh disposable resources only: two new containers on loopback (label `archloom.purpose=v203d-r3b-disposable`), the same app processes on the same isolated ports (Express :3131, Diagram Service :3133, Next :3230, Metro :8081), the same four Clerk development test identities. No original database, backup, migration, production or cloud resource was touched; the switch stays OFF everywhere users go.
+
+**RC-1 — Restore source discrepancy (finding confirmed).** The R3 build script restored `archloom_diagrams_test` from the **pre-U6 E9 archive** (`u6-cutover-20261209/dev-before-u6.dump`), not from E1; only the read-only `restore_e1_*` fingerprint copies came from E1, and no app read them. The R3 text above is corrected. Project classes in each source, read from the restored databases:
+
+| Source | CANVAS (authority) | LEGACY pin (`PRE_CANVAS_PIN`) | No authority row, format-1 diagram | Format-1 content |
+|---|---|---|---|---|
+| Pre-U6 E9 archive | 2 (no diagram rows) | 7, **all with 0 diagram rows** | 2: `8ec39553…` (rev 10, 1 version, 3 nodes), `d61f3521…` (rev 1, 0 versions, 3 nodes) | only those 2 |
+| Current E1 | 2: `21b7815b…` (rev 11), `3ff357a0…` (rev 30) | 0 | 0 | none (legacy hash = empty-set `d41d8cd9…`) |
+
+So the earlier "restored LEGACY" checks on `7772fbed…` proved routing only: it carries a LEGACY pin but has no legacy content. The only genuine legacy content is the two no-authority projects in the pre-U6 archive; the canvas route reports them `LEGACY`, `writable: false`. R0 was right that E1 has zero legacy rows.
+
+**RC-2 — R0.7 / A13 restore verification repeated on fresh disposable databases.**
+
+| Container (127.0.0.1) | `archloom_test` ← | `archloom_diagrams_test` ← | `pg_restore` |
+|---|---|---|---|
+| `archloom-r3b-legacy` :55463 | `R07-c2a2-archloom.dump` | pre-U6 E9 `dev-before-u6.dump` | exit 0 |
+| `archloom-r3b-e1` :55464 | `E1-archloom-20261218T042600Z.dump` | `E1-archloom_diagrams-20261218T042600Z.dump` | exit 0 |
+
+| R0.7 item | Evidence | Status |
+|---|---|---|
+| (1) restore exit 0 | all four restores above | PASS |
+| (2) counts by authority = archive | pre-U6: CANVAS 2, LEGACY 7, none 2, tombstone 8, legacy hash (U6 formula) `4f548db6…`, last migration `20261208120000_canvas_persistence`; project DB 11 projects, EDITOR 2, VIEWER 3. E1: CANVAS 2, legacy 0, hash `b299a553…`, last migration `20261214120000_canvas_format_2`; project DB 3 projects, EDITOR 2. Equal to the archive records | PASS |
+| (3) restored LEGACY and CANVAS open for the Owner on web and iOS | CANVAS: pre-U6 `b597c106…` and E1 `21b7815b…` open on web and iOS (`ios-e1-canvas-21b7815b.png`). LEGACY with the switch OFF: V1 editor shows the 3 legacy nodes (`8ec39553…`, `d61f3521…`). **LEGACY with the switch ON: `/editor/8ec39553…` → 307 → Canvas V2 board, no React Flow, but the legacy diagram is not shown and there is no read-only legacy view** (`legacy-8ec-rollout-on.png`). **iOS: the same project opens as "This story is empty.", History 0 versions, no read-only legacy notice** (`ios-legacy-8ec-genuine.png`, `ios-legacy-8ec-history.png`). Web shows the same with the preview flag alone (P1C1R0), and the iOS app never reads the Next switch, so both gaps predate R3 | **FAIL (pre-existing)** |
+| (4) format-1 document and version load through the format-1 reader | Diagram Service `GET /diagram` 200 (`8ec39553…` rev 10, format 1, 3 nodes; `d61f3521…` rev 1, 3 nodes); `GET /diagram/versions/<id>` 200 (format 1, 3 nodes) | PASS |
+| (5) backup checksums unchanged | before and after: E1 dumps 2/2 OK, E9 archives 18/18 OK, R07 derived 1/1 OK | PASS |
+
+**RC-3 — Roles on the verified classes (switch ON, P0C1R1).** The only fixture is a temporary VIEWER grant on E1 `21b7815b…` (fixed ID, deleted afterwards); every other grant is from the restored data.
+
+| Identity | Pre-U6 LEGACY `8ec39553…`, `d61f3521…` | Pre-U6 CANVAS `b597c106…` | E1 CANVAS `21b7815b…` | E1 CANVAS `3ff357a0…` (Editor and Viewer hold EDITOR grants) | E1 `a57dfe78…` (Editor's own, no canvas) |
+|---|---|---|---|---|---|
+| Owner | V2 board | V2 board (draft offer, RC-4) | V2 board | V2 board | UI-09 (not shared) |
+| Editor | V2 board (EDITOR grant) | UI-09 | UI-09 | V2 board | V2 board |
+| Viewer | "View only" (VIEWER grants in the archive) | UI-09 | "View only" (fixture grant) | V2 board, writable (EDITOR grant) | UI-09 |
+| Outsider | UI-09 | UI-09 | UI-09 | UI-09 | UI-09 |
+
+Every row: URL `/ui-v2/editor/<id>` after the 307, 0 `.react-flow` elements, denied rows see project API 404 and no canvas request (`e1-{owner,editor,viewer,outsider}.json`).
+
+**RC-4 — Drafts with authority before/after.**
+
+| Stack | Drafts (SHA-256 prefix) before → switch ON → reload → switch OFF | Offer | Authority / document before and after |
+|---|---|---|---|
+| Pre-U6, web | v2/CANVAS `4693303f…`, v3/CANVAS `d61027ff…`, v2/LEGACY `6c54d8c3…`, v3/LEGACY `f248921e…`: unchanged at every step | CANVAS `b597c106…` offered; LEGACY `8ec39553…` none | `b597c106…` CANVAS rev 25 format 1; `8ec39553…` no authority row, diagram rev 10: unchanged |
+| Pre-U6, iOS | the same four hashes after open, after app restart and after rollback | CANVAS offered ("You have unsaved changes to this canvas."); LEGACY none (empty story, RC-2) | unchanged |
+| E1, web | v2/CANVAS `190ddb39…`, v3/CANVAS `e783d2c5…`: unchanged after the 307 and load | offered (`e1-canvas-draft-offered-rollout-on.png`) | `21b7815b…` CANVAS rev 11 doc `e09144f8…`; `3ff357a0…` CANVAS rev 30 doc `fee81844…`: identical (`e1-auth-before.txt` = `e1-auth-after.txt`) |
+
+All draft keys removed afterwards.
+
+**RC-5 — Launcher profile.** Not run, and not safely runnable in isolation: `tools/dev-archloom.cjs` fixes ports 3000/3001/3003/3004 (the preflight refuses others) and starts the shared Compose Postgres, and the developer's normal stack was live on exactly those ports. Static check instead: the launcher passes its environment to Next unchanged and never sets, clears or reads `ARCHLOOM_CANVAS_V2_ROLLOUT`; the main checkout's `apps/next-app/.env.local` does not contain the key (name checked only). So a launcher start is OFF unless the developer sets the variable. The isolated instance used the same variables as `--local --diagram-persistence`. **E8 (cloud) NOT RUN**, no cloud credentials.
+
+**RC-6 — Dark theme, 1440 / 768 / 390** (Owner, `archloom-v2-theme=dark`, emulated dark, dpr 1, `r3-evidence/visual-dark/`).
+
+| Page | Before | After | Differing pixels (>16) |
+|---|---|---|---|
+| Workspace `/ui-v2/editor/21b7815b…` | P1C1R0 | P0C1R1 | 0 / 0 / 0 |
+| Gallery `/ui-v2/gallery` (full page) | P1C1R0 | P1C1R1 | 0 / 0 / 17 at 390: the Next.js development badge only (bottom-left "N"), not app content |
+| Gallery workspace `/ui-v2/gallery/workspace` | P1C1R0 | P1C1R1 | 0 / 0 / 0 |
+
+The gallery is a preview-flag tool (`requireV2Preview`), so it is 404 at P0C1R1 by design; it was compared where it applies.
+
+**RC-7 — Checks and test count.** `canvas-v2-rollout.spec.tsx` has **18** tests (18/18 PASS, rerun today). next-app went from 618 tests at R2 to 636: **18 additional tests**, not 34. Mobile: there is no mobile test target (`nx show project mobile`: lint, phone, start, ios, android, typecheck); `typecheck` PASS, `lint` PASS (0 errors, 21 warnings, pre-existing). No code changed in this round.
+
+**RC-8 — Data unchanged.** Read-only fingerprints of all four restored databases after the checks are identical to those taken right after restore (`fp-before.tsv` = `fp-after.tsv`), after deleting my Viewer fixtures.
+
+**Review-round result.** The switch and redirects behave as specified, and nothing in R3 changed data, drafts or authority. R0.7(3) fails for genuine legacy content on web (switch ON or preview) and iOS: neither shows a read-only legacy view. This predates R3, but it blocks the R3.8 activation gate, so the switch must stay OFF until a read-only legacy view exists or the developer decides otherwise.
