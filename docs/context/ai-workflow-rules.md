@@ -266,6 +266,15 @@ Keep existing approved files and links intact. For new work use mandatory execut
 
 Check the exact staged diff or proposed remote file changes for unrelated work, credentials, private configuration and sensitive evidence. Stage files with `git --literal-pathspecs add -- <paths>` and compare `git diff --cached --name-only` with the approved list. Use sanitized synthetic examples and redact identities, tokens and private payloads; public repositories require particular care. Keep raw sensitive logs/screenshots outside Git and reference only approved accessible sanitized evidence. Never publish private data or change repository visibility, permissions, CI/deployment configuration or secrets without separate approval. GitHub access is not authorization to act. Do not repeat approval requests for operations already explicitly authorized within the task.
 
+**Conflict-marker check (every publication, including docs-only PRs and after any merge or rebase).** Before pushing and again before presenting a PR for merge, both must print nothing:
+
+```bash
+git diff --check origin/dev...HEAD
+git grep -nE '^(<<<<<<<|>>>>>>>)( |$)' HEAD -- . ':!*.png'
+```
+
+The first catches markers (and whitespace errors) the branch adds; the second catches markers already in the tree, which the first cannot see (PR #76 merged README markers that a diff-only check missed; removed in PR #77). A bare `=======` line is not searched because Markdown uses it as a heading underline; it is found by the first command when it comes with a branch change. Record the result in the report's verification section.
+
 ### Status and review
 
 Implementation status (COMPLETE/PARTIAL/BLOCKED/FAILED) is distinct from acceptance and merge status. Use PASS/FAIL/BLOCKED/NOT RUN for individual requirements; keep functional and visual DoD separate when applicable. PR comments are review findings, not changes to approved requirements. The tracker is concise; the report/PR holds detailed evidence. No duplicate Drive synchronization, extra tracking framework or automated agent execution is required.

@@ -2,17 +2,17 @@
 
 ## R0 — Inventory, dependency verification, environment classification, baseline
 
-- Unit: **R0**. Approved 2026-12-18 in two steps: (1) non-destructive inventory, dependency verification and baseline regression; (2) after review of the first report, subject to storage preflight: E1 `pg_dump` backups, isolated copies of E7a and E13, restores into disposable databases, Owner/Editor/Viewer/Outsider access checks, web and iOS synthetic draft tests, read-only investigation of F-R0-1
+- Unit: **R0**. Approved 2026-12-18 in two steps: (1) non-destructive inventory, dependency verification and baseline regression; (2) after review of the first report, subject to storage preflight: E1 `pg_dump` backups, isolated copies of E7a and E13, restores into disposable databases, Owner/Editor/Viewer/Outsider access checks, web and iOS synthetic draft tests, read-only investigation of F-R0-1; (3) after review of PR #77: iOS simulator smoke on the isolated R0 restore stack, R0 recorded PARTIAL until the outstanding checks are complete, developer confirmations recorded, conflict-marker check
 - Revision: `dev` **`0830a65`** (PR #76, docs only, on top of `e7945b5`). Worktree `.claude/worktrees/r0-legacy`, branch `claude/project-thread-v3z1ys`
 - Date: 2026-12-18. Risk class STRICT
-- **R0 status: COMPLETE for everything this machine can prove; A10 PARTIAL** (iOS simulator smoke not run). Developer confirmations still open: G-EXT/E12, E8 (cloud), F-R0-1 sign-off, disposal of E4–E7 and E13. **R4 and R5 stay blocked** until those arrive. R1 and U1 not started
+- **R0 status: PARTIAL, pending developer acceptance of PR #77.** Every R0 check now has runtime evidence: the iOS simulator smoke and the full R0.8 draft baseline (v2 and v3 keys, CANVAS and LEGACY, web and iOS, key names and hashes) were run on 2026-12-18 (step 3), so A10 and R0.8 are PASS. The developer confirmed E8, E12 and F-R0-1 (below). Still the developer's: acceptance of R0, and disposal of E4–E7, E13 and the R0 resources. **R4 and R5 stay blocked** (developer instruction). R1 and U1 not started
 - Nothing was deleted, redirected or migrated. No original volume, existing database or historical backup was modified. All writes went to new disposable databases and new labelled volumes (`archloom.r0`); no paid AI provider was called; no code changed
 
 ### What R0 did not change (proof)
 
 | Check | Result |
 |---|---|
-| Repository | Only this report, `r0-evidence/` screenshots, the tracker row and the README row (`git status`). A temporary draft-path spec was run and removed (kept outside Git as `~/.archloom/v203d-r0/r0-ios-draft.spec.ts`); `next-env.d.ts` rewritten by `next build` was restored |
+| Repository | Only this report, `r0-evidence/` screenshots, the tracker row, the README rows and the conflict-marker check in `ai-workflow-rules.md` (`git status`). A temporary draft-path spec was run and removed (kept outside Git as `~/.archloom/v203d-r0/r0-ios-draft.spec.ts`); `next-env.d.ts` rewritten by `next build` was restored |
 | E1 and other live databases | Reads under `PGOPTIONS='-c default_transaction_read_only=on'`; identity printed first. `pg_dump` is a read |
 | Original volumes | Byte count, file count, file-list hash and content hash taken **before and after** each copy: identical for all 6 (table below) |
 | Historical backups (E9) | Read only. Pre-U6 dump sha256 re-checked after its restore: unchanged |
@@ -108,7 +108,7 @@ No copy holds a project in LEGACY state or legacy rows without an authority row.
 
 Format check on the pre-U6 restore (`f1-check.ts`, canvas-core parser): 2 canvas documents, 2 canvas versions, 5 legacy architecture versions; all `parseCanvasDocument` ok, `upgradeToFormat2` ok, format-2 re-parse ok.
 
-Application stack for R0.6/R0.8 (`stack.cjs`): express-api :3101, diagram-service :3103 (`isolated-test`, write format 2), Next :3000, all on `archloom-r0-restore`. `archloom_test` there = the c2a2 project database with one owner remapped to the Clerk **Owner** test identity and Editor/Viewer grants on two projects; `archloom_diagrams_test` = a second restore of the pre-U6 dump. After every check the legacy rows were unchanged: project-scope hash still `e3c73c70…`, Diagram revisions 10 and 1, canvas revision 25.
+Application stack for R0.6/R0.8 (`stack.cjs`): express-api :3101, diagram-service :3103 (`isolated-test`, write format 2), Next :3000 (step 2) and :3200 (step 3, because another session's dev server held :3000; that server was not touched), Metro :8081 for the iOS app, all on `archloom-r0-restore`. `archloom_test` there = the c2a2 project database with one owner remapped to the Clerk **Owner** test identity and Editor/Viewer grants on two projects; `archloom_diagrams_test` = a second restore of the pre-U6 dump. After every check the legacy rows were unchanged: project-scope hash still `e3c73c70…`, Diagram revisions 10 and 1, canvas revision 25.
 
 ### R0.6 — Owner / Editor / Viewer / Outsider access (disposable stack)
 
@@ -138,7 +138,33 @@ Negative writes (valid request bodies): Viewer `PUT /diagram` on Shared → **40
 
 Synthetic keys removed afterwards; server canvas still revision 25, CANVAS.
 
-**iOS draft path (library level).** The iOS app stores drafts through `DeviceCache` over AsyncStorage (prefixes `archloom.v2.canvas-draft:`, `archloom.v3.canvas-draft:`, memory, canvas; `apps/mobile/src/platform.ts`) and calls the shared `draftFor` / `dropLegacy` (`apps/mobile/src/app.tsx:169`). A temporary jest spec drove exactly that path with an AsyncStorage-shaped backend and the real stored document of `b597c106…`: **5/5 passed** — I1 v2 draft offered upgraded and still on disk after flush and re-hydration (app restart); I2 v2 draft equal to the server removed; I3 un-upgradable v2 kept byte-identical; I4 IR-1, the v2 draft removed only while text and base still match, and never by a source without `from`/`fromBase`; I5 own v3 offered, a v3 draft on a format-1 canvas kept. **The iOS simulator smoke (real app, real AsyncStorage) was not run.**
+**iOS draft path (library level).** The iOS app stores drafts through `DeviceCache` over AsyncStorage (prefixes `archloom.v2.canvas-draft:`, `archloom.v3.canvas-draft:`, memory, canvas; `apps/mobile/src/platform.ts`) and calls the shared `draftFor` / `dropLegacy` (`apps/mobile/src/app.tsx:169`). A temporary jest spec drove exactly that path with an AsyncStorage-shaped backend and the real stored document of `b597c106…`: **5/5 passed** — I1 v2 draft offered upgraded and still on disk after flush and re-hydration (app restart); I2 v2 draft equal to the server removed; I3 un-upgradable v2 kept byte-identical; I4 IR-1, the v2 draft removed only while text and base still match, and never by a source without `from`/`fromBase`; I5 own v3 offered, a v3 draft on a format-1 canvas kept.
+
+**iOS simulator smoke (step 3, real app, real AsyncStorage).** iPhone 15 Pro simulator, iOS 26.5, Expo Go loading the worktree's `apps/mobile` from Metro, pointed at the disposable stack (express :3101, diagram :3103, `archloom-r0-restore`). Sign-in by Clerk email code with the development test identities. Drafts were placed in Expo Go's AsyncStorage manifest for this simulator only, while the app was terminated; "restart" means `simctl terminate` and relaunch.
+
+| # | Check | Observed | Evidence | Status |
+|---|---|---|---|---|
+| S1 | Editor signs in | project list loads | `r0-evidence/ios-01-editor-projects.png` | PASS |
+| S2 | Owner signs in | "My projects · 5" | `ios-02-owner-projects.png` | PASS |
+| S3 | Owner opens CANVAS `b597c106…` | canvas opens writable (Board, Share) | `ios-03-owner-canvas-project.png` | PASS |
+| S4 | Owner opens LEGACY-served `8ec39553…` (no authority row) | opens in the legacy route, no canvas writes | `ios-04-owner-legacy-project.png` | PASS |
+| S5 | v2 draft (format 1, base 25) on CANVAS, 2 restarts | "You have unsaved changes to this canvas." with Discard / Continue after each restart; key still on disk | `ios-05-v2-draft-offered-after-restart.png` | PASS |
+| S6 | un-upgradable v2 draft, restart | not offered; app reports that unsaved changes are kept; value on disk byte-identical | `ios-06-unupgradable-draft-kept.png` | PASS |
+| S7 | Viewer signs in | "My projects" empty, "Shared with me · 2"; shared project opens without edit tools | `ios-07-viewer-projects.png` | PASS |
+
+**R0.8 hash baseline (spec R0.8; reused by R3.9).** The same four synthetic drafts on web and iOS for the Owner test identity, content never recorded. CANVAS = `b597c106…` (served format 2, revision 25); LEGACY = `8ec39553…` (no authority row, served as legacy). Value = `{"base":N,"text":<empty document of that format>}`, N = 25 for CANVAS and 0 for LEGACY. sha256 (first 16 hex) of the stored value:
+
+| Key (`<owner>` = Owner test user id) | sha256 | iOS: seeded → after CANVAS open + restart → after LEGACY open + restart | Web: seeded → after CANVAS open → after LEGACY open + reload |
+|---|---|---|---|
+| `archloom.v2.canvas-draft:<owner>:b597c106-36af-4ebb-8422-815d06866bfd` | `4693303fcd4274b1` | identical | identical |
+| `archloom.v3.canvas-draft:<owner>:b597c106-36af-4ebb-8422-815d06866bfd` | `d61027ff428ec447` | identical | identical |
+| `archloom.v2.canvas-draft:<owner>:8ec39553-639b-4277-9c57-8af66e3aacb8` | `6c54d8c3fbae0d27` | identical | identical |
+| `archloom.v3.canvas-draft:<owner>:8ec39553-639b-4277-9c57-8af66e3aacb8` | `f248921e0a60f212` | identical | identical |
+
+- CANVAS: the own v3 draft is offered ("You have unsaved changes to this canvas.", Discard / Continue with my changes) on iOS (`ios-08-r08-canvas-draft-offered.png`) and web (`w5-r08-canvas-v3-draft-offered.png`); the v2 key stays. Neither button was pressed.
+- LEGACY: no offer, the project opens in the legacy route, both keys untouched (`ios-09-r08-legacy-no-offer.png`, `w6-r08-legacy-no-offer.png`).
+- No other draft key appeared; server unchanged afterwards (CANVAS revision 25, state CANVAS; LEGACY project still has no authority row).
+- The four keys are **left in place** on the simulator and in the isolated browser context as the R3.9 baseline (synthetic, Owner test identity only).
 
 ### Finding F-R0-1 — E1 data removed between 2026-12-14 and 2026-12-16: explained
 
@@ -146,7 +172,7 @@ The read-only investigation found the cause. On **2026-12-16 at 06:35 UTC** the 
 
 - The reset was **intentional and developer-requested**, not an application defect, and not caused by R0.
 - The reset session's own backups no longer exist (session scratchpad cleared). The pre-reset state is preserved in E9 `c2a2-20261214/` and `c2a-rollout-20261214/` and in E13d; R0.7 restored the c2a2 cluster successfully.
-- Asking the developer only to confirm that no data from 2026-12-14 to 12-16 needs to be kept beyond those backups.
+- **Developer confirmed 2026-12-18: no previously removed data needs to be recovered.** F-R0-1 is closed as an intentional development reset.
 
 ### R0.4 / A10 — Baseline regression (`--skip-nx-cache`, no `RUN_DATABASE_TESTS`, no provider keys)
 
@@ -163,7 +189,7 @@ The read-only investigation found the cause. On **2026-12-16 at 06:35 UTC** the 
 
 Skipped-test records (kept as recorded): diagram-service 7 suites / 95 tests skipped because `RUN_DATABASE_TESTS` is unset; mobile has no test target; canvas-react has no test target. **Flake (pre-existing, non-blocking):** in the first parallel run `diagram-service/src/board.spec.ts` failed 8 tests on the `beforeAll(realSession)` 5 s hook timeout while `canvas-core:test` ran beside it; run alone, 497/497. The `0830a65` re-check needs no re-run: no file outside `docs/` changed.
 
-**A10 = PARTIAL:** typecheck PASS, lint 0 errors, test N/A, iOS draft path PASS at library level; **iOS simulator smoke NOT RUN**.
+**A10 = PASS** (step 3): typecheck PASS, lint 0 errors, no test target (recorded), iOS draft path PASS at library level, **iOS simulator smoke PASS** (S1–S7 and the R0.8 baseline above).
 
 ### R0.5 — Decision record per environment
 
@@ -176,46 +202,74 @@ Skipped-test records (kept as recorded): diagram-service 7 suites / 95 tests ski
 | E4, E5, E6 | Stopped stacks, 0 B | **NO DATA**; PROTECTED | No | DISPOSABLE only if the developer says so |
 | E7a C1 acceptance volume | Stopped stack | **NO DATA** (copy: every table 0 rows) | No longer | DISPOSABLE only if the developer says so |
 | E7b `archloom-integ-d15` | Stopped container | **NO DATA** (tmpfs) | No | — |
-| E8 cloud | Active profile | **UNKNOWN** (no `.env.cloud` on this machine) | **Yes** | Developer states whether the cloud database exists; inventory under separate cloud-credential approval if it does |
+| E8 cloud | Cloud profile | **NOT IN USE** (developer-confirmed 2026-12-18: only the local PostgreSQL database is used; no `.env.cloud` on this machine; not inventoried, no cloud credentials used) | No longer, on the record | If the cloud profile is ever used again, it goes through R0 inventory first |
 | E9 backups | Historical backups | **PROTECTED**, restore proven (R0.7) | No | — |
-| E10 devices | Client devices | Readers retained; web + iOS draft path proven (R0.8) | No | iOS simulator smoke |
+| E10 devices | Client devices | Readers retained; web + iOS drafts proven on the real apps (R0.8, S1–S7); hash baseline recorded | No | — |
 | E11 CI | Not a data environment | n/a | No | — |
-| E12 external | Unknown | **UNKNOWN** | **Yes** | G-EXT written confirmation |
+| E12 external | External deployments | **NONE** (developer-confirmed 2026-12-18: ARCHLOOM is not deployed anywhere externally; in development, no real production users) | No longer, on the record | — |
 | E13a/e | Redis volumes | **NO PROJECT DATA** | No longer | DISPOSABLE only if the developer says so |
 | E13b, E13d | Historical PostgreSQL copies | **HISTORICAL** (CANVAS only; legacy rows already in E9) | No longer | Keep or dispose on the developer's word |
 | E13c | Rehearsal copies | **NO LEGACY DATA** | No longer | as above |
 
-**Result:** R1–R3 are not blocked. **R4 and R5 stay blocked only by E8 and E12** (external confirmations), as the spec expects.
+**Result:** R1–R3 are not blocked. The developer's confirmations clear E8 and E12 as data blockers on the record; **R4 and R5 nevertheless stay blocked by the developer's instruction** (2026-12-18) and still need their own separate approvals in the spec's order.
+
+### Developer confirmations (2026-12-18, PR #77 review)
+
+| # | Confirmation | Recorded as |
+|---|---|---|
+| C1 | ARCHLOOM is not deployed anywhere externally | E12 = NONE; R0.1b (G-EXT) answered |
+| C2 | Only the local PostgreSQL database is used; the cloud database environment is not in use | E8 = NOT IN USE; R0.1a not applicable |
+| C3 | No previously removed data needs to be recovered | F-R0-1 closed (intentional development reset) |
+| C4 | ARCHLOOM is in development with no real production users | E1 is the only user-serving environment, and its users are the developer and synthetic test identities; drafts are still assumed to exist (D-A4) |
+
+### Conflict-marker check (step 3)
+
+PR #76 merged unresolved markers into `feature-specs/README.md` (removed by this PR). The check is now part of "Publication safety" in `ai-workflow-rules.md` (documentation procedure, applied): `git diff --check origin/dev...HEAD` and `git grep -nE '^(<<<<<<<|>>>>>>>)( |$)' HEAD -- . ':!*.png'` must print nothing before every push and merge request. Result on this branch: both empty.
+
+**Proposed, not applied (separate approval):** the same two commands as an early step of the `ci.yml` job (with `fetch-depth: 0` for the diff against the base branch), failing the build when either prints anything. CI configuration is outside the documentation scope of this PR.
 
 ### R0 acceptance matrix
 
 | ID | Requirement | Method | Evidence | Status |
 |---|---|---|---|---|
-| R0.1 | Inventory of every environment | Read-only SQL; Docker metadata; isolated copies | Tables above | **PASS** for every local environment; E8 BLOCKED (not configured here) |
-| R0.1a | E8 behaviour in cloud mode | Browser | No `.env.cloud` on this machine | **BLOCKED** (developer) |
-| R0.1b | G-EXT written confirmation | Developer | — | **BLOCKED** (developer) |
+| R0.1 | Inventory of every environment | Read-only SQL; Docker metadata; isolated copies | Tables above | **PASS** for every local environment; E8 not in use (C2) |
+| R0.1a | E8 behaviour in cloud mode | Developer confirmation | C2: cloud database not in use | **N/A** (developer-confirmed) |
+| R0.1b | G-EXT written confirmation | Developer | C1, C4 | **PASS** (developer-confirmed 2026-12-18) |
 | R0.1c | Stopped stacks via isolated copies | Read-only-mounted copy, before/after fingerprints | 6 copies, originals unchanged | **PASS** |
 | R0.2 | Project-scope legacy hash baseline | Read-only SQL | E1 `d41d8cd9…`, E2 `85850adc…`, E3 `9004906e…`, pre-U6 `e3c73c70…` | **PASS** |
 | R0.3 | `pg_dump -Fc` of E1, sha256, `pg_restore --list` | Dump | 2 archives, checksums, lists OK | **PASS** |
 | R0.3a | E9 archives read only, sha256 | `shasum`, `pg_restore --list` | 18 hashed, all recorded sums OK | **PASS** |
 | R0.4 | Baseline `typecheck lint test build` | nx, `--skip-nx-cache` | Table above; skips and flake recorded | **PASS** |
-| R0.5 | Decision record per environment | Above | 2 UNKNOWN rows (E8, E12) | **PASS** (as a record) |
+| R0.5 | Decision record per environment | Above | 0 UNKNOWN rows (E8 NOT IN USE, E12 NONE, developer-confirmed) | **PASS** |
 | R0.6 | Share grants + Owner/Editor/Viewer/Outsider | SQL + isolated browser | Access table above | **PASS** |
 | R0.7 | Restore test on disposable databases | Restore + hash | pre-U6 hash = U6 record; E1 restore = live; c2a2 cluster OK | **PASS** |
-| R0.8 | Synthetic web/iOS draft baseline | Browser + draft-path spec | W1–W4, I1–I5 | **PASS** (web); **PARTIAL** (iOS: library path PASS, simulator smoke not run) |
-| A10 | Mobile checks green | nx + draft path | typecheck PASS, lint 0 errors, no test target | **PARTIAL** until iOS smoke |
-| F-R0-1 | Explain the E1 data removal | Read-only log/transcript review | Developer-requested reset 2026-12-16 06:37 UTC | **EXPLAINED** (developer to confirm) |
+| R0.8 | Synthetic web/iOS draft baseline (v2 + v3, CANVAS + LEGACY, key names + hashes) | Isolated browser + iOS simulator + draft-path spec | W1–W6, I1–I5, S5–S6, hash table (identical after restarts) | **PASS** |
+| R0-iOS | iOS simulator smoke on the isolated restore stack | Expo Go on the simulator, Owner/Editor/Viewer | S1–S7 | **PASS** |
+| A10 | Mobile checks green | nx + draft path + simulator | typecheck PASS, lint 0 errors, no test target (recorded), smoke PASS | **PASS** |
+| F-R0-1 | Explain the E1 data removal | Read-only log/transcript review + developer | Developer-requested reset 2026-12-16 06:37 UTC; C3 | **CLOSED** (developer-confirmed) |
+| R0-CM | Conflict-marker check | Two Git commands | both empty on this branch | **PASS** |
+| R0 | Unit acceptance | Developer review of PR #77 | — | **PARTIAL** until the developer accepts |
 
 ### R0 resources kept until the developer accepts
 
-Disposable, all labelled `archloom.r0`: containers `archloom-r0-restore`, `r0restore-c2a2` (stopped after R0); volumes `archloom-r0-restore-pg` (101 MB), `r0restore-c2a2-cluster` (161 MB), `r0copy-e7a`, `r0copy-e13a…e` (354 MB). Removal on acceptance: `docker rm archloom-r0-restore r0restore-c2a2` and `docker volume rm` of those eight names only. E1 dumps stay in `~/.archloom/v203d-r0/`.
+Preserved as instructed (no deletion, no prune): containers `archloom-r0-restore` (running for the iOS smoke; holds the restored databases) and `r0restore-c2a2` (stopped); volumes `archloom-r0-restore-pg` (101 MB), `r0restore-c2a2-cluster` (161 MB), `r0copy-e7a`, `r0copy-e13a…e` (354 MB); the R0 stack processes (express :3101, diagram :3103, Next :3200, Metro :8081); the four R0.8 draft keys on the simulator and in the isolated browser context. E1 dumps and checksums in `~/.archloom/v203d-r0/`. Original Docker volumes and historical backups (E9) untouched.
+
+### Cleanup proposal (after acceptance; not executed, needs the developer's yes)
+
+| Step | Target (exact names only) | Why it is redundant | Kept instead |
+|---|---|---|---|
+| P1 | Stop the R0 stack processes (express :3101, diagram :3103, Next :3200, Metro :8081) by their own PIDs | test-only processes | — |
+| P2 | `docker rm -f archloom-r0-restore r0restore-c2a2`; `docker volume rm archloom-r0-restore-pg r0restore-c2a2-cluster` | disposable restores; their sources stay | E9 archives and E1 dumps they were restored from |
+| P3 | `docker volume rm r0copy-e7a r0copy-e13a r0copy-e13b r0copy-e13c r0copy-e13d r0copy-e13e` | byte-identical copies of the originals | the original volumes (fingerprints in R0.1c) |
+| P4 | Remove the four R0.8 draft keys from the simulator (Expo Go manifest) and close the isolated browser context | synthetic | hashes in this report; re-seeded for R3.9 from the same values |
+| P5 (optional, separate decision) | Original volumes classified NO DATA or HISTORICAL: E4–E6 (0 B), E7a, E13a/c/e; E13b/d only if the developer agrees they add nothing to E9 | redundant development volumes | E9 backups, E1 dumps |
+
+Always retained: `~/.archloom/v203d-r0/E1-*.dump` with `E1-dumps.sha256`, `E1-globals-no-passwords.sql`, every E9 archive (`u6-cutover-20261209`, `u48-rehearsal-20261209`, `backups/c2a-rollout-20261214`, `backups/c2a2-20261214`) and `E9-archives.sha256`. No `docker system prune`, `docker volume prune` or database drop is part of this proposal; each removal is by exact name, after an identity check, one step at a time.
 
 ### Still needed from the developer
 
-1. **G-EXT / E12:** any deployment, device build or Clerk instance outside this machine.
-2. **E8:** does the Prisma Postgres cloud database still exist and hold projects.
-3. **F-R0-1:** confirm the 2026-12-16 reset was intended and nothing beyond the E9 backups needs keeping.
-4. Whether E4–E7 and E13 may be recorded DISPOSABLE, and whether the R0 copies and restores may be removed.
-5. **iOS simulator smoke** to close A10.
+1. Acceptance of R0 (PR #77), which moves R0 from PARTIAL to COMPLETE.
+2. Yes or no for cleanup steps P1–P4, and separately for P5.
+3. Manual merge of PR #77.
 
-Not started: R1 and U1.
+Not started: R1 and U1. R4 and R5 blocked by developer instruction.
