@@ -444,3 +444,68 @@ Tested revision: `3909226`; review corrections on the working tree after `92a7c3
 - **DV-R2-1 — fixture composition.** The plan named `CanvasWorkspace` for the fixture. It was not used: on mount it prunes every other account's boards and drafts from this browser (`pruneBoards`) and keeps the board and drafts in `localStorage`, so opening the gallery could delete a signed-in member's unsaved local work. The fixture uses the same engine parts (`useTutor`, `TutorFrame`, `Whiteboard`, `CanvasHistory`) with an in-memory store. Creator Studio chrome is therefore not in the fixture (it was not in the old fixture either).
 - **DV-R2-2 — services moved between servers.** For the LEGACY check the Express and Diagram Service processes were restarted against the pre-U6 server and then back; one workspace capture was first taken while still pointed at the legacy server (empty board) and was retaken. Only GETs were sent in that window.
 - **Finding for R3/R4:** the V2 workspace gets `canvas-shell.css` only through `editor.tsx` importing `project-canvas.tsx`; removing React Flow (R4) must import it from the V2 side first.
+
+## R3 — Canvas V2 rollout switch and temporary redirect of V1 routes
+
+- Unit: **R3** (spec rev 4, R3.1–R3.10 and the flag-state truth table). Approved by the developer 2026-12-18 16:23 UTC after R2 was accepted and PR #80 merged (`1149052`, CI #200 PASS)
+- Base: `dev` **`1149052`**. Branch `feature/v2-03d-r3-redirect`, worktree `.claude/worktrees/r3-redirect`. Draft PR to `dev`; no merge without the developer
+- The switch stays **OFF** everywhere users go: it is not set in any committed file, launcher or environment. It was turned ON only on the isolated test instance below (R3.10)
+- Not in R3: React Flow removal or dependency changes (R4), R5, R6, P5, mobile code, server routes, schema, migrations, production or cloud resources (E8 NOT IN USE, no cloud credentials used)
+
+### Implementation
+
+| File | Change |
+|---|---|
+| `ui-v2/preview-gate.ts` | `canvasV2Rollout()`: `ARCHLOOM_CANVAS_V2_ROLLOUT` exact value `enabled`, otherwise OFF; ON while `ARCHLOOM_CANVAS_DOCUMENT` ≠ `1` is treated as OFF and logs one warning per process (R3.1 misconfiguration guard). `requireCanvasV2()`: Clerk `auth.protect()`, then 404 unless the preview flag or the rollout is on. `canvasV2Path()`: same project ID and every query parameter (repeated keys kept) |
+| `editor/page.tsx`, `editor/[projectId]/page.tsx` | Under the rollout, `redirect()` to `/ui-v2/editor[/<id>]` (Next.js server-component redirect = **307**), query kept (R3.2) |
+| `editor/layout.tsx` | `auth.protect()` unchanged and first; under the rollout the V1 `EditorRoute` (React Flow) is not rendered (R3.7) |
+| `page.tsx` (`/`) | Signed-in users go to `/ui-v2/editor` with the preview flag or the rollout |
+| `ui-v2/layout.tsx`, `ui-v2/editor/{layout,page,[projectId]/page}.tsx` | `requireCanvasV2()` instead of `requireV2Preview()`; the gallery keeps the preview flag alone |
+| `.env.example` | The switch documented, commented out (default OFF) |
+| `specs/canvas-v2-rollout.spec.tsx` | 34 tests: every truth-table row, exact-value parsing, the warning (once), query preservation, Clerk before redirect, 404 gates |
+
+Project authorization is untouched: every V2 page still loads the project through the same API, so Editor/Viewer/Outsider see exactly what they saw before. Clerk middleware is unchanged and runs before any row applies.
+
+### Isolated test instance (R3.10)
+
+Fresh disposable container `archloom-r3-restore` (label `archloom.purpose=v203d-r3-disposable`, 127.0.0.1:55462) restored from checksum-verified backups (E1 project and diagrams dumps OK, R07 c2a2 OK, E9 18/18 OK): `archloom_test` ← R07 c2a2 project dump, `archloom_diagrams_test` ← E1 diagrams dump (all five migrations), plus read-only `restore_e1_*` copies for fingerprints. Express :3131, Diagram Service :3133 (persistence, isolated-test, write format 2), Next :3230, Metro :8081. Development test identities only; the instance is linked from nowhere. Each truth-table row = restart Next with the row's three flags. Rows recorded in `r3-evidence/truth-table-rows.jsonl`.
+
+### Acceptance matrix
+
+**Functional DoD**
+
+| ID | Requirement | Method | Evidence | Status |
+|---|---|---|---|---|
+| R3-F1 | R3.1 switch: exact `enabled`, default OFF, only new flag | spec tests; `git grep ARCHLOOM_CANVAS_V2_ROLLOUT` | 34/34; the flag is read only in `preview-gate.ts`; absent from launcher, CI and env files except the commented `.env.example` line | PASS |
+| R3-F2 | Truth table row P off, R OFF | browser (Owner) at P0C0R0 and P0C1R0 | `/` → `/editor`; V1 200 with React Flow on project pages; `/ui-v2/*` 404 | PASS |
+| R3-F3 | Row P on, C off, R OFF | P1C0R0 | V1 200 (React Flow); V2 shell 200 | PASS |
+| R3-F4 | Row P on, C on, R OFF (merged state) | P1C1R0 | V1 200; Canvas V2 200; `/` → `/ui-v2/editor` | PASS |
+| R3-F5 | Row any P, C on, R ON | P0C1R1 and P1C1R1, Owner | `/editor`, `/editor?tab=share&tag=a&tag=b`, `/editor/<id>?invite=1&from=email` and every project class → **307** to `/ui-v2/editor[/<id>]` with the query kept; Canvas V2 open without P; gallery 404 without P, 200 with P | PASS |
+| R3-F6 | Misconfiguration row (C off, R ON) | P0C0R1, P1C0R1 | identical to the matching OFF rows; next.log: exactly one warning per process | PASS |
+| R3-F7 | R3.2 Clerk first | unauthenticated `curl` with the switch ON and OFF | 307 to `/sign-in?redirect_url=…` before any redirect to V2 | PASS |
+| R3-F8 | R3.3 rollback | R ON → OFF, restart | redirects stop; V1 with React Flow returns on every project; `/ui-v2/*` 404 again; drafts and data unchanged (F11, F13) | PASS |
+| R3-F9 | R3.4 `/editor` without ID | both states | OFF: V1 project list; ON: redirect to the V2 project list / "Create Project" empty state (Outsider) | PASS |
+| R3-F10 | Roles, A9 (Owner/Editor/Viewer/Outsider), R3.5 | browser, four Clerk test identities, switch ON | Owner: V2 board on CANVAS, NEW, SHARED and restored LEGACY. Editor: SHARED V2 board; CANVAS (no grant) UI-09. Viewer: SHARED "View only."; with two temporary VIEWER grants (my fixtures, removed after): CANVAS V2 board + "View only: you can watch and play stories.", restored LEGACY "View only."; ungranted UI-09. Outsider: every old `/editor/<id>` link, incl. `?invite=1`, → UI-09 (`outsider-legacy-denied.png`), never another project | PASS |
+| R3-F11 | R3.7 no React Flow with the switch ON | `.react-flow` DOM assertion on every probed path, four identities, sign-in redirect, bookmark, share and invitation URLs | 0 `.react-flow` elements in every ON row | PASS |
+| R3-F12 | R3.6 without the Diagram Service | switch ON, Diagram Service stopped | CANVAS, LEGACY, NEW: "Unable to load the canvas. Check your connection and try again." + Retry; no React Flow (`no-diagram-service.png`) | PASS |
+| R3-F13 | R3.9 web drafts | the four R0.8 synthetic drafts seeded with the switch OFF, then ON, then OFF (Owner, isolated context) | CANVAS via `/editor/<id>` redirect: "You have unsaved changes to this canvas." (Discard / Continue with my changes, `w-r39-canvas-draft-offered-rollout-on.png`); LEGACY: no offer, board shown; all four hashes = R0.8 table after seeding, after ON, after reload and after rollback; no other draft key; keys removed afterwards | PASS |
+| R3-F14 | R3.9 iOS drafts + signed-in smoke | iPhone 15 Pro simulator (iOS 26.5), Expo Go from the worktree via Metro, Owner signed in, drafts seeded by `r08-ios.py` with the app terminated | Project list (6); CANVAS: the draft offer (`ios-r39-canvas-draft-offered-rollout-on.png`); LEGACY opens, no offer (`ios-r39-legacy-no-offer.png`); four hashes = R0.8 after open, after app restart and after rollback; keys cleared afterwards. The switch is Next-only; the app's requests are unchanged | PASS |
+| R3-F15 | Backup restore compatibility, data unchanged | `fp.sh` on all four DBs before and after | identical, except `archloom_test` projects 11 → 12: my own NEW-class fixture "R3 NEW fixture" (`da939082…`, created 16:31 UTC to cover the NEW class); legacy hashes, authority counts, grants unchanged | PASS |
+| R3-F16 | Tests, typecheck, lint, build | see "Checks" | next-app 636/636 (30 suites, incl. 34 new); `tsc --noEmit` 0 errors; lint 0 errors (28 warnings, none in R3 files); `nx run next-app:build --skip-nx-cache` PASS. A first full run under load (Next, Metro and the simulator running) timed out the untouched `studio-edit.spec` suite; it passed 16/16 alone and in the clean full run | PASS |
+| R3-F17 | Mobile unaffected | `nx run-many -t typecheck lint -p mobile` | typecheck and lint PASS; no `apps/mobile` or `libs` file changed | PASS |
+| R3-CM | No conflict markers | `git diff --check`, `git grep` | none | PASS |
+| R3-LI | LI-1 overlap | file lists vs `origin/feature/v3.01-li1-clear-glass-foundation` | only `progress-tracker.md` is shared (different row) | PASS (tracker-only) |
+
+**Visual DoD**
+
+| ID | Requirement | Evidence | Status |
+|---|---|---|---|
+| R3-V1 | Canvas V2 workspace unchanged at 1440 / 768 / 390 | CANVAS project, Owner, light: `/ui-v2/editor/<id>` with the preview flag (P1C1R0) vs reached through the old `/editor/<id>` URL under the rollout (P0C1R1), same emulated viewport (dpr 1): 3/3 pixel-identical (`r3-evidence/visual/`) | PASS |
+
+### Deviations and limits
+
+- **DV-R3-1 — launcher profiles.** R3.6 names the `--local --diagram-persistence` and `--cloud` (E8) launcher profiles. The isolated instance used the same environment variables as the local persistence profile through a separate script (own ports and disposable DBs), so the developer's normal stack and `tools/dev-archloom.cjs` were not touched. The cloud profile is **NOT RUN**: E8 is NOT IN USE and no cloud credentials were used.
+- **DV-R3-2 — Viewer coverage.** The restored data has Viewer grants only on projects without an authority row. Two VIEWER grants (CANVAS `b597c106…`, restored LEGACY `7772fbed…`) were inserted as my own fixtures in the disposable `archloom_test`, used, and deleted by their fixed IDs; the after-fingerprint confirms grant counts are back to the baseline.
+- **DV-R3-3 — dark theme.** The visual comparison covers light only; the switch changes no CSS or component and R2 already proved light/dark parity of the same workspace.
+- **Observation:** the gallery shows "Recoverable error. Try again." by design (its error-state sample, `gallery.tsx`), in both states.
+- **R3.8 activation gate per environment** is not executed: no environment has the switch ON. E1 (the only user-serving environment) remains OFF until the developer approves activation.
