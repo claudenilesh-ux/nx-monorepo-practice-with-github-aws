@@ -72,7 +72,7 @@ Implemented UI-19 states with no mock row, kept as supporting evidence:
 | 20.8 | Projects open | light | 1440×900 | `classic-ui20-projects-light.png` | `clear-glass-ui20-projects-light.png` | MATCHED | dark pair also exists |
 | 20.9 | AI Chat open | light | 1440×900 | `classic-ui20-chat-light.png` | `clear-glass-ui20-chat-light.png` | MATCHED | dark pair also exists |
 | 20.10 | Canvas selection, Inspector | light | 1440×900 | `classic-ui20-inspector-light.png` † | `clear-glass-ui20-inspector-light.png` | MATCHED | one click with no movement selects the "web" group (7 objects); no write |
-| 20.11 | Rail tooltip | light | 1440×900 | DOM: `title` on each rail control | same | PARTIAL | the tooltip is the native `title` attribute, which the browser draws outside the page. A DevTools screenshot cannot capture it and neither look can style it. The titles are the same on both builds (Projects, Storyboard, History, AI Chat, More, Share, New story, Export, Dark theme). Observation for the developer: there is no focus tooltip, as UI-20 rule 1 asks; this predates LI-1 and LI-1 does not change it |
+| 20.11 | Rail tooltip | light | 1440×900 | DOM: `title` on each rail control | same | PARTIAL | two separate gaps. (a) Capture limitation: the tooltip is the native `title` attribute, which the browser draws outside the page, so a DevTools screenshot cannot capture it and neither look can style it. The titles are the same on both builds (Projects, Storyboard, History, AI Chat, More, Share, New story, Export, Dark theme). (b) Product limitation, pre-existing: a native `title` shows on mouse hover only, so keyboard focus gets no tooltip, which UI-20 rule 1 asks for. This predates LI-1 (same markup on `dev`), LI-1 does not change it, and fixing it is a product change outside LI-1 |
 
 ## Totals
 
@@ -80,11 +80,12 @@ There are 39 mock references.
 
 | Status | Count | Rows |
 |---|---|---|
-| MATCHED | 31 | UI-19: 19.1–19.11, 19.14–19.20, 19.23–19.25 (19.8 and 19.9 are SUPERSEDED by the UI-20 layout). UI-20: 20.1–20.10 |
+| MATCHED (direct) | 29 | UI-19: 19.1–19.7, 19.10, 19.11, 19.14–19.20, 19.23–19.25. UI-20: 20.1–20.10 |
+| SUPERSEDED and MATCHED | 2 | 19.8, 19.9: the approved UI-20 layout has no phone Edit sheet; the replacement layout is matched |
 | PARTIAL | 5 | 19.12, 19.13 (`OUT_OF_SCOPE` copy), 19.26, 19.27 (Clear Glass only), 20.11 (native tooltip) |
 | BLOCKED | 3 | 19.21 stale, 19.22 `VALUES_CHANGED`, 19.28 MAINTENANCE |
 
-**Web state coverage is PARTIAL (31 of 39 matched).** R3-3 stays PARTIAL.
+**Web state coverage is PARTIAL: 29 directly matched, 2 superseded and matched, 5 partial, 3 blocked (39).** R3-3 stays PARTIAL.
 
 **Final execution audit (18 Dec 2026).** Every matched pair was rechecked: both files exist, both have the row's exact viewport in pixels, and spot checks (19.1) show the same content, panel state, selection, scope and playhead (0:05). The 8 unmatched rows were investigated again. None has a supported path that doesn't need a provider, a forced state, a fixture write or a permission change, so they stay PARTIAL or BLOCKED. Supporting automated evidence is named in each row. The next-app suite that contains those tests passed on the merged tree (see README, regression).
 

@@ -158,8 +158,8 @@ The PR #78 description attributed counts to the wrong projects ("design-tokens (
 
 ## Blockers
 
-- **iOS Reduce Motion live toggle.** On and off states are verified (V8), each after a cold start. Toggling with the app open was not possible: the iOS 26.5 simulator's Settings app froze on every attempt (host load average 80–200 from another session's simulator). To verify by hand: `git apply docs/context/feature-specs/v3.01-living-interface/li1-evidence/regression/ios-motion-probe.patch`, run the app, toggle Settings › Accessibility › Motion › Reduce Motion with the app open; the yellow line must switch between the two recorded states without a restart; revert the patch.
-- **UI-21 iOS screens beyond Projects and Settings** (sign-in, intro, story board, chat, sidebar, V02 Studio): the simulator stalled on "Loading canvas…" and then stopped answering screenshots under the same host load. Needs a re-run on a quieter host or the developer's manual pass.
+- **iOS Reduce Motion live toggle.** HISTORICAL: verified live on 19 Dec (R4 below). On and off states were verified (V8), each after a cold start. Toggling with the app open was not possible: the iOS 26.5 simulator's Settings app froze on every attempt (host load average 80–200 from another session's simulator). To verify by hand: `git apply docs/context/feature-specs/v3.01-living-interface/li1-evidence/regression/ios-motion-probe.patch`, run the app, toggle Settings › Accessibility › Motion › Reduce Motion with the app open; the yellow line must switch between the two recorded states without a restart; revert the patch.
+- **UI-21 iOS screens beyond Projects and Settings** (HISTORICAL: superseded by the controlled set, R3 below) (sign-in, intro, story board, chat, sidebar, V02 Studio): the simulator stalled on "Loading canvas…" and then stopped answering screenshots under the same host load. Needs a re-run on a quieter host or the developer's manual pass.
 - **UI-19 states with no normal app path** (stale + Revalidate, `VALUES_CHANGED`, MAINTENANCE, `OUT_OF_SCOPE` copy): BLOCKED, not faked; see `state-matrix.md`. Classic pairs for the save conflict and dark Viewer were not taken (PARTIAL).
 - **"History tes" incident** (C7): recovered to revision 11 content by one developer-approved guarded save (F1 below, `history-tes-recovery.result.txt`). F11 stays FAIL; revisions 12–16 stay in the save history.
 - **Spec 05 performance (frame rate, draw cost, input latency, cold start ×3 before/after, before/after recordings):** not measured. During round 3 the host load average was 170–460 from another session's simulator, so any number would measure that load. To run on a quiet host.
@@ -171,7 +171,7 @@ The PR #78 description attributed counts to the wrong projects ("design-tokens (
 |---|---|---|---|
 | F1 | "History tes" guarded recovery: one save through the normal canvas API (expectedRevision 16, fresh operation ID), no SQL, no restore, no retry | `history-tes-recovery.result.txt`: revision 17 document equal to revision 11 of the verified R0 backup (86 elements; "Client" font, x, width, height restored); only server-managed fields differ (revision, timestamp, identity floor) | PASS (content); history of revisions 12–16 kept |
 | F2 | `dev` 1149052 (PR #80) merged into the branch; tracker conflict kept both the V2.03D R2 row and the V3.01 LI-1 row | merge `c90986b`; LI-1 product diff against `dev` unchanged (same patch-id as before the merge); no product-code conflict | DONE |
-| F3 | Audit of all 39 UI-19/UI-20 rows | `state-matrix.md` "Final execution audit" | 31 MATCHED, 5 PARTIAL, 3 BLOCKED (unchanged; no further fixture writes or permission changes) |
+| F3 | Audit of all 39 UI-19/UI-20 rows | `state-matrix.md` "Final execution audit" | 29 directly matched, 2 superseded and matched (19.8, 19.9), 5 partial, 3 blocked (wording corrected 19 Dec: "31 MATCHED" counted the two superseded rows as matched). No further fixture writes or permission changes |
 | F4 | iOS UI-21 | `ios/`: Projects, Settings (dark), sidebar (dark), Settings and lesson view (light), Clear Glass only. Another session was driving the same simulator during this capture, so these are not a controlled V01/V02 set and have no classic pair. Sign-in, intro, Studio, board/lesson comparisons, Dynamic Type AX, live Reduce Motion, reduced transparency and the iOS Projects error contrast were not captured | PARTIAL / BLOCKED (shared simulator, host load) |
 | F5 | Spec 05 performance | none taken: host load average 146–986 during the pass (a VM, another simulator and Chrome) | NOT RUN (environment) |
 | F6 | Regression on the merged tree | see "Tests (final pass)" | see below |
@@ -180,6 +180,72 @@ The PR #78 description attributed counts to the wrong projects ("design-tokens (
 ### Tests (final pass, merged tree `c90986b`)
 
 First run after the merge: all suites passed (design-tokens 19, canvas-web 9, shared-ui 13, next-app 607, canvas-core 190, diagram-service 497 + 95 skipped). A second full run at host load 300–975 failed in timing-bound tests only: next-app `studio-edit.spec.tsx` and `editor-persistence.spec.tsx` (5 s test timeouts), diagram-service `reconciliation.spec.ts` and `access-client.spec.ts` (real-transport deadline tests: `UNCERTAIN` for `EXISTS`), canvas-core `check-ops.spec.ts` (p95 ≤ 50 ms timing). None of these files, nor diagram-service or canvas-core, are in the LI-1 diff against `dev`. Rerun at load ~220: the two next-app suites pass (61/61); the two diagram-service suites still fail (6 of 102), consistent with load-sensitive deadlines. CI on the pushed head is the clean-host result. Lint: 0 errors (warnings only).
+
+## Remaining acceptance verification (19 Dec 2026, developer instruction 18:05Z; correction loop stays at 3/3)
+
+Simulator `iPhone 17 Pro` (`D2B8D22A…`, iOS 26.5, Expo Go) used by this pass only; the other session's simulator was not touched. Clear Glass build: Metro 8082 from this worktree (`LOOK = "clear-glass"`). Classic build: Metro 8083 from a detached `dev` `1149052` worktree (`LOOK` classic). Both are development bundles in Expo Go. Signed in as the Owner development test account. No fixture writes, permission grants, provider calls or saves were made in this pass (database check: fixture `54e4af60…` still revision 35, "History tes" still revision 17, no other canvas document updated).
+
+| Item | Action | Evidence | Status |
+|---|---|---|---|
+| R1 | Environment: exclusive simulator, build identity per Metro port, isolation from other sessions' processes | this section; other sessions' Metro, simulator and local stack left running | DONE |
+| R2 | Rerun of the five suites that failed under load, branch vs `dev`, CI flags, `--no-cache` | `regression/rerun-suites.result.txt` | PASS at low load (see R2 note) |
+| R3 | UI-21 V01/V02 controlled captures | `ios/controlled/` (index below) | Clear Glass: PASS (complete light and dark set for the states listed). Classic pairs: PARTIAL. Sign-in and Intro: NOT RUN |
+| R3a | Lesson voice overlay readability | `ios/controlled/*lesson-voice-overlay*` | Dimmed lesson text: pre-existing and the same in both looks (expected). **Close button in Clear Glass dark: LI-1 regression, FAIL** (R3a note) |
+| R4 | Live Reduce Motion OFF→ON→OFF and Reduce Transparency ON→OFF with the app open, no restart | Metro log of the temporary probe (`regression/ios-motion-probe.patch`, applied locally and reverted, not committed); `ios/controlled/probe-a11y-*.png` (debug line visible: accessibility evidence only, not visual evidence) | PASS |
+| R5 | Dynamic Type at the largest AX size | `ios/controlled/clear-glass-a11y-ax5-projects-dark.png`, `classic-a11y-ax5-projects-dark.png` | Clear Glass equals classic: PASS for LI-1 (no regression). Pre-existing clipping recorded |
+| R6 | Reduce Transparency solid fallback | probe: `reduceTransparency` true then false live; glass on the dark board measured `#1c1c20` (the `glass.solid` token) with it on | PARTIAL: state and solid value verified; on the dark board the small-control fill (82 % of `#1e1e22`) is visually the same colour, so a visible before/after needs a large glass panel in light, not captured |
+| R7 | Rendered iOS Projects error contrast | not captured: producing the error needs the local services stopped, and the stack belongs to another session | BLOCKED (token value `#b42318` light verified on web, 02 §8.3.2) |
+| R8 | Spec 05 performance | not measured (R8 note) | BLOCKED (environment and build type) |
+| R9 | Web evidence | unchanged: 29 directly matched, 2 superseded and matched, 5 partial, 3 blocked (39) | PARTIAL (as before) |
+| R10 | Simulator settings restored | Reduce Motion off, Reduce Transparency off, text size `large`, Larger Accessibility Sizes off (turned on by `simctl ui content_size` and turned off again), system appearance light (unchanged); simulator shut down; this pass's two Metro servers stopped | DONE |
+
+**R2 note (regression).** The first full run on `c90986b` failed five suites at host load 300–975. Rerun on `c70e23d` at load 56–65: access-client 68/68, check-ops 9/9, studio-edit 16/16, editor-persistence 45/45; reconciliation 33/34 (one real-transport deadline test answered `UNCERTAIN` instead of `EXISTS`). Same suites on `dev` `1149052` at load 7–30: all pass. Then reconciliation interleaved, three runs each at load ~7: branch 34/34 ×3, `dev` 34/34 ×3; check-ops on the branch at load ~6: 9/9 (largest style p95 35.5 ms, forty-scene style p95 76.7 ms). diagram-service, canvas-core and the lockfile are byte-identical on both trees. No timeout or assertion was changed. Conclusion: load-bound; not reproduced at low load. CI on `c70e23d` (run 50353793773) passed its selected projects (next-app 618, shared-ui 13, shared-sections 16, angular-app 4); CI does not run diagram-service or canvas-core for this diff, so their evidence is the local rerun above. No product code changed since `c70e23d`, so typecheck, lint and the `next-app` build were not rerun (last local result: 0 errors; CI quality checks passed).
+
+**R3 capture index** (`ios/controlled/`, 1206×2622, each checked by eye for state, theme and overlays):
+
+| UI-21 state | Clear Glass light | Clear Glass dark | Classic light | Classic dark |
+|---|---|---|---|---|
+| V01 Projects | `clear-glass-v01-02-projects-light` | `…-dark` | `classic-v01-02-projects-light` | `…-dark` |
+| V01 Board | `clear-glass-v01-04-board-light` | `…-dark` | — | `classic-v01-04-board-dark` |
+| V01 Chat (lesson) | `clear-glass-v01-05-chat-light` | `…-dark` | — | `classic-v01-05-chat-dark` |
+| V01 Sidebar | `clear-glass-v01-06-sidebar-light` | `…-dark` | — | `classic-v01-06-sidebar-dark` |
+| V01 Settings (project) | `clear-glass-v01-07-settings-light` | `…-dark` | — | `classic-v01-07-settings-dark` |
+| V01 Settings (account) | `clear-glass-v01-07a-account-settings-light` | `…-dark` | `classic-v01-07a-account-settings-light` | `…-dark` |
+| V02 Studio storyboard | `clear-glass-v02-01-storyboard-light` | `…-dark` | — | `classic-v02-01-storyboard-dark` |
+| V02 Playback | `clear-glass-v02-02-playing-light` | `…-dark` | — | `classic-v02-02-playing-dark` |
+| V02 Edit with AI | `clear-glass-v02-03-edit-with-ai-light` | `…-dark` | — | — |
+| V02 Inspector | `clear-glass-v02-03b-inspector-light` | `…-dark` | — | — |
+| V02 Scene menu | `clear-glass-v02-04-scene-menu-light` | `…-dark` | — | `classic-v02-04-scene-menu-dark` |
+| V02 Preview After | `clear-glass-v02-05-preview-after-light` | `…-dark` | — | — |
+| V02 Preview Before | `clear-glass-v02-06-preview-before-light` | `…-dark` | — | — |
+| V02 Loss confirmation | `clear-glass-v02-07-loss-confirm-light` | `…-dark` | — | — |
+| Lesson voice overlay | `clear-glass-lesson-voice-overlay-light` | `…-dark` | — | `classic-lesson-voice-overlay-dark` |
+
+Preview and loss-confirmation states come from the instruction "make the heading red" planned locally (AI provider calls are off; nothing was applied: Apply stays disabled until the loss box is ticked, and it was not ticked; the badge reads "Not applied"). "Applied and saved" was not captured on iOS because it needs a save. Sign-in and Intro need a sign-out and new sign-in: NOT RUN. Classic captures missing from the table: NOT RUN (the simulator hung once under load and the session time went to the accessibility checks). The five earlier `ios/clear-glass-*.png` from 18 Dec were taken while another session also drove the simulator; they are kept as uncontrolled and superseded by this set.
+
+**R3a note (voice overlay).** With voice mode open, the lesson behind is dimmed by a gradient in both looks (same in classic dark): this is the overlay design, pre-existing, not a regression. The close button is not: it draws a hard-coded white icon (`apps/mobile/src/voice.tsx:85`, `color="#fff"`) on `C.inverse`. Classic dark `inverse` is `#4b5fa6` (white icon 6.0:1). Clear Glass maps `inverse` to the action colour, which in dark is `#f5f5f6`, so the icon is white on near-white: **1.09:1**, the X is invisible (`clear-glass-lesson-voice-overlay-dark.png`, button pixels measured `#f5f5f6`/`#ffffff`). Clear Glass light is `#0f0f10` (19.2:1, fine). Proposed fix, not applied (product change needs approval): `color={C.onInverse}` (`#0c0c0e` on `#f5f5f6`, 17.9:1). No other hard-coded `#fff` icon colour exists in `apps/mobile/src`.
+
+**R4 probe log** (Metro, one bundle, no reload between lines; the Clerk start-up warning appears once):
+
+```
+{"reduceMotion":false,"reduceTransparency":false,"dur":{"instant":90,"quick":160,"standard":240,"gentle":360,"scene":520,"ambient":6000},"move":{"xs":4,"sm":8,"md":16,"lg":32}}
+{"reduceMotion":true, "reduceTransparency":false,"dur":{"instant":90,"quick":120,"standard":120,"gentle":120,"scene":120,"ambient":120},"move":{"xs":0,"sm":0,"md":0,"lg":0}}
+{"reduceMotion":true, "reduceTransparency":true, …same as above}
+{"reduceMotion":true, "reduceTransparency":false,…same as above}
+{"reduceMotion":false,"reduceTransparency":false,"dur":{"instant":90,"quick":160,"standard":240,"gentle":360,"scene":520,"ambient":6000},"move":{"xs":4,"sm":8,"md":16,"lg":32}}
+```
+
+One shared state (`useA11y` store) updates live; every duration is capped at 120 ms (`instant` 90 already under the cap), travel is 0, and the original values return when switched off.
+
+**R5 note (Dynamic Type).** At the largest accessibility size, "Projects" breaks mid-word and the project initials are cut, identically in classic and Clear Glass; the Settings and New project buttons stay visible and tappable. Pre-existing layout limit, not caused by LI-1.
+
+**R8 note (spec 05).** Not measured, for two reasons that each make numbers unreliable: (1) only development bundles in Expo Go exist for both looks; spec 05 cold-start, frame-rate and memory budgets need matched release builds, and making them needs a native build not authorised in this pass; (2) host load average stayed 20–100 throughout (other sessions' VM, simulator and Chrome). Web LCP/INP and bundle diffs need a matched `dev` web build next to the branch build; the running local stack belongs to another session. Flow/LI-2 items are out of scope (no Flow backdrop in LI-1). Nothing estimated or fabricated.
+
+**Fixture state (authoritative, replaces any wording that says "restored" without qualification).** `LI-1 synthetic 51wo4d` (`54e4af60…`) is at revision 35. Its content equals revision 13 except two `edited: ["stroke"]` markers on "page" (`mxsqb440:3`) and "Name, connect," (`mxsqb440:60`), stroke values back to `#111827`; with the markers stripped the hash equals the baseline (`ffd6088d92f54ca6`). The markers cannot be cleared through the editor. The Viewer grant is removed (Viewer canvas GET 404). "History tes" is at revision 17, content equal to revision 11; F11 stays FAIL.
+
+**Review threads.** Five Codex threads on PR #78 stay open for the developer (none resolved), checked on GitHub 19 Dec: 1 current (`v2.scss:334`, focus-ring dimensions in shadow-root Lit controls, which read `var(--focus-ring-width, var(--focus-width))`), 4 outdated (one earlier `v2.scss` item, three README items). This corrects F7, which said 3 current and 2 outdated.
+
+**Test-count wording.** Counts quoted earlier in this README (838 tests, next-app 607, the round 1 canvas-core 190) are HISTORICAL for their revisions; the current CI count for next-app is 618.
 
 ## Not in LI-1
 
