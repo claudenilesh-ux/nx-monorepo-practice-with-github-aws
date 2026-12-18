@@ -55,7 +55,7 @@ Covers are drawn procedurally: Skia on mobile, canvas 2D on web. They are not im
 | Offline or load failed | The existing error with Retry (UI-21 rule: a failed load is never an empty writable canvas). The Loom shows `failed`. |
 | Project removed or access lost | The record is dropped silently. The list refreshes. |
 
-Mock: `UI-23-V01-a-porcelain-02c-home-empty.png`.
+Mock: `UI-23-V01-a-porcelain-02c-home-empty.png` (pre-r24 look, archived at tag [`ui-23-history-r26`](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/tree/ui-23-history-r26/docs/context/ui-design/mocks)).
 
 ## 6. Preferences (overview D-6)
 

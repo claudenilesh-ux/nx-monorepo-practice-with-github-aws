@@ -53,9 +53,11 @@ A unit that fails a budget is not accepted. The fix is in scope; a new dependenc
 
 Each unit stores in its evidence folder: before/after recordings (the same journey, the same data), one performance trace per platform, a numbers table against §2, and the device and build. Previously passed measurements are reused when nothing in their path changed (global rule: avoid repeated verification).
 
-## 6. Repository assets: size breakdown and archive proposal (r26)
+## 6. Repository assets: size breakdown and archive (r26; Option A applied)
 
-The UI-23 mocks are 138 files, 66.6 MB (`docs/context/ui-design/mocks/UI-23-V01-*`, measured 18 December 2026 on the PR #76 branch).
+The UI-23 mocks were 138 files, 66.6 MB (`docs/context/ui-design/mocks/UI-23-V01-*`, measured 18 December 2026 on the PR #76 branch at `c6619df`).
+
+**Decision (18 December 2026): Option A APPROVED and applied.** The annotated tag [`ui-23-history-r26`](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/tree/ui-23-history-r26/docs/context/ui-design/mocks) points at `c6619df` and keeps every one of the 138 files. A later commit on the branch removed the 107 superseded files (46.1 MB); the 31 canonical files (20.5 MB), the prototype and the consolidated contract stay. Links in [UI-23-history.md](../../ui-design/contracts/UI-23-history.md) point at the tag. PR #76 is merged by a manual squash merge, so `dev` gains only the canonical files. The table below is the measurement the decision was based on.
 
 | Set | PNG | Recordings | Size | Proposal |
 |---|---|---|---|---|
@@ -76,8 +78,8 @@ Moving files inside the branch (`git mv` to an `archive/` folder) does not make 
 
 | Option | What happens | Repository size on `dev` | History |
 |---|---|---|---|
-| **A (recommended)** | Push a tag `ui-23-history-r25` at the current branch head (every file preserved there), remove the superseded 46.1 MB in a new commit on the branch, and **squash-merge** PR #76 | grows by about 20.5 MB, not 66.6 MB | nothing rewritten; the tag keeps every superseded file reachable |
+| **A (recommended)** | Push a tag `ui-23-history-r26` (the r26 head) at the current branch head (every file preserved there), remove the superseded 46.1 MB in a new commit on the branch, and **squash-merge** PR #76 | grows by about 20.5 MB, not 66.6 MB | nothing rewritten; the tag keeps every superseded file reachable |
 | B | `git mv` the superseded files to `mocks/archive/UI-23/` and merge as usual | grows by 66.6 MB | nothing rewritten; working tree tidier only |
 | C | Keep everything as is | grows by 66.6 MB | nothing rewritten |
 
-No file is deleted and no history is rewritten until the developer chooses. Git LFS is not proposed (new tooling and a hosting quota).
+No history was rewritten. Git LFS is not proposed (new tooling and a hosting quota).

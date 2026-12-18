@@ -40,7 +40,7 @@ The developer supplied six still images and two screen recordings on 17 December
 ### 3.2 Direction A — Clear Glass (APPROVED, D-1; final form in UI-23 revision 25)
 
 A clean white ground with only a trace of warmth, a few saturated orbs (pink, orange, indigo, lime) blurred behind frosted white glass panels, and punchy contrast: black pills, one electric-lime highlight (`#d4f55a`) per region, flat covers (r6: one solid shape on a light tile, no gradients, no line drawings), and the AI state shown only by the soft full-screen Flow gradient (02 §2.8; r9 removed the orb and dots). Display type is Plus Jakarta Sans 300 in soft graphite with one word at 700 in ink. **History (17 December 2026):** r2 recoloured A to a rosy-sand reference ("Rose Porcelain"), r3 added glass panels, and r4 replaced the cream palette after the developer found it dull, keeping the glass (02 §2.5, §2.6).
-Mocks: `UI-23-V01-a-porcelain-01…09`, dark home and chat `02b` and `03e`, desktop `10` and `11`. Recording: `UI-23-V01-a-porcelain-journey.webm`.
+Mocks: `UI-23-V01-a-porcelain-01…09`, dark home and chat `02b` and `03e`, desktop `10` and `11`. Recording: `UI-23-V01-a-porcelain-journey.webm` (history, archived at tag [`ui-23-history-r26`](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/tree/ui-23-history-r26/docs/context/ui-design/mocks)).
 
 - **Strengths:** it keeps the current type (Plus Jakarta Sans) and token roles, so web and mobile change by new values for the same roles (02 §2.5) rather than a rewrite. It gives the best reading comfort for long answers. Light and dark both come naturally, and glass can fall back to solid surfaces where blur is expensive.
 - **Trade-offs:** glass and blur cost GPU time on older phones and on web (05 §4 sets a fallback). It is quieter than C, so the Loom carries most of the personality. If the Loom and the type are not done well, it risks looking like other "glass" apps.
@@ -48,7 +48,7 @@ Mocks: `UI-23-V01-a-porcelain-01…09`, dark home and chat `02b` and `03e`, desk
 ### 3.3 Direction B — Atelier Weave (not chosen; history only)
 
 Warm paper and ink. Display type is Instrument Serif with italic accent words, and hairline rules replace cards. The palette is terracotta, ochre and sage, and the Loom becomes thick stitched ribbons with an over-under pattern.
-Mocks: `UI-23-V01-b-atelier-01…09`, desktop `10`. Recording: `UI-23-V01-b-atelier-journey.webm`.
+Mocks: `UI-23-V01-b-atelier-01…09`, desktop `10`. Recording: `UI-23-V01-b-atelier-journey.webm` (history, archived at tag [`ui-23-history-r26`](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/tree/ui-23-history-r26/docs/context/ui-design/mocks)).
 
 - **Strengths:** it is the most distinctive and "crafted". It solves the card problem (F-07) most completely. The serif is already in the token package, and with no blur it is the cheapest to render.
 - **Trade-offs:** it is furthest from today's look, which means a bigger visual migration and more regression surface. The serif display needs careful Dynamic Type handling. The editorial tone may feel less like an AI tool, and the dark theme (espresso) is less proven.
@@ -56,7 +56,7 @@ Mocks: `UI-23-V01-b-atelier-01…09`, desktop `10`. Recording: `UI-23-V01-b-atel
 ### 3.4 Direction C — Night Loom (not chosen; history only)
 
 Deep ink with luminous, additive threads and node points, like a constellation of connected ideas. Display type is a thin 200 weight with one gradient word, on dark glass.
-Mocks: `UI-23-V01-c-night-01…09`, desktop `10`. Recording: `UI-23-V01-c-night-journey.webm`.
+Mocks: `UI-23-V01-c-night-01…09`, desktop `10`. Recording: `UI-23-V01-c-night-journey.webm` (history, archived at tag [`ui-23-history-r26`](https://github.com/claudenilesh-ux/nx-monorepo-practice-with-github-aws/tree/ui-23-history-r26/docs/context/ui-design/mocks)).
 
 - **Strengths:** it is the most expressive and the closest to "a piece of art". The AI identity is unmistakable, and glow reads well in the dark.
 - **Trade-offs:** dark-first conflicts with the paper-like board, which stays light (UI-21 rule "the whiteboard itself stays light"). Thin type at small sizes fails contrast more easily. Additive glow is the most expensive to draw and the most likely to distract during reading.

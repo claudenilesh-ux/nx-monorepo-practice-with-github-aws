@@ -95,7 +95,7 @@ The original 12A candidate formerly reported at `docs/context/12a-project-sharin
 | V3.01.02 | [02-motion-design-system.spec.md](v3.01-living-interface/02-motion-design-system.spec.md) (motion tokens; LI-1 scope and consumer audit §8; visual values in UI-23 r25; history Appendix A) | DRAFT; not applied |
 | V3.01.03 | [03-haptic-feedback.spec.md](v3.01-living-interface/03-haptic-feedback.spec.md) (closed event map r26; `expo-haptics` deferred to LI-3, not installed) | DRAFT |
 | V3.01.04 | [04-personalized-experience.spec.md](v3.01-living-interface/04-personalized-experience.spec.md) | DRAFT |
-| V3.01.05 | [05-rendering-performance.spec.md](v3.01-living-interface/05-rendering-performance.spec.md) (budgets, pausing and reading pause, asset proposal §6) | DRAFT |
+| V3.01.05 | [05-rendering-performance.spec.md](v3.01-living-interface/05-rendering-performance.spec.md) (budgets, pausing and reading pause, asset archive §6, Option A applied) | DRAFT |
 | V3.01.06 | [06-accessibility-and-acceptance.spec.md](v3.01-living-interface/06-accessibility-and-acceptance.spec.md) (matrix L1 to L53; prototype checks L49 to L53 run) | DRAFT |
 =======
 ### Feature V2.03D — Safe legacy canvas retirement (APPROVED spec; V2.03C P5 + Final)
