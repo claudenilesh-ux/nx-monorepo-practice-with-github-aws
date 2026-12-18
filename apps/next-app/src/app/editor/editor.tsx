@@ -821,6 +821,9 @@ export default function Editor({
                   {notice.other && <Button variant="secondary" disabled={access.status !== "loaded" || diagram.departing} onClick={notice.reconcile}>{notice.other}</Button>}
                 </section>}
               </ProjectCanvas>
+            ) : ui ? (
+              // V2.03D R2.2: the V2 route never mounts React Flow; without a user ID it waits like the rest of the editor
+              <p role="status">Loading editor…</p>
             ) : <ProjectCanvas key={`${identity}:${selected.id}:${selected.accessRole}`} sidebarOpen={sidebarOpen} copilotOpen={copilotOpen} blocked={copilotOpen && narrowWorkspace} appearance={ui} editable={access.status === 'loaded' && selected.accessRole !== 'VIEWER'} />
           ) : projectId && access.status === 'loading' ? (
             <p role="status">Checking project access…</p>
