@@ -85,6 +85,19 @@ The original 12A candidate formerly reported at `docs/context/12a-project-sharin
 
 [V2.02.01 design system and workspace](v2.02-foundational-ui/01-design-system-workspace.spec.md) and its [report](v2.02-foundational-ui/01-design-system-workspace.report.md).
 
+<<<<<<< HEAD
+### Feature V3.01 — Experience Design V3: Living Interface (DRAFT; D-1 approved, review corrections r26)
+
+| Unit | Specification | State (see tracker) |
+|---|---|---|
+| Overview | [overview.md](v3.01-living-interface/overview.md) (decisions D-1 to D-8, roadmap LI-0 to LI-10) | DRAFT; D-1 APPROVED; D-2, D-3, D-5, D-6, D-7 approved in principle 2026-12-18 |
+| V3.01.01 | [01-design-direction.spec.md](v3.01-living-interface/01-design-direction.spec.md) (audit F-01 to F-10, direction A approved, the event-driven AI states) | DRAFT |
+| V3.01.02 | [02-motion-design-system.spec.md](v3.01-living-interface/02-motion-design-system.spec.md) (motion tokens; LI-1 scope and consumer audit §8; visual values in UI-23 r25; history Appendix A) | DRAFT; not applied |
+| V3.01.03 | [03-haptic-feedback.spec.md](v3.01-living-interface/03-haptic-feedback.spec.md) (closed event map r26; `expo-haptics` deferred to LI-3, not installed) | DRAFT |
+| V3.01.04 | [04-personalized-experience.spec.md](v3.01-living-interface/04-personalized-experience.spec.md) | DRAFT |
+| V3.01.05 | [05-rendering-performance.spec.md](v3.01-living-interface/05-rendering-performance.spec.md) (budgets, pausing and reading pause, asset archive §6, Option A applied) | DRAFT |
+| V3.01.06 | [06-accessibility-and-acceptance.spec.md](v3.01-living-interface/06-accessibility-and-acceptance.spec.md) (matrix L1 to L53; prototype checks L49 to L53 run) | DRAFT |
+=======
 ### Feature V2.03D — Safe legacy canvas retirement (APPROVED spec; V2.03C P5 + Final)
 
 | Unit | Specification | State (see tracker) |
@@ -92,6 +105,7 @@ The original 12A candidate formerly reported at `docs/context/12a-project-sharin
 | Overview | [overview.md](v2.03d-legacy-canvas-retirement/overview.md) | APPROVED 2026-12-17 (rev 4); units need their own approval |
 | V2.03D.01 | [01-dependency-audit.md](v2.03d-legacy-canvas-retirement/01-dependency-audit.md) (evidence at `dev` `d02cabd`, environments §9) | APPROVED |
 | V2.03D.02 | [02-safe-retirement.spec.md](v2.03d-legacy-canvas-retirement/02-safe-retirement.spec.md) (units R0–R6, rollout and rollback) | APPROVED (units not started) |
+>>>>>>> origin/dev
 
 ## Adaptive chat answers
 
