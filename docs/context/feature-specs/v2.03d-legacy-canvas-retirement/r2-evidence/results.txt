@@ -1,0 +1,105 @@
+# V2.03D R2 results (2026-12-18). Before = dev 8fc042d build; after = R2 working tree (commits 1bd9eb4, d09a06b, 3909226). Disposable stack only.
+
+## R2.4 access probes (access.js; before vs after)
+owner IDENTICAL
+{"who": "archloom-owner+clerk_test@example.com", "shared": {"project": "200 OWNER", "collaborators": "200 n=2", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 NEW writable=true"}, "shared2": {"project": "200 OWNER", "collaborators": "200 n=2", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 NEW writable=true"}, "legacy": {"project": "200 OWNER", "collaborators": "200 n=0", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 NEW writable=true"}, "canvas": {"project": "200 OWNER", "collaborators": "200 n=0", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 NEW writable=true"}, "synthetic": {"project": "200 OWNER", "collaborators": "200 n=0", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 2 CANVAS writable=true"}}
+editor IDENTICAL
+{"who": "archloom-editor+clerk_test@example.com", "shared": {"project": "200 EDITOR", "collaborators": "403 FORBIDDEN", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 NEW writable=true"}, "shared2": {"project": "200 EDITOR", "collaborators": "403 FORBIDDEN", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 NEW writable=true"}, "legacy": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "canvas": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "synthetic": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}}
+viewer IDENTICAL
+{"who": "archloom-viewer+clerk_test@example.com", "shared": {"project": "200 VIEWER", "collaborators": "403 FORBIDDEN", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 NEW writable=true"}, "shared2": {"project": "200 VIEWER", "collaborators": "403 FORBIDDEN", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 NEW writable=true"}, "legacy": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "canvas": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "synthetic": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "negativePut": "403 FORBIDDEN", "negativeCanvasPut": "403 FORBIDDEN"}
+outsider IDENTICAL
+{"who": "archloom-outsider+clerk_test@example.com", "shared": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "shared2": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "legacy": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "canvas": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "synthetic": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "negativePut": "404 PROJECT_NOT_FOUND", "negativeCanvasPut": "404 PROJECT_NOT_FOUND"}
+
+## R2.4 V2 workspace state per role (ui-state.js; before vs after)
+owner IDENTICAL {"user": "archloom-owner+clerk_test@example.com", "path": "/ui-v2/editor/:id", "reactFlow": false, "board": true, "viewOnly": false, "saved": false, "history": true, "components": true, "alerts": []}
+editor IDENTICAL {"user": "archloom-editor+clerk_test@example.com", "path": "/ui-v2/editor/:id", "reactFlow": false, "board": true, "viewOnly": false, "saved": false, "history": true, "components": true, "alerts": []}
+viewer IDENTICAL {"user": "archloom-viewer+clerk_test@example.com", "path": "/ui-v2/editor/:id", "reactFlow": false, "board": true, "viewOnly": false, "saved": false, "history": true, "components": false, "alerts": ["View only: you can watch and play stories."]}
+outsider IDENTICAL {"user": "archloom-outsider+clerk_test@example.com", "path": "/ui-v2/editor/:id", "reactFlow": false, "board": false, "viewOnly": false, "saved": false, "history": false, "components": false, "alerts": []}
+
+## R2.4 network, load + 15 s idle (CANVAS project, Owner)
+### before
+# dev 8fc042d, Owner, /ui-v2/editor/<synthetic CANVAS project>, load + 15 s idle; app hosts only (Clerk token POSTs omitted)
+GET 3121 /api/projects/:id 200
+GET 3121 /api/projects 200
+GET 3123 /api/projects/:id/board/chat 200 x2
+GET 3123 /api/projects/:id/canvas 200 x2
+OPTIONS preflights 204 only; no PUT/POST/DELETE to 3121/3123
+# dev 8fc042d, Owner, /ui-v2/editor/<LEGACY project 7772fbed> on the pre-U6 disposable DB, load + 15 s idle
+GET 3121 /api/projects/:id, /api/projects 200; GET 3123 canvas x2, board/chat x4, board x2 (all 200); no PUT/POST/DELETE to 3121/3123
+### after
+# R2 branch, Owner, /ui-v2/editor/<synthetic CANVAS project>, load + 15 s idle; app hosts only (Clerk token POSTs omitted)
+GET 3121 /api/projects/:id 200
+GET 3121 /api/projects 200
+GET 3123 /api/projects/:id/board/chat 200 x2
+GET 3123 /api/projects/:id/canvas 200 x2
+OPTIONS preflights 204 only; no PUT/POST/DELETE to 3121/3123
+
+## R2.4 LEGACY project 7772fbed (pre-U6 disposable DB, Owner), load + 15 s idle
+before: {"reactFlow":false,"board":true,"saved":true,"alerts":[],"app":[":3121/api/projects/:id",":3121/api/projects",":3123/api/projects/:id/board/chat",":3123/api/projects/:id/canvas",":3123/api/projects/:id/canvas",":3123/api/projects/:id/board/chat",":3123/api/projects/:id/board/chat",":3123/api/projects/:id/board",":3123/api/projects/:id/board/chat",":3123/api/projects/:id/board"]}
+after:  {"reactFlow": false, "board": true, "saved": true, "alerts": [], "app": [":3121/api/projects/:id", ":3121/api/projects", ":3123/api/projects/:id/canvas", ":3123/api/projects/:id/board/chat", ":3123/api/projects/:id/board/chat", ":3123/api/projects/:id/canvas", ":3123/api/projects/:id/board/chat", ":3123/api/projects/:id/board", ":3123/api/projects/:id/board/chat", ":3123/api/projects/:id/board"], "methods": "GET only (CDP network list)"}
+same request multiset: True; methods GET only
+
+## Edit, history, persistence, drafts (synthetic CANVAS project f530aee2, Owner)
+rectangle drawn -> PUT canvas + PUT board/chat, 'Saved automatically'; DB revision 2 -> 3, elements 3 -> 4
+History: Create version 'R2 after edit' -> V3 at revision 3, list 3 versions; preview V1 opens read-only board, closes again
+Offline: ellipse drawn -> 'Saving…', draft key archloom.v3.canvas-draft:<user>:<project> written
+Online reload -> dialog 'You have unsaved changes to this canvas.' -> Continue with my changes -> 'Saved automatically', draft removed; DB revision 4, elements 5
+
+## Gallery fixture (R2.1), every width/theme
+board canvas present, .react-flow absent, History lists 2 versions; preview V2 read-only, Back to current; app fetches: none (only Clerk); localStorage: no app keys
+
+## Review corrections (2026-12-18, after the 15:55Z review)
+History sync (browser, 1440 px, Owner): open V2 -> preview, aria-current=true; Back to current -> no banner, aria-current none; one click on V2 -> preview again;
+closed by the History toggle, the AI toggle and the panel's close button -> no banner, History closed; reopened -> nothing selected
+Framing: 768 px History open and 390 px no panel: Backend and PostgreSQL fully inside the visible board (gallery-768-*-history-after, gallery-390-{light,dark}-after)
+Network after the sync flows: fetch/xhr = 2 Clerk requests only; localStorage = 3 Clerk keys only (no app key); sessionStorage empty
+Gallery pairs recaptured: before = dev 8fc042d tree (R1 head 3640bb1 worktree, unchanged) served by next dev on :3221, after = this branch on :3220;
+each capture from a fresh load at its width, theme and History set by script (tmp/r2/gal.js); recorded state, identical in each pair:
+1440: sidebar open + History closed / sidebar open + History open; 768: sidebar open + History closed / sidebar closed + History open (narrow);
+390: sidebar closed + History closed / sidebar closed + History open (the panel covers the board at 390, before and after)
+New before captures vs the first-pass baselines: 11/12 pixel-identical; gallery-768-light differed (the first-pass baseline had the sidebar closed: the state mismatch the review found)
+After vs before (the rail is identical in every pair; diffs are the board and the History list contents):
+gallery-1440-dark-history.png DIFF 95754px bbox (91, 11, 1430, 900)
+gallery-1440-dark.png DIFF 101284px bbox (318, 11, 1430, 900)
+gallery-1440-light-history.png DIFF 35747px bbox (91, 11, 1430, 900)
+gallery-1440-light.png DIFF 37836px bbox (318, 11, 1430, 900)
+gallery-390-dark-history.png DIFF 532px bbox (33, 42, 113, 53)
+gallery-390-dark.png DIFF 64217px bbox (8, 9, 382, 782)
+gallery-390-light-history.png DIFF 532px bbox (33, 42, 113, 53)
+gallery-390-light.png DIFF 19200px bbox (8, 9, 382, 782)
+gallery-768-dark-history.png DIFF 60499px bbox (91, 11, 758, 1024)
+gallery-768-dark.png DIFF 49612px bbox (66, 10, 758, 1024)
+gallery-768-light-history.png DIFF 19318px bbox (91, 11, 758, 1024)
+gallery-768-light.png DIFF 20923px bbox (66, 10, 758, 1024)
+
+## Captures, before vs after (pixel diff, first pass; gallery superseded by the review corrections above)
+gallery-1440-dark-history.png	DIFF 76392px bbox (91, 11, 1430, 900)
+gallery-1440-dark.png	DIFF 80159px bbox (318, 11, 1430, 900)
+gallery-1440-light-history.png	DIFF 40058px bbox (91, 11, 1430, 900)
+gallery-1440-light.png	DIFF 43509px bbox (318, 11, 1430, 900)
+gallery-390-dark-history.png	DIFF 532px bbox (33, 42, 113, 53)
+gallery-390-dark.png	DIFF 65631px bbox (8, 9, 382, 782)
+gallery-390-light-history.png	DIFF 532px bbox (33, 42, 113, 53)
+gallery-390-light.png	DIFF 19012px bbox (8, 9, 382, 782)
+gallery-768-dark-history.png	DIFF 52470px bbox (91, 11, 758, 1024)
+gallery-768-dark.png	DIFF 39210px bbox (17, 10, 758, 1024)
+gallery-768-light-history.png	DIFF 20117px bbox (91, 11, 758, 1024)
+gallery-768-light.png	DIFF 47652px bbox (10, 10, 758, 1024)
+workspace-1440-dark-history.png	IDENTICAL
+workspace-1440-dark.png	IDENTICAL
+workspace-1440-light-history.png	IDENTICAL
+workspace-1440-light.png	IDENTICAL
+workspace-390-dark-history.png	IDENTICAL
+workspace-390-dark.png	IDENTICAL
+workspace-390-light-history.png	IDENTICAL
+workspace-390-light.png	IDENTICAL
+workspace-768-dark-history.png	IDENTICAL
+workspace-768-dark.png	IDENTICAL
+workspace-768-light-history.png	IDENTICAL
+workspace-768-light.png	IDENTICAL
+
+## Tests and builds (after)
+next-app jest 29 suites, 610/610 (R0.4/R1 607 + 1 R2.2 test + 2 workspace-fixture tests); after the review corrections 618/618 (+8 workspace-fixture tests: History sync 4, frameRect 4)
+canvas-sync 9/9; next-app lint 0 errors; next-app tsc --noEmit 0 errors; nx run next-app:build --skip-nx-cache PASS (CI synthetic Clerk values)
+mobile: nx typecheck + lint 0 errors (21 warnings, unchanged); no apps/mobile or libs file changed
+R2.2 negative check: the new test also passes without the fix, because the V2 fallback was unreachable (editor.tsx returns 'Loading editor…' at the top while the user ID is missing); it pins the invariant

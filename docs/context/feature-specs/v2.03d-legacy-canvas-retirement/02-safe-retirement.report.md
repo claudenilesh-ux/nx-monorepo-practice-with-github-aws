@@ -365,3 +365,82 @@ Correction: PR #78 and PR #79 both edit `docs/context/progress-tracker.md`, in d
 
 - Synthetic project `R1 synthetic 1797581889048` (`4842b3ac-…`, Owner) created through the API on the disposable stack for R1-F5 and R1-F10, deleted through the API afterwards; its 7 leftover rows in the disposable diagrams DB (1 `Diagram`, 4 `DiagramSaveOperation`, 1 `Board`, 1 `BoardSaveOperation`) removed by project id. No other write.
 - No AI provider key in any service environment; the tutor service was not started; no paid call possible. No Clerk configuration change. Existing development and test databases untouched.
+
+### R1 closure (2026-12-18)
+
+- **Merged:** PR #79 into `dev` as merge commit `8fc042d` (head `3640bb1`), merged by the developer. The tree of `8fc042d` equals `3640bb1`.
+- **Final CI:** #194 on `3640bb1` PASS (quality checks for the affected projects, secret scan, CI gate); #190 (`6188b27`) and #192 (`6a5dcc2`) PASS before it.
+- **Independent review:** three native GitHub Codex reviews (requested with `@codex review` PR comments; the round limit of three was used). `6188b27`: P1, obtain an independent canvas-core run for DV-1, addressed by the DV-1 reruns. `6a5dcc2`: confirmed the P1 addressed; P2, limit the DV-1 conclusion to the observed results, corrected in `3640bb1`. `3640bb1`: no major issues. The Actions advisory review (`ai-review.yml`) was skipped by its guard on `main` and not re-run.
+- **Open at close (unchanged):** idle-machine §7 P2 comparison NOT RUN (non-blocking, developer); DV-2 and DV-3 as recorded above.
+
+## R2 — Replace remaining V1 consumers
+
+- Unit: **R2** (spec rev 4, R2.1–R2.4). Approved by the developer 2026-12-18 13:43 UTC after R1 merged
+- Base: `dev` **`8fc042d`**. Branch `feature/v2-03d-r2-consumers`, worktree `.claude/worktrees/r2-consumers`. Draft PR to `dev`; no merge without the developer
+- Not in R2: R3 and later, React Flow removal (`project-canvas.tsx`, `version-history.tsx` and `@xyflow/react` stay for the V1 route), redirects, the rollout switch, server routes, mobile code, schema or data changes, new dependencies. LI-1 (PR #78) untouched
+
+### Execution plan
+
+One commit per requirement so each can be reverted alone.
+
+1. **Baselines on `dev` `8fc042d` before any edit:** gallery and V2 workspace captures at 1440, 768 and 390 px, light and dark, with History closed and open; GET-only load and 15 s idle on a CANVAS and a LEGACY project; Owner/Editor/Viewer/Outsider API probes (incl. refused Viewer/Outsider writes) and V2 workspace state per role; disposable DB fingerprints.
+2. **R2.3:** the 12 importers of `ui-v2/board-api.ts` and `ui-v2/canvas-api.ts` (5 sources, 7 specs) import `@nx-learning/canvas-sync`; the two re-export shims are deleted. `ui-v2/board-sync.ts` and `ui-v2/canvas-sync.ts` stay.
+3. **R2.2:** in `editor.tsx`, the V2 branch without a user ID renders the existing "Loading editor…" status instead of `ProjectCanvas`; V1 keeps `ProjectCanvas`. `editor-v2.spec.tsx` asserts that React Flow is never mounted on the V2 route, including while the user ID is missing.
+4. **R2.1:** the gallery `workspace-fixture.tsx` renders the real `CanvasWorkspace` (unified canvas, Creator Studio, canvas History) over an in-memory canvas and chat API with a synthetic document and two versions: no project, diagram, canvas or tutor request, and drafts kept in memory. The gallery captures change by design and need the developer's approval. (As built: the unified engine parts without `CanvasWorkspace`; see DV-R2-1.)
+5. **R2.4 verification:** repeat step 1 on the R2 build; compare.
+
+### Test stack (fresh disposable resources, same approach as R1)
+
+Container `archloom-r2-restore` (label `archloom.purpose=v203d-r2-disposable`, 127.0.0.1:55452): `archloom_test` from the R0.7 c2a2 project dump, `archloom_diagrams_test` from the E1 diagrams dump (all five Diagram migrations, so V2 canvas saves work, unlike R1's DV-2 stack). Container `archloom-r2-legacy` (same label, 127.0.0.1:55453): `archloom_diagrams_test` from the pre-U6 dump, for the LEGACY route check only (the Diagram Service accepts only a database of that name). New role passwords; Express 3121, Diagram Service 3123, Next 3220; Clerk development test identities; no tutor service and no AI provider key. Backup checksums verified before restoring: E1 2/2, R0.7 1/1, pre-U6 1/1, E9 18/18. Existing databases are not touched; no migration is run.
+
+### Implementation (2026-12-18)
+
+Three commits on `8fc042d` + `af457dd`, one per requirement: `1bd9eb4` R2.3, `d09a06b` R2.2, `3909226` R2.1. Full results: `r2-evidence/results.txt`; gallery captures before and after in `r2-evidence/gallery/`, representative workspace captures in `r2-evidence/`.
+
+- **R2.3:** 10 files (4 sources: `editor.tsx`, `canvas-history.tsx`, `canvas-workspace.tsx`, `tutor-workspace.tsx`; 6 specs) import `@nx-learning/canvas-sync`; `ui-v2/board-api.ts` and `ui-v2/canvas-api.ts` deleted. `git grep` finds no other importer. The plan's count of 12 counted import lines, not files.
+- **R2.2:** `editor.tsx` V2 branch renders `<p role="status">Loading editor…</p>` where it rendered `ProjectCanvas`; the V1 route is unchanged. New `editor-v2.spec` test.
+- **R2.1:** `workspace-fixture.tsx` renders the unified canvas (`useTutor` + `TutorFrame` + `Whiteboard`, the engine `CanvasWorkspace` uses) and the canvas History (`CanvasHistory`) over in-memory data: a synthetic format-2 document (the same backend → PostgreSQL picture, made with `fromSnapshot` + `upgradeToFormat2`) and two versions. The board's store opens that document and keeps nothing; fetch is refused; a version preview opens in its own read-only session. It imports `canvas-shell.css` itself, since the real editor gets it only through `project-canvas.tsx`. New `workspace-fixture.spec.tsx`.
+
+### Review corrections (2026-12-18, developer review 15:55Z)
+
+The developer approved the in-memory fixture architecture, R2.2, R2.3 and the recorded CSS prerequisite for R4, and asked for three gallery corrections. Changes are in the gallery fixture and its spec only; the production workspace, `CanvasWorkspace`, `CanvasHistory` and canvas libraries are unchanged.
+
+- **Framing at 390 and 768 px.** The fixture fits the diagram into the part of the board that no sidebar or History panel covers (`frameRect` + `Whiteboard.frame()`), on load, on resize and when the sidebar or a panel opens or closes. A panel that covers most of the board (History at 390 px) is ignored, since the board is not on display then. Backend and PostgreSQL are fully visible in every capture where the board shows.
+- **History preview sync.** Back to current clears the selected version (the History list remounts with nothing selected), so the same version opens again on the first click. Closing History by any path (its close button, the History toggle, the AI toggle) clears the preview and restores the editable board.
+- **Captures.** All 12 gallery pairs were retaken, each from a fresh load with the same sidebar and History state on both sides. The before side is the unchanged `dev` `8fc042d` tree; 11 of its 12 captures are pixel-identical to the first-pass baselines, and the twelfth (768 light) is the one whose sidebar state did not match before.
+- **Tests.** 8 new `workspace-fixture.spec.tsx` tests: Back to current and first-click reopen; closing by each of the three paths; `frameRect` keeps both nodes inside the visible board at 768 px with History or the sidebar open and at 390 px.
+
+### Acceptance matrix
+
+Tested revision: `3909226`; review corrections on the working tree after `92a7c39` (commit named in the PR). Baselines were taken on a `dev` `8fc042d` build on the same disposable stack before any R2 edit.
+
+**Functional DoD**
+
+| ID | Requirement | Method | Evidence | Status |
+|---|---|---|---|---|
+| R2-F1 | R2.1: gallery workspace renders the unified canvas, synthetic, no network; no `ProjectCanvas`/`VersionHistory` | `workspace-fixture.spec.tsx` (V1 modules mocked to throw on import); browser at 3 widths × 2 themes | Spec 2/2 (10/10 with the review corrections). Browser: board canvas present, `.react-flow` absent, History lists 2 versions, preview read only and back; only Clerk requests; no app keys in `localStorage` | PASS |
+| R2-F2 | R2.2: V2 never mounts React Flow, also without a user ID | `editor-v2.spec.tsx` | 26/26 incl. the new test (no "Project canvas", Whiteboard after the user ID arrives, 0 React Flow mounts). Negative check: the test also passes without the fix, because the old fallback was unreachable (the editor already returns "Loading editor…" at the top while the user ID is missing); the change removes the dead React Flow branch and the test pins the invariant | PASS |
+| R2-F3 | R2.3: importers use `@nx-learning/canvas-sync`; shims deleted; `board-sync.ts`/`canvas-sync.ts` stay | `git grep`, tsc, tests | No `ui-v2/board-api` or `ui-v2/canvas-api` import left; both shims deleted; both wiring files unchanged | PASS |
+| R2-F4 | R2.4: GET-only load and idle (R15 parity) | CDP network list, load + 15 s idle | CANVAS project: GET project, projects, canvas ×2, board/chat ×2 (identical to baseline). LEGACY project on the pre-U6 DB: same request multiset as the baseline (canvas, board, board/chat), all GET | PASS |
+| R2-F5 | R2.4: Owner/Editor/Viewer/Outsider unchanged | `access.js` and `ui-state.js`, four Clerk test identities | All 8 result sets identical to the baseline (Owner 200 OWNER; Editor 200 EDITOR, collaborators 403; Viewer 200 VIEWER, collaborators 403, diagram and canvas writes 403, "View only"; Outsider 404 everywhere, no board) | PASS |
+| R2-F6 | Editing, history, persistence | browser, synthetic CANVAS project (Owner) | Drawn rectangle autosaved (PUT canvas; revision 2 → 3, 3 → 4 elements in the DB); version created (V3 at revision 3), V1 preview opens read only and closes | PASS |
+| R2-F7 | Draft compatibility | browser offline → online | Offline edit kept as `archloom.v3.canvas-draft:<user>:<project>`; reload offers "You have unsaved changes to this canvas."; Continue saves (revision 4, 5 elements) and removes the draft | PASS |
+| R2-F8 | Tests, typecheck, lint, build ≥ baseline | `jest`, `tsc --noEmit`, `nx lint`, `nx run next-app:build --skip-nx-cache` | next-app 610/610 (607 + 3 new), canvas-sync 9/9; lint and tsc 0 errors; build PASS. After the review corrections: next-app 618/618 (+8), lint and tsc 0 errors, build PASS | PASS |
+| R2-F9 | Mobile unaffected | `nx run-many -t typecheck lint -p mobile` | 0 errors, 21 warnings (unchanged); no `apps/mobile` or `libs` file changed | PASS |
+| R2-F10 | Gallery History preview sync (review) | `workspace-fixture.spec.tsx`; browser at 1440 px | 4 tests pass. Browser: V2 opens (selected), Back to current clears the banner and the selection, one click reopens V2; closing by the History toggle, the AI toggle and the close button each clears the preview and History; after the flows only 2 Clerk requests and only Clerk keys in `localStorage` | PASS |
+| R2-CM | No conflict markers | `git grep`, `git diff --check` | none | PASS |
+| R2-LI | No overlap with LI-1 | file lists | R2 changes only `apps/next-app` files and this spec folder, plus the tracker row | PASS (tracker-only) |
+
+**Visual DoD**
+
+| ID | Requirement | Evidence | Status |
+|---|---|---|---|
+| R2-V1 | V2 workspace unchanged at 1440 / 768 / 390, light / dark, History closed and open | 12/12 captures pixel-identical to the baseline | PASS |
+| R2-V3 | Gallery framing at 768 and 390 px (review) | `gallery-768-{light,dark}-history-after.png`, `gallery-390-{light,dark}-after.png`: Backend and PostgreSQL fully inside the visible board; `frameRect` tests 4/4 | PASS |
+| R2-V2 | Gallery captures re-approved (R2.1) | 12 before/after pairs in `r2-evidence/gallery/`, retaken after the review with matching sidebar and History states (`r2-evidence/results.txt`, "Review corrections"). Changes by design: the React Flow canvas (nodes, handles, Components panel, React Flow attribution) becomes the unified board (same backend → PostgreSQL picture, the board's edit control); the History panel is the canvas History ("2 versions" instead of "2 of 50 versions"). Shell, sidebar, title, navigation and History panel layout unchanged | AWAITING DEVELOPER APPROVAL |
+
+### Deviations and limits
+
+- **DV-R2-1 — fixture composition.** The plan named `CanvasWorkspace` for the fixture. It was not used: on mount it prunes every other account's boards and drafts from this browser (`pruneBoards`) and keeps the board and drafts in `localStorage`, so opening the gallery could delete a signed-in member's unsaved local work. The fixture uses the same engine parts (`useTutor`, `TutorFrame`, `Whiteboard`, `CanvasHistory`) with an in-memory store. Creator Studio chrome is therefore not in the fixture (it was not in the old fixture either).
+- **DV-R2-2 — services moved between servers.** For the LEGACY check the Express and Diagram Service processes were restarted against the pre-U6 server and then back; one workspace capture was first taken while still pointed at the legacy server (empty board) and was retaken. Only GETs were sent in that window.
+- **Finding for R3/R4:** the V2 workspace gets `canvas-shell.css` only through `editor.tsx` importing `project-canvas.tsx`; removing React Flow (R4) must import it from the V2 side first.

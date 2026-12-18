@@ -1,9 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes } from 'react';
 import type { AnyCanvasDocument } from '@nx-learning/canvas-core';
-import { BoardApiError } from './board-api';
+import { BoardApiError, type CanvasApi, type LoadedCanvas, type VersionMeta } from '@nx-learning/canvas-sync';
 import type { BoardState, DocumentSync } from './board-sync';
-import type { CanvasApi, LoadedCanvas, VersionMeta } from './canvas-api';
 import './version-history.css';
 
 /**

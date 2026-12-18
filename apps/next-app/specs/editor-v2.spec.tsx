@@ -9,7 +9,8 @@ import { BOARD_TEXT, DISABLED, NOTICE, boardKey } from '../src/app/ui-v2/tutor-w
 const mockGetToken = jest.fn(async () => 'token');
 const mockSignOut = jest.fn(async () => undefined);
 let mockSignedIn = true;
-jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: mockSignedIn, userId: mockSignedIn ? 'user' : null, sessionId: mockSignedIn ? 'session' : null, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), UserButton: () => null }));
+let mockNoUserId = false;
+jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: mockSignedIn, userId: mockSignedIn && !mockNoUserId ? 'user' : null, sessionId: mockSignedIn ? 'session' : null, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), UserButton: () => null }));
 const mockPush = jest.fn(); const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }) }));
 jest.mock('@nx-learning/shared-sections', () => {
@@ -57,7 +58,7 @@ let boardReply: (init?: RequestInit) => Response;
 let chatReply: (init?: RequestInit) => Response;
 const env = { ...process.env };
 beforeEach(() => {
-  jest.clearAllMocks(); role = 'OWNER'; mockSignedIn = true; mockGraphMounts = 0; mockBoardMounts = 0; localStorage.clear();
+  jest.clearAllMocks(); role = 'OWNER'; mockSignedIn = true; mockNoUserId = false; mockGraphMounts = 0; mockBoardMounts = 0; localStorage.clear();
   tutorReply = json({ ok: true });
   boardReply = () => json(EMPTY); chatReply = () => json(EMPTY);
   Object.assign(process.env, { NEXT_PUBLIC_API_URL: 'http://localhost:3911', NEXT_PUBLIC_DIAGRAM_API_URL: 'http://localhost:3913', NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'isolated-test', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_x', NEXT_PUBLIC_TUTOR_API_URL: 'http://localhost:3004' });
@@ -102,6 +103,18 @@ it('shows the Magic Canvas in the V2 shell, not React Flow, and makes no diagram
   expect(v2.getByText(NOTICE.savedWriter)).toBeTruthy();
   expect(mockTutor).toMatchObject({ storeKey: boardKey('user', project.id), exports: false });
   expect(requests()).toEqual([...before.filter((r) => !r.includes('/diagram')), `GET ${boardUrl}`, `GET ${chatUrl}`].sort());
+});
+
+it('R2.2: the V2 route never mounts React Flow, also while the user ID is not known yet', async () => {
+  mockNoUserId = true;
+  const view = render(<Editor projectId={project.id} ui="v2" />);
+  await waitFor(() => expect(view.getByText('Loading editor…')).toBeTruthy());
+  expect(view.queryByLabelText('Project canvas')).toBeNull();
+  mockNoUserId = false;
+  view.rerender(<Editor projectId={project.id} ui="v2" />);
+  await waitFor(() => expect(view.queryByLabelText('Whiteboard')).toBeTruthy(), { timeout: 5000 });
+  expect(view.queryByLabelText('Project canvas')).toBeNull();
+  expect(mockGraphMounts).toBe(0);
 });
 
 it('places the AI Chat in the AI panel and sends tutor requests to tutor-service with the session token', async () => {

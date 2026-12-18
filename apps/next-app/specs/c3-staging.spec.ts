@@ -5,8 +5,7 @@ import {
   CanvasSession, canonical, compileLesson, parseCanvasDocument2, parseInstruction, sceneOf, scopeSummary, serializeCanvasDocument2, SAMPLES,
   type Authorised, type Board, type CanvasDocument2, type EditBase, type EditHost, type EditPlan, type Scope,
 } from '@nx-learning/canvas-core';
-import { BoardApiError, type DocumentSave } from '../src/app/ui-v2/board-api';
-import type { LoadedCanvas } from '../src/app/ui-v2/canvas-api';
+import { BoardApiError, type DocumentSave, type LoadedCanvas } from '@nx-learning/canvas-sync';
 import { CanvasStore } from '../src/app/ui-v2/canvas-sync';
 
 const KEY = 'archloom.v2.canvas:user_a:p1';
