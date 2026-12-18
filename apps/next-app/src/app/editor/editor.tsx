@@ -15,7 +15,8 @@ import { ProjectsApi, ProjectsApiError, type ApiProject, type AccessibleProject 
 import { useProjectAccess } from './use-project-access';
 import { DiagramApi, diagramOrigin, versionName, MAX_VERSION_NAME, type VersionMetadata } from './diagram-api';
 import { SAVED_FEEDBACK_MS, useDiagram } from './use-diagram';
-import VersionHistory, { historyIcon, outcomeText, transientOutcome } from './version-history';
+import VersionHistory, { outcomeText, transientOutcome } from './version-history';
+import { historyIcon } from '../ui-v2/canvas-history';
 import ShareDialog from './share-dialog';
 import WorkspaceShell, { ACCOUNT_APPEARANCE, announcePanel, useOtherPanel } from '../ui-v2/workspace-shell';
 import TutorWorkspace, { pruneBoards } from '../ui-v2/tutor-workspace';

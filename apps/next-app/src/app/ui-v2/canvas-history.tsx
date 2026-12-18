@@ -4,7 +4,7 @@ import type { AnyCanvasDocument } from '@nx-learning/canvas-core';
 import { BoardApiError } from './board-api';
 import type { BoardState, DocumentSync } from './board-sync';
 import type { CanvasApi, LoadedCanvas, VersionMeta } from './canvas-api';
-import '../editor/version-history.css';
+import './version-history.css';
 
 /**
  * V2.03C-U5 §2.4 (A10): one history for the canvas: CANVAS versions and LEGACY_ARCHITECTURE versions (U4), labelled.
@@ -16,6 +16,8 @@ import '../editor/version-history.css';
 type ElementProps = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement>;
 const Button = 'uic-button' as React.ElementType<ElementProps & { variant?: string; disabled?: boolean }>;
 const Icon = 'uic-icon' as React.ElementType<ElementProps & { name?: string; size?: string }>;
+
+export const historyIcon = <svg className="history-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>;
 
 export const MAX_CANVAS_VERSIONS = 50;
 export const HISTORY_TEXT = {
