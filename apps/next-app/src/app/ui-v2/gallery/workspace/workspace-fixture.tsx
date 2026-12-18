@@ -2,7 +2,8 @@
 import { useEffect, useState, type ComponentProps, type FunctionComponent } from 'react';
 import { UserButton } from '@clerk/nextjs';
 import ProjectCanvas from '../../../editor/project-canvas';
-import VersionHistory, { historyIcon } from '../../../editor/version-history';
+import VersionHistory from '../../../editor/version-history';
+import { historyIcon } from '../../canvas-history';
 import type { Snapshot } from '../../../editor/diagram-mapper';
 import '../../../editor/diagram-persistence.css';
 import WorkspaceShell, { ACCOUNT_APPEARANCE } from '../../workspace-shell';

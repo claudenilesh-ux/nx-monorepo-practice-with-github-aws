@@ -1,0 +1,64 @@
+# V2.03D R1 comparison results (before = dev 84afd0b build, after = R1 2e252e2), disposable R1 stack
+
+## Raw pixel diff (whole viewport)
+canvas-1440-dark.png	DIFF 379307px bbox (81, 127, 1416, 766)
+canvas-1440-light.png	DIFF 387768px bbox (81, 127, 1416, 766)
+canvas-390-dark.png	DIFF 38794px bbox (18, 149, 372, 482)
+canvas-390-light.png	DIFF 41004px bbox (18, 149, 372, 482)
+canvas-768-dark.png	DIFF 211555px bbox (17, 127, 744, 1004)
+canvas-768-light.png	DIFF 216851px bbox (17, 127, 744, 1004)
+history-1440-dark.png	DIFF 175980px bbox (457, 127, 1416, 764)
+history-1440-light.png	DIFF 180874px bbox (457, 127, 1416, 764)
+history-390-dark.png	IDENTICAL
+history-390-light.png	IDENTICAL
+history-768-dark.png	DIFF 27720px bbox (427, 127, 744, 764)
+history-768-light.png	DIFF 28485px bbox (427, 127, 744, 764)
+v1legacy-1440.png	IDENTICAL
+v1legacy-390.png	IDENTICAL
+v1legacy-768.png	IDENTICAL
+v2legacy-1440-dark.png	DIFF 381912px bbox (71, 12, 1414, 888)
+v2legacy-1440-light.png	DIFF 434873px bbox (71, 12, 1414, 888)
+v2legacy-390-dark.png	DIFF 77011px bbox (13, 12, 381, 762)
+v2legacy-390-light.png	DIFF 89979px bbox (13, 12, 381, 820)
+v2legacy-768-dark.png	DIFF 223180px bbox (17, 23, 743, 1004)
+v2legacy-768-light.png	DIFF 300535px bbox (72, 23, 746, 1002)
+
+## Board pixels masked (overlay interiors kept, 6px inset; 64px Next.js dev indicator masked)
+canvas-1440-light: IDENTICAL
+canvas-1440-dark: IDENTICAL
+canvas-768-light: IDENTICAL
+canvas-768-dark: IDENTICAL
+canvas-390-light: IDENTICAL
+canvas-390-dark: IDENTICAL
+history-1440-light: IDENTICAL
+history-1440-dark: IDENTICAL
+history-768-light: IDENTICAL
+history-768-dark: IDENTICAL
+history-390-light: IDENTICAL
+history-390-dark: IDENTICAL
+v2legacy-1440-light: IDENTICAL
+v2legacy-1440-dark: IDENTICAL
+v2legacy-768-light: IDENTICAL
+v2legacy-768-dark: IDENTICAL
+v2legacy-390-light: DIFF bbox (324, 795, 357, 820) px 78
+v2legacy-390-dark: IDENTICAL
+(v2legacy-390-light: the 78 px are the Clerk avatar image in the account button, anti-aliased differently between loads; nothing R1 touches)
+(canvas light 'after' taken with the Component drawing tool active, as in the baseline capture; with Select active the only difference is that toolbar button)
+
+## Computed styles (25 properties x moved selectors)
+canvas-1440-light 14 selectors IDENTICAL
+canvas-390-light 14 selectors IDENTICAL
+v1legacy-1440 11 selectors IDENTICAL
+v1legacy-390 11 selectors IDENTICAL
+v2legacy-1440-dark 6 selectors IDENTICAL
+v2legacy-390-dark 6 selectors IDENTICAL
+
+## Access matrix (Owner, Editor, Viewer, Outsider)
+owner IDENTICAL {"who": "archloom-owner+clerk_test@example.com", "shared": {"project": "200 OWNER", "collaborators": "200 n=2", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 10 nodes 3", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 LEGACY writable=false"}, "shared2": {"project": "200 OWNER", "collaborators": "200 n=2", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 1 nodes 3", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 LEGACY writable=false"}, "legacy": {"project": "200 OWNER", "collaborators": "200 n=0", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 LEGACY writable=false"}, "canvas": {"project": "200 OWNER", "collaborators": "200 n=0", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 0 nodes 0", "canvas": "200 schemaVersion,revision,document,updatedAt rev 25 CANVAS writable=true"}}
+editor IDENTICAL {"who": "archloom-editor+clerk_test@example.com", "shared": {"project": "200 EDITOR", "collaborators": "403 FORBIDDEN", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 10 nodes 3", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 LEGACY writable=false"}, "shared2": {"project": "200 EDITOR", "collaborators": "403 FORBIDDEN", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 1 nodes 3", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 LEGACY writable=false"}, "legacy": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "canvas": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}}
+viewer IDENTICAL {"who": "archloom-viewer+clerk_test@example.com", "shared": {"project": "200 VIEWER", "collaborators": "403 FORBIDDEN", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 10 nodes 3", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 LEGACY writable=false"}, "shared2": {"project": "200 VIEWER", "collaborators": "403 FORBIDDEN", "diagram": "200 schemaVersion,revision,snapshot,updatedAt rev 1 nodes 3", "canvas": "200 schemaVersion,revision,document,updatedAt rev 0 LEGACY writable=false"}, "legacy": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "canvas": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "negativePut": "403 FORBIDDEN"}
+outsider IDENTICAL {"who": "archloom-outsider+clerk_test@example.com", "shared": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "shared2": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "legacy": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "canvas": {"project": "404 PROJECT_NOT_FOUND", "collaborators": "404 PROJECT_NOT_FOUND", "diagram": "404 PROJECT_NOT_FOUND", "canvas": "404 PROJECT_NOT_FOUND"}, "negativePut": "404 PROJECT_NOT_FOUND"}
+
+## Library search, 49 queries (sha256 of the result list)
+before 2e93850cf798b20fe5ce52f6422146b4c5809f56e0a06d9793f46f86438219c7
+after  2e93850cf798b20fe5ce52f6422146b4c5809f56e0a06d9793f46f86438219c7

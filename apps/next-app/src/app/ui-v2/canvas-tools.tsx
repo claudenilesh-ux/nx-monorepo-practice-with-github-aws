@@ -1,8 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type RefObject } from 'react';
-import type { El } from '@nx-learning/canvas-core';
+import { COMPONENTS, type El } from '@nx-learning/canvas-core';
 import type { BoardApi } from '@nx-learning/canvas-web';
-import { componentCatalog } from '../editor/component-catalog';
 
 /**
  * V2.03C-U5 §2.3: the components library and the Connect panel of the one canvas. They act through the Whiteboard's
@@ -13,7 +12,7 @@ type ElementProps = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement>;
 const Button = 'uic-button' as React.ElementType<ElementProps & { disabled?: boolean; variant?: string }>;
 const Icon = 'uic-icon' as React.ElementType<ElementProps & { name: string }>;
 const IconButton = 'uic-icon-button' as React.ElementType<ElementProps & { icon: string; label: string }>;
-const Library = 'sic-component-library' as React.ElementType<ElementProps & { entries: typeof componentCatalog }>;
+const Library = 'sic-component-library' as React.ElementType<ElementProps & { entries: typeof COMPONENTS }>;
 
 /** V1's refusal, word for word. */
 export const REFUSED = 'Choose different nodes without an existing connection.';
@@ -21,7 +20,7 @@ export const REFUSED = 'Choose different nodes without an existing connection.';
 /** V1's names: the catalog label, numbered in canvas order when it repeats. */
 export function nodeNames(els: readonly El[]): Map<string, string> {
   const nodes = els.filter((e) => e.type === 'node');
-  const label = (component?: string) => componentCatalog.find((c) => c.id === component)?.label ?? component ?? '';
+  const label = (component?: string) => COMPONENTS.find((c) => c.id === component)?.label ?? component ?? '';
   const count = new Map<string, number>(), seen = new Map<string, number>();
   for (const n of nodes) count.set(label(n.component), (count.get(label(n.component)) ?? 0) + 1);
   return new Map(nodes.map((n) => {
@@ -59,7 +58,7 @@ export function CanvasTools({ board, els }: { board: RefObject<BoardApi | null>;
       <Button variant="secondary" aria-expanded={libraryOpen} onClick={() => setLibraryOpen((open) => !open)}>Components</Button>
       <Button variant="secondary" title="Connect" ref={connectToggle} onClick={() => setConnectOpen(true)}><Icon name="link" aria-hidden="true" /><span className="visually-hidden">Connect</span></Button>
     </div>
-    {libraryOpen && <Library className="component-panel" role="complementary" aria-label="Components" entries={componentCatalog}
+    {libraryOpen && <Library className="component-panel" role="complementary" aria-label="Components" entries={COMPONENTS}
       {...{ 'oncomponent-library-close': () => setLibraryOpen(false), 'oncomponent-library-activate': (event: CustomEvent<{ id: string }>) => { setLibraryOpen(false); board.current?.addNode(event.detail.id); } }} />}
     {connectOpen && <div ref={connectPanel} className="connect-panel" role="region" aria-labelledby="connect-panel-title" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeConnect(); } }}>
       <header className="connect-header"><span className="connect-icon"><Icon name="link" aria-hidden="true" /></span><div><h2 id="connect-panel-title">Connect nodes</h2><p>Create a directional connection.</p></div><IconButton icon="x" label="Close connect panel" title="Close connect panel" onClick={closeConnect} /></header>

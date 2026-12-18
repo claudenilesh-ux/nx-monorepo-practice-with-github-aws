@@ -1,5 +1,5 @@
-import { REQUEST_DEADLINE_MS } from '@nx-learning/canvas-sync';
-import { SCHEMA_VERSION, exactRecord, isUuid, parseSnapshot, type SaveRequest, type Snapshot } from './diagram-mapper';
+import { REQUEST_DEADLINE_MS, exactRecord, isUuid } from '@nx-learning/canvas-sync';
+import { SCHEMA_VERSION, parseSnapshot, type SaveRequest, type Snapshot } from './diagram-mapper';
 
 export { REQUEST_DEADLINE_MS };
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];

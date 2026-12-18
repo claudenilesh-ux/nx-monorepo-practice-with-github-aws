@@ -1,14 +1,17 @@
 import { COMPONENTS, DEFAULT, GRAPH_LIMITS, NODE_LOOK, connection, graphErrors, placeNode, type El } from '@nx-learning/canvas-core';
 import { tokens } from '@nx-learning/design-tokens';
+import type { IconName } from '@nx-learning/shared-ui';
 import { componentCatalog } from '../src/app/editor/component-catalog';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Contract parity with the real service validator.
-import { validateSnapshot } from '../../diagram-service/src/snapshot';
+import { COMPONENT_IDS, validateSnapshot } from '../../diagram-service/src/snapshot';
 
 // V2.03C P1: the canvas's copy of the catalog and its graph rules stay in step with V1 and the Diagram Service.
 
-it('N11 the canvas catalog is the V1 catalog', () => {
-  expect(COMPONENTS.map(({ id, label, category, icon }) => ({ id, label, category, icon })))
-    .toEqual(componentCatalog.map(({ id, label, category, icon }) => ({ id, label, category, icon })));
+it('N11 the canvas catalog is the one client catalog, with the server ids and uic-icon names (V2.03D R1.4, D1)', () => {
+  expect(componentCatalog).toBe(COMPONENTS);
+  expect(COMPONENTS.map((c) => c.id).sort()).toEqual([...COMPONENT_IDS].sort());
+  const icons: readonly IconName[] = ['server', 'zap', 'container', 'database', 'table', 'network', 'git-branch', 'globe', 'archive', 'monitor'];
+  expect(COMPONENTS.filter((c) => !(icons as readonly string[]).includes(c.icon))).toEqual([]);
 });
 
 it('the node colours are the light theme tokens', () => {

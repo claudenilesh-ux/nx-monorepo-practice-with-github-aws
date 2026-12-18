@@ -39,6 +39,13 @@ Make Canvas V2 the sole supported user-facing canvas, then remove the React Flow
 | F-3 | The enabled rollout switch is tested on an **isolated instance** before normal user traffic is allowed | R3.10, Rollout stage 3 |
 | F-4 | All existing destructive-operation approval gates are retained | §"Approval gates (unchanged)" |
 
+## R1 amendments (developer, 2026-12-18, approved with the R1 execution plan)
+
+| # | Amendment | Applied in |
+|---|---|---|
+| D1 | The component search `aliases` move from `editor/component-catalog.ts` into canvas-core `COMPONENTS` as a **required** field, so canvas-core is the single client-side catalog (12 ids, labels, categories, icons, order and aliases unchanged; all 49 recorded library search results identical). The Diagram Service `COMPONENT_IDS` stays the authority on valid ids | R1.4 |
+| D2 | R1.3 importer list corrected from the code at `dev` `0830a65`: `historyIcon` is used by `ui-v2/canvas-workspace.tsx`, the gallery `workspace-fixture.tsx` and V1 `editor.tsx` (not `canvas-history.tsx`); `version-history.css` is imported by `ui-v2/canvas-history.tsx` and V1 `version-history.tsx` | R1.3 |
+
 ## Approval gates (unchanged by approval of this spec)
 
 R0 starts only on the developer's approval of R0; copying a volume or restoring a dump needs that approval. R4 and R5 are destructive (client code) and each needs **separate explicit approval** by name; R5 is DEFERRED. R6's permanent redirect needs its own approval. Activating the rollout switch in any environment needs R3.8 and R3.10. No database table, row or volume is deleted by any unit; database resets, migrations and credential changes stay outside this feature and need their own explicit approval (AGENTS.md local configuration policy).
@@ -86,8 +93,8 @@ R0 starts only on the developer's approval of R0; copying a volume or restoring 
 |---|---|
 | R1.1 | Shell lines of `project-canvas.css` (1-10, 32-33, 37-75) and `diagram-persistence.css` `.save-feedback`/`.discard-dialog` move to a V2-owned stylesheet; selectors unchanged; no visual change (pixel compare 1440/768/390, light/dark against pre-move captures). |
 | R1.2 | `exactRecord`, `isUuid` move from `diagram-mapper.ts` to one shared place already used by `canvas-sync` (`libs/canvas-sync/src/lib/contract.ts` owns the copy it needs; the app imports from the lib). No second copy left. |
-| R1.3 | `historyIcon` and `version-history.css` move under `ui-v2/` (used by `canvas-history.tsx`). |
-| R1.4 | `canvas-tools.tsx` imports the `canvas-core` catalog instead of `editor/component-catalog.ts`; the existing parity spec (`canvas-catalog.spec.ts`) proves the 12 ids, labels and categories match the server authority. |
+| R1.3 | `historyIcon` and `version-history.css` move under `ui-v2/` (D2: `historyIcon` used by `canvas-workspace.tsx`, the gallery fixture and V1 `editor.tsx`; `version-history.css` by `canvas-history.tsx` and V1 `version-history.tsx`). |
+| R1.4 | `canvas-tools.tsx` imports the `canvas-core` catalog instead of `editor/component-catalog.ts`; the existing parity spec (`canvas-catalog.spec.ts`) proves the 12 ids, labels and categories match the server authority. D1: canvas-core `COMPONENTS` carries the search `aliases` (required field); `editor/component-catalog.ts` keeps no copy of its own. |
 | R1.5 | `git diff --stat` shows moves and import edits only; all R0.4 checks equal or better. |
 
 ### R2 — Replace remaining V1 consumers

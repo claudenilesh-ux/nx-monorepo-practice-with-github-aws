@@ -7,11 +7,10 @@ import { editStory, tutorClient, type EditStoryRequest } from '@nx-learning/tuto
 import { BoardApiError, type BoardApi } from './board-api';
 import type { BoardState, Loaded } from './board-sync';
 import type { CanvasApi, LoadedCanvas } from './canvas-api';
-import CanvasHistory from './canvas-history';
+import CanvasHistory, { historyIcon } from './canvas-history';
 import { CanvasTools } from './canvas-tools';
 import type { PlanEdit } from './studio-edit';
 import CreatorStudio, { ExportDialog, type ExportJob } from './creator-studio';
-import { historyIcon } from '../editor/version-history';
 import { announcePanel, useOtherPanel } from './workspace-shell';
 import { CanvasStore, draftFor, draftKey, dropLegacy, route, writeDraft, type Offer, type Role } from './canvas-sync';
 export { draftFor } from './canvas-sync';

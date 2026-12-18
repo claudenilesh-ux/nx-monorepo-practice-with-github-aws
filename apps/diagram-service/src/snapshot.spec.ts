@@ -11,8 +11,8 @@ const graph = (nodes: unknown, edges: unknown = []) => body({ nodes, edges });
 
 describe('component catalog parity', () => {
   it('accepts exactly the frontend catalog IDs', () => {
-    const source = readFileSync(join(__dirname, '../../next-app/src/app/editor/component-catalog.ts'), 'utf8');
-    const ids = [...source.matchAll(/^\s*id:\s*["']([^"']+)["']/gm)].map((match) => match[1]);
+    const source = readFileSync(join(__dirname, '../../../libs/canvas-core/src/lib/catalog.ts'), 'utf8');
+    const ids = [...source.matchAll(/^\s*\{ id:\s*["']([^"']+)["']/gm)].map((match) => match[1]);
     expect(ids).toHaveLength(12);
     expect([...COMPONENT_IDS].sort()).toEqual([...ids].sort());
   });

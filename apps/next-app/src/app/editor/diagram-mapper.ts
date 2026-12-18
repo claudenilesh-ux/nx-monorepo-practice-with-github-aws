@@ -15,8 +15,6 @@ export interface SnapshotEdge { readonly id: string; readonly source: string; re
 export interface Snapshot { readonly nodes: readonly SnapshotNode[]; readonly edges: readonly SnapshotEdge[] }
 export interface SaveRequest { readonly operationId: string; readonly expectedRevision: number; readonly schemaVersion: number; readonly snapshot: Snapshot }
 
-export { exactRecord, isUuid } from '@nx-learning/canvas-sync';
-
 const coordinate = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE;
 
 /** Rebuilds a snapshot with a fixed key order, or returns null. Nothing is dropped or repaired: one bad item rejects the whole graph. */
