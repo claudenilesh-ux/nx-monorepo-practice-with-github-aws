@@ -41,3 +41,14 @@ It covers the BLOCKED rows of `state-matrix.md`: W1–W7 need writes, and W8 nee
 - One project create and one project delete.
 - On each of the two stacks: W1 2 writes, W2 2, W3 2, W4 2, W5 2, W6 1–2, W7 2. That is about 13–14 writes per stack, all on the `LI-1 W synthetic` project.
 - No provider calls and no email delivery.
+
+## Execution plan (authorised 18 December 2026, 13:10Z; recorded before the first write)
+
+The developer authorised temporary writes on isolated synthetic LI-1 fixtures, through normal app flows only. Changes from the plan above:
+
+- **Fixture.** The existing synthetic fixture `54e4af60-52bb-4c5e-8d50-640dbaa0accd` ("LI-1 synthetic 51wo4d", story "How a web page loads") replaces a new `LI-1 W` project. No project is created or deleted.
+- **Verified before writes (Owner, `archloom-owner+clerk_test`, local Docker Postgres `nx-learning-postgres-1` on 127.0.0.1:5432, DB `archloom_diagrams`).** Canvas GET 200, revision 13, schemaVersion 2, authority CANVAS writable, document hash `ffd6088d92f54ca6` (first 16 hex of SHA-256 of the document JSON), 64 elements, 1 frame.
+- **Restore rule.** After each scenario, Undo or Cancel in the app, then read the canvas again. The scenario passes cleanup only when the document hash is `ffd6088d92f54ca6` again. The revision number keeps rising: each write and each Undo is one saved revision, reported as residual history.
+- **W7.** The Viewer grant goes through the Share dialog and is revoked there; the membership change is the only non-canvas write.
+- **W8 stays BLOCKED.** MAINTENANCE needs `schemaVersion > DIAGRAM_CANVAS_WRITE_FORMAT` (`canvas-store.ts` lines 152–157), a global runtime switch. The developer ruled out global maintenance switches.
+- Writes and hashes are logged in `fixture-writes.result.txt`.

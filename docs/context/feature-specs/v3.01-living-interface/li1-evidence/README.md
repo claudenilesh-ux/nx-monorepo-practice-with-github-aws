@@ -34,7 +34,7 @@
 | P1 | Codex P1: the contrast rejection was paired with a preview note | contrast rejection captured in both looks and themes and mapped separately; every web pair recaptured under identical conditions; unmatched pairs marked PARTIAL | mapping below, `states/` | DONE |
 | R3-2a | Dark Studio: white on `#a88bfa` 2.71:1 | approved fix applied: new role `--text-on-copilot`, `#0f0f10` in Clear Glass dark, white elsewhere | runtime on the corrected build: AI action and PREVIEW tag 7.06:1; `contrast-findings.result.txt`; dark captures retaken | PASS (Clear Glass); classic dark pre-existing, unchanged by rule |
 | R3-2b | Light iOS Projects error `#d92d20` on `#eceef0` 4.15:1 | approved fix applied: Clear Glass light `danger` / `--state-error` `#b42318` (web and mobile from one token) | web computed `--state-error` `#b42318` (5.65:1 on base); mobile `tokens.mobile.clearGlass.light.error` `#b42318` by parity test | PASS (web, tokens); on-device re-read BLOCKED |
-| R3-3 | UI-19 applied/saved, dark chat, responsive light, contract states | captured, matched pairs; the Codex P1 on `0ee8cd6` (accepted by the developer) showed that not every UI-19/UI-20 mock state was covered | `state-matrix.md` (follow-up below) | PARTIAL (corrected from "DONE (web)"); UI-21 BLOCKED |
+| R3-3 | UI-19 applied/saved, dark chat, responsive light, contract states | captured, matched pairs; the Codex P1 on `0ee8cd6` (accepted by the developer) showed that not every UI-19/UI-20 mock state was covered. After the coordinated pass: 31 of 39 MATCHED, 5 PARTIAL, 3 BLOCKED | `state-matrix.md` (follow-up and coordinated pass below) | PARTIAL; UI-21 BLOCKED |
 | R3-4 | spec 05 performance, startup, recordings | not run: host load average 170–460 during this round would measure the other session, not LI-1 | — | BLOCKED (environment) |
 | R3-5 | live iOS Reduce Motion OFF→ON→OFF, Dynamic Type AX, UI-21 V01/V02, clean captures, simulator settings restored | test runs not done: simulator unusable under the same load. Cleanup done: Reduce Motion on the LI-1 simulator (iPhone 17 Pro, `D2B8D22A…`) restored to OFF from the saved preferences backup, then that simulator was shut down. The other session's simulator was not touched | — | BLOCKED (environment) for the runs; cleanup DONE |
 
@@ -78,10 +78,23 @@ Choreography under Reduce Motion is LI-2 (no animation is migrated in LI-1).
 | 1 | R3-3 corrected from DONE (web) to PARTIAL | table above | DONE |
 | 2 | Complete matrix from all 39 UI-19/UI-20 mock references, plus whole story, scene menu and duration, expanded mobile loss details, dark Viewer and exact 768×1024 | `state-matrix.md`: 19 MATCHED, 3 PARTIAL, 2 HISTORICAL, 15 BLOCKED on fixture writes | DONE; web state coverage PARTIAL |
 | 3 | Captured the states reachable with no database writes, paid AI calls or code changes: planning, whole story, scene menu (desktop and phone), Inspector, 768×1024 default/storyboard/refused/preview, phone storyboard. Classic is from the `dev` `84afd0b` stack | `states/` (files marked † in the matrix), `followup-capture.result.txt` | DONE |
-| 4 | The two "applied and saved" Clear Glass captures predate the round 3 amendments | matrix rows 19.19, 19.20 and the mapping below | HISTORICAL; refreshed verification needs W3 |
+| 4 | The two "applied and saved" Clear Glass captures predate the round 3 amendments | matrix rows 19.19, 19.20 and the mapping below | HISTORICAL; refreshed in the coordinated pass (C2) |
 | 5 | Cleanup record corrected | R3-5 above | DONE |
 | 6 | iOS, Dynamic Type, recordings and performance | Blockers | BLOCKED |
 | 7 | Plan for the states that need fixture writes | `fixture-write-verification-plan.md` (W1–W8, plan only, not authorized) | DONE (plan) |
+
+## Coordinated verification pass (18 Dec 2026, developer-authorised writes on the synthetic fixture only)
+
+| Item | Action | Evidence | Status |
+|---|---|---|---|
+| C1 | Isolated target checked before any write: local Docker Postgres `archloom_diagrams`, Owner test identity, fixture `54e4af60…` at revision 13, 64 elements, authority CANVAS | `fixture-write-verification-plan.md` (execution plan), `fixture-writes.result.txt` | DONE |
+| C2 | Losses (3 viewports, both themes, phone collapsed and expanded), settling, applying (desktop and phone), refreshed applied · saved (light and dark), in both looks through normal app flows | `state-matrix.md` rows marked ‡ | PASS (visual pairs) |
+| C3 | Save conflict (real 409 from two Owner tabs) and dark Viewer (temporary Viewer grant) | `clear-glass-ui19-conflict-light.png`, `clear-glass-ui19-viewer-dark.png` | PARTIAL: Clear Glass only |
+| C4 | Stale + Revalidate, `VALUES_CHANGED`, MAINTENANCE, `OUT_OF_SCOPE` copy | reasons in `state-matrix.md` | BLOCKED: no normal app path; not faked |
+| C5 | Fixture restored after each scenario with the editor's own Undo and inspector | final revision 35: content equal to revision 13 apart from two `edited: ["stroke"]` markers on "page" and "Name, connect,"; 22 saves (revisions 14–35) stay in the history | DONE with residual history |
+| C6 | Viewer grant removed (Share › Remove › Confirm) | Viewer canvas GET 404, page "You don't have access to this workspace." | DONE |
+| C7 | **Incident: writes outside the fixture.** During the conflict test, "Load latest" moved the tab to another Owner project, "History tes" (`21b7815b…`). One selection click and an attempted undo there made 5 saves (revisions 12–16, 13:44:23–13:45:35Z) that changed one element, "Client" (font, x, width, height). Writes stopped at once; no later write reached that project (max revision still 16). Reported to the developer; not restored, pending their decision. Possible product bug: "Load latest" should reload the same project | `fixture-writes.result.txt` | OPEN (developer decision) |
+| C8 | UI-21, live Reduce Motion, Dynamic Type AX, iOS Projects error contrast, spec 05 measurements | host load average 10–30 throughout (another session's VM and Chrome), never quiet | BLOCKED (environment) |
 
 ## UI-19, UI-20, UI-21 and legacy mapping (02 §8.4)
 
@@ -147,9 +160,10 @@ The PR #78 description attributed counts to the wrong projects ("design-tokens (
 
 - **iOS Reduce Motion live toggle.** On and off states are verified (V8), each after a cold start. Toggling with the app open was not possible: the iOS 26.5 simulator's Settings app froze on every attempt (host load average 80–200 from another session's simulator). To verify by hand: `git apply docs/context/feature-specs/v3.01-living-interface/li1-evidence/regression/ios-motion-probe.patch`, run the app, toggle Settings › Accessibility › Motion › Reduce Motion with the app open; the yellow line must switch between the two recorded states without a restart; revert the patch.
 - **UI-21 iOS screens beyond Projects and Settings** (sign-in, intro, story board, chat, sidebar, V02 Studio): the simulator stalled on "Loading canvas…" and then stopped answering screenshots under the same host load. Needs a re-run on a quieter host or the developer's manual pass.
-- **UI-19 states that need fixture writes** (losses, settling, applying, saved refresh, stale, `VALUES_CHANGED`, conflict, dark Viewer) and MAINTENANCE: BLOCKED until the developer approves items of `fixture-write-verification-plan.md`.
+- **UI-19 states with no normal app path** (stale + Revalidate, `VALUES_CHANGED`, MAINTENANCE, `OUT_OF_SCOPE` copy): BLOCKED, not faked; see `state-matrix.md`. Classic pairs for the save conflict and dark Viewer were not taken (PARTIAL).
+- **"History tes" incident** (C7): developer decision pending on restoring that project.
 - **Spec 05 performance (frame rate, draw cost, input latency, cold start ×3 before/after, before/after recordings):** not measured. During round 3 the host load average was 170–460 from another session's simulator, so any number would measure that load. To run on a quiet host.
-- **Contrast amendments, remaining evidence.** Applied and verified on web. Not retaken: the two UI-19 "applied and saved" Clear Glass captures, now marked HISTORICAL (they predate the amendment; retaking them needs fixture write W3, not authorized) and the iOS Projects error in light (simulator). Every other Clear Glass capture in `states/` that shows the AI action or PREVIEW tag in dark was retaken on the corrected build.
+- **Contrast amendments, remaining evidence.** Applied and verified on web. The two UI-19 "applied and saved" captures are now refreshed (`*-ui19-applied-r4-*.png`); the older pair stays as HISTORICAL. Not retaken: the iOS Projects error in light (simulator). Every other Clear Glass capture in `states/` that shows the AI action or PREVIEW tag in dark was retaken on the corrected build.
 
 ## Not in LI-1
 

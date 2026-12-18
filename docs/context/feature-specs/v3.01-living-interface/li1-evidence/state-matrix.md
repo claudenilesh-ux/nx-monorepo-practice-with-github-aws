@@ -14,7 +14,8 @@ All files are in `states/` unless a path is given. Account: Owner test identity.
 **Status.**
 - MATCHED: a classic and a Clear Glass capture of the same state, theme and viewport.
 - HISTORICAL: captured before the round 3 token amendments; needs a fresh capture to verify.
-- BLOCKED-W*n*: needs the fixture write `W`*n* in `fixture-write-verification-plan.md`; not authorized yet.
+- BLOCKED: no valid way to reach the state on this build without faking it; reason given in the row.
+- ‡: captured in the coordinated pass of 18 Dec 2026 with authorised writes on the synthetic fixture only (`fixture-writes.result.txt`). Clear Glass on the branch build (head `ee65417`, evidence-only since `0ee8cd6`), classic on `dev` `84afd0b`.
 - PARTIAL: some evidence exists, with the gap named.
 - SUPERSEDED: the approved UI-20 layout replaced this mock, so the replacement is evidenced instead.
 
@@ -22,34 +23,34 @@ All files are in `states/` unless a path is given. Account: Owner test identity.
 
 | # | Mock state | Theme | Viewport | Classic (before) | Clear Glass (after) | Status | Remaining blocker |
 |---|---|---|---|---|---|---|---|
-| 19.1 | Preview with losses, confirmation unticked | light | 1440×900 | — | — | BLOCKED-W1 | needs the Owner's own change on the fixture before the preview |
-| 19.2 | Preview with losses | light | 768×1024 | — | — | BLOCKED-W1 | same |
-| 19.3 | Preview with losses | light | 390×844 | — | — | BLOCKED-W1 | same |
-| 19.4 | Preview with losses | dark | 1440×900 | — | — | BLOCKED-W1 | same |
-| 19.5 | Preview with losses | dark | 768×1024 | — | — | BLOCKED-W1 | same |
-| 19.6 | Preview with losses | dark | 390×844 | — | — | BLOCKED-W1 | same |
+| 19.1 | Preview with losses, confirmation unticked | light | 1440×900 | `classic-ui19-losses-light.png` ‡ | `clear-glass-ui19-losses-light.png` ‡ | MATCHED | — |
+| 19.2 | Preview with losses | light | 768×1024 | `classic-ui19-losses-tablet-768-light.png` ‡ | `clear-glass-ui19-losses-tablet-768-light.png` ‡ | MATCHED | — |
+| 19.3 | Preview with losses | light | 390×844 | `classic-ui19-losses-mobile-390-light.png` ‡ | `clear-glass-ui19-losses-mobile-390-light.png` ‡ | MATCHED | details collapsed by default on phones |
+| 19.4 | Preview with losses | dark | 1440×900 | `classic-ui19-losses-dark.png` ‡ | `clear-glass-ui19-losses-dark.png` ‡ | MATCHED | — |
+| 19.5 | Preview with losses | dark | 768×1024 | `classic-ui19-losses-tablet-768-dark.png` ‡ | `clear-glass-ui19-losses-tablet-768-dark.png` ‡ | MATCHED | — |
+| 19.6 | Preview with losses | dark | 390×844 | `classic-ui19-losses-mobile-390-dark.png` ‡ | `clear-glass-ui19-losses-mobile-390-dark.png` ‡ | MATCHED | — |
 | 19.7 | Edit command idle | light | 1440×900 | `classic-ui20-default-light.png` | `clear-glass-ui20-default-light.png` | MATCHED | — |
 | 19.8 | Edit sheet (phone) | light | 390×844 | `classic-ui20-mobile-390-light.png` | `clear-glass-ui20-mobile-390-light.png` | SUPERSEDED, MATCHED | UI-20 (approved 15 Dec) puts the edit command under the stage on phones; there is no Edit sheet |
 | 19.9 | Edit sheet (phone) | dark | 390×844 | `classic-ui20-mobile-390-dark.png` | `clear-glass-ui20-mobile-390-dark.png` | SUPERSEDED, MATCHED | same |
-| 19.10 | Settling ("Saving your last change first…") | light | 1440×900 | — | — | BLOCKED-W2 | needs an unsaved canvas change |
+| 19.10 | Settling ("Saving your last change first…") | light | 1440×900 | `classic-ui19-settling-light.png` ‡ | `clear-glass-ui19-settling-light.png` ‡ | MATCHED | held with Slow 3G and 4× CPU (test tooling only). Extra: `clear-glass-ui19-settling-timeout-light.png` ("Your last change is still saving…"), Clear Glass only |
 | 19.11 | Planning (spinner, Stop) | light | 1440×900 | `classic-ui19-planning-light.png` † | `clear-glass-ui19-planning-light.png` | MATCHED | held for the capture with Slow 3G and 20× CPU throttling (test tooling only) |
-| 19.12 | Refused | light | 1440×900 | `classic-ui19-refused-light.png`, `classic-ui19-contrast-light.png` | `clear-glass-ui19-refused-light.png`, `clear-glass-ui19-contrast-light.png` | PARTIAL | captured copy is "That edit is not supported" and "That colour would be hard to read"; the mock's `OUT_OF_SCOPE` copy (Selection scope, heading instruction) is not captured. It looks reachable without writes but was not attempted |
+| 19.12 | Refused | light | 1440×900 | `classic-ui19-refused-light.png`, `classic-ui19-contrast-light.png`, `classic-ui19-refused-canvas-light.png` ‡ | `clear-glass-ui19-refused-light.png`, `clear-glass-ui19-contrast-light.png` | PARTIAL | refused layout matched with the `EDIT_UNSUPPORTED` and `LOW_CONTRAST` copy. The mock's `OUT_OF_SCOPE` copy comes only from a provider plan (`apps/tutor-service/src/ai/edit.ts:48`); the deterministic Rehearse planner (`edit-plan.ts:796`) never returns it, and providers stay off. BLOCKED for that copy |
 | 19.13 | Refused | light | 768×1024 | `classic-ui19-refused-tablet-768-light.png` † | `clear-glass-ui19-refused-tablet-768-light.png` | PARTIAL | same copy note as 19.12 |
 | 19.14 | Preview, no losses | light | 1440×900 | `classic-ui19-preview-light.png` | `clear-glass-ui19-preview-light.png` | MATCHED | — |
 | 19.15 | Preview, no losses | light | 768×1024 | `classic-ui19-preview-tablet-768-light.png` † | `clear-glass-ui19-preview-tablet-768-light.png` | MATCHED | — |
-| 19.16 | Loss details expanded (phone) | light | 390×844 | — | — | BLOCKED-W1 | needs the W1 loss state |
-| 19.17 | Applying | light | 1440×900 | — | — | BLOCKED-W3 | needs an Apply |
-| 19.18 | Applying | light | 390×844 | — | — | BLOCKED-W3 | same |
-| 19.19 | Applied · saved | light | 1440×900 | `classic-ui19-applied-light.png` | `clear-glass-ui19-applied-light.png` | HISTORICAL | taken before the round 3 amendments; needs refreshed verification through W3 |
-| 19.20 | Applied · saved | dark | 1440×900 | `classic-ui19-applied-dark.png` | `clear-glass-ui19-applied-dark.png` | HISTORICAL | taken before the round 3 amendments. In this capture the dark AI action and tag are white on `#a88bfa` (2.71:1); the amended build is 7.06:1. Needs refreshed verification through W3 |
-| 19.21 | Stale + Revalidate | light | 1440×900 | — | — | BLOCKED-W4 | needs a second writer to change the canvas while the preview is open |
-| 19.22 | `VALUES_CHANGED` | light | 1440×900 | — | — | BLOCKED-W5 | needs a second writer to change a value the preview is based on |
+| 19.16 | Loss details expanded (phone) | light | 390×844 | `classic-ui19-losses-expanded-mobile-390-light.png` ‡ | `clear-glass-ui19-losses-expanded-mobile-390-light.png` ‡ | MATCHED | dark pair also exists |
+| 19.17 | Applying | light | 1440×900 | `classic-ui19-applying-light.png` ‡ | `clear-glass-ui19-applying-light.png` ‡ | MATCHED | held with Slow 3G and 20× CPU |
+| 19.18 | Applying | light | 390×844 | `classic-ui19-applying-mobile-390-light.png` ‡ | `clear-glass-ui19-applying-mobile-390-light.png` ‡ | MATCHED | same |
+| 19.19 | Applied · saved | light | 1440×900 | `classic-ui19-applied-r4-light.png` ‡ | `clear-glass-ui19-applied-r4-light.png` ‡ | MATCHED | refreshed on the amended build. The older `*-ui19-applied-light.png` pair is HISTORICAL (pre-amendment) |
+| 19.20 | Applied · saved | dark | 1440×900 | `classic-ui19-applied-r4-dark.png` ‡ | `clear-glass-ui19-applied-r4-dark.png` ‡ | MATCHED | amended build: AI action and tag `#0f0f10` on `#a88bfa` (7.06:1); classic keeps white (2.71:1, pre-existing, recorded only). The older `*-ui19-applied-dark.png` pair is HISTORICAL |
+| 19.21 | Stale + Revalidate | light | 1440×900 | — | — | BLOCKED | no normal app path: while a preview is staged the board is read-only, and a competing save from a second tab surfaces at Apply as the 409 conflict (19.26), not as stale. Covered by automated tests only (`studio-edit.spec.tsx:203`, `c3-staging.spec.ts:233-311`). Not forced |
+| 19.22 | `VALUES_CHANGED` | light | 1440×900 | — | — | BLOCKED | same reason as 19.21 |
 | 19.23 | Whole-story scope | light | 1440×900 | `classic-ui19-story-light.png` † | `clear-glass-ui19-story-light.png` | MATCHED | — |
 | 19.24 | Scene menu + duration | light | 1440×900 | `classic-ui19-scenemenu-light.png` † | `clear-glass-ui19-scenemenu-light.png` | MATCHED | menu opened only, nothing set |
 | 19.25 | Scene menu + duration (bottom sheet) | light | 390×844 | `classic-ui19-scenemenu-mobile-390-light.png` † | `clear-glass-ui19-scenemenu-mobile-390-light.png` | MATCHED | — |
-| 19.26 | Save conflict | light | 1440×900 | — | — | BLOCKED-W6 | needs two competing saves |
-| 19.27 | Viewer | dark | 1440×900 | — | — (light, Clear Glass only: `../web-viewer-clear-glass-light.png`, round 1) | BLOCKED-W7 | needs a Viewer grant on the fixture; the round 1 grant was revoked |
-| 19.28 | MAINTENANCE | light | 1440×900 | — | — | BLOCKED-W8 | needs a read-only canvas authority; no fixture write, but the stack must run in a different mode |
+| 19.26 | Save conflict | light | 1440×900 | — | `clear-glass-ui19-conflict-light.png` ‡ | PARTIAL | Clear Glass only (real 409 from two Owner tabs). Classic pair not taken: the classic stack was stopped after "Load latest" moved the tab to another project (see README, incident) |
+| 19.27 | Viewer | dark | 1440×900 | — | `clear-glass-ui19-viewer-dark.png` ‡ | PARTIAL | Clear Glass only (Viewer role, no Edit with AI). Classic pair not taken; the Viewer grant is revoked |
+| 19.28 | MAINTENANCE | light | 1440×900 | — | — | BLOCKED | MAINTENANCE comes only from a canvas format refusal (`canvas-store.ts`, `schemaVersion > writeFormat`). Reaching it needs a different stack mode or a crafted document; not faked, no global switch |
 
 Implemented UI-19 states with no mock row, kept as supporting evidence:
 - Preview with a note (`*-ui19-preview-note-{light,dark}.png`): MATCHED.
@@ -79,15 +80,14 @@ There are 39 mock references.
 
 | Status | Count | Rows |
 |---|---|---|
-| MATCHED | 19 | UI-19: 19.7, 19.8, 19.9, 19.11, 19.14, 19.15, 19.23, 19.24, 19.25 (19.8 and 19.9 are SUPERSEDED by the UI-20 layout). UI-20: 20.1–20.10 |
-| PARTIAL | 3 | 19.12, 19.13 (refusal copy), 20.11 (native tooltip) |
-| HISTORICAL | 2 | 19.19, 19.20 |
-| BLOCKED (needs W1–W8) | 15 | 19.1–19.6, 19.10, 19.16, 19.17, 19.18, 19.21, 19.22, 19.26, 19.27, 19.28 |
+| MATCHED | 31 | UI-19: 19.1–19.11, 19.14–19.20, 19.23–19.25 (19.8 and 19.9 are SUPERSEDED by the UI-20 layout). UI-20: 20.1–20.10 |
+| PARTIAL | 5 | 19.12, 19.13 (`OUT_OF_SCOPE` copy), 19.26, 19.27 (Clear Glass only), 20.11 (native tooltip) |
+| BLOCKED | 3 | 19.21 stale, 19.22 `VALUES_CHANGED`, 19.28 MAINTENANCE |
 
-**Web state coverage is PARTIAL.**
+**Web state coverage is PARTIAL (31 of 39 matched).** R3-3 stays PARTIAL.
 
-Still BLOCKED, as directed:
-- iOS UI-21 screens beyond Projects and Settings.
-- Live Reduce Motion toggle and Dynamic Type AX sizes.
+Still BLOCKED (host load 10 to 30 during this pass, never quiet):
+- iOS UI-21 V01/V02 beyond Projects and Settings, mobile board/lesson comparison, Projects error contrast on iOS.
+- Live Reduce Motion OFF→ON→OFF and Dynamic Type AX sizes.
 - Visual recordings.
 - Spec 05 performance measurements.
