@@ -103,8 +103,8 @@ The original 12A candidate formerly reported at `docs/context/12a-project-sharin
 |---|---|---|
 | Overview | [overview.md](v2.03d-legacy-canvas-retirement/overview.md) | APPROVED 2026-12-17 (rev 4); units need their own approval |
 | V2.03D.01 | [01-dependency-audit.md](v2.03d-legacy-canvas-retirement/01-dependency-audit.md) (evidence at `dev` `d02cabd`, environments §9) | APPROVED |
-| V2.03D.02 | [02-safe-retirement.spec.md](v2.03d-legacy-canvas-retirement/02-safe-retirement.spec.md) (units R0–R6, rollout and rollback) | APPROVED; R0 PARTIAL 2026-12-18 (all checks evidenced, A10 PASS; awaiting developer acceptance; R4/R5 blocked) |
-| V2.03D.02 report | [02-safe-retirement.report.md](v2.03d-legacy-canvas-retirement/02-safe-retirement.report.md) (R0 inventory, backups, restores, access, web and iOS draft checks, developer confirmations, cleanup proposal, acceptance matrix) | R0 evidence |
+| V2.03D.02 | [02-safe-retirement.spec.md](v2.03d-legacy-canvas-retirement/02-safe-retirement.spec.md) (units R0–R6, rollout and rollback) | APPROVED; R0 COMPLETE 2026-12-18 (accepted; A10 PASS; cleanup P1–P4 done; R1 not authorized; R4/R5 blocked) |
+| V2.03D.02 report | [02-safe-retirement.report.md](v2.03d-legacy-canvas-retirement/02-safe-retirement.report.md) (R0 inventory, backups, restores, access, web and iOS draft checks, developer confirmations, R3.9 draft baseline, cleanup results, acceptance matrix) | R0 evidence |
 
 ## Adaptive chat answers
 

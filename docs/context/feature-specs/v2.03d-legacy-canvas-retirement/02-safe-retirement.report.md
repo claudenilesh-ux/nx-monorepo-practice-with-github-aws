@@ -5,7 +5,7 @@
 - Unit: **R0**. Approved 2026-12-18 in two steps: (1) non-destructive inventory, dependency verification and baseline regression; (2) after review of the first report, subject to storage preflight: E1 `pg_dump` backups, isolated copies of E7a and E13, restores into disposable databases, Owner/Editor/Viewer/Outsider access checks, web and iOS synthetic draft tests, read-only investigation of F-R0-1; (3) after review of PR #77: iOS simulator smoke on the isolated R0 restore stack, R0 recorded PARTIAL until the outstanding checks are complete, developer confirmations recorded, conflict-marker check
 - Revision: `dev` **`0830a65`** (PR #76, docs only, on top of `e7945b5`). Worktree `.claude/worktrees/r0-legacy`, branch `claude/project-thread-v3z1ys`
 - Date: 2026-12-18. Risk class STRICT
-- **R0 status: PARTIAL, pending developer acceptance of PR #77.** Every R0 check now has runtime evidence: the iOS simulator smoke and the full R0.8 draft baseline (v2 and v3 keys, CANVAS and LEGACY, web and iOS, key names and hashes) were run on 2026-12-18 (step 3), so A10 and R0.8 are PASS. The developer confirmed E8, E12 and F-R0-1 (below). Still the developer's: acceptance of R0, and disposal of E4–E7, E13 and the R0 resources. **R4 and R5 stay blocked** (developer instruction). R1 and U1 not started
+- **R0 status: COMPLETE.** Formally accepted by the developer on 2026-12-18 (05:46 UTC), after the iOS simulator smoke and the full R0.8 draft baseline (v2 and v3 keys, CANVAS and LEGACY, web and iOS, key names and hashes) made every check PASS. The developer confirmed E8, E12 and F-R0-1 (below). Approved cleanup P1–P4 done; P5 not approved, so every original volume stays. **R4 and R5 stay blocked** (developer instruction). R1 (plan only, not authorized) and U1 not started
 - Nothing was deleted, redirected or migrated. No original volume, existing database or historical backup was modified. All writes went to new disposable databases and new labelled volumes (`archloom.r0`); no paid AI provider was called; no code changed
 
 ### What R0 did not change (proof)
@@ -164,7 +164,7 @@ Synthetic keys removed afterwards; server canvas still revision 25, CANVAS.
 - CANVAS: the own v3 draft is offered ("You have unsaved changes to this canvas.", Discard / Continue with my changes) on iOS (`ios-08-r08-canvas-draft-offered.png`) and web (`w5-r08-canvas-v3-draft-offered.png`); the v2 key stays. Neither button was pressed.
 - LEGACY: no offer, the project opens in the legacy route, both keys untouched (`ios-09-r08-legacy-no-offer.png`, `w6-r08-legacy-no-offer.png`).
 - No other draft key appeared; server unchanged afterwards (CANVAS revision 25, state CANVAS; LEGACY project still has no authority row).
-- The four keys are **left in place** on the simulator and in the isolated browser context as the R3.9 baseline (synthetic, Owner test identity only).
+- After acceptance the exact values, full hashes and steps were preserved (R3.9 baseline, below) and the four keys were then removed from the simulator and the browser context (cleanup P4).
 
 ### Finding F-R0-1 — E1 data removed between 2026-12-14 and 2026-12-16: explained
 
@@ -248,28 +248,51 @@ PR #76 merged unresolved markers into `feature-specs/README.md` (removed by this
 | A10 | Mobile checks green | nx + draft path + simulator | typecheck PASS, lint 0 errors, no test target (recorded), smoke PASS | **PASS** |
 | F-R0-1 | Explain the E1 data removal | Read-only log/transcript review + developer | Developer-requested reset 2026-12-16 06:37 UTC; C3 | **CLOSED** (developer-confirmed) |
 | R0-CM | Conflict-marker check | Two Git commands | both empty on this branch | **PASS** |
-| R0 | Unit acceptance | Developer review of PR #77 | — | **PARTIAL** until the developer accepts |
+| R0 | Unit acceptance | Developer review of PR #77 | Formal acceptance 2026-12-18 05:46 UTC | **COMPLETE** |
+| R0-CL | Approved cleanup P1–P4; backups preserved | Exact-ID removal; checksums; read-only fingerprints | E1 2/2, E9 18/18, originals 6/6 | **PASS** |
 
-### R0 resources kept until the developer accepts
+### R3.9 draft baseline (preserved before cleanup P4)
 
-Preserved as instructed (no deletion, no prune): containers `archloom-r0-restore` (running for the iOS smoke; holds the restored databases) and `r0restore-c2a2` (stopped); volumes `archloom-r0-restore-pg` (101 MB), `r0restore-c2a2-cluster` (161 MB), `r0copy-e7a`, `r0copy-e13a…e` (354 MB); the R0 stack processes (express :3101, diagram :3103, Next :3200, Metro :8081); the four R0.8 draft keys on the simulator and in the isolated browser context. E1 dumps and checksums in `~/.archloom/v203d-r0/`. Original Docker volumes and historical backups (E9) untouched.
+R3.9 re-creates these four drafts before the switch and compares the same hashes afterwards. The values are synthetic and identical on web and iOS; the hash is SHA-256 of the stored value string (UTF-8), independent of the key. `<owner>` is the Owner development test identity's Clerk user ID (outside Git: `~/.archloom/v203d-r0/clerk-test-ids.txt`).
 
-### Cleanup proposal (after acceptance; not executed, needs the developer's yes)
-
-| Step | Target (exact names only) | Why it is redundant | Kept instead |
+| Fixture | Key | Stored value (exact) | SHA-256 |
 |---|---|---|---|
-| P1 | Stop the R0 stack processes (express :3101, diagram :3103, Next :3200, Metro :8081) by their own PIDs | test-only processes | — |
-| P2 | `docker rm -f archloom-r0-restore r0restore-c2a2`; `docker volume rm archloom-r0-restore-pg r0restore-c2a2-cluster` | disposable restores; their sources stay | E9 archives and E1 dumps they were restored from |
-| P3 | `docker volume rm r0copy-e7a r0copy-e13a r0copy-e13b r0copy-e13c r0copy-e13d r0copy-e13e` | byte-identical copies of the originals | the original volumes (fingerprints in R0.1c) |
-| P4 | Remove the four R0.8 draft keys from the simulator (Expo Go manifest) and close the isolated browser context | synthetic | hashes in this report; re-seeded for R3.9 from the same values |
-| P5 (optional, separate decision) | Original volumes classified NO DATA or HISTORICAL: E4–E6 (0 B), E7a, E13a/c/e; E13b/d only if the developer agrees they add nothing to E9 | redundant development volumes | E9 backups, E1 dumps |
+| CANVAS `b597c106…` | `archloom.v2.canvas-draft:<owner>:b597c106-36af-4ebb-8422-815d06866bfd` | `{"base":25,"text":"{\"format\":1,\"elements\":[],\"frames\":[],\"lessons\":[]}"}` | `4693303fcd4274b108a6e129dd67bcfea81af8c8aee5193b796699b445345687` |
+| CANVAS | `archloom.v3.canvas-draft:<owner>:b597c106-36af-4ebb-8422-815d06866bfd` | `{"base":25,"text":"{\"format\":2,\"elements\":[],\"frames\":[],\"lessons\":[]}"}` | `d61027ff428ec447fe8522313b414a1c87f46bb2c4779efbc57e665d2af59bc4` |
+| LEGACY `8ec39553…` | `archloom.v2.canvas-draft:<owner>:8ec39553-639b-4277-9c57-8af66e3aacb8` | `{"base":0,"text":"{\"format\":1,\"elements\":[],\"frames\":[],\"lessons\":[]}"}` | `6c54d8c3fbae0d27a4fd6bf46e21a5f02712b5a3f55c713138ff23708393c342` |
+| LEGACY | `archloom.v3.canvas-draft:<owner>:8ec39553-639b-4277-9c57-8af66e3aacb8` | `{"base":0,"text":"{\"format\":2,\"elements\":[],\"frames\":[],\"lessons\":[]}"}` | `f248921e0a60f212672f157aa01939dd5f9ec9299ad1422835b941fb542ba6e7` |
 
-Always retained: `~/.archloom/v203d-r0/E1-*.dump` with `E1-dumps.sha256`, `E1-globals-no-passwords.sql`, every E9 archive (`u6-cutover-20261209`, `u48-rehearsal-20261209`, `backups/c2a-rollout-20261214`, `backups/c2a2-20261214`) and `E9-archives.sha256`. No `docker system prune`, `docker volume prune` or database drop is part of this proposal; each removal is by exact name, after an identity check, one step at a time.
+Before removal the full hashes were read back from the simulator's AsyncStorage manifest and from the browser's `localStorage`: all four matched the table on both. Copies outside Git (`~/.archloom/v203d-r0/r08/`, 0700): `r08-drafts.json` (keys, values, hashes), `r08-values.json`, the seeding script `r08-ios.py` (`seed`, `show`, `clear`), `r08-gen.ts`.
+
+Reproduce:
+1. **Web:** in an isolated browser context signed in as the Owner test identity, on the app's origin, `localStorage.setItem(key, value)` for each row; check with `crypto.subtle.digest('SHA-256', new TextEncoder().encode(localStorage.getItem(key)))`.
+2. **iOS (Expo Go, simulator):** sign in as the Owner test identity, `xcrun simctl terminate booted host.exp.Exponent`, then `python3 ~/.archloom/v203d-r0/r08/r08-ios.py <RCTAsyncLocalStorage dir of archloom-mobile> seed ~/.archloom/v203d-r0/r08/r08-values.json` (prints key names and hashes), relaunch `exp://127.0.0.1:8081`.
+3. Open CANVAS (expect the v3 offer, v2 kept) and LEGACY (no offer); after each step and each restart, the hashes must equal this table. Remove the keys only with the user's own Discard/Save (spec R3.9), or `clear` for synthetic cleanup.
+
+### Cleanup results (approved P1–P4, 2026-12-18 after acceptance)
+
+| Step | Action, by exact identifier | Result |
+|---|---|---|
+| P1 | Stopped the R0 process groups 94845 (express :3101), 94850 (diagram :3103), 94855 (Next :3200), 83317 (Metro :8081), each confirmed by command and working directory inside `.claude/worktrees/r0-legacy` | all gone; ports free. Other sessions' servers (Living Interface worktree `li1`, port 3000 and others) not touched |
+| P2 | Removed containers `dea91cfa4ec0…` (`archloom-r0-restore`) and `7ef3c48a8076…` (`r0restore-c2a2`), then volumes `archloom-r0-restore-pg`, `r0restore-c2a2-cluster` (each label `archloom.r0=restore`, mounted only by those containers) | removed |
+| P3 | Removed volumes `r0copy-e7a`, `r0copy-e13a`, `r0copy-e13b`, `r0copy-e13c`, `r0copy-e13d`, `r0copy-e13e` (label `archloom.r0=copy`, no users) | removed; no `archloom.r0` container or volume left |
+| P4 | Preserved values, full hashes and steps (above), then removed the four keys from the simulator manifest and the browser context | removed; no draft key left in either. The browser context was reached through a throwaway static page on :3200, stopped afterwards |
+| P5 | Not approved | **not done**: every original volume kept |
+
+Verification after cleanup:
+
+| Item | Method | Result |
+|---|---|---|
+| E1 dumps | `shasum -a 256 -c E1-dumps.sha256` | **2/2 OK** |
+| E9 archives | sha256 and byte size against `E9-archives.sha256` | **18/18 OK** (`backups/20261202-*` ×3, `20261204-pre-1307-activation`, `c2a-rollout-20261214`, `c2a2-20261214`, `p3-archive-20261209`, `u48-rehearsal-20261209`, `u50-activation-20261209`, `u6-cutover-20261209`) |
+| Original volumes (E7a source, E13a–e sources) | same read-only fingerprint as R0.1c (`--network none`, mounted `:ro`) | **6/6 identical** to the pre-copy fingerprints |
+| E1 dev databases | not touched by cleanup | unchanged |
+
+No `docker system prune`, `docker volume prune` or database drop was run. No Clerk configuration changed; no paid AI provider called.
 
 ### Still needed from the developer
 
-1. Acceptance of R0 (PR #77), which moves R0 from PARTIAL to COMPLETE.
-2. Yes or no for cleanup steps P1–P4, and separately for P5.
-3. Manual merge of PR #77.
+1. Manual merge of PR #77.
+2. Approval of the R1 execution plan before any R1 work.
 
-Not started: R1 and U1. R4 and R5 blocked by developer instruction.
+R4 and R5 stay blocked by developer instruction. U1 not started.
