@@ -38,6 +38,9 @@ export default function LegacyProject({ project, token, access, account, onCanva
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [preview, setPreview] = useState<{ id: string; session: CanvasSession } | null>(null);
   const [screen, setScreen] = useState<"board" | "chat">("board"), [side, setSide] = useState(false), [history, setHistory] = useState(false), [settings, setSettings] = useState(false);
+  // presentation only: frame the lesson picked in the sidebar (Codex P2); nothing is drawn or stored
+  const [focus, setFocus] = useState<{ key: string; n: number }>();
+  useEffect(() => setFocus(undefined), [preview?.id]);
   const cb = useRef({ onCanvas, onUnauthorized }); cb.current = { onCanvas, onUnauthorized };
   const loads = useRef(0), live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
@@ -107,7 +110,7 @@ export default function LegacyProject({ project, token, access, account, onCanva
     <View style={s.app}>
       <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
       {screen === "board"
-        ? <Board key={preview?.id ?? `current:${phase.n}`} session={preview?.session ?? current} readOnly fitAll active={!side && !history} top={insets.top} bottom={insets.bottom} onMenu={() => setSide(true)} />
+        ? <Board key={preview?.id ?? `current:${phase.n}`} session={preview?.session ?? current} readOnly fitAll focus={focus} active={!side && !history} top={insets.top} bottom={insets.bottom} onMenu={() => setSide(true)} />
         : <View style={[s.center, { flex: 1, paddingTop: insets.top }]}><Text style={s.message} accessibilityRole="text">{view.notice}</Text></View>}
       {!side && (
         <Glass style={[s.flip, { top: insets.top + 4 }]} radius={27}>
@@ -129,7 +132,7 @@ export default function LegacyProject({ project, token, access, account, onCanva
         <Pressable style={[StyleSheet.absoluteFill, s.scrim]} accessibilityLabel="Close the sidebar" onPress={() => setSide(false)} />
         <View style={s.side}>
           <Sidebar session={preview?.session ?? current} project={project.name} onProjects={onProjects} screen={screen} top={insets.top} bottom={insets.bottom} readOnly
-            onGo={(to) => { setScreen(to); setSide(false); }} onLesson={() => { setScreen("board"); setSide(false); }} onPlay={(key) => { setScreen("board"); setSide(false); void (preview?.session ?? current).replay([key]); }}
+            onGo={(to) => { setScreen(to); setSide(false); }} onLesson={(key) => { setFocus((f) => ({ key, n: (f?.n ?? 0) + 1 })); setScreen("board"); setSide(false); }} onPlay={(key) => { setScreen("board"); setSide(false); void (preview?.session ?? current).replay([key]); }}
             onSettings={() => setSettings(true)} onHistory={openHistory} onClose={() => setSide(false)} />
         </View>
       </>}
