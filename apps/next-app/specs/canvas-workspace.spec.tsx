@@ -670,6 +670,32 @@ describe('R3.11 read-only legacy view', () => {
     expect(JSON.stringify([...memory.entries()].sort())).toBe(before);
     notWritten();
   });
+  it('§5.1: authority is read before chat; a legacy open makes zero chat requests and opens with chat unavailable', async () => {
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    legacyRows.diagram = { revision: 10, snapshot: graph('n1') };
+    boards.load.mockImplementation(async () => { throw new BoardApiError('UNAVAILABLE'); });
+    const { view } = await openWith(true);
+    expect(board(view).dataset.ids).toBe(ids('n1'));
+    expect(boards.load).not.toHaveBeenCalled();
+    expect((legacyApis.boards.load as jest.Mock).mock.calls.every(([, kind]) => kind !== 'chat')).toBe(true);
+    boards.load.mockImplementation(async () => ({ revision: 0, document: null }));
+  });
+
+  it('§5.1: CANVAS still loads chat after the canvas, and a chat outage there is the load error with Retry', async () => {
+    const order: string[] = [];
+    api.load.mockImplementationOnce(async () => { order.push('canvas'); return canvasAt(3, text('a')); });
+    boards.load.mockImplementationOnce(async () => { order.push('chat'); return { revision: 0, document: null }; });
+    const view = await open();
+    expect(order).toEqual(['canvas', 'chat']);
+    expect(boards.load).toHaveBeenCalledWith(PROJECT, 'chat');
+    expect(board(view).dataset.readonly).toBe('false');
+    view.unmount();
+    boards.load.mockImplementationOnce(async () => { throw new BoardApiError('UNAVAILABLE'); });
+    const failed = await open();
+    expect(failed.getByText('Retry load')).toBeTruthy();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('EP-3: a CANVAS project without legacy rows (C2a) and a migrated one with retained rows (C2b) are unavailable, never N2 or old content', async () => {
     for (const diagram of [{ revision: 0, snapshot: { nodes: [], edges: [] } }, { revision: 7, snapshot: graph('old') }]) {
       loads = [async () => canvasAt(3, text('a'), 'CANVAS')];

@@ -138,7 +138,7 @@ function useKeyboard() {
   return h;
 }
 
-// One opened project, as the web's CanvasLoader (canvas-workspace.tsx): the canvas and the member's chat load first (a
+// One opened project, as the web's CanvasLoader (canvas-workspace.tsx): the canvas, then (not legacy) the member's chat load first (a
 // failed load is an error with Retry, never an empty writable canvas); an unsaved draft of this member and project is
 // offered before anything is shown; then one CanvasStore autosaves the canvas (PUT /canvas) and the chat (PUT /board/chat).
 // what Settings shows of the member, from the Gate: appearance, email, sign out
@@ -160,12 +160,15 @@ function Project({ project, userId, token, roleNow, access: accessNow, onProject
     const mine = ++loads.current;
     setPhase({ kind: "loading" });
     try {
-      const [canvas, chat] = await Promise.all([canvasApi.load(project.id), boards.load(project.id, "chat")]);
+      const canvas = await canvasApi.load(project.id);
       if (mine !== loads.current) return;
       setLost(false);
-      // R3.11 (M1, M5): a legacy project opens the read-only legacy screen, decided by the authority alone (before any
-      // role, so the cached-role fallback below never applies to it): no CanvasStore, no tutor, no chat writer
+      // R3.11 (M1, M5, §5.1): a legacy project opens the read-only legacy screen, decided by the authority alone (before any
+      // role, so the cached-role fallback below never applies to it, and before chat, so a chat outage cannot block it):
+      // no CanvasStore, no tutor, no chat read or writer
       if (route(true, canvas, "VIEWER").kind === "legacy") return setPhase({ kind: "legacy", n: ++n.current });
+      const chat = await boards.load(project.id, "chat");
+      if (mine !== loads.current) return;
       const role = (await roleNow()) ?? project.accessRole; // G5: the role as the server says now
       if (mine !== loads.current) return;
       const r = route(true, canvas, role);

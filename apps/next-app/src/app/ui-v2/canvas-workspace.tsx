@@ -152,11 +152,14 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
     const mine = ++loads.current;
     setPhase({ kind: 'loading' }); setConfirmKeep(false); setPreview(null);
     try {
-      const [canvas, chat] = await Promise.all([canvasApi.load(projectId), boards.load(projectId, 'chat')]);
+      // R3.11 §5.1: authority first; a legacy project takes the store-less path and never reads chat, so a chat outage cannot block it
+      const canvas = await canvasApi.load(projectId);
       if (mine !== loads.current || !live.current) return;
       setLost(false);
       const r = route(true, canvas, roleNow.current);
       if (r.kind === 'legacy') { setPhase({ kind: 'legacy', readOnly: r.readOnly }); return; }
+      const chat = await boards.load(projectId, 'chat');
+      if (mine !== loads.current || !live.current) return;
       const { offer, kept } = r.writable ? draftFor(canvas, userId, projectId, local) : { offer: null, kept: false };
       if (offer) setPhase({ kind: 'offer', canvas, chat, route: r, draft: offer, discard: false, kept });
       else ready(canvas, chat, r, undefined, kept);
