@@ -2,12 +2,12 @@
 
 ## Specification metadata
 
-- Feature ID / units: V2.03D R0–R6, and **R3.11** (proposed in revision 5, between R3 and R4)
+- Feature ID / units: V2.03D R0–R6 **(rev 5, proposed: and R3.11, between R3 and R4)**
 - Directory: `docs/context/feature-specs/v2.03d-legacy-canvas-retirement/`
 - Base: `dev` `d02cabd` (re-audited; first draft at `e1cfa92`); inventory and environments in `01-dependency-audit.md`
 - Branches (on approval): one per unit, `feature/v2.03d-r1-shared-moves`, `…-r2-consumers`, `…-r3-redirect`, `…-r4-react-flow-removal`, `…-r5-legacy-client` ; PRs to `dev`
 - Status: **APPROVED** (revision 4) — specification approved by the developer 2026-12-17 after independent review, with the final corrections (§"Final corrections") applied. Approval covers the specification only: **every execution unit (R0–R6) still needs its own approval**, R4 and R5 separate explicit approval, and no implementation or configuration change starts before that
-- **Revision 5: PROPOSED** (2026-12-19, for review; not approved). Adds unit R3.11 and the amendments in §"R3.11 amendments (proposed revision 5)", from `03-r3-11-legacy-read-only.spec.md` §11. Until the developer approves revision 5, revision 4 is the approved text; every rev 5 change below is marked **(rev 5, proposed)**. The approval history above and in the amendment tables is unchanged
+- **Revision 5: PROPOSED** (2026-12-19, for review; not approved). Adds unit R3.11 and the amendments in §"R3.11 amendments (proposed revision 5)", from `03-r3-11-legacy-read-only.spec.md` §11. Until the developer approves revision 5, revision 4 is the approved text: every rev 4 sentence is kept verbatim, and every rev 5 change is an **addition** marked **(rev 5, proposed)**, so the approved revision 4 is the document with those additions ignored (the rev 5 lines in this metadata block and the R3.11 amendments table are additions too). The approval history above and in the amendment tables is unchanged
 - Unit status at revision 5: R0, R1, R2 COMPLETE; **R3 infrastructure COMPLETE** (PR #81 merged into `dev` as `cab022de8d6a59e0d911171cd53eb252342ec86d`, CI #205 PASS); **R3.8 activation BLOCKED** and the rollout switch OFF until R3.11 is implemented, accepted and independently verified; R4 not started; R5 DEFERRED
 - Risk class: **STRICT** for every unit (deletion, routes, persistence compatibility)
 - Companion report: `02-safe-retirement.report.md` (after units close)
@@ -75,13 +75,14 @@ R0 starts only on the developer's approval of R0; copying a volume or restoring 
 | API routes (Diagram Service) | `GET/PUT …/canvas`, canvas versions and restore, `GET/PUT …/board/chat`, project-scope `GET …/board` (and `PUT`, which already answers `409 LEGACY_READ_ONLY` for CANVAS projects), `/diagram`, `/diagram/versions`, `…/versions/:id`, `…/restore` |
 | API routes (Project Service) | All project, member and share-grant routes (unchanged) |
 | Client compatibility | `BoardApi` (`'board'`, `'chat'`), `route()` incl. `legacy`, `DRAFT_PREFIX`, `DRAFT_PREFIX_V3`, `dropLegacy`, `DeviceCache`, `DocumentSync`, `CanvasStore`, `CanvasSession`/`Session` |
-| Mobile | `apps/mobile` unchanged **outside R3.11 (rev 5, proposed)**; every `canvas-*` export it imports (audit §0) keeps its signature |
+| Mobile | `apps/mobile` unchanged; every `canvas-*` export it imports (audit §0) keeps its signature. **(rev 5, proposed)** Except R3.11, which edits `apps/mobile` as stated under Dependencies |
 
 ## Dependencies
 
 - V2.03C accepted locally (E1f, 2026-12-09); U6 executed on dev (all dev projects CANVAS); 13.07a/13.07b merged (IG1, IG2).
 - C2a (format 2) accepted; C3 merged to `dev`.
-- PR #72 (mobile) is independent: no unit edits `apps/mobile` or changes an export it imports, **except R3.11 (rev 5, proposed), which edits `apps/mobile/src/app.tsx` and `src/history.tsx`, adds `src/legacy.tsx`, and adds new `canvas-sync` exports only; every existing export keeps its signature**. PR #72 is merged (`d02cabd`): every unit that touches a shared lib runs the mobile typecheck, lint and test as a regression gate (A10).
+- PR #72 (mobile) is independent: no unit edits `apps/mobile` or changes an export it imports. PR #72 is merged (`d02cabd`): every unit that touches a shared lib runs the mobile typecheck, lint and test as a regression gate (A10).
+- **(rev 5, proposed)** Except R3.11, which edits `apps/mobile/src/app.tsx` and `src/history.tsx`, adds `src/legacy.tsx`, and adds new `canvas-sync` exports only; every existing export keeps its signature.
 
 ## Units and requirements
 
@@ -156,7 +157,7 @@ Rollback from rollout: set `R` OFF and restart; state returns to the matching OF
 
 ### R4 — Remove React Flow (deletion; **separate explicit approval**)
 
-Gate: R3 accepted in the browser and active (R3.8) in every reachable environment; **R3.11 accepted (rev 5, proposed)**; R0.5 shows no UNKNOWN or BLOCKED environment; G-EXT recorded; R0.7 restore test PASS; the developer approves R4 by name. Removes client code only; no database object or row is deleted. Approval of this spec does **not** approve R4.
+Gate: R3 accepted in the browser and active (R3.8) in every reachable environment; R0.5 shows no UNKNOWN or BLOCKED environment; G-EXT recorded; R0.7 restore test PASS; the developer approves R4 by name. Removes client code only; no database object or row is deleted. Approval of this spec does **not** approve R4. **(rev 5, proposed)** Also R3.11 accepted.
 
 | ID | Requirement |
 |---|---|
@@ -169,7 +170,7 @@ Gate: R3 accepted in the browser and active (R3.8) in every reachable environmen
 
 ### R5 — Legacy client views (conditional; **separate explicit approval**)
 
-Status: **DEFERRED** (developer, 2026-12-17). Gate to leave DEFERRED: as R4, plus (a) the mobile legacy message (M-1) resolved by a separately approved change (**rev 5, proposed: R3.11, when accepted**), (b) actual user-facing access to **restored** legacy projects verified on web and iOS (R0.7 step 3 repeated after R4), and (c) R5.1. Approval of this spec or of R4 does **not** approve R5. No database deletion.
+Status: **DEFERRED** (developer, 2026-12-17). Gate to leave DEFERRED: as R4, plus (a) the mobile legacy message (M-1) resolved by a separately approved change, (b) actual user-facing access to **restored** legacy projects verified on web and iOS (R0.7 step 3 repeated after R4), and (c) R5.1. Approval of this spec or of R4 does **not** approve R5. No database deletion. **(rev 5, proposed)** The M-1 change in (a) is R3.11, when accepted.
 
 | ID | Requirement |
 |---|---|
@@ -208,7 +209,9 @@ Each stage records: revision, flag value per environment, R0.2 hash before/after
 
 ## Out of scope
 
-Dropping or altering tables; schema migrations; server legacy routes; `Session`/`CanvasSession` split; snapshot v2; mobile changes (**other than R3.11, rev 5 proposed**); Angular app; React Flow-free rewrite of anything else; new dependencies.
+**(rev 5, proposed)** Mobile changes other than R3.11 stay out of scope.
+
+Dropping or altering tables; schema migrations; server legacy routes; `Session`/`CanvasSession` split; snapshot v2; mobile changes; Angular app; React Flow-free rewrite of anything else; new dependencies.
 
 ## Architecture review checklist (`engineering-standards.md` §25)
 
@@ -237,11 +240,13 @@ Dropping or altering tables; schema migrations; server legacy routes; `Session`/
 | A7 | Affected `typecheck lint test build` ≥ baseline; mobile typecheck green if PR #72 merged | CI + local | NOT RUN |
 | A8 | Visual: V2 workspace and gallery at 1440/768/390, light/dark, no change except approved gallery fixture | Screenshot compare | NOT RUN |
 | A9 | Sharing permissions unchanged: share-grant counts equal; Owner/Editor/Viewer/Outsider access identical before/after every stage | R0.6 counts + browser with test identities | NOT RUN |
-| A10 | Mobile unaffected: `apps/mobile` typecheck/lint/test green; signed-in iOS smoke (project list, open CANVAS project, open a LEGACY fixture read-only) on the iOS simulator; Android BLOCKED. **(rev 5, proposed)** The LEGACY fixture is **genuine** legacy content (`8ec39553…`, 3 nodes read only), plus a board-only and a combined fixture, and an empty pin with N2 | CI + simulator | NOT RUN |
+| A10 | Mobile unaffected: `apps/mobile` typecheck/lint/test green; signed-in iOS smoke (project list, open CANVAS project, open a LEGACY fixture read-only) on the iOS simulator; Android BLOCKED | CI + simulator | NOT RUN |
 | A11 | Every environment classified CLEAR or developer-confirmed DISPOSABLE before R4/R5; G-EXT recorded; rollback rehearsed per stage | R0.5 record, stage log | NOT RUN |
 | A12 | Unsaved web and iOS drafts (v2 and v3 keys, CANVAS and LEGACY fixtures) survive every stage and are offered to the user | R0.8/R3.9 hash comparison, browser + simulator | NOT RUN |
-| A13 | Backups restore into a disposable database and restored CANVAS and LEGACY projects are reachable by users on web and iOS; archives unchanged. **(rev 5, proposed)** LEGACY means **genuine** legacy content; an empty pin or a NEW project is not evidence | R0.7 before and after R3/R4 | NOT RUN |
+| A13 | Backups restore into a disposable database and restored CANVAS and LEGACY projects are reachable by users on web and iOS; archives unchanged | R0.7 before and after R3/R4 | NOT RUN |
 | A14 | R3 truth table: every row verified by HTTP status and browser | R3.1 table | NOT RUN |
+| A10a | **(rev 5, proposed)** A10's LEGACY fixture is **genuine** legacy content (`8ec39553…`, 3 nodes read only), plus a board-only and a combined fixture, and an empty pin with N2 | simulator | NOT RUN |
+| A13a | **(rev 5, proposed)** A13's LEGACY means **genuine** legacy content; an empty pin or a NEW project is not evidence | R0.7 | NOT RUN |
 | A15 | **(rev 5, proposed)** No write of any kind on a legacy class: 0 non-GET requests, DB fingerprints identical, local keys of every account byte-identical (R3.11 E3a/E3b) | network/request logs, fingerprints, key hashes | NOT RUN |
 | A16 | **(rev 5, proposed)** Legacy History on web and iOS shows original version metadata; preview open, switch (V1 → V2 → current) and close keep read only (R3.11 E2/E2b) | browser + simulator | NOT RUN |
 

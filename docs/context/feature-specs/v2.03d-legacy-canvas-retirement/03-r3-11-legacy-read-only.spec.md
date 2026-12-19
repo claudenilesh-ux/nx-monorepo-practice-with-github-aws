@@ -373,7 +373,7 @@ Still open for the developer: approval of this spec, the UI-24 V01 final visual 
 
 ## 11. Proposed amendments to `02-safe-retirement.spec.md` (rev 4 → rev 5)
 
-Applied for review in `02-safe-retirement.spec.md` as **revision 5 (PROPOSED)** (F9); revision 4 stays the approved text until the developer approves revision 5, and its approval history is kept unchanged.
+Applied for review in `02-safe-retirement.spec.md` as **revision 5 (PROPOSED)** (F9); revision 4 stays the approved text until the developer approves revision 5, and its approval history is kept unchanged. Every revision 4 sentence is kept verbatim; each rev 5 change is an addition marked "(rev 5, proposed)", so revision 4 is recoverable by ignoring those additions (checked line by line against `cab022d`).
 
 | Section | Current (rev 4) | Proposed |
 |---|---|---|
