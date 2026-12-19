@@ -179,22 +179,26 @@ async function attempt(projectId: string, apis: LegacyApis, signal?: AbortSignal
   // confirm pass (authority revalidation), then the typed access check
   const confirm = await probe(projectId, apis, signal);
   if (confirm.kind !== 'legacy') return confirm;
-  if (!same(read.fingerprint, confirm.fingerprint)) return 'retry';
+  // a version list unavailable in either pass is not a change: History degrades, the content stays (§5.2.1, Codex P2)
+  const listGap = read.fingerprint.versions === null || confirm.fingerprint.versions === null;
+  if (!same(read.fingerprint, listGap ? { ...confirm.fingerprint, versions: read.fingerprint.versions } : confirm.fingerprint)) return 'retry';
+  if (listGap) versionsError = true;
+  const fingerprint = listGap ? { ...read.fingerprint, versions: null } : read.fingerprint;
   const access = await apis.access(projectId, signal);
   if (!access.ok) return accessFail(access.error);
 
-  const { state } = read.fingerprint;
-  if (migration.report.status === 'EMPTY') return { kind: 'empty', notice: noticeOf(state, false), fingerprint: read.fingerprint };
+  const { state } = fingerprint;
+  if (migration.report.status === 'EMPTY') return { kind: 'empty', notice: noticeOf(state, false), fingerprint };
   if (migration.report.status !== 'MIGRATED' || !migration.result) return { kind: 'refused', reason: `${migration.report.status}${migration.report.at ? ` at ${migration.report.at}` : ''}` };
   const meta = new Map((read.list ?? []).map((v) => [v.id, v]));
   const versions: LegacyVersionView[] = [];
-  for (const v of migration.result.versions) {
+  for (const v of listGap ? [] : migration.result.versions) {
     const m = meta.get(v.legacyVersionId);
     if (!m || m.versionNumber !== v.versionNumber) return { kind: 'refused', reason: 'VERSION_JOIN' };
     versions.push({ ...m, kind: 'LEGACY_ARCHITECTURE', document: v.document });
   }
   versions.sort((a, b) => b.versionNumber - a.versionNumber);
-  return { kind: 'content', document: migration.result.document, versions, versionsError, offset: migration.report.offset, notice: noticeOf(state, true), fingerprint: read.fingerprint };
+  return { kind: 'content', document: migration.result.document, versions, versionsError, offset: migration.report.offset, notice: noticeOf(state, true), fingerprint };
 }
 
 /** §5.2: read pass, convert, confirm pass, access check; a moving project is read once more, then `changed`. */

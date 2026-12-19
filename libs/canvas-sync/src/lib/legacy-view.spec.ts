@@ -196,6 +196,20 @@ describe('recheck (§5.5)', () => {
   });
 });
 
+describe('a version list that fails in one load pass (Codex P2 on d957b2b)', () => {
+  it('keeps the current content and degrades History, in either order', async () => {
+    for (const failFirst of [false, true]) {
+      const rows: Rows = { state: 'LEGACY', diagram: { revision: 1, snapshot: graph(0, 0) }, versions: [version(graph(0, 0), 1)], ...(failFirst && { listError: new BoardApiError('UNAVAILABLE') }) };
+      const view = await loadLegacyView(P, apis(rows, () => { rows.listError = failFirst ? undefined : new BoardApiError('UNAVAILABLE'); }).a);
+      if (view.kind !== 'content') throw new Error(view.kind);
+      expect(view.document.elements.length).toBeGreaterThan(0);
+      expect(view.versionsError).toBe(true);
+      expect(view.versions).toEqual([]);
+      expect(view.fingerprint.versions).toBeNull(); // the next recheck with a list reloads and brings History back
+    }
+  });
+});
+
 describe('extent (Codex P2: a page-less document is fitted, not shown at the default camera)', () => {
   it('covers every element, lines with negative size included; null when empty', () => {
     expect(extent([])).toBeNull();
