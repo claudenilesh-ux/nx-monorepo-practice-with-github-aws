@@ -82,7 +82,7 @@ export function VoiceMode({ phase, said, level: lvl, mode, onOrb, onMode, onClos
       <View style={[s.row, { paddingBottom: bottom + 10 }]}>
         <Glass style={s.chip} radius={26}><Tap label={`Mode: ${mode}. Change`} style={s.chipTap} onPress={onMode}><Text maxFontSizeMultiplier={1.1} style={s.chipText}>{mode}</Text><Icon name="chevronDown" size={14} color={C.muted} /></Tap></Glass>
         <View style={{ flex: 1 }} />
-        <Tap label="Close voice mode" style={s.close} onPress={onClose}><Icon name="close" size={22} color="#fff" width={2} /></Tap>
+        <Tap label="Close voice mode" style={s.close} onPress={onClose}><Icon name="close" size={22} color={C.onInverse} width={2} /></Tap>
       </View>
     </Animated.View>
   );

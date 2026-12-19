@@ -190,7 +190,7 @@ Simulator `iPhone 17 Pro` (`D2B8D22A…`, iOS 26.5, Expo Go) used by this pass o
 | R1 | Environment: exclusive simulator, build identity per Metro port, isolation from other sessions' processes | this section; other sessions' Metro, simulator and local stack left running | DONE |
 | R2 | Rerun of the five suites that failed under load, branch vs `dev`, CI flags, `--no-cache` | `regression/rerun-suites.result.txt` | PASS at low load (see R2 note) |
 | R3 | UI-21 V01/V02 controlled captures | `ios/controlled/` (index below) | Clear Glass: PASS (complete light and dark set for the states listed). Classic pairs: PARTIAL. Sign-in and Intro: NOT RUN |
-| R3a | Lesson voice overlay readability | `ios/controlled/*lesson-voice-overlay*` | Dimmed lesson text: pre-existing and the same in both looks (expected). **Close button in Clear Glass dark: LI-1 regression, FAIL** (R3a note) |
+| R3a | Lesson voice overlay readability | `ios/controlled/*lesson-voice-overlay*` | Dimmed lesson text: pre-existing and the same in both looks (expected). **Close button in Clear Glass dark: LI-1 regression, FAIL** (R3a note). Superseded by pass 2: fix applied, see P1 |
 | R4 | Live Reduce Motion OFF→ON→OFF and Reduce Transparency ON→OFF with the app open, no restart | Metro log of the temporary probe (`regression/ios-motion-probe.patch`, applied locally and reverted, not committed); `ios/controlled/probe-a11y-*.png` (debug line visible: accessibility evidence only, not visual evidence) | PASS |
 | R5 | Dynamic Type at the largest AX size | `ios/controlled/clear-glass-a11y-ax5-projects-dark.png`, `classic-a11y-ax5-projects-dark.png` | Clear Glass equals classic: PASS for LI-1 (no regression). Pre-existing clipping recorded |
 | R6 | Reduce Transparency solid fallback | probe: `reduceTransparency` true then false live; glass on the dark board measured `#1c1c20` (the `glass.solid` token) with it on | PARTIAL: state and solid value verified; on the dark board the small-control fill (82 % of `#1e1e22`) is visually the same colour, so a visible before/after needs a large glass panel in light, not captured |
@@ -246,6 +246,38 @@ One shared state (`useA11y` store) updates live; every duration is capped at 120
 **Review threads.** Five Codex threads on PR #78 stay open for the developer (none resolved), checked on GitHub 19 Dec: 1 current (`v2.scss:334`, focus-ring dimensions in shadow-root Lit controls, which read `var(--focus-ring-width, var(--focus-width))`), 4 outdated (one earlier `v2.scss` item, three README items). This corrects F7, which said 3 current and 2 outdated.
 
 **Test-count wording.** Counts quoted earlier in this README (838 tests, next-app 607, the round 1 canvas-core 190) are HISTORICAL for their revisions; the current CI count for next-app is 618.
+
+## Acceptance pass 2 (19 Dec 2026, developer instruction 03:55Z; correction loop stays at 3/3, voice fix is a developer-authorised exception)
+
+Scope: the one voice close-icon correction, the remaining visual and accessibility evidence, and spec 05 measurements against `dev` `1149052`. No other product change, no database write, no saves, no permission change, no paid provider call. The local backend (express-api, diagram-service, tutor) was not started in this pass: the start was refused by the session's permission guard and the developer's answer was not received, so every journey that needs it is BLOCKED below rather than estimated.
+
+| Item | Action | Evidence | Status |
+|---|---|---|---|
+| P1 | Voice close icon: `apps/mobile/src/voice.tsx:85` `color="#fff"` → `color={C.onInverse}`; background `C.inverse`, size, label, handler unchanged | diff (one line); `tsc --noEmit` (mobile) 0 errors; `eslint apps/mobile/src` 0 errors, 21 warnings (all pre-existing) | Code: PASS |
+| P1a | Icon contrast, token level, four combinations | Clear Glass light `#ffffff` on `#0f0f10` **19.16:1**; Clear Glass dark `#0c0c0e` on `#f5f5f6` **17.94:1** (was `#ffffff`, 1.09:1); Classic light `#ffffff` on `#172454` **14.82:1**; Classic dark `#ffffff` on `#4b5fa6` **6.02:1**. Classic `onInverse` is `#fff`, so Classic renders exactly as before | PASS |
+| P1b | Rendered capture and tap-to-close in the four combinations | voice mode opens from a lesson, which needs the local backend (not started, see above) | BLOCKED |
+| P2 | Focus ring (verify only, no change) | nine `libs/shared-ui` components read `var(--focus-ring-width, var(--focus-width))` / `--focus-ring-offset`; Clear Glass sets 3 px / 3 px (`v2.scss`), shadow-root controls read the same variables; runtime `focus-check.result.txt` (Tab ×12, 3 px solid `rgb(36,99,235)`) and `web-focus-ring-native-clear-glass.png`. No regression reproduced; thread left to the developer | PASS (no change) |
+| P3 | Sign-in and Intro, both looks, light and dark (isolated Owner test account, `424242`) | `ios/controlled/{clear-glass,classic}-v01-00*-sign-in*`, `*-v01-03*-intro*` | PASS (captured, checked by eye) |
+| P4 | Reduce Transparency with a large light glass panel and visible background | `clear-glass-r6-intro-reduce-transparency-{off,on}-light.png`: Intro card glass sampled `#f2f5f3`/`#f1f5f2` (129 px) off → solid `#ffffff` (101 px) on, background blobs visible behind; switched live, restored off | PASS (replaces R6 PARTIAL) |
+| P5 | Rendered Projects error contrast (error produced by this session's own simulator with no backend reachable; other sessions' services untouched) | `{clear-glass,classic}-r7-projects-error-{light,dark}.png`; Clear Glass light `#b42318` on `#eceef0` **5.65:1**, dark `#ff7a6e` on `#0b0b0c` **7.74:1**; Classic light `#b91c1c` on `#f4f5f8` **5.93:1**, dark `#f87171` on `#0f1320` **6.69:1** | PASS (replaces R7 BLOCKED) |
+| P6 | Classic comparisons | Projects error, sign-in, sign-in code and Intro in light and dark added; screens behind sign-in that need the backend (board, lesson, studio) stay as in the R3 index | PARTIAL (supported set done) |
+| P7 | Dynamic Type clipping | unchanged from R5: pre-existing, identical in both looks, not caused by LI-1 | DOCUMENTED (separate, pre-existing) |
+| P8 | Applied/saved states | need a save; saves not authorised in this pass | PENDING |
+
+**Spec 05 performance (P9).** Baseline: detached worktree of `dev` `1149052`; candidate: this branch with P1. Both built the same way on the same host, interleaved runs. Host load average stayed 9–16 (other sessions' work); the simulator's own `mediaanalysisd` was paused during runs and resumed after.
+
+| Budget (05 §2) | Baseline | LI-1 | Result |
+|---|---|---|---|
+| Web LCP ≤ baseline + 5 % (`/sign-in`, `next build` production, headless Chrome, fresh profile per run, 5 runs each) | median 924 ms (valid runs 924, 1176, 888; one run with LCP 0 and one 6144 ms outlier at load spike excluded) | median 912 ms (912, 904, 968, 1256, 884) | PASS (−1.3 %) |
+| No new network request | 14 own-origin requests | 14 own-origin requests | PASS |
+| Loom script / bundle < 6 KB gzip | `.next/static` JS 699.2 KiB gzip, CSS 19.1 KiB | JS 700.9 KiB (+1.7), CSS 20.2 KiB (+1.1), media identical | PASS |
+| Web INP | no interaction was driven in the scripted runs (INP 0) | — | NOT RUN |
+| Mobile cold start ≤ baseline + 5 % (Expo Go, production-mode minified bundles `--no-dev --minify`, same simulator, 3 runs each, kill → first drawn Projects heading) | 12563, 13766, 11368 ms (median 12563) | 17396, 11969, 12943 ms (median 12943) | INCONCLUSIVE: median +3.0 % is inside the budget, but run-to-run spread (±20 %) exceeds the budget at this load; not a native release build |
+| Interaction frame rate, slow frames, input latency, memory over ten open/close cycles, canvas pan/zoom and story preview, iOS traces, matched recordings | — | — | BLOCKED (authenticated journeys need the local backend) |
+
+Files: `perf/web-signin.result.txt`, `perf/coldstart-ios.result.txt`, `perf/web-signin-base-1.json.gz` (Chrome trace, baseline `/sign-in`). Generated native projects and build output were not committed. Flow/LI-2 metrics are future-unit items.
+
+**Session clean-up.** This pass's Next servers (3100, 3200), Metro servers (8082–8085) and scratch worktrees were stopped and removed; the simulator's Reduce Transparency is off and its paused daemon resumed. Other sessions' processes were not touched.
 
 ## Not in LI-1
 
