@@ -797,6 +797,54 @@ describe('R3.11 read-only legacy view', () => {
     expect(signals.accessLost).toHaveBeenCalled();
     expect(view.queryByLabelText('Whiteboard')).toBeNull();
   });
+  // E9 (pass 3): out-of-order rechecks and project switches on the legacy view itself, not the regular canvas loader
+  const later = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+  const focus = () => act(async () => { window.dispatchEvent(new Event('focus')); });
+  it('E9: two overlapping focus rechecks, the older answering last: its stale access loss is dropped, only the newest applies', async () => {
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    legacyRows.diagram = { revision: 3, snapshot: graph('n1') };
+    const { view } = await openWith(true);
+    expect(board(view).dataset.ids).toBe(ids('n1'));
+    const older = later<AccessResult>();
+    (legacyApis.access as jest.Mock).mockImplementationOnce(() => older.promise);
+    await focus(); // recheck 1 waits on its access check
+    await focus(); // recheck 2 answers at once: same
+    await act(async () => { older.resolve({ ok: false, error: 'FORBIDDEN' }); });
+    expect(signals.accessLost).not.toHaveBeenCalled();
+    expect(board(view).dataset.ids).toBe(ids('n1'));
+    expect(view.queryByRole('alert')).toBeNull();
+  });
+  it('E9: an older recheck that saw a change does not reload once a newer recheck answered same', async () => {
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    legacyRows.diagram = { revision: 3, snapshot: graph('n1') };
+    const { view } = await openWith(true);
+    const older = later<AccessResult>();
+    (legacyApis.access as jest.Mock).mockImplementationOnce(() => older.promise);
+    legacyRows.diagram = { revision: 4, snapshot: graph('n1', 'n2') }; // recheck 1 reads the moved rows
+    await focus();
+    legacyRows.diagram = { revision: 3, snapshot: graph('n1') }; // recheck 2 reads them back where the view is
+    await focus();
+    const reads = (legacyApis.legacy.diagram as jest.Mock).mock.calls.length;
+    await act(async () => { older.resolve({ ok: true, role: 'OWNER' }); });
+    expect((legacyApis.legacy.diagram as jest.Mock).mock.calls.length).toBe(reads); // no reload from the stale answer
+    expect(board(view).dataset.ids).toBe(ids('n1'));
+  });
+  it.each([true, false])('E9: a project switched during the legacy load never shows the earlier project (canvas document %s)', async (enabled) => {
+    const OTHER = '22222222-2222-4222-8222-222222222222';
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    const first = later<{ revision: number; snapshot: Record<string, unknown> }>();
+    (legacyApis.legacy.diagram as jest.Mock).mockImplementation(async (p: string) => (p === PROJECT ? first.promise : { revision: 2, snapshot: graph('m2') }));
+    const { view, start } = await openWith(enabled);
+    expect(view.queryByLabelText('Whiteboard')).toBeNull(); // the first project is still loading
+    const next = { ...props('OWNER', enabled), projectId: OTHER, header: { title: null, start, end: null } };
+    // the app remounts per project (editor key); EP-3 also gets a same-instance projectId change
+    await act(async () => { view.rerender(enabled ? <CanvasWorkspace key={OTHER} {...next} /> : <CanvasWorkspace {...next} />); });
+    expect(board(view).dataset.ids).toBe(ids('m2'));
+    await act(async () => { first.resolve({ revision: 9, snapshot: graph('n1') }); });
+    expect(board(view).dataset.ids).toBe(ids('m2'));
+    expect(view.getAllByLabelText('Whiteboard')).toHaveLength(1);
+    (legacyApis.legacy.diagram as jest.Mock).mockImplementation(async () => legacyRows.diagram);
+  });
   it('a converter refusal is the cannot-be-shown card, never an empty board', async () => {
     loads = [async () => canvasAt(0, text(), 'LEGACY')];
     legacyRows.diagram = { revision: 1, snapshot: { nodes: [{ id: uid('x9'), componentId: 'mainframe', position: { x: 0, y: 0 } }], edges: [] } };
