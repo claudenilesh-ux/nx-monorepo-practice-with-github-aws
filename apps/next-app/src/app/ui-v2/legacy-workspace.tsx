@@ -93,7 +93,7 @@ export default function LegacyWorkspace({ projectId, apis, panel, header, onLega
       ? <section className="diagram-card v2-board-card legacy-preview-bar" role="status"><strong>{LEGACY_TEXT.preview}</strong>
           <div className="v2-board-actions">
             <button type="button" className="v2-board-action" onClick={() => setCollapsed(false)}>History</button>
-            <button type="button" className="v2-board-action primary" onClick={() => { setPreview(null); setCollapsed(false); }}>Back to current</button>
+            <button type="button" className="v2-board-action primary" onClick={() => { setPreview(null); setCollapsed(false); setHistoryOpen(false); }}>Back to current</button>
           </div></section>
       : <p className="diagram-notice v2-tutor-notice legacy-notice" role="status">{preview ? 'Preview. Close it in History to return to the canvas.' : view.notice}</p>}
     {header?.start && createPortal(<button type="button" className="history-toggle" title="History" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggle}>{historyIcon} <span className="nav-label">History</span></button>, header.start)}

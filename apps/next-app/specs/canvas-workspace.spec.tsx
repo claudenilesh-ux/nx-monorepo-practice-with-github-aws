@@ -770,6 +770,9 @@ describe('R3.11 read-only legacy view', () => {
       expect(board(view).dataset.ids).toBe(ids('n1'));
       await act(async () => { fireEvent.click(view.getByText('Back to current')); });
       expect(board(view).dataset.ids).toBe(ids('n1', 'n2'));
+      // the drawer would cover the board again on a phone, with its row still reading Close preview
+      expect(view.queryByLabelText('Version history')).toBeNull();
+      expect(view.queryByText(LEGACY_TEXT.preview)).toBeNull();
     } finally { window.matchMedia = real; }
   });
   it('a version failure degrades only History; access UNAVAILABLE or lost shows nothing', async () => {
