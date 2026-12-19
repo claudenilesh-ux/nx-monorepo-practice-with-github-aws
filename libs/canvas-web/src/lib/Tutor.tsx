@@ -15,7 +15,7 @@ import Whiteboard from "./Whiteboard";
 export type TutorOptions = { endpoint?: string; referenceUrl?: string; speechUrl?: string; storeKey?: string; store?: Store; fetch?: typeof fetch; voice?: boolean; fonts?: Partial<Record<Font, string>>; exports?: boolean; document?: boolean };
 type Props = TutorOptions & { transcribeUrl?: string; className?: string };
 // V2 fonts from the tokens (the host loads their files), the rest built into macOS, Windows, iOS and Android, with fallbacks
-const SYSTEM_FONTS = {
+export const SYSTEM_FONTS = {
   hand: tokens.font.handwritten,
   sans: tokens.font.application,
   code: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",

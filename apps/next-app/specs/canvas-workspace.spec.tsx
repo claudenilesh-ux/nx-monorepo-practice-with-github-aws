@@ -2,7 +2,7 @@ import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-lib
 import { StrictMode } from 'react';
 import { runInThisContext } from 'node:vm';
 import { compileLesson, DEFAULT, EMPTY_DOCUMENT, SAMPLES, serializeCanvasDocument, serializeCanvasDocument2, upgradeToFormat2, type Board, type CanvasDocument, type CanvasDocument2 } from '@nx-learning/canvas-core';
-import { BoardApiError, type DocumentSave, type LoadedCanvas, type VersionMeta } from '@nx-learning/canvas-sync';
+import { BoardApiError, LEGACY_TEXT, type AccessResult, type DocumentSave, type LegacyApis, type LoadedCanvas, type VersionMeta } from '@nx-learning/canvas-sync';
 import { AUTOSAVE_MS } from '../src/app/ui-v2/board-sync';
 import { HISTORY_TEXT } from '../src/app/ui-v2/canvas-history';
 import { draftKey, readDraft, writeDraft, type Role } from '../src/app/ui-v2/canvas-sync';
@@ -28,8 +28,9 @@ jest.mock('@nx-learning/canvas-web', () => {
   return {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,
+    SYSTEM_FONTS: {},
     TutorFrame: ({ className, children }: { className: string; children: React.ReactNode }) => <div className={className}>{children}</div>,
-    Whiteboard: (props: { readOnly: boolean; authoring?: boolean }) => { mockBoards.push(props); return <div aria-label="Whiteboard" data-readonly={String(props.readOnly)} />; },
+    Whiteboard: (props: { readOnly: boolean; authoring?: boolean; session?: { doc?: { elements?: { id: string }[] } } }) => { mockBoards.push(props); return <div aria-label="Whiteboard" data-readonly={String(props.readOnly)} data-ids={props.session?.doc?.elements?.map((e) => e.id).join(',')} />; },
     Chat: (props: typeof mockChat) => { mockChat = props; return <section aria-label="Chat with the tutor" />; },
   };
 });
@@ -60,11 +61,25 @@ const api = {
 };
 const boards = { load: jest.fn(async () => ({ revision: 0, document: null })), save: jest.fn(async (_p: string, _d: string, r: DocumentSave) => ({ revision: r.expectedRevision + 1 })) };
 const signals = { unauthorized: jest.fn(), accessLost: jest.fn() };
-const legacy = jest.fn((readOnly: boolean) => <div aria-label="Legacy workspace" data-readonly={String(readOnly)} />);
+// R3.11: the legacy rows behind the read-only view (GET only by construction: these APIs have no write method)
+let legacyRows: { diagram: { revision: number; snapshot: Record<string, unknown> }; versions: (VersionMeta & { snapshot: Record<string, unknown> })[]; access: AccessResult };
+const uid = (name: string) => `aaaaaaaa-0000-4000-8000-${name.replace(/\D/g, '').padStart(12, '0')}`; // snapshot ids are UUIDs
+const ids = (...names: string[]) => names.map(uid).join(',');
+const graph = (...names: string[]) => ({ nodes: names.map((name, i) => ({ id: uid(name), componentId: 'aws-ec2', position: { x: i * 300, y: 0 } })), edges: [] });
+const legacyApis: LegacyApis = {
+  canvas: { load: jest.fn(async () => api.load()) },
+  legacy: {
+    diagram: jest.fn(async () => legacyRows.diagram),
+    versions: jest.fn(async () => legacyRows.versions.map(({ snapshot: _, kind: __, ...m }) => m)),
+    version: jest.fn(async (_p: string, id: string) => { const { kind: _, ...v } = legacyRows.versions.find((x) => x.id === id)!; return v; }),
+  },
+  boards: { load: jest.fn(async () => ({ revision: 0, document: null })) },
+  access: jest.fn(async () => legacyRows.access),
+};
 
 function props(role: Role = 'OWNER', enabled = true) {
   return { enabled, userId: 'user_a', projectId: PROJECT, role, getToken: async () => 'token', panel: document.body, canvasApi: api, boards,
-    onUnauthorized: signals.unauthorized, onAccessLost: signals.accessLost, legacy, local };
+    onUnauthorized: signals.unauthorized, onAccessLost: signals.accessLost, legacyApis, local };
 }
 async function open(role: Role = 'OWNER', enabled = true): Promise<RenderResult> {
   let view!: RenderResult;
@@ -82,22 +97,17 @@ beforeEach(() => {
   loads = [async () => canvasAt(3, text('a'))];
   saveAnswer = async (r) => ({ revision: r.expectedRevision + 1 });
   mockLocked = false;
+  legacyRows = { diagram: { revision: 0, snapshot: { nodes: [], edges: [] } }, versions: [], access: { ok: true, role: 'OWNER' } };
 });
 afterEach(() => jest.useRealTimers());
 
 describe('G2 routing and load failures', () => {
-  it('flag off: today\'s workspace, unchanged; the canvas API is never called', async () => {
-    const view = await open('OWNER', false);
-    expect(view.getByLabelText('Legacy workspace').dataset.readonly).toBe('false');
-    expect(view.queryByLabelText('Whiteboard')).toBeNull();
-    expect(api.load).not.toHaveBeenCalled();
-  });
   it('a failed load is an error with Retry: never an empty writable canvas, never the legacy writer', async () => {
     loads = [async () => { throw new BoardApiError('UNAVAILABLE'); }, async () => canvasAt(3, text('a'))];
     const view = await open();
     expect(view.getByRole('alert').textContent).toContain(CANVAS_TEXT.loadError);
     expect(view.queryByLabelText('Whiteboard')).toBeNull();
-    expect(legacy).not.toHaveBeenCalled();
+    expect(legacyApis.legacy.diagram).not.toHaveBeenCalled();
     await click(view, 'Retry load');
     expect(board(view).dataset.readonly).toBe('false');
   });
@@ -108,22 +118,12 @@ describe('G2 routing and load failures', () => {
     const view = await open();
     expect(signals[signal]).toHaveBeenCalledTimes(1);
     expect(view.queryByLabelText('Whiteboard')).toBeNull();
-    expect(legacy).not.toHaveBeenCalled();
+    expect(legacyApis.legacy.diagram).not.toHaveBeenCalled();
   });
   it('a document from a newer schema asks for an update, not an empty canvas', async () => {
     loads = [async () => { throw new BoardApiError('UNSUPPORTED_FORMAT'); }];
     const view = await open();
     expect(view.getByRole('alert').textContent).toContain(CANVAS_TEXT.unsupported);
-  });
-  it('LEGACY opens today\'s workspace writable; FROZEN without a document opens it read only', async () => {
-    loads = [async () => canvasAt(0, text(), 'LEGACY')];
-    let view = await open();
-    expect(view.getByLabelText('Legacy workspace').dataset.readonly).toBe('false');
-    view.unmount();
-    loads = [async () => canvasAt(0, text(), 'FROZEN')];
-    view = await open();
-    expect(view.getByLabelText('Legacy workspace').dataset.readonly).toBe('true');
-    expect(view.getByText(CANVAS_TEXT.frozen)).toBeTruthy();
   });
   it('FROZEN and MAINTENANCE with a document: the canvas, read only; nothing is saved', async () => {
     for (const [state, line] of [['FROZEN', CANVAS_TEXT.frozen], ['MAINTENANCE', CANVAS_TEXT.maintenance]] as const) {
@@ -634,5 +634,132 @@ describe('C2a.4 dual-format drafts', () => {
     await open();
     expect([theirs, other, V3].map((key) => localStorage.getItem(key) !== null)).toEqual([false, true, true]);
     localStorage.clear();
+  });
+});
+
+// V2.03D R3.11 (spec 03-r3-11-legacy-read-only.spec.md §5.3-§5.8, UI-24): the read-only legacy view on the V2 route.
+describe('R3.11 read-only legacy view', () => {
+  const V = (n: number, ...ids: string[]) => ({ ...meta(n, 'LEGACY_ARCHITECTURE'), snapshot: graph(...ids) });
+  const seeded = () => {
+    const keys = { [draftKey('user_a', PROJECT)]: '{"base":1,"text":"a"}', [draftKey('user_a', PROJECT, 2)]: '{"base":1,"text":"a3"}', [`${KEY}.memory`]: 'mem-a',
+      [draftKey('user_b', PROJECT)]: '{"base":2,"text":"b"}', [`${canvasStoreKey('user_b', PROJECT)}.memory`]: 'mem-b', unrelated: 'x' };
+    for (const [k, v] of Object.entries(keys)) memory.set(k, v);
+    return JSON.stringify([...memory.entries()].sort());
+  };
+  async function openWith(enabled: boolean, extra: Record<string, unknown> = {}) {
+    let view!: RenderResult;
+    const start = document.createElement('div'); document.body.appendChild(start);
+    await act(async () => { view = render(<CanvasWorkspace {...props('OWNER', enabled)} header={{ title: null, start, end: null }} {...extra} />); });
+    return { view, start };
+  }
+  const notWritten = () => {
+    expect(api.save).not.toHaveBeenCalled(); expect(boards.save).not.toHaveBeenCalled();
+    expect(api.createVersion).not.toHaveBeenCalled(); expect(api.restore).not.toHaveBeenCalled();
+  };
+
+  it.each([true, false])('genuine legacy (canvas document %s): read only for the Owner, N1, no tutor, no write, every local key kept', async (enabled) => {
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    legacyRows.diagram = { revision: 10, snapshot: graph('n1', 'n2', 'n3') };
+    const before = seeded();
+    mockTutor = undefined as unknown as MockTutor;
+    const { view } = await openWith(enabled);
+    expect(board(view).dataset.readonly).toBe('true');
+    expect(board(view).dataset.ids).toBe(ids('n1', 'n2', 'n3'));
+    expect(view.getAllByText(LEGACY_TEXT.legacy).length).toBeGreaterThan(0);
+    expect(mockTutor).toBeUndefined(); // no useTutor, so no SessionStore, no chat sync, no prune
+    expect(JSON.stringify([...memory.entries()].sort())).toBe(before);
+    notWritten();
+  });
+  it('EP-3: a CANVAS project without legacy rows (C2a) and a migrated one with retained rows (C2b) are unavailable, never N2 or old content', async () => {
+    for (const diagram of [{ revision: 0, snapshot: { nodes: [], edges: [] } }, { revision: 7, snapshot: graph('old') }]) {
+      loads = [async () => canvasAt(3, text('a'), 'CANVAS')];
+      legacyRows.diagram = diagram;
+      const { view } = await openWith(false);
+      expect(view.getByRole('alert').textContent).toContain(CANVAS_TEXT.loadError);
+      expect(view.queryByLabelText('Whiteboard')).toBeNull();
+      expect(view.queryByText(LEGACY_TEXT.empty)).toBeNull();
+      view.unmount();
+    }
+    loads = [async () => { throw new BoardApiError('UNAVAILABLE'); }]; // /canvas not mounted
+    legacyRows.diagram = { revision: 7, snapshot: graph('old') };
+    const { view } = await openWith(false);
+    expect(view.getByRole('alert').textContent).toContain(CANVAS_TEXT.loadError);
+    expect(view.queryByLabelText('Whiteboard')).toBeNull();
+    notWritten();
+  });
+  it('empty LEGACY pin: N2; FROZEN without a document: N3; both read only', async () => {
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    let { view } = await openWith(true);
+    expect(view.getAllByText(LEGACY_TEXT.empty).length).toBeGreaterThan(0);
+    expect(board(view).dataset.readonly).toBe('true');
+    view.unmount();
+    loads = [async () => canvasAt(0, text(), 'FROZEN')];
+    ({ view } = await openWith(true));
+    expect(view.getAllByText(CANVAS_TEXT.frozen).length).toBeGreaterThan(0);
+  });
+  it('History: legacy versions with Preview, V1 then V2 then current; no Create or Restore', async () => {
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    legacyRows.diagram = { revision: 3, snapshot: graph('n1', 'n2', 'n3') };
+    legacyRows.versions = [V(1, 'n1'), V(2, 'n1', 'n2')];
+    const { view, start } = await openWith(true);
+    await act(async () => { fireEvent.click(start.querySelector('button')!); });
+    const panel = view.getByLabelText('Version history');
+    expect(panel.textContent).toContain(HISTORY_TEXT.legacyLabel);
+    expect(panel.textContent).toContain(LEGACY_TEXT.historyFooter);
+    expect(view.queryByText('Restore')).toBeNull(); expect(view.queryByText('Create version')).toBeNull();
+    const previews = () => view.getAllByText(/^(Preview|Close preview)$/);
+    await act(async () => { fireEvent.click(previews()[1]); }); // newest first: V1 is the second row
+    expect(board(view).dataset.ids).toBe(ids('n1'));
+    await act(async () => { fireEvent.click(previews()[0]); });
+    expect(board(view).dataset.ids).toBe(ids('n1', 'n2'));
+    await act(async () => { fireEvent.click(view.getByText('Close preview')); });
+    expect(board(view).dataset.ids).toBe(ids('n1', 'n2', 'n3'));
+    notWritten();
+  });
+  it('phone web: Preview collapses History; Back to current returns', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 767px'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    try {
+      loads = [async () => canvasAt(0, text(), 'LEGACY')];
+      legacyRows.diagram = { revision: 3, snapshot: graph('n1', 'n2') };
+      legacyRows.versions = [V(1, 'n1')];
+      const { view, start } = await openWith(true);
+      await act(async () => { fireEvent.click(start.querySelector('button')!); });
+      await act(async () => { fireEvent.click(view.getByText('Preview')); });
+      expect(view.getByText(LEGACY_TEXT.preview)).toBeTruthy();
+      expect(view.getByLabelText('Version history').closest('[hidden]')).not.toBeNull();
+      expect(board(view).dataset.ids).toBe(ids('n1'));
+      await act(async () => { fireEvent.click(view.getByText('Back to current')); });
+      expect(board(view).dataset.ids).toBe(ids('n1', 'n2'));
+    } finally { window.matchMedia = real; }
+  });
+  it('a version failure degrades only History; access UNAVAILABLE or lost shows nothing', async () => {
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    legacyRows.diagram = { revision: 3, snapshot: graph('n1') };
+    legacyRows.versions = [V(1, 'n1')];
+    (legacyApis.legacy.version as jest.Mock).mockRejectedValueOnce(new BoardApiError('VERSION_NOT_FOUND'));
+    const first = await openWith(true);
+    let view = first.view;
+    const start = first.start;
+    expect(board(view).dataset.ids).toBe(ids('n1'));
+    await act(async () => { fireEvent.click(start.querySelector('button')!); });
+    expect(view.getByLabelText('Version history').textContent).toContain(LEGACY_TEXT.versionsError);
+    view.unmount();
+    legacyRows.access = { ok: false, error: 'UNAVAILABLE' };
+    ({ view } = await openWith(true));
+    expect(view.queryByLabelText('Whiteboard')).toBeNull();
+    expect(view.getByRole('alert').textContent).toContain(CANVAS_TEXT.loadError);
+    view.unmount();
+    legacyRows.access = { ok: false, error: 'FORBIDDEN' };
+    ({ view } = await openWith(true));
+    expect(signals.accessLost).toHaveBeenCalled();
+    expect(view.queryByLabelText('Whiteboard')).toBeNull();
+  });
+  it('a converter refusal is the cannot-be-shown card, never an empty board', async () => {
+    loads = [async () => canvasAt(0, text(), 'LEGACY')];
+    legacyRows.diagram = { revision: 1, snapshot: { nodes: [{ id: uid('x9'), componentId: 'mainframe', position: { x: 0, y: 0 } }], edges: [] } };
+    const { view } = await openWith(true);
+    expect(view.getByRole('alert').textContent).toContain("can't be shown");
+    expect(view.queryByLabelText('Whiteboard')).toBeNull();
   });
 });

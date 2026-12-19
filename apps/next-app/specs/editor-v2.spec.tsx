@@ -1,10 +1,15 @@
 import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react';
 import { runInThisContext } from 'node:vm';
 import Editor from '../src/app/editor/editor';
-import { BOARD_TEXT, DISABLED, NOTICE, boardKey } from '../src/app/ui-v2/tutor-workspace';
+import { LEGACY_TEXT } from '@nx-learning/canvas-sync';
+import { DISABLED, boardKey } from '../src/app/ui-v2/tutor-workspace';
+import { CANVAS_TEXT } from '../src/app/ui-v2/canvas-workspace';
 
 // The V2 route renders the same editor with the Magic Canvas (V2.03 unit 04) in place of React Flow; V1 is unchanged
-// (editor.spec.tsx). The canvas engine draws on a 2D canvas jsdom does not have, so its parts are stand-ins here that
+// (editor.spec.tsx). V2.03D R3.11 (OD-1): the V2 route never mounts the unit 04/05 TutorWorkspace any more; with the
+// canvas document off (EP-3) a project opens in the read-only legacy view, and the tutor runs only on the canvas route
+// (`canvas`), so the tutor and role tests below open that route. The unit 05 board tests that drove TutorWorkspace through
+// this route are replaced by the EP-3 invariants at the end (the component stays in the tree until R5 removes it). The canvas engine draws on a 2D canvas jsdom does not have, so its parts are stand-ins here that
 // record what the workspace gave them; the engine itself is tested in libs/canvas-*.
 const mockGetToken = jest.fn(async () => 'token');
 const mockSignOut = jest.fn(async () => undefined);
@@ -30,10 +35,11 @@ let mockBoardMounts = 0;
 const mockStop = jest.fn();
 jest.mock('@nx-learning/canvas-web', () => {
   const { useEffect } = jest.requireActual('react');
-  const session = { stop: () => mockStop() };
+  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: () => undefined, busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: () => undefined, cancelStaged: () => undefined, editLocked: false };
   return {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,
+    SYSTEM_FONTS: {},
     TutorFrame: ({ className, children }: { className: string; children: React.ReactNode }) => <div className={className}>{children}</div>,
     Whiteboard: (props: typeof mockBoard) => { mockBoard = props; useEffect(() => { mockBoardMounts++; }, []); return <div aria-label="Whiteboard" />; },
     Chat: (props: typeof mockChat) => { mockChat = props; return <section aria-label="Chat with the tutor">{props.disabled}</section>; },
@@ -49,6 +55,12 @@ const diagramUrl = `http://localhost:3913/api/projects/${project.id}/diagram`;
 const tutorUrl = `http://localhost:3004/api/v1/projects/${project.id}/tutor`;
 const boardUrl = `http://localhost:3913/api/projects/${project.id}/board`;
 const chatUrl = `${boardUrl}/chat`;
+const canvasUrl = `http://localhost:3913/api/projects/${project.id}/canvas`;
+const EMPTY_CANVAS = { format: 1, elements: [], frames: [], lessons: [] };
+// R3.11: the canvas authority; EP-3 and the legacy view read it, the canvas route opens on it
+const LEGACY_PIN = { schemaVersion: 1, revision: 0, document: EMPTY_CANVAS, updatedAt: null, authority: { state: 'LEGACY', writable: false } };
+const ON_CANVAS = { schemaVersion: 1, revision: 3, document: EMPTY_CANVAS, updatedAt: '2026-12-07T10:00:00.000Z', authority: { state: 'CANVAS', writable: true } };
+let canvasReply: () => Response;
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 let role: string | null = 'OWNER';
 let tutorReply: Response;
@@ -58,14 +70,16 @@ let boardReply: (init?: RequestInit) => Response;
 let chatReply: (init?: RequestInit) => Response;
 const env = { ...process.env };
 beforeEach(() => {
-  jest.clearAllMocks(); role = 'OWNER'; mockSignedIn = true; mockNoUserId = false; mockGraphMounts = 0; mockBoardMounts = 0; localStorage.clear();
+  jest.clearAllMocks(); mockTutor = undefined as unknown as MockTutor; role = 'OWNER'; mockSignedIn = true; mockNoUserId = false; mockGraphMounts = 0; mockBoardMounts = 0; localStorage.clear();
   tutorReply = json({ ok: true });
-  boardReply = () => json(EMPTY); chatReply = () => json(EMPTY);
+  boardReply = () => json(EMPTY); chatReply = () => json(EMPTY); canvasReply = () => json(LEGACY_PIN);
   Object.assign(process.env, { NEXT_PUBLIC_API_URL: 'http://localhost:3911', NEXT_PUBLIC_DIAGRAM_API_URL: 'http://localhost:3913', NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'isolated-test', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_x', NEXT_PUBLIC_TUTOR_API_URL: 'http://localhost:3004' });
   global.fetch = jest.fn(async (input, init) => {
     const url = String(input);
     if (url.startsWith(tutorUrl)) return tutorReply;
     if (url === diagramUrl) return json({ schemaVersion: 1, revision: 0, snapshot: { nodes: [], edges: [] }, updatedAt: null });
+    if (url === `${diagramUrl}/versions`) return json({ versions: [] });
+    if (url === canvasUrl) return canvasReply();
     if (url === boardUrl) return boardReply(init);
     if (url === chatUrl) return chatReply(init);
     if (init?.method === 'POST') return json({ project: other }, 201);
@@ -76,8 +90,10 @@ beforeEach(() => {
 });
 afterEach(() => { process.env = { ...env }; });
 
-async function open(ui?: 'v2') {
-  const view = render(<Editor projectId={project.id} ui={ui} />);
+// R3.11: with the canvas document on, these tests open a project on the canvas (the writer route); a LEGACY pin is the read-only view
+async function open(ui?: 'v2', canvas = false) {
+  if (canvas) canvasReply = () => json(ON_CANVAS);
+  const view = render(<Editor projectId={project.id} ui={ui} canvas={canvas} />);
   await waitFor(() => expect(ui ? view.queryByLabelText('Whiteboard') : view.queryByText('History')).toBeTruthy(), { timeout: 5000 }); // first render is slow under load
   return view;
 }
@@ -85,7 +101,7 @@ const emit = (view: RenderResult, tag: string, name: string, detail?: object) =>
 const requests = () => jest.mocked(fetch).mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`).sort();
 const openPanel = (view: RenderResult) => act(async () => { fireEvent.click(view.getByText('AI')); });
 
-it('shows the Magic Canvas in the V2 shell, not React Flow, and makes no diagram requests; V1 keeps React Flow', async () => {
+it('shows the canvas in the V2 shell, not React Flow, reading only (R3.11 EP-3: the read-only legacy view); V1 keeps React Flow', async () => {
   const v1 = await open();
   expect(v1.queryByLabelText('Project canvas')).toBeTruthy();
   expect(v1.queryByLabelText('Whiteboard')).toBeNull();
@@ -98,11 +114,13 @@ it('shows the Magic Canvas in the V2 shell, not React Flow, and makes no diagram
   expect(v2.container.querySelector('sic-sidebar [slot="brand"]')?.textContent).toBe('ARCHLOOM');
   expect(v2.container.querySelector('.v2-title strong')?.textContent).toBe('First');
   for (const label of ['Share', 'AI']) expect(v2.getByText(label).className).toBe('nav-label');
-  for (const label of ['Save', 'History']) expect(v2.queryByText(label)).toBeNull(); // W2, B3: autosave only, no board history (B7)
+  expect(v2.queryByText('Save')).toBeNull(); // W2, B3: nothing to save
   expect(mockGraphMounts).toBe(0);
-  expect(v2.getByText(NOTICE.savedWriter)).toBeTruthy();
-  expect(mockTutor).toMatchObject({ storeKey: boardKey('user', project.id), exports: false });
-  expect(requests()).toEqual([...before.filter((r) => !r.includes('/diagram')), `GET ${boardUrl}`, `GET ${chatUrl}`].sort());
+  expect(v2.getAllByText(LEGACY_TEXT.empty).length).toBeGreaterThan(0); // an empty LEGACY pin (N2)
+  expect(mockTutor).toBeUndefined(); // no tutor session, no SessionStore
+  expect(requests().every((r) => r.startsWith('GET '))).toBe(true);
+  expect(requests()).not.toContain(`GET ${chatUrl}`);
+  expect(before).toContain(`GET ${diagramUrl}`);
 });
 
 it('R2.2: the V2 route never mounts React Flow, also while the user ID is not known yet', async () => {
@@ -118,13 +136,13 @@ it('R2.2: the V2 route never mounts React Flow, also while the user ID is not kn
 });
 
 it('places the AI Chat in the AI panel and sends tutor requests to tutor-service with the session token', async () => {
-  const view = await open('v2');
+  const view = await open('v2', true);
   expect(view.queryByLabelText('Chat with the tutor')).toBeNull();
   await openPanel(view);
   const panel = view.container.querySelector('#ai-copilot');
   expect(panel?.getAttribute('aria-label')).toBe('AI Chat'); // C1: the panel is the private AI Chat
   expect(panel?.querySelector('[aria-label="Chat with the tutor"]')).toBeTruthy();
-  expect(mockChat).toMatchObject({ exports: false, disabled: undefined });
+  expect(mockChat).toMatchObject({ exports: true, disabled: undefined });
   await mockTutor.fetch('/api/lesson', { method: 'POST', body: '{"question":"q"}', headers: { 'content-type': 'application/json' } });
   const [url, init] = jest.mocked(fetch).mock.calls.at(-1) ?? [];
   expect(url).toBe(`${tutorUrl}/lesson`);
@@ -176,34 +194,34 @@ it('keeps the board mounted across theme, sidebar, panel and view changes', asyn
 
 it.each([['OWNER', true], ['EDITOR', true], ['VIEWER', false]])('applies the %s role to the board and the tutor', async (value, writer) => {
   role = value;
-  const view = await open('v2');
+  const view = await open('v2', true);
   await openPanel(view);
   expect(mockBoard.readOnly).toBe(!writer);
-  expect(mockChat.disabled).toBe(writer ? undefined : DISABLED.viewer);
-  expect(view.queryByText(writer ? NOTICE.savedWriter : NOTICE.savedViewer)).toBeTruthy();
+  expect(mockChat.disabled).toBe(writer ? undefined : CANVAS_TEXT.chatReadOnly);
+  expect(view.queryByText(writer ? CANVAS_TEXT.saved : CANVAS_TEXT.viewer)).toBeTruthy();
   expect(!!view.queryByText('Share')).toBe(value === 'OWNER');
 });
 
 it('turns the board read-only when access drops to Viewer, without a reload', async () => {
-  const view = await open('v2');
+  const view = await open('v2', true);
   expect(mockBoard.readOnly).toBe(false);
   role = 'VIEWER';
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   await waitFor(() => expect(mockBoard.readOnly).toBe(true));
   expect(mockStop).toHaveBeenCalled();
-  expect(view.queryByText(NOTICE.savedViewer)).toBeTruthy();
+  expect(view.queryByText(CANVAS_TEXT.viewer)).toBeTruthy();
 });
 
 it('says the tutor is not running when the stack has no tutor-service', async () => {
   process.env.NEXT_PUBLIC_TUTOR_API_URL = '';
-  const view = await open('v2');
+  const view = await open('v2', true);
   await openPanel(view);
   expect(mockChat.disabled).toBe(DISABLED.offline);
   expect(mockBoard.readOnly).toBe(false); // the board still works
 });
 
 it('re-checks access on a tutor 403 and signs out on a tutor 401', async () => {
-  await open('v2');
+  await open('v2', true);
   const details = () => jest.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(project.id)).length;
   const checked = details();
   tutorReply = json({ error: { code: 'FORBIDDEN', message: 'x' } }, 403);
@@ -220,13 +238,13 @@ it("keeps only the signed-in user's boards in this browser and removes them all 
   localStorage.setItem(`${boardKey('someone-else', project.id)}.memory`, '{}');
   localStorage.setItem(boardKey('user', other.id), '{}');
   localStorage.setItem('unrelated', 'kept');
-  const view = await open('v2');
+  const view = await open('v2', true);
   expect(localStorage.getItem(boardKey('someone-else', project.id))).toBeNull();
   expect(localStorage.getItem(`${boardKey('someone-else', project.id)}.memory`)).toBeNull();
   expect(localStorage.getItem(boardKey('user', other.id))).toBe('{}');
   view.unmount();
   mockSignedIn = false;
-  render(<Editor projectId={project.id} ui="v2" />);
+  render(<Editor projectId={project.id} ui="v2" canvas />);
   await waitFor(() => expect(localStorage.getItem(boardKey('user', other.id))).toBeNull());
   expect(localStorage.getItem('unrelated')).toBe('kept');
 });
@@ -263,125 +281,33 @@ it('returns to the V2 home after creating, deleting and a denied project', async
   expect(mockReplace).toHaveBeenCalledWith('/ui-v2/editor');
 });
 
-// ---- V2.03 unit 05 (A1): the workspace around the saved board. Saving itself is in board-sync.spec.ts. ----
-const sessionText = (text: string) => JSON.stringify({ messages: [{ role: 'user', text }], diagrams: [], edits: { over: {}, added: [], removed: [], order: [] } });
-const puts = () => jest.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT').map(([url]) => String(url));
-const saveOk = (init?: RequestInit) => {
-  if (init?.method !== 'PUT') return json(EMPTY);
-  const body = JSON.parse(String(init.body));
-  return json({ operationId: body.operationId, revision: body.expectedRevision + 1, updatedAt: '2026-12-07T10:00:00.000Z' });
-};
-
-it('U05-D12: without diagram persistence the unit 04 browser board is unchanged', async () => {
-  process.env.NEXT_PUBLIC_DIAGRAM_PERSISTENCE = '';
+// ---- V2.03D R3.11 EP-3 (OD-1, C1): the unit 04/05 TutorWorkspace is never mounted on the V2 route ----
+// Replaces the unit 05 board tests that drove TutorWorkspace through this route (U05-D7..D12, A1.2, A1.6): that path is
+// unreachable since R3.11; their canvas-route equivalents are in canvas-workspace.spec.tsx (G1-G5) and board-sync.spec.ts.
+it('EP-3: no tutor, no board or chat write, and a local unit 04 board is left untouched', async () => {
+  localStorage.setItem(boardKey('user', project.id), '{"messages":[]}');
   const view = await open('v2');
-  expect(view.getByText(NOTICE.writer)).toBeTruthy();
-  expect(mockTutor.store).toBeUndefined();
-  expect(requests().filter((r) => r.includes('/board'))).toEqual([]);
+  expect(mockTutor).toBeUndefined();
+  expect(view.queryByLabelText('Chat with the tutor')).toBeNull();
+  expect(requests().filter((r) => !r.startsWith('GET '))).toEqual([]);
+  expect(localStorage.getItem(boardKey('user', project.id))).toBe('{"messages":[]}');
+  expect(mockBoard.readOnly).toBe(true);
 });
 
-it('U05-D9: a board that cannot be loaded shows Retry, never a browser or empty board', async () => {
-  localStorage.setItem(boardKey('user', project.id), sessionText('local'));
-  boardReply = () => json({ error: { code: 'DIAGRAM_UNAVAILABLE', message: 'x' } }, 503);
-  const view = render(<Editor projectId={project.id} ui="v2" />);
-  expect(await view.findByText(BOARD_TEXT.loadError)).toBeTruthy();
-  expect(view.queryByLabelText('Whiteboard')).toBeNull();
-  boardReply = () => json(EMPTY);
-  localStorage.clear();
-  await act(async () => { fireEvent.click(view.getByText('Retry load')); });
-  await waitFor(() => expect(view.queryByLabelText('Whiteboard')).toBeTruthy());
-  expect(puts()).toEqual([]);
-});
-
-it('A1.2: a board in an unknown format is shown as an error and never overwritten', async () => {
-  boardReply = () => json({ schemaVersion: 1, revision: 4, document: { format: 2, anything: [] }, updatedAt: '2026-12-07T10:00:00.000Z' });
-  const view = render(<Editor projectId={project.id} ui="v2" />);
-  expect(await view.findByText(BOARD_TEXT.unsupported)).toBeTruthy();
-  expect(view.queryByLabelText('Whiteboard')).toBeNull();
-  expect(puts()).toEqual([]);
-});
-
-it('U05-D9: a board 403 re-checks access, a 401 signs out', async () => {
-  const details = () => jest.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith(project.id)).length;
-  boardReply = () => json({ error: { code: 'FORBIDDEN', message: 'x' } }, 403);
-  const view = render(<Editor projectId={project.id} ui="v2" />);
-  await view.findByText(BOARD_TEXT.loadError);
-  const checked = details();
-  await waitFor(() => expect(details()).toBeGreaterThanOrEqual(checked));
-  view.unmount();
-  boardReply = () => json({ error: { code: 'UNAUTHORIZED', message: 'x' } }, 401);
-  render(<Editor projectId={project.id} ui="v2" />);
-  await waitFor(() => expect(mockSignOut).toHaveBeenCalled());
-});
-
-describe('U05-D10: this browser\'s unit 04 board (A1.6)', () => {
-  const key = boardKey('user', project.id);
-  beforeEach(() => { localStorage.setItem(key, sessionText('from this browser')); });
-
-  it('Discard needs a second confirmation, and only then removes the browser copy', async () => {
+it('EP-3: a project on the canvas, or a canvas route the service does not mount, is the unavailable state', async () => {
+  for (const reply of [() => json(ON_CANVAS), () => new Response('Cannot GET', { status: 404 })]) {
+    canvasReply = reply;
     const view = render(<Editor projectId={project.id} ui="v2" />);
-    const viewDiscard = await view.findByText('Discard', undefined, { timeout: 4000 });
-    await act(async () => { fireEvent.click(viewDiscard); });
-    expect(view.getByText(BOARD_TEXT.discard)).toBeTruthy();
-    await act(async () => { fireEvent.click(view.getByText('Keep it')); });
-    expect(view.getByText(BOARD_TEXT.offer)).toBeTruthy();
-    expect(localStorage.getItem(key)).not.toBeNull();
-    await act(async () => { fireEvent.click(view.getByText('Discard')); });
-    await act(async () => { fireEvent.click(view.getByText('Discard')); });
-    await waitFor(() => expect(view.queryByLabelText('Whiteboard')).toBeTruthy());
-    expect(localStorage.getItem(key)).toBeNull();
-    expect(puts()).toEqual([]);
-  });
-
-  it('Save keeps the browser copy until the server confirms both documents', async () => {
-    boardReply = (init) => init?.method === 'PUT' ? json({ error: { code: 'DIAGRAM_UNAVAILABLE', message: 'x' } }, 503) : json(EMPTY);
-    chatReply = saveOk;
-    const view = render(<Editor projectId={project.id} ui="v2" />);
-    const viewSave = await view.findByText('Save', undefined, { timeout: 4000 });
-    await act(async () => { fireEvent.click(viewSave); });
-    await waitFor(() => expect(puts().sort()).toEqual([boardUrl, chatUrl].sort()), { timeout: 4000 });
-    await waitFor(() => expect(view.container.querySelector('.save-feedback')?.textContent).toBe('Not saved'));
-    expect(localStorage.getItem(key)).not.toBeNull(); // failed: kept, and offered again next time
+    expect(await view.findByText(CANVAS_TEXT.loadError)).toBeTruthy();
+    expect(view.queryByLabelText('Whiteboard')).toBeNull();
     view.unmount();
-    boardReply = saveOk;
-    const again = render(<Editor projectId={project.id} ui="v2" />);
-    const againSave = await again.findByText('Save', undefined, { timeout: 4000 });
-    await act(async () => { fireEvent.click(againSave); });
-    await waitFor(() => expect(localStorage.getItem(key)).toBeNull(), { timeout: 4000 });
-    expect(JSON.parse(String(jest.mocked(fetch).mock.calls.filter(([u, i]) => String(u) === boardUrl && i?.method === 'PUT').at(-1)?.[1]?.body)).document)
-      .toEqual({ format: 1, diagrams: [], edits: { added: [], order: [], over: {}, removed: [] } });
-  }, 15_000);
-
-  it('a Viewer is never asked, and the browser copy is left alone', async () => {
-    role = 'VIEWER';
-    const view = await open('v2');
-    expect(view.queryByText(BOARD_TEXT.offer)).toBeNull();
-    expect(localStorage.getItem(key)).not.toBeNull();
-  });
+  }
+  expect(requests().filter((r) => !r.startsWith('GET '))).toEqual([]);
 });
 
-it('U05-D8: a conflict shows Load latest and Keep mine; Load latest reloads the board', async () => {
-  boardReply = (init) => init?.method === 'PUT' ? json({ error: { code: 'REVISION_CONFLICT', message: 'x', currentRevision: 7 } }, 409) : json(EMPTY);
-  chatReply = saveOk;
-  const view = await open('v2');
-  await act(async () => { mockTutor.store?.setItem(boardKey('user', project.id), JSON.stringify({ messages: [], diagrams: [{ key: 'k', row: 0, header: {}, steps: [], previous: [] }], edits: { over: {}, added: [], removed: [], order: [] } })); });
-  expect(await view.findByText(BOARD_TEXT.conflict, undefined, { timeout: 4000 })).toBeTruthy();
-  await waitFor(() => expect(view.container.querySelector('.save-feedback')?.textContent).toBe('Not saved'));
-  const loads = () => requests().filter((r) => r === `GET ${boardUrl}`).length;
-  const before = loads();
-  await act(async () => { fireEvent.click(view.getByText('Load latest')); });
-  await waitFor(() => expect(loads()).toBe(before + 1));
-  await waitFor(() => expect(view.queryByText(BOARD_TEXT.conflict)).toBeNull());
-});
-
-it('U05-D7: with an unsaved board, closing the page warns and switching projects asks first', async () => {
-  boardReply = (init) => init?.method === 'PUT' ? new Promise<Response>(() => undefined) as unknown as Response : json(EMPTY);
-  const view = await open('v2');
-  const unload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
-  expect(unload()).toBe(false);
-  await act(async () => { mockTutor.store?.setItem(boardKey('user', project.id), sessionText('unsaved')); });
-  expect(unload()).toBe(true);
-  await emit(view, 'sic-sidebar', 'project-select', { id: other.id });
-  expect(mockPush).not.toHaveBeenCalled();
-  expect(view.container.querySelector('.discard-dialog')?.getAttribute('heading')).toBe('Leave without saving?');
+it('without diagram persistence nothing can be proven: the unavailable state, no tutor', async () => {
+  process.env.NEXT_PUBLIC_DIAGRAM_PERSISTENCE = '';
+  const view = render(<Editor projectId={project.id} ui="v2" />);
+  expect(await view.findByText(CANVAS_TEXT.loadError)).toBeTruthy();
+  expect(mockTutor).toBeUndefined();
 });
