@@ -1,10 +1,12 @@
 // Spec 05 §2 slow-frame gate and §2 memory journeys, on the §1 web reference configurations, against whatever build serves :3000.
-// Headed Chrome (real display, real presentation), fresh profile, Owner development test account (email code 424242), real CDP input.
+// Headed Chrome (no --headless flag: a real window on the Mac display, real presentation), fresh profile, Owner development test account (email code 424242), real CDP input.
 // Per phase (story playback, canvas pan, canvas zoom) a Chrome trace is recorded and split into three views:
 //   timer view:        requestAnimationFrame intervals (what pass 3/4 measured; includes timer jitter around one vsync)
 //   presentation view: cc PipelineReporter frames: presented vs dropped (missed display refresh) and presentation-to-presentation intervals
 //   rendering view:    main-thread task time per presented frame
 // Memory: ten AI Chat open/close cycles and ten Canvas (board) open/close cycles, heap and DOM counters before, after, and after a 5 s settle.
+// The configuration (incl. the 4x CPU throttle for mobile4x) is held for every phase, memory journeys included. Growth uses unrounded bytes.
+// Quiet-host guard: the run refuses to start when the 1-min load average exceeds MAX_LOAD (default 12 = one per core) and records load before and after.
 // usage: node perf-frames.mjs <label> <desktop|mobile4x> <tracePath|-> [port]   -> one JSON line
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -18,7 +20,10 @@ const frames = d => ({ frames: d.length, fps: round(d.length / (d.reduce((a, b) 
   // spec 05 §2 slow-frame gate: share of frame intervals over 16.7 ms (raw), and over 20 ms (vsync jitter excluded)
   pctOver16_7: round(100 * d.filter(x => x > 16.7).length / (d.length || 1)), pctOver20: round(100 * d.filter(x => x > 20).length / (d.length || 1)) });
 
+const MAX_LOAD = Number(process.env.MAX_LOAD || 12);
 async function run(port) {
+  const os = await import('node:os'); const load0 = os.loadavg().map(round);
+  if (load0[0] > MAX_LOAD) throw new Error(`host not quiet: load ${load0.join('/')} > ${MAX_LOAD}`);
   const dir = mkdtempSync(process.env.HOME + '/.archloom/li1-work/cdp-');
   const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--window-size=1440,900', 'about:blank'], { stdio: 'ignore' });
   try {
@@ -79,9 +84,11 @@ async function run(port) {
       for (const f of byFrame.values()) { states[f.state] = (states[f.state] || 0) + 1; if (/PRESENTED/.test(f.state)) pres.push(f.end); }
       // two frames can be presented on the same display refresh (pipelining); a refresh is one presentation instant (frames within 2 ms merge)
       pres.sort((a, b) => a - b); const inst = pres.filter((t, i) => i === 0 || t - pres[i - 1] > 2);
-      const iv = inst.slice(1).map((t, i) => t - inst[i]).filter(x => x < 250);
+      // all intervals kept (long stalls are genuine); intervals >= 250 ms are also listed separately as stalls
+      const iv = inst.slice(1).map((t, i) => t - inst[i]); const stalls = iv.filter(x => x >= 250).map(round);
       const vs = evs.filter(e => /OnDisplayLinkCallback|OnBeginFrame$/.test(e.name) && e.name.includes('DisplayLink')).map(e => e.ts / 1000).sort((a, b) => a - b);
-      const viv = vs.slice(1).map((t, i) => t - vs[i]).filter(x => x > 2 && x < 250);
+      // display-link intervals under 2 ms are duplicate callbacks for one refresh (invalid samples, counted, not used)
+      const vraw = vs.slice(1).map((t, i) => t - vs[i]); const viv = vraw.filter(x => x > 2);
       const presented = (states.STATE_PRESENTED_ALL || 0) + (states.STATE_PRESENTED_PARTIAL || 0), dropped = states.STATE_DROPPED || 0;
       // rendering view: renderer main thread = the thread with most ThreadControllerImpl::RunTask in the page's renderer
       const tn = new Map(); for (const e of evs) if (e.name === 'thread_name' && e.args?.name === 'CrRendererMain') tn.set(e.pid + ':' + e.tid, 1);
@@ -89,9 +96,9 @@ async function run(port) {
       const mainMs = Math.max(0, ...busy.values()); const tasks = [];
       return { timer: { ...frames(raf) }, presentation: { states, presented, dropped, droppedPct: round(100 * dropped / ((presented + dropped) || 1)),
           intervals: iv.length, meanMs: round(iv.reduce((a, b) => a + b, 0) / (iv.length || 1)), pctOver16_7: round(100 * iv.filter(x => x > 16.7).length / (iv.length || 1)),
-          pctOver17_5: round(100 * iv.filter(x => x > 17.5).length / (iv.length || 1)), pctOver25: round(100 * iv.filter(x => x > 25).length / (iv.length || 1)), maxMs: round(Math.max(0, ...iv)), presentedSameRefresh: pres.length - inst.length,
+          pctOver17_5: round(100 * iv.filter(x => x > 17.5).length / (iv.length || 1)), pctOver25: round(100 * iv.filter(x => x > 25).length / (iv.length || 1)), maxMs: round(Math.max(0, ...iv)), stallsOver250ms: stalls, presentedSameRefresh: pres.length - inst.length,
           missedRefreshPct: round(100 * iv.reduce((n, x) => n + Math.max(0, Math.round(x / 16.667) - 1), 0) / (iv.reduce((n, x) => n + Math.max(1, Math.round(x / 16.667)), 0) || 1)),
-          vsync: { n: viv.length, meanMs: round(viv.reduce((a, b) => a + b, 0) / (viv.length || 1)), pctOver16_7: round(100 * viv.filter(x => x > 16.7).length / (viv.length || 1)) } },
+          vsync: { n: viv.length, invalidUnder2ms: vraw.length - viv.length, meanMs: round(viv.reduce((a, b) => a + b, 0) / (viv.length || 1)), pctOver16_7: round(100 * viv.filter(x => x > 16.7).length / (viv.length || 1)) } },
         rendering: { mainThreadMs: round(mainMs), msPerPresentedFrame: round(mainMs / (presented || 1)) } };
     };
     const play = await traced('play', async () => { await click('Play'); await sleep(5000); }); await click('Pause').catch(() => {}); await sleep(800);
@@ -100,18 +107,17 @@ async function run(port) {
     const pan = await traced('pan', async () => { for (let i = 0; i < 60; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wb.x, y: wb.y, deltaX: i % 2 ? 12 : -6, deltaY: 18 * (i < 30 ? 1 : -1) }); await sleep(16); } });
     await sleep(500);
     const zoom = await traced('zoom', async () => { for (let i = 0; i < 40; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wb.x, y: wb.y, deltaX: 0, deltaY: i < 20 ? -20 : 20, modifiers: 2 }); await sleep(16); } });
-    if (config === 'mobile4x') await send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await click('Preview'); await sleep(1000);
     // memory journeys (05 §2): ten AI Chat open/close cycles, ten board (Canvas view) open/close cycles
     await send('HeapProfiler.enable'); const heap = async () => { await send('HeapProfiler.collectGarbage'); await sleep(300); await send('HeapProfiler.collectGarbage');
-      const h = await send('Runtime.getHeapUsage'); const c = await send('Memory.getDOMCounters'); return { mb: round(h.usedSize / 1048576), nodes: c.nodes, listeners: c.jsEventListeners }; };
+      const h = await send('Runtime.getHeapUsage'); const c = await send('Memory.getDOMCounters'); return { bytes: h.usedSize, mb: round(h.usedSize / 1048576), nodes: c.nodes, listeners: c.jsEventListeners }; };
     const chatBtn = async () => { const p = await ev(`(() => { const r = document.querySelector('button.copilot-toggle')?.getBoundingClientRect(); return r && r.width ? {x:r.x+r.width/2,y:r.y+r.height/2} : null; })()`);
       if (!p) throw new Error('not found: AI Chat toggle'); for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 }); };
     const journey = async (open, close) => { const before = await heap(); for (let i = 0; i < 10; i++) { await open(); await sleep(900); await close(); await sleep(600); }
-      const after = await heap(); await sleep(5000); const settled = await heap(); return { before, after, settled, growthPct: round(100 * (settled.mb - before.mb) / before.mb) }; };
+      const after = await heap(); await sleep(5000); const settled = await heap(); return { before, after, settled, growthPct: Math.round(1000 * (settled.bytes - before.bytes) / before.bytes) / 10, afterPct: Math.round(1000 * (after.bytes - before.bytes) / before.bytes) / 10, cpuRate: config === 'mobile4x' ? 4 : 1 }; };
     const chat = await journey(chatBtn, chatBtn);
     const board = await journey(() => click('Canvas'), () => click('Preview'));
-    console.log(JSON.stringify({ build: label, config, load: (await import('node:os')).loadavg().map(round), play, pan, zoom, memory: { chat, board } }));
+    console.log(JSON.stringify({ build: label, config, load: load0, loadEnd: os.loadavg().map(round), play, pan, zoom, memory: { chat, board } }));
     ws.close();
   } finally { chrome.kill(); await sleep(500); rmSync(dir, { recursive: true, force: true }); }
 }

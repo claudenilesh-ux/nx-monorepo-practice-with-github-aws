@@ -348,7 +348,7 @@ Continued from `69ed7cc`. No product file changed; no database write, save, appl
 
 ### Slow-frame gate (05 §2: ≥ 58 fps median and ≤ 1 % of frames over 16.7 ms), web
 
-Method: `perf/perf-frames.mjs`, authenticated headless Chrome, production builds of `cab022d` (base) and the branch served on :3000 in turn, 3 interleaved pairs per configuration. Spec 05 reference configurations: desktop 1440×900, and 390×844 with 4× CPU throttle. Each phase is traced (`PipelineReporter` frame states from the compositor), so three things are reported separately: **rAF timer jitter** (share of `requestAnimationFrame` deltas over 16.7 ms), **presented frames over 16.7 ms** (interval between frames actually presented) and **dropped/missed refreshes** (`STATE_DROPPED` share). Raw: `perf/web-frames.result.txt`; summary: `perf/web-frames.summary.txt`.
+Method: `perf/perf-frames.mjs`, authenticated headed Chrome (a real window, no `--headless`; pass 4's `perf-auth.mjs` was headless), production builds of `cab022d` (base) and the branch served on :3000 in turn, 3 interleaved pairs per configuration. Spec 05 reference configurations: desktop 1440×900, and 390×844 with 4× CPU throttle. Each phase is traced (`PipelineReporter` frame states from the compositor), so three things are reported separately: **rAF timer jitter** (share of `requestAnimationFrame` deltas over 16.7 ms), **presented frames over 16.7 ms** (interval between frames actually presented) and **dropped/missed refreshes** (`STATE_DROPPED` share). Raw: `perf/web-frames.result.txt`; summary: `perf/web-frames.summary.txt`.
 
 | Config, phase | Base fps (median) | LI-1 fps (median) | rAF > 16.7 ms base / LI-1 | Presented > 16.7 ms base / LI-1 | Dropped % median base / LI-1 |
 |---|---|---|---|---|---|
@@ -367,14 +367,14 @@ Method: `perf/perf-frames.mjs`, authenticated headless Chrome, production builds
 
 ### Memory journeys (05 §2), web
 
-Ten AI Chat open/close cycles and ten board (Canvas view) open/close cycles per run, JS heap and DOM counters before, right after, and after a 5 s settle; 3 pairs per configuration (`perf/web-frames.summary.txt`).
+Measurement caveats found by the independent review: the 4× CPU throttle was reset before the memory journeys (so the "4× CPU" memory rows ran unthrottled), presentation intervals of 250 ms or longer were dropped from the frame table, and growth used rounded MB. Corrected in pass 6. Ten AI Chat open/close cycles and ten board (Canvas view) open/close cycles per run, JS heap and DOM counters before, right after, and after a 5 s settle; 3 pairs per configuration (`perf/web-frames.summary.txt`).
 
 | Journey | Base growth after settle | LI-1 growth after settle | Nodes / listeners | Result |
 |---|---|---|---|---|
-| Chat ×10, desktop | 2.4–4.8 % | 0.8–6.3 % (one run 13.4 MB vs 12.6) | +27 nodes in both (chat panel stays mounted), no growth across runs | PASS for no unbounded growth; one LI-1 run above 5 % at 0.8 MB absolute |
+| Chat ×10, desktop | 2.4–4.8 % | 0.8–6.3 % (one run 12.6 → 13.4 MB) | +27 nodes in both (chat panel stays mounted), no growth across runs | **NOT MET**: one LI-1 run exceeds the 5 % budget. Growth was computed from MB values rounded to 0.1, so every figure in this table is approximate; superseded by pass 6 (unrounded bytes) |
 | Board ×10, desktop | 0–4.6 % | 0–3.1 % | 0 change | PASS |
-| Chat ×10, 4× CPU | 2.4–4.0 % | 2.4–4.0 % | +27 / 0 in both | PASS |
-| Board ×10, 4× CPU | 0.8–5.4 % | 0.8 % | 0 change | PASS |
+| Chat ×10, "4× CPU" (actually unthrottled) | 2.4–4.0 % | 2.4–4.0 % | +27 / 0 in both | PASS |
+| Board ×10, "4× CPU" (actually unthrottled) | 0.8–5.4 % | 0.8 % | 0 change | PASS |
 
 The pass 3 iOS voice open/close memory (`perf/memory-ios-voice-cycles.result.txt`) stays as supplementary evidence.
 
@@ -404,7 +404,7 @@ The pass 3 iOS voice open/close memory (`perf/memory-ios-voice-cycles.result.txt
 |---|---|
 | Web slow-frame gate, original budget | NOT MET (both builds; method and load) |
 | Web slow-frame, regression vs base | Desktop no regression; 4× CPU INCONCLUSIVE |
-| Web memory, chat ×10 and board ×10 | PASS (no unbounded growth; one LI-1 chat run at 6.3 %) |
+| Web memory, chat ×10 and board ×10 | Board PASS; chat NOT MET (one LI-1 desktop run at 6.3 %, from rounded values; see pass 6) |
 | iOS frame rate, trace, recordings, memory journeys | BLOCKED (host contention, input delivery) |
 | iOS startup to first interactive screen | PASS (pass 3, within 5 %) |
 | Classic Inspector, Applied/saved | NOT RUN (no write made) |
