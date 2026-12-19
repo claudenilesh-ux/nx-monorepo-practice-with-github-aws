@@ -13,8 +13,9 @@ Status 2026-12-19: **preparation only.** Nothing here is authorized to run. No c
 | Codex rounds on `d957b2b`, `b49d0d5` | `b49d0d5`, `fb29659` | fixed; later native review quota-blocked (not counted) |
 | S4 acceptance pass 1 | `8dc8fa7`, `09f6ac6`, `3794fc3` | web 4 roles, iOS Owner, zero writes, rollback rehearsal |
 | S4 acceptance pass 2 | `9dd24ee`, `aa397ff`, `8ba88c2` | §5.1 chat order, empty History, phone-web return fixed; iOS Editor, E2b, E2c, faults, revocation PASS |
+| S4 acceptance pass 3 | tests + evidence only | iOS Viewer and Outsider first login PASS; web sign-out, Outsider direct link, EP-3 C2a/C2b, Diagram Service stop/restart, save/version/switch rechecks PASS; 4 legacy E9 unit tests; RK3 per-phase breakdown |
 
-Open before acceptance: iOS Viewer and Outsider (BLOCKED, simulator input), RK3 open-time decision (0.75–4.8 s on a dev build), runtime overlap/project-switch/save rechecks (unit only), web sign-out regression, E5 C2a/C2b runtime, Visual DoD sign-off. Evidence: `s4/README.md`.
+Open before acceptance: **RK3 open-time decision** (content cases 1.3–6.3 s on dev and production-mode JS in the simulator, conversion the largest phase, native Release on a device not measured), Visual DoD sign-off, developer acceptance. Codex review on the final head pending (quota). Evidence: `s4/README.md`.
 
 ## Before R3.8 activation (all required)
 
@@ -30,5 +31,5 @@ Open before acceptance: iOS Viewer and Outsider (BLOCKED, simulator input), RK3 
 1. R3.8 active and observed in every environment users reach; no open read-only legacy defect.
 2. User-serving UNKNOWN environments (E4–E8, E12) resolved, as the parent spec requires.
 3. Legacy readers kept: format-1 readers, `GET /diagram`, `/diagram/versions`, `/board`, `migrateProject`, the migration CLI and mobile imports are used by the R3.11 view and must not be removed by R4.
-4. LI-1 (PR #78) and R3.11 integration order recorded (spec §7.1): LI-1 first once cleared; dry run against `69ed7cc` conflicts in `apps/mobile/src/history.tsx` (keep LI-1 colour tokens and R3.11 structure) and `progress-tracker.md`. At integration check `legacy.tsx` Retry and Back to current (white on `C.accent`, lime under Clear Glass).
+4. LI-1 (PR #78) and R3.11 integration order recorded (spec §7.1): LI-1 first once cleared; dry run against `36328be` (LI-1 head, pass 3) conflicts in `apps/mobile/src/history.tsx` (keep LI-1 colour tokens and R3.11 structure) and `progress-tracker.md`. At integration check `legacy.tsx` Retry and Back to current (white on `C.accent`, lime under Clear Glass).
 5. Launcher verification (D4) done or explicitly waived.
