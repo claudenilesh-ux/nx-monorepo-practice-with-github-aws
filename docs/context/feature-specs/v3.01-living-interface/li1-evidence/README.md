@@ -190,7 +190,7 @@ Simulator `iPhone 17 Pro` (`D2B8D22A…`, iOS 26.5, Expo Go) used by this pass o
 | R1 | Environment: exclusive simulator, build identity per Metro port, isolation from other sessions' processes | this section; other sessions' Metro, simulator and local stack left running | DONE |
 | R2 | Rerun of the five suites that failed under load, branch vs `dev`, CI flags, `--no-cache` | `regression/rerun-suites.result.txt` | PASS at low load (see R2 note) |
 | R3 | UI-21 V01/V02 controlled captures | `ios/controlled/` (index below) | Clear Glass: PASS (complete light and dark set for the states listed). Classic pairs: PARTIAL. Sign-in and Intro: NOT RUN |
-| R3a | Lesson voice overlay readability | `ios/controlled/*lesson-voice-overlay*` | Dimmed lesson text: pre-existing and the same in both looks (expected). **Close button in Clear Glass dark: LI-1 regression, FAIL** (R3a note). Superseded by pass 2: fix applied, see P1 |
+| R3a | Lesson voice overlay readability | `ios/controlled/*lesson-voice-overlay*` | Dimmed lesson text: pre-existing and the same in both looks (expected). **Close button in Clear Glass dark: LI-1 regression, FAIL** (R3a note). Superseded: fixed in pass 2 (P1), rendered and tap-to-close PASS in pass 3 (Q2) |
 | R4 | Live Reduce Motion OFF→ON→OFF and Reduce Transparency ON→OFF with the app open, no restart | Metro log of the temporary probe (`regression/ios-motion-probe.patch`, applied locally and reverted, not committed); `ios/controlled/probe-a11y-*.png` (debug line visible: accessibility evidence only, not visual evidence) | PASS |
 | R5 | Dynamic Type at the largest AX size | `ios/controlled/clear-glass-a11y-ax5-projects-dark.png`, `classic-a11y-ax5-projects-dark.png` | Clear Glass equals classic: PASS for LI-1 (no regression). Pre-existing clipping recorded |
 | R6 | Reduce Transparency solid fallback | probe: `reduceTransparency` true then false live; glass on the dark board measured `#1c1c20` (the `glass.solid` token) with it on | PARTIAL: state and solid value verified; on the dark board the small-control fill (82 % of `#1e1e22`) is visually the same colour, so a visible before/after needs a large glass panel in light, not captured |
@@ -278,6 +278,38 @@ Scope: the one voice close-icon correction, the remaining visual and accessibili
 Files: `perf/web-signin.result.txt`, `perf/coldstart-ios.result.txt`, `perf/web-signin-base-1.json.gz` (Chrome trace, baseline `/sign-in`). Generated native projects and build output were not committed. Flow/LI-2 metrics are future-unit items.
 
 **Session clean-up.** This pass's Next servers (3100, 3200), Metro servers (8082–8085) and scratch worktrees were stopped and removed; the simulator's Reduce Transparency is off and its paused daemon resumed. Other sessions' processes were not touched.
+
+## Acceptance pass 3 (19 Dec 2026, developer instruction 05:09Z "Merge dev — approved"; correction loop stays at 3/3, no product change)
+
+Scope: merge `dev` `cab022d` (V2.03D R3, PR #81) into the branch, then the verification that pass 2 left BLOCKED, with the local backend started by this session (`tools/dev-archloom.cjs --local --diagram-persistence --tutor`, shared `nx-learning` containers, `ARCHLOOM_UI_V2_PREVIEW=enabled ARCHLOOM_CANVAS_DOCUMENT=1 DIAGRAM_CANVAS_WRITE_FORMAT=2`, no live email). Owner development test account only. No database write, migration, save, permission change or paid provider call. Read-only check after the pass: `LI-1 synthetic 51wo4d` still revision 35, "History tes" still revision 17.
+
+| Item | Action | Evidence | Status |
+|---|---|---|---|
+| Q1 | Merge `dev` `cab022d`; the only conflict was the tracker (V2.03D row from `dev`, V3.01 row from the branch, both kept) | merge commit; product diff against `dev` is `apps/mobile/src/voice.tsx` (1 line) plus the earlier LI-1 diff; `ARCHLOOM_CANVAS_V2_ROLLOUT` and its gate untouched | PASS |
+| Q2 | Voice close button rendered in the four combinations, actual tap closes voice mode | `ios/controlled/{clear-glass,classic}-p1-voice-close-{light,dark}.png`; button and icon pixels sampled to the P1a token values (Clear Glass dark icon `#0c0c0e` on `#f5f5f6`, 17.94:1); each tap returned to the lesson (accessibility tree without "Close voice mode") | PASS (replaces P1b BLOCKED) |
+| Q3 | Classic comparisons needing the backend | `ios/controlled/classic-v01-04-board-light`, `-v01-05-chat-light`, `-v01-06-sidebar-light`, `-v02-01-storyboard-light`, `-v02-02-playing-light`, `-v02-04-scene-menu-light` (the dark set was in R3) | PASS for these states. Edit with AI, inspector, preview and loss states in Classic: NOT RUN (plan states, Clear Glass set complete) |
+| Q4 | Applied/saved states | need a save | PENDING (not authorised) |
+
+**Spec 05 performance (Q5).** Baseline: detached worktree of `dev` `cab022d`; candidate: this branch at the merge. Both built the same way on the same host (`next build` production served on :3000 in turn, because Clerk pins sessions to that origin; Expo Go production-mode minified bundles `--no-dev --minify`). Host load is recorded per run: other sessions kept it between 10 and 350, so web interaction numbers are noisy.
+
+| Budget (05 §2) | Baseline `cab022d` | LI-1 | Result |
+|---|---|---|---|
+| iOS cold start to first interactive screen ≤ baseline + 5 % (terminate Expo Go → project list loaded from the API and tappable; 5 interleaved runs each, load 10–16) | median 18322 ms (18322, 18200, 15364, 21770, 19453) | median 18007 ms (17823, 18007, 20076, 23240, 17855) | PASS (−1.7 %; spread ±20 %, Expo Go, not a native release build) |
+| iOS memory over ten voice open/close cycles (Expo Go process footprint) | 344 → 345 → 344 MB (cycles 0, 1, 5); cycle-10 sample excluded (see file) | 346 → 346 → 350 → 349 MB (cycles 0, 1, 5, 10) | PASS (no growth trend; +3 MB within sampling noise) |
+| Web authenticated workspace, real CDP input (sign-in by email code, open the fixture, play the story, switch to canvas, pan, zoom, 15 clicks and keys, ten panel open/close cycles) | n=3, load 29–63 | n=6, load 22–125 | see rows below |
+| — LCP / ready | median 3272 / 3305 ms | median 3494 / 3536 ms (one 10764 ms outlier at load spike) | INCONCLUSIVE (load not matched; lowest LI-1 run 2448 ms) |
+| — Requests during load | median 56 | median 58 (55–63; the same endpoints, more polling under load) | PASS (no new endpoint) |
+| — Story preview frame rate | 60 fps, 0 frames over 25 ms | 59.7 fps median, 1–4 frames over 25 ms | PASS |
+| — Canvas pan / zoom frame rate | 55.7 / 51.1 fps | 53.2 / 45.6 fps; at matched load (LI-1 runs 1–2 at 22–25 vs base run 3 at 29): pan 49.4, 56.7 vs 57.0; zoom 51.6, 58.6 vs 53.5 | INCONCLUSIVE (within run-to-run spread; no consistent regression) |
+| — INP / interaction p75 | 184 / 48 ms | 184 / 84 ms (one 496 ms INP at load 120) | INCONCLUSIVE (median INP equal; p75 tracks host load) |
+| — JS heap, DOM nodes, listeners over ten cycles | 12.9 MB after, +0 nodes, +0 listeners | 12.9 MB after, +0 nodes, +0 listeners | PASS (no leak) |
+| iOS Time Profiler trace | — | `xctrace` attached to Expo Go hung without samples (52 KB, killed) | BLOCKED (tooling under host load; not retried) |
+| Matched iOS recordings | recorded (47 MB) | recorded (46 MB) | DONE, kept outside the repository (size); not committed |
+| Lighthouse | — | — | NOT RUN (covered by the scripted LCP runs) |
+
+Files: `perf/coldstart-ios-interactive.result.txt`, `perf/coldstart-ios.py`, `perf/memory-ios-voice-cycles.result.txt`, `perf/web-workspace-auth.result.txt` and `.summary.txt`, `perf/web-workspace-auth-li1-highload-excluded.result.txt` (three LI-1 runs at load 190–350, excluded), `perf/perf-auth.mjs`, `perf/web-workspace-li1-playback-canvas.json.gz` (one Chrome trace of the LI-1 workspace at high load; its single INP sample, 1303 ms, is not budget evidence). The pass 2 cold start (to the first drawn heading) is superseded by Q5.
+
+**Session clean-up.** This pass's backend, Next servers, Metro servers (8084, 8085), recordings and scratch worktrees (`cab022d` baseline, Classic) were stopped and removed; the paused simulator daemon was resumed. Other sessions' processes and the shared containers were not touched beyond use.
 
 ## Not in LI-1
 
