@@ -2,7 +2,8 @@
 
 ## Specification metadata
 
-- Feature ID / units: V2.03D R0–R6 **(rev 5, proposed: and R3.11, between R3 and R4)**
+- Feature ID / units: V2.03D R0–R6
+- **(rev 5, proposed)** Units: R0–R6 and **R3.11** (between R3 and R4)
 - Directory: `docs/context/feature-specs/v2.03d-legacy-canvas-retirement/`
 - Base: `dev` `d02cabd` (re-audited; first draft at `e1cfa92`); inventory and environments in `01-dependency-audit.md`
 - Branches (on approval): one per unit, `feature/v2.03d-r1-shared-moves`, `…-r2-consumers`, `…-r3-redirect`, `…-r4-react-flow-removal`, `…-r5-legacy-client` ; PRs to `dev`
@@ -75,7 +76,8 @@ R0 starts only on the developer's approval of R0; copying a volume or restoring 
 | API routes (Diagram Service) | `GET/PUT …/canvas`, canvas versions and restore, `GET/PUT …/board/chat`, project-scope `GET …/board` (and `PUT`, which already answers `409 LEGACY_READ_ONLY` for CANVAS projects), `/diagram`, `/diagram/versions`, `…/versions/:id`, `…/restore` |
 | API routes (Project Service) | All project, member and share-grant routes (unchanged) |
 | Client compatibility | `BoardApi` (`'board'`, `'chat'`), `route()` incl. `legacy`, `DRAFT_PREFIX`, `DRAFT_PREFIX_V3`, `dropLegacy`, `DeviceCache`, `DocumentSync`, `CanvasStore`, `CanvasSession`/`Session` |
-| Mobile | `apps/mobile` unchanged; every `canvas-*` export it imports (audit §0) keeps its signature. **(rev 5, proposed)** Except R3.11, which edits `apps/mobile` as stated under Dependencies |
+| Mobile | `apps/mobile` unchanged; every `canvas-*` export it imports (audit §0) keeps its signature |
+| Mobile — rev 5, proposed | Except R3.11, which edits `apps/mobile` as stated under Dependencies |
 
 ## Dependencies
 
@@ -133,10 +135,13 @@ Building R3 (code merged with the switch OFF) is part of this unit's approval. *
 | R3.3 | Flag off restores V1 with no data change (R18). Verified by HTTP status and browser for both flag states. |
 | R3.4 | `/editor` with no project ID lands on a valid project list / empty state (R17) in both states. |
 | R3.5 | Outsider following an old `/editor/<id>` link gets the existing access-denied screen (UI-09), never another project. |
-| R3.6 | Verified in the local (`--local --diagram-persistence`) and cloud (`--cloud`, E8) launcher profiles; in a profile without the Diagram Service, Canvas V2 shows its existing unavailable/empty state and never falls back to React Flow. **(rev 5, proposed)** The local launcher run is DEFERRED to the agreed maintenance window (decision D4, 2026-12-19); it is not PASS and not waived, and this requirement stays open until that run. |
-| R3.8 | **Activation gate (per target environment):** before setting the switch ON, verify in that environment, with the switch still OFF and then ON on a single instance: every project class R0 found (CANVAS, NEW, and any LEGACY/FROZEN/MAINTENANCE or restored-legacy fixture) opens for its Owner and a Viewer test identity, on web and iOS, with the expected view (Canvas V2, or the read-only legacy view/notice). Any project that cannot be opened blocks activation there. **(rev 5, proposed)** Expected views per the R3.11 class table: Canvas V2 for NEW/CANVAS; the read-only converted content with N1 for genuine legacy (diagram-only, board-only, combined); N2 for empty LEGACY pins; N3/N4 for FROZEN/MAINTENANCE. **Activation requires R3.11 implemented, accepted and independently verified.** |
+| R3.6 | Verified in the local (`--local --diagram-persistence`) and cloud (`--cloud`, E8) launcher profiles; in a profile without the Diagram Service, Canvas V2 shows its existing unavailable/empty state and never falls back to React Flow. |
+| R3.6 — rev 5, proposed | The local launcher run is DEFERRED to the agreed maintenance window (decision D4, 2026-12-19); it is not PASS and not waived, and this requirement stays open until that run. |
+| R3.8 | **Activation gate (per target environment):** before setting the switch ON, verify in that environment, with the switch still OFF and then ON on a single instance: every project class R0 found (CANVAS, NEW, and any LEGACY/FROZEN/MAINTENANCE or restored-legacy fixture) opens for its Owner and a Viewer test identity, on web and iOS, with the expected view (Canvas V2, or the read-only legacy view/notice). Any project that cannot be opened blocks activation there. |
+| R3.8 — rev 5, proposed | Expected views per the R3.11 class table: Canvas V2 for NEW/CANVAS; the read-only converted content with N1 for genuine legacy (diagram-only, board-only, combined); N2 for empty LEGACY pins; N3/N4 for FROZEN/MAINTENANCE. **Activation requires R3.11 implemented, accepted and independently verified.** |
 | R3.10 | **Isolated enabled-switch test (before user traffic):** in each target environment, first run a separate isolated instance (own port, test identities only, not linked from anywhere users go) with the switch ON against the environment's services or a disposable copy of its data; run R3.8, R3.9, the truth-table rows (A14) and the role checks (A9) there. Only after that passes may the switch be turned ON for normal user traffic. |
-| R3.9 | Drafts survive the switch: the R0.8 synthetic drafts are offered (or upgraded v2→v3) after the switch ON exactly as before, on web and iOS; no draft key is deleted except by the user's own Discard/Save (hash comparison). **(rev 5, proposed)** Opening a legacy project creates, modifies and deletes no local key of any account (R3.11 E3b). |
+| R3.9 | Drafts survive the switch: the R0.8 synthetic drafts are offered (or upgraded v2→v3) after the switch ON exactly as before, on web and iOS; no draft key is deleted except by the user's own Discard/Save (hash comparison). |
+| R3.9 — rev 5, proposed | Opening a legacy project creates, modifies and deletes no local key of any account (R3.11 E3b). |
 | R3.7 | "Sole supported canvas" check: with the flag on, no navigation path in the web app (project list, share link, invitation email link, sign-in redirect, bookmark) renders React Flow (DOM assertion: no `.react-flow` element). |
 
 #### R3 flag-state truth table
@@ -157,7 +162,9 @@ Rollback from rollout: set `R` OFF and restart; state returns to the matching OF
 
 ### R4 — Remove React Flow (deletion; **separate explicit approval**)
 
-Gate: R3 accepted in the browser and active (R3.8) in every reachable environment; R0.5 shows no UNKNOWN or BLOCKED environment; G-EXT recorded; R0.7 restore test PASS; the developer approves R4 by name. Removes client code only; no database object or row is deleted. Approval of this spec does **not** approve R4. **(rev 5, proposed)** Also R3.11 accepted.
+Gate: R3 accepted in the browser and active (R3.8) in every reachable environment; R0.5 shows no UNKNOWN or BLOCKED environment; G-EXT recorded; R0.7 restore test PASS; the developer approves R4 by name. Removes client code only; no database object or row is deleted. Approval of this spec does **not** approve R4.
+
+**(rev 5, proposed)** Also R3.11 accepted.
 
 | ID | Requirement |
 |---|---|
@@ -170,14 +177,17 @@ Gate: R3 accepted in the browser and active (R3.8) in every reachable environmen
 
 ### R5 — Legacy client views (conditional; **separate explicit approval**)
 
-Status: **DEFERRED** (developer, 2026-12-17). Gate to leave DEFERRED: as R4, plus (a) the mobile legacy message (M-1) resolved by a separately approved change, (b) actual user-facing access to **restored** legacy projects verified on web and iOS (R0.7 step 3 repeated after R4), and (c) R5.1. Approval of this spec or of R4 does **not** approve R5. No database deletion. **(rev 5, proposed)** The M-1 change in (a) is R3.11, when accepted.
+Status: **DEFERRED** (developer, 2026-12-17). Gate to leave DEFERRED: as R4, plus (a) the mobile legacy message (M-1) resolved by a separately approved change, (b) actual user-facing access to **restored** legacy projects verified on web and iOS (R0.7 step 3 repeated after R4), and (c) R5.1. Approval of this spec or of R4 does **not** approve R5. No database deletion.
+
+**(rev 5, proposed)** The M-1 change in (a) is R3.11, when accepted.
 
 | ID | Requirement |
 |---|---|
 | R5.1 | Allowed only if R0 shows zero LEGACY/FROZEN/MAINTENANCE projects and zero unconverted legacy projects in **every** environment (no UNKNOWN left), and the developer approves. Otherwise status **DEFERRED** with the blocking counts. |
 | R5.2 | Scope (web only): `TutorWorkspace` legacy board view and `SessionStore`. `ARCHLOOM_CANVAS_DOCUMENT` removed in **both** apps together, or kept. The `'board'` kind of `BoardApi` and `route()`'s `legacy` result stay (mobile imports them). |
 | R5.3 | Never removed here: everything in §"Retained for the life of this feature". |
-| R5.3a | M-1: the mobile legacy copy ("Open it on the web to move it to the canvas") must stay true. Either R5 waits until no LEGACY project can exist (incl. after an E9 restore), or a separately approved mobile change rewords it to the operator migration path; this feature does not edit `apps/mobile`. **(rev 5, proposed)** Resolved by R3.11 when accepted (M-1 replaced by N1/N2). |
+| R5.3a | M-1: the mobile legacy copy ("Open it on the web to move it to the canvas") must stay true. Either R5 waits until no LEGACY project can exist (incl. after an E9 restore), or a separately approved mobile change rewords it to the operator migration path; this feature does not edit `apps/mobile`. |
+| R5.3a — rev 5, proposed | Resolved by R3.11 when accepted (M-1 replaced by N1/N2). |
 | R5.4 | A LEGACY project appearing after R5 still opens read-only via the server's legacy GET and the format-1 reader (regression test with a seeded LEGACY fixture on the disposable DB). |
 
 ### R6 — Final acceptance
@@ -261,5 +271,6 @@ Dropping or altering tables; schema migrations; server legacy routes; `Session`/
 | D-A5 | Keep the V2 gallery (`/ui-v2/gallery`) as the visual reference | **APPROVED** 2026-12-17: keep the V2 gallery as the visual reference |
 | D-A6 | R5 in this feature, or defer until every environment is CANVAS | **DEFERRED** (developer 2026-12-17): R5 waits for M-1 and verified access to restored legacy projects |
 | D-A7 | E4–E7 stopped local Docker stacks: inventory each (start read-only) or record them disposable | **APPROVED (final)** 2026-12-17: inspect only through isolated copies; PostgreSQL never started on an original volume (R0.1c, F-1); DISPOSABLE only with explicit developer confirmation |
-| D-A8 | M-1 mobile legacy copy | Open: resolved by a separately approved mobile change; R5 stays deferred until then. **(rev 5, proposed)** The change is R3.11 (N1/N2, decision D3 2026-12-19) |
+| D-A8 | M-1 mobile legacy copy | Open: resolved by a separately approved mobile change; R5 stays deferred until then |
+| D-A8 — rev 5, proposed | The M-1 change is R3.11 (N1/N2, decision D3 2026-12-19) | Proposed |
 | D1–D6, OD-1–OD-5 (R3.11) | Classification, converter, copy, launcher window, UI-24, empty pins; EP-3, local keys, History copy, UI-24 corrections, synthetic fixtures | **Decided** by the developer 2026-12-19 for R3.11 (spec `03-r3-11-legacy-read-only.spec.md` §10); part of rev 5, proposed |
