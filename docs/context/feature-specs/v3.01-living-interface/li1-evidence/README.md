@@ -54,7 +54,7 @@
 | F8 | Viewer and Outsider unchanged | B5 | `permissions.result.txt` | PASS |
 | F9 | Angular and classic hosts of `shared-ui` unchanged | C | `regression/angular-shared-ui.result.txt` | PASS |
 | F10 | Zero paid AI calls | stacks run with `TUTOR_PROVIDER_CALLS=off`, `AI_PROVIDER_CALL_LIMIT=0`; no chat or story sent | — | PASS |
-| F11 | Isolated test data | Rounds 1–3: Owner, Viewer and Outsider Clerk development test accounts; fixture `LI-1 synthetic 51wo4d` (created for LI-1); one VIEWER grant, revoked after the check; mock email (PASS for those rounds). Coordinated pass of 18 Dec 2026: writes were meant for the fixture only, but 5 saves reached another Owner project, "History tes" (incident C7). Fixture residuals: two `edited: ["stroke"]` markers and 22 history saves (revisions 14–35) | `permissions.result.txt`, `fixture-writes.result.txt` | **FAIL** (coordinated pass: isolation breached; History tes not restored, pending the developer) |
+| F11 | Isolated test data | Rounds 1–3: Owner, Viewer and Outsider Clerk development test accounts; fixture `LI-1 synthetic 51wo4d` (created for LI-1); one VIEWER grant, revoked after the check; mock email (PASS for those rounds). Coordinated pass of 18 Dec 2026: writes were meant for the fixture only, but 5 saves reached another Owner project, "History tes" (incident C7). Fixture residuals: two `edited: ["stroke"]` markers and 22 history saves (revisions 14–35) | `permissions.result.txt`, `fixture-writes.result.txt` | **FAIL** (coordinated pass: isolation breached. History tes was restored to revision 11 content at revision 17 on 18 Dec; the FAIL stands for the breach) |
 
 ## Visual and accessibility DoD
 
@@ -93,7 +93,7 @@ Choreography under Reduce Motion is LI-2 (no animation is migrated in LI-1).
 | C4 | Stale + Revalidate, `VALUES_CHANGED`, MAINTENANCE, `OUT_OF_SCOPE` copy | reasons in `state-matrix.md` | BLOCKED: no normal app path; not faked |
 | C5 | Fixture restored after each scenario with the editor's own Undo and inspector | final revision 35: content equal to revision 13 apart from two `edited: ["stroke"]` markers on "page" and "Name, connect,"; 22 saves (revisions 14–35) stay in the history | DONE with residual history |
 | C6 | Viewer grant removed (Share › Remove › Confirm) | Viewer canvas GET 404, page "You don't have access to this workspace." | DONE |
-| C7 | **Incident: writes outside the fixture (F11 FAIL).** During the conflict test, "Load latest" moved the tab to another Owner project, "History tes" (`21b7815b…`). One selection click and an attempted undo there made 5 saves (revisions 12–16, 13:44:23–13:45:35Z) that changed one element, "Client" (font, x, width, height). Writes stopped at once; no later write reached that project (max revision still 16). Reported to the developer; restoration on hold. Read-only assessment: revision 11 is not stored, and version restore can reach only v1, so exact recovery is not possible through a supported mechanism. Source trace: "Load latest" reloads the same project and cannot navigate. The likely cause is a test-driver click on the "History tes" row in the projects list, so the earlier product-bug suspicion is withdrawn (details in `fixture-writes.result.txt`) | `fixture-writes.result.txt` | OPEN (developer decision) |
+| C7 | **Incident: writes outside the fixture (F11 FAIL).** During the conflict test, "Load latest" moved the tab to another Owner project, "History tes" (`21b7815b…`). One selection click and an attempted undo there made 5 saves (revisions 12–16, 13:44:23–13:45:35Z) that changed one element, "Client" (font, x, width, height). Writes stopped at once; no later write reached that project (max revision still 16). Reported to the developer; restoration was put on hold at the time and later COMPLETED (18 Dec, revision 17 equal to revision 11 content, F1 below); F11 stays FAIL. Read-only assessment: revision 11 is not stored, and version restore can reach only v1, so exact recovery is not possible through a supported mechanism. Source trace: "Load latest" reloads the same project and cannot navigate. The likely cause is a test-driver click on the "History tes" row in the projects list, so the earlier product-bug suspicion is withdrawn (details in `fixture-writes.result.txt`) | `fixture-writes.result.txt` | Restoration COMPLETED (revision 17); incident recorded, F11 FAIL stands |
 | C8 | UI-21, live Reduce Motion, Dynamic Type AX, iOS Projects error contrast, spec 05 measurements | host load average 10–30 throughout (another session's VM and Chrome), never quiet | BLOCKED (environment) |
 
 ## UI-19, UI-20, UI-21 and legacy mapping (02 §8.4)
@@ -341,6 +341,74 @@ Scope: answer the STRICT Codex P1 on `7ddf05d` (evidence gap, not a product defe
 The pass 3 INCONCLUSIVE rows (LCP, pan/zoom fps, INP at load 22–125) are superseded by this table. Loom draw cost, ambient frame rate and CPU idle have no LI-1 subject (no Loom/Flow backdrop in LI-1, LI-2 onwards). Battery and thermal is a developer-run physical-device check.
 
 **Clean-up.** The host restart stopped this pass's backend, Metro servers and simulator; the scratch worktrees went with the cleared scratch folder and their stale entries were pruned (`git worktree prune`; one stale entry belonged to an earlier session's already-deleted `devbase` folder). Another session took over the iPhone 17 Pro simulator during this pass; before noticing, this session paused that simulator's media daemon for about a minute and terminated Expo Go once. Both were undone and reported to the developer; no data was involved.
+
+## Acceptance pass 5, final targeted closure (19 Dec 2026, developer instruction 09:18Z; correction loop stays at 3/3, no product change)
+
+Continued from `69ed7cc`. No product file changed; no database write, save, apply, permission change, SQL or paid provider call in this pass. Host load stayed at 100–500 for the whole pass (other sessions' simulators and builds), so every timing below carries that caveat. Results are split into measured PASS, partial coverage, method limits and pre-existing defects.
+
+### Slow-frame gate (05 §2: ≥ 58 fps median and ≤ 1 % of frames over 16.7 ms), web
+
+Method: `perf/perf-frames.mjs`, authenticated headless Chrome, production builds of `cab022d` (base) and the branch served on :3000 in turn, 3 interleaved pairs per configuration. Spec 05 reference configurations: desktop 1440×900, and 390×844 with 4× CPU throttle. Each phase is traced (`PipelineReporter` frame states from the compositor), so three things are reported separately: **rAF timer jitter** (share of `requestAnimationFrame` deltas over 16.7 ms), **presented frames over 16.7 ms** (interval between frames actually presented) and **dropped/missed refreshes** (`STATE_DROPPED` share). Raw: `perf/web-frames.result.txt`; summary: `perf/web-frames.summary.txt`.
+
+| Config, phase | Base fps (median) | LI-1 fps (median) | rAF > 16.7 ms base / LI-1 | Presented > 16.7 ms base / LI-1 | Dropped % median base / LI-1 |
+|---|---|---|---|---|---|
+| Desktop, story playback | 56.2 | 59.4 | 44–49 % / 46–49 % | 8–11 % / 4–17 % | 6.1 / 1.7 |
+| Desktop, pan | 47.4 | 52.8 | 50–58 % / 52–66 % | 25–53 % / 23–54 % | 27.1 / 15.9 |
+| Desktop, zoom | 42.1 | 52.9 | 47–64 % / 47–49 % | 18–21 % / 5–14 % | 30.5 / 11.7 |
+| 390×844 4× CPU, playback | 22.1 | 15.6 | 73–86 % / 82–87 % | 48–76 % / 61–82 % | 64.5 / 73.4 |
+| 390×844 4× CPU, pan | 34.2 | 37.5 | 58–88 % / 61–71 % | 29–81 % / 33–57 % | 45.2 / 40.3 |
+| 390×844 4× CPU, zoom | 18.6 | 27.7 | 74–76 % / 68–88 % | 51–59 % / 36–76 % | 64.3 / 53.6 |
+
+- **Compliance with the original budget: NOT MET by either build** in any configuration measured here. The threshold was not waived or redefined.
+- **Timer jitter:** about half of all rAF deltas exceed 16.7 ms in both builds even when no frame is dropped, because 16.7 ms is exactly one 60 Hz refresh and deltas land at 16.7–16.8 ms. This part is a method artefact, not rendering cost.
+- **Rendering and missed refreshes:** on desktop LI-1 is equal or better than base in every phase (lower dropped share in playback, pan and zoom). At 4× CPU the spread between runs is larger than the difference between builds; LI-1 playback is lower in 2 of 3 pairs (15.6 vs 22.1 fps median), pan and zoom are higher. With host load 100–360 during those runs this is **inconclusive**, not a measured regression and not a PASS.
+- **Regression against baseline:** no LI-1 regression shown on desktop; mobile-throttled playback needs a quiet-host re-run before it can be called either way.
+- **Proposed spec amendment (developer decision, not applied):** keep ≥ 58 fps median, and replace "≤ 1 % of frames over 16.7 ms" with "≤ 1 % of refreshes missed (presented-frame interval > 1.5 refresh intervals, i.e. > 25 ms at 60 Hz) on the reference device, measured from a compositor or Instruments trace on a quiet host". Evidence: rAF jitter alone puts 44–66 % of frames over 16.7 ms in both builds while the presented-dropped share is 0.3–6 % on desktop.
+
+### Memory journeys (05 §2), web
+
+Ten AI Chat open/close cycles and ten board (Canvas view) open/close cycles per run, JS heap and DOM counters before, right after, and after a 5 s settle; 3 pairs per configuration (`perf/web-frames.summary.txt`).
+
+| Journey | Base growth after settle | LI-1 growth after settle | Nodes / listeners | Result |
+|---|---|---|---|---|
+| Chat ×10, desktop | 2.4–4.8 % | 0.8–6.3 % (one run 13.4 MB vs 12.6) | +27 nodes in both (chat panel stays mounted), no growth across runs | PASS for no unbounded growth; one LI-1 run above 5 % at 0.8 MB absolute |
+| Board ×10, desktop | 0–4.6 % | 0–3.1 % | 0 change | PASS |
+| Chat ×10, 4× CPU | 2.4–4.0 % | 2.4–4.0 % | +27 / 0 in both | PASS |
+| Board ×10, 4× CPU | 0.8–5.4 % | 0.8 % | 0 change | PASS |
+
+The pass 3 iOS voice open/close memory (`perf/memory-ios-voice-cycles.result.txt`) stays as supplementary evidence.
+
+### iOS performance
+
+- Exclusive simulator created for this pass: "LI-1 iPhone 17 Pro (exclusive)" `3707EEDE-ED8E-4CDB-9790-48C5A2409247`, iOS 26.5. No other simulator was touched (the only other booted one, `904F9C00…` "R311", belongs to another session).
+- Production Metro bundles for base (:8084) and LI-1 (:8085). The first LI-1 bundle took 98 s under load and Expo Go timed out; the second launch loaded. RN Perf Monitor works: `ios/perf/li1-rn-perf-monitor-signin-idle.png` (LI-1 sign-in screen, idle: UI 60 fps, JS 60 fps, RAM 274 MB). This is a readiness check, not a journey measurement.
+- A fresh Expo Go install needs the test account signed in again. Text input to the simulator timed out twice (the input helper could not deliver keystrokes within 4 s at load 150–340), so the board, story preview, chat and board memory journeys, matched before/after recordings and Animation Hitches could not be reached.
+- **Status: BLOCKED (host contention).** Time Profiler stays BLOCKED from passes 3–4 (no samples). Earlier recordings (`rec-li1.mp4`, `rec-base.mp4`) were in the scratch folder lost in the host restart and are not available.
+- Startup: the cold start to first interactive screen from pass 3 stands (`perf/coldstart-ios-interactive.result.txt`, base 18322 ms vs LI-1 18007 ms median, readiness = the project list rows rendered from the API and tappable, compared to a loaded reference frame; not persistent state).
+
+### Visual completion
+
+- Classic Inspector: **NOT RUN** (needs the signed-in iOS session; blocked as above).
+- Applied/saved: **NOT RUN.** The one authorised save on the synthetic fixture was not made, because the iOS session could not be signed in. No write was attempted; `LI-1 synthetic 51wo4d` (`54e4af60-52bb-4c5e-8d50-640dbaa0accd`) stays at revision 35 and History tes at revision 17 per the last read-only check. The authorisation is unused.
+- Remaining Classic comparison limits: the pass 4 Classic set is on iPhone 17 (not 17 Pro), and Expo Go's developer button overlays the "Saved" badge in those captures (dev overlay; production bundle captures would remove it).
+
+### Incidents and ownership (recorded)
+
+- Pass 3 simulator interference: another session took over iPhone 17 Pro `D2B8D22A…`; this session paused its `mediaanalysisd` for about a minute and terminated Expo Go once before noticing. Both undone and reported. From pass 5 this session uses only its own exclusive simulator and never pauses daemons, terminates apps or stops services of another session.
+- Pass 4 `git worktree prune` removed stale entries after the host restart, including one from an earlier session's deleted `devbase` folder. Not repeated; no unrelated worktree entries are pruned from now on.
+- History tes: restoration COMPLETED on 18 Dec (revision 17 = revision 11 content). F11 stays FAIL for the isolation breach.
+
+### Pass 5 summary
+
+| Area | Status |
+|---|---|
+| Web slow-frame gate, original budget | NOT MET (both builds; method and load) |
+| Web slow-frame, regression vs base | Desktop no regression; 4× CPU INCONCLUSIVE |
+| Web memory, chat ×10 and board ×10 | PASS (no unbounded growth; one LI-1 chat run at 6.3 %) |
+| iOS frame rate, trace, recordings, memory journeys | BLOCKED (host contention, input delivery) |
+| iOS startup to first interactive screen | PASS (pass 3, within 5 %) |
+| Classic Inspector, Applied/saved | NOT RUN (no write made) |
+| F11 | FAIL (unchanged) |
 
 ## Not in LI-1
 
