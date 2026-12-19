@@ -390,7 +390,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
 
   return (
     <div className="tutor-board">
-      <canvas ref={ref} role="img" aria-label={titles.length ? `Whiteboard: ${titles.join(", ")}` : "Empty whiteboard"} style={{ cursor }}
+      <canvas ref={ref} role="img" aria-label={titles.length ? `Whiteboard: ${titles.join(", ")}` : els.length ? "Whiteboard" : "Empty whiteboard"} style={{ cursor }}
         onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={up} onDoubleClick={doubleClick}
         onDragOver={(ev) => { if (design && editable && ev.dataTransfer.types.includes(NODE_MIME)) ev.preventDefault(); }}
         onDrop={(ev) => { if (!design || !editable) return; ev.preventDefault(); const r = ref.current!.getBoundingClientRect(); place(ev.dataTransfer.getData(NODE_MIME), toWorld(ev.clientX - r.left, ev.clientY - r.top)); }} />

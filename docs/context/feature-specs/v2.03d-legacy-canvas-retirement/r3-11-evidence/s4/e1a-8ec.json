@@ -1,0 +1,44 @@
+{
+ "file": "8ec-rows",
+ "notice": "This project was created with an earlier version of Archloom. You can view it here, but editing is unavailable.",
+ "offset": [
+  0,
+  732.5
+ ],
+ "elements": 58,
+ "nodes": [
+  {
+   "id": "7eb7db73-69d9-4e8c-b488-2a1ddf165d15",
+   "ok": true
+  },
+  {
+   "id": "2327e28d-a0b1-4107-a7ba-466c5dfe0606",
+   "ok": true
+  },
+  {
+   "id": "405f5318-d3b6-4205-8ba0-d7808d39ed09",
+   "ok": true
+  }
+ ],
+ "edges": [
+  {
+   "id": "1dcf17b1-d903-4199-b0c3-514f049c7d40",
+   "present": true,
+   "source": true,
+   "target": true
+  }
+ ],
+ "versions": [
+  {
+   "n": 1,
+   "name": "R5 three nodes",
+   "sourceRevision": 5,
+   "createdAt": "2026-12-08T08:41:16.519Z",
+   "kind": "LEGACY_ARCHITECTURE",
+   "elements": 3
+  }
+ ],
+ "versionsError": false,
+ "frames": 1,
+ "lessons": 1
+}

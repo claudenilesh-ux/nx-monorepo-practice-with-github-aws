@@ -14,7 +14,7 @@ import { Skia } from "@shopify/react-native-skia";
 import { CanvasSession, PAGE_SHAPES, type PageShape } from "@nx-learning/canvas-core";
 import { ClerkProvider, useAuth, useClerk, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import { BoardApi, BoardApiError, CanvasApi, CanvasStore, ProjectsApi, draftFor, draftKey, dropLegacy, route, writeDraft, type BoardState, type DeviceCache, type Loaded, type LoadedCanvas, type Offer, type Role } from "@nx-learning/canvas-sync";
+import { BoardApi, BoardApiError, CanvasApi, CanvasStore, ProjectsApi, accessCheck, draftFor, draftKey, dropLegacy, route, writeDraft, type BoardState, type AccessResult, type DeviceCache, type Loaded, type LoadedCanvas, type Offer, type Role } from "@nx-learning/canvas-sync";
 import { editStory, tutorClient } from "@nx-learning/tutor-api";
 import { useSession } from "@nx-learning/canvas-react";
 import { nativeExport } from "./export.ts";
@@ -29,6 +29,7 @@ import Settings from "./settings.tsx";
 import Sidebar from "./sidebar.tsx";
 import Splash from "./splash.tsx";
 import Studio from "./studio.tsx";
+import LegacyProject from "./legacy.tsx";
 import { Glass, Icon, Tap } from "./ui.tsx";
 import { setHandFace } from "./skia-surface.ts";
 import { applyTheme, C, themed, type Appearance, type Paper } from "./theme.ts";
@@ -59,7 +60,6 @@ const TEXT = {
   draftConflict: "The canvas has been saved elsewhere since then. Continuing lets you load the latest canvas or keep yours.",
   draftKept: "Unsaved changes from another canvas format are kept on this phone. They cannot be opened here yet.",
   draftDiscard: "Discard your unsaved changes? This cannot be undone.",
-  legacy: "This project still uses the legacy board. Open it on the web to move it to the canvas. View only here.",
   frozen: "This project is being moved to the new canvas. It is view only for now.",
   maintenance: "This canvas is under maintenance. It is view only for now.",
   accessLost: "Your access to this project changed. Nothing more is saved.",
@@ -95,6 +95,8 @@ function Gate() {
   }, [isSignedIn, token]);
   // stable across Gate's renders (Clerk refreshes, a sheet opening): a new function here reloaded the opened project
   const roleNow = useCallback(async () => { if (!open) return null; try { return (await projects.detail(open.id)).accessRole; } catch { return null; } }, [projects, open?.id]);
+  // R3.11 §5.2.1: the legacy path's only access check, typed; never a cached role
+  const access = useCallback((id: string, signal?: AbortSignal) => accessCheck(projects, id, signal), [projects]);
   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: C.base }} />;
   if (!isSignedIn) return <SignIn />;
   if (!open) return <>
@@ -103,7 +105,7 @@ function Gate() {
       <Settings look={look} onLook={choose} email={email} onSignOut={out} onClose={() => setPrefs(false)} />
     </Modal>
   </>;
-  return <Project key={`${userId}:${open.id}`} project={open} userId={userId!} token={token} roleNow={roleNow} onProjects={() => setOpen(undefined)} onUnauthorized={out}
+  return <Project key={`${userId}:${open.id}`} project={open} userId={userId!} token={token} roleNow={roleNow} access={access} onProjects={() => setOpen(undefined)} onUnauthorized={out}
     account={{ look, onLook: choose, email, onSignOut: out }} />;
 }
 
@@ -136,19 +138,19 @@ function useKeyboard() {
   return h;
 }
 
-// One opened project, as the web's CanvasLoader (canvas-workspace.tsx): the canvas and the member's chat load first (a
+// One opened project, as the web's CanvasLoader (canvas-workspace.tsx): the canvas, then (not legacy) the member's chat load first (a
 // failed load is an error with Retry, never an empty writable canvas); an unsaved draft of this member and project is
 // offered before anything is shown; then one CanvasStore autosaves the canvas (PUT /canvas) and the chat (PUT /board/chat).
 // what Settings shows of the member, from the Gate: appearance, email, sign out
 type Account = { look: Appearance; onLook: (v: Appearance) => void; email?: string; onSignOut: () => void };
-type ProjectProps = { project: Item; userId: string; token: () => Promise<string | null>; roleNow: () => Promise<Role | null>; onProjects: () => void; onUnauthorized: () => void; account: Account };
-type Ready = { canvas: LoadedCanvas; chat: Loaded; writable: boolean; state: LoadedCanvas["authority"]["state"]; legacy: boolean; resume?: Offer; kept: boolean; n: number };
-function Project({ project, userId, token, roleNow, onProjects, onUnauthorized, account }: ProjectProps) {
+type ProjectProps = { project: Item; userId: string; token: () => Promise<string | null>; roleNow: () => Promise<Role | null>; access: (projectId: string, signal?: AbortSignal) => Promise<AccessResult>; onProjects: () => void; onUnauthorized: () => void; account: Account };
+type Ready = { canvas: LoadedCanvas; chat: Loaded; writable: boolean; state: LoadedCanvas["authority"]["state"]; resume?: Offer; kept: boolean; n: number };
+function Project({ project, userId, token, roleNow, access: accessNow, onProjects, onUnauthorized, account }: ProjectProps) {
   const canvasApi = useMemo(() => new CanvasApi(DIAGRAM_ORIGIN, token), [token]);
   const boards = useMemo(() => new BoardApi(DIAGRAM_ORIGIN, token), [token]);
   const [local, setLocal] = useState<DeviceCache>(), [storageFailed, setStorageFailed] = useState(false);
   useEffect(() => { void deviceCache(() => setStorageFailed(true)).then(setLocal); }, []);
-  const [phase, setPhase] = useState<{ kind: "loading" } | { kind: "error"; text: string } | ({ kind: "ready" } & Ready)>({ kind: "loading" });
+  const [phase, setPhase] = useState<{ kind: "loading" } | { kind: "error"; text: string } | { kind: "legacy"; n: number } | ({ kind: "ready" } & Ready)>({ kind: "loading" });
   const [lost, setLost] = useState(false);
   const loads = useRef(0), n = useRef(0), cb = useRef({ onUnauthorized }); cb.current = { onUnauthorized };
   const session = useRef<CanvasSession | null>(null);
@@ -158,13 +160,19 @@ function Project({ project, userId, token, roleNow, onProjects, onUnauthorized, 
     const mine = ++loads.current;
     setPhase({ kind: "loading" });
     try {
-      const [canvas, chat] = await Promise.all([canvasApi.load(project.id), boards.load(project.id, "chat")]);
+      const canvas = await canvasApi.load(project.id);
       if (mine !== loads.current) return;
       setLost(false);
+      // R3.11 (M1, M5, §5.1): a legacy project opens the read-only legacy screen, decided by the authority alone (before any
+      // role, so the cached-role fallback below never applies to it, and before chat, so a chat outage cannot block it):
+      // no CanvasStore, no tutor, no chat read or writer
+      if (route(true, canvas, "VIEWER").kind === "legacy") return setPhase({ kind: "legacy", n: ++n.current });
+      const chat = await boards.load(project.id, "chat");
+      if (mine !== loads.current) return;
       const role = (await roleNow()) ?? project.accessRole; // G5: the role as the server says now
       if (mine !== loads.current) return;
       const r = route(true, canvas, role);
-      const ready = (resume?: Offer, kept = false) => setPhase({ kind: "ready", canvas, chat, writable: r.kind === "canvas" && r.writable, state: r.kind === "canvas" ? r.state : canvas.authority.state, legacy: r.kind === "legacy", resume, kept, n: ++n.current });
+      const ready = (resume?: Offer, kept = false) => setPhase({ kind: "ready", canvas, chat, writable: r.kind === "canvas" && r.writable, state: r.kind === "canvas" ? r.state : canvas.authority.state, resume, kept, n: ++n.current });
       if (r.kind !== "canvas" || !r.writable) return ready();
       const { offer, kept } = draftFor(canvas, userId, project.id, local);
       if (!offer) return ready(undefined, kept);
@@ -235,6 +243,7 @@ function Project({ project, userId, token, roleNow, onProjects, onUnauthorized, 
     } catch { return false; }
   }, [lost, roleNow, canvasApi, project.id]);
 
+  if (phase.kind === "legacy") return <LegacyProject key={phase.n} project={project} token={token} access={accessNow} account={account} onCanvas={() => void load()} onProjects={onProjects} onUnauthorized={onUnauthorized} />;
   if (phase.kind !== "ready" || store?.n !== phase.n) {
     const error = phase.kind === "error" ? phase.text : undefined;
     return (
@@ -258,7 +267,6 @@ function Project({ project, userId, token, roleNow, onProjects, onUnauthorized, 
     : state.status === "rejected" ? { text: state.reason === "TOO_LARGE" ? TEXT.tooLarge : `${TEXT.invalid}${state.reason ? ` (${state.reason})` : ""}.`, error: true }
     : lost ? { text: TEXT.accessLost, error: true }
     : storageFailed && state.unsafe ? { text: TEXT.storage, error: true }
-    : phase.legacy ? { text: phase.canvas.revision ? TEXT.legacy : "This story is empty." }
     : phase.state === "FROZEN" ? { text: TEXT.frozen } : phase.state === "MAINTENANCE" ? { text: TEXT.maintenance }
     : phase.kept ? { text: TEXT.draftKept } : undefined;
   return <Main key={phase.n} project={project} userId={userId} token={token} store={st} writable={writable} saving={state} notice={notice} access={access}
@@ -384,8 +392,8 @@ function Main({ project, userId, token, store, writable, saving, notice, access,
         <Settings session={session} look={account.look} onLook={account.onLook} paper={paper} onPaper={choosePaper} email={account.email} onSignOut={account.onSignOut} onClose={() => setSettings(false)} />
       </Modal>
       <Modal visible={history} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setHistory(false)}>
-        <History api={canvasApi} projectId={project.id} writer={writable} sync={store.canvas} state={saving} onClose={() => setHistory(false)}
-          onRestored={() => { setHistory(false); onReload(); }} onUnauthorized={onUnauthorized} onAccessLost={onAccessLost} />
+        <History api={canvasApi} projectId={project.id} writer={writable} onClose={() => setHistory(false)} onUnauthorized={onUnauthorized} onAccessLost={onAccessLost}
+          edit={{ api: canvasApi, sync: store.canvas, state: saving, onRestored: () => { setHistory(false); onReload(); } }} />
       </Modal>
       <Modal visible={studio} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setStudio(false)}>
         <Studio session={session} writable={writable} saving={saving} notice={notice} planEdit={planEdit} onClose={() => setStudio(false)} />
