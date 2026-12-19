@@ -299,17 +299,48 @@ Scope: merge `dev` `cab022d` (V2.03D R3, PR #81) into the branch, then the verif
 | Web authenticated workspace, real CDP input (sign-in by email code, open the fixture, play the story, switch to canvas, pan, zoom, 15 clicks and keys, ten panel open/close cycles) | n=3, load 29–63 | n=6, load 22–125 | see rows below |
 | — LCP / ready | median 3272 / 3305 ms | median 3494 / 3536 ms (one 10764 ms outlier at load spike) | INCONCLUSIVE (load not matched; lowest LI-1 run 2448 ms) |
 | — Requests during load | median 56 | median 58 (55–63; the same endpoints, more polling under load) | PASS (no new endpoint) |
-| — Story preview frame rate | 60 fps, 0 frames over 25 ms | 59.7 fps median, 1–4 frames over 25 ms | PASS |
+| — Story preview frame rate | 60 fps, 0 frames over 25 ms | 59.7 fps median, 1–4 frames over 25 ms | ≥ 58 fps median met; the ≤ 1 % over 16.7 ms gate was not measured in this pass (corrected after Codex P1 on `7ddf05d`; see pass 4 R4-3) |
 | — Canvas pan / zoom frame rate | 55.7 / 51.1 fps | 53.2 / 45.6 fps; at matched load (LI-1 runs 1–2 at 22–25 vs base run 3 at 29): pan 49.4, 56.7 vs 57.0; zoom 51.6, 58.6 vs 53.5 | INCONCLUSIVE (within run-to-run spread; no consistent regression) |
 | — INP / interaction p75 | 184 / 48 ms | 184 / 84 ms (one 496 ms INP at load 120) | INCONCLUSIVE (median INP equal; p75 tracks host load) |
 | — JS heap, DOM nodes, listeners over ten cycles | 12.9 MB after, +0 nodes, +0 listeners | 12.9 MB after, +0 nodes, +0 listeners | PASS (no leak) |
-| iOS Time Profiler trace | — | `xctrace` attached to Expo Go hung without samples (52 KB, killed) | BLOCKED (tooling under host load; not retried) |
-| Matched iOS recordings | recorded (47 MB) | recorded (46 MB) | DONE, kept outside the repository (size); not committed |
+| iOS Time Profiler trace | — | `xctrace` attached to Expo Go hung without samples (52 KB, killed) | BLOCKED (reproduced in pass 4 on a second simulator) |
+| Matched iOS recordings | recorded (47 MB) | recorded (46 MB) | LOST: kept in the session scratch folder (size), which the host restart on 19 Dec cleared; not committed. Re-recording is open (pass 4) |
 | Lighthouse | — | — | NOT RUN (covered by the scripted LCP runs) |
 
 Files: `perf/coldstart-ios-interactive.result.txt`, `perf/coldstart-ios.py`, `perf/memory-ios-voice-cycles.result.txt`, `perf/web-workspace-auth.result.txt` and `.summary.txt`, `perf/web-workspace-auth-li1-highload-excluded.result.txt` (three LI-1 runs at load 190–350, excluded), `perf/perf-auth.mjs`, `perf/web-workspace-li1-playback-canvas.json.gz` (one Chrome trace of the LI-1 workspace at high load; its single INP sample, 1303 ms, is not budget evidence). The pass 2 cold start (to the first drawn heading) is superseded by Q5.
 
 **Session clean-up.** This pass's backend, Next servers, Metro servers (8084, 8085), recordings and scratch worktrees (`cab022d` baseline, Classic) were stopped and removed; the paused simulator daemon was resumed. Other sessions' processes and the shared containers were not touched beyond use.
+
+## Acceptance pass 4 (19 Dec 2026, developer autonomous-completion instruction 05:19Z; correction loop stays at 3/3, no product change)
+
+Scope: answer the STRICT Codex P1 on `7ddf05d` (evidence gap, not a product defect), measure the web journeys again at low host load, finish the reachable Classic plan states, retry the iOS trace. `dev` is still `cab022d` (branch in sync, PR mergeable). No database write, save, apply, permission change or paid provider call: the plan states came from the deterministic planner (`"planner":"deterministic"` in the tutor log), each plan was cancelled, and the read-only check afterwards shows `LI-1 synthetic 51wo4d` at revision 35 and "History tes" at revision 17 (not opened). The host restarted during this pass, which cleared the scratch folder (recordings and raw files of the high-load runs); everything below that is cited by file is committed.
+
+| Item | Action | Evidence | Status |
+|---|---|---|---|
+| R4-1 | Codex P1 on `7ddf05d`: pass 3 marked story preview PASS from frames over 25 ms, but 05 §2 asks ≤ 1 % of frames over 16.7 ms | pass 3 row corrected; `perf/perf-auth.mjs` now records `pctOver16_7` and `pctOver20` per phase and renderer work per phase (`Performance.getMetrics`) | DONE (evidence correction) |
+| R4-2 | Web journeys, 3 interleaved pairs at host load 5–33 (the only quiet window of the day), production builds of `cab022d` and the branch served on :3000 in turn | `perf/web-workspace-auth-lowload.result.txt` | see table |
+| R4-3 | Slow-frame gate (≤ 1 % over 16.7 ms) | raw share over 16.7 ms is 24–56 % in **both** builds and every phase, because headless Chrome reports `requestAnimationFrame` intervals of 16.7–16.8 ms at 60 Hz (timer jitter around one vsync). Frames that missed a vsync (over 20 ms): base 0–1.4 %, LI-1 0 % | NOT MET as written by either build (method limit); no LI-1 difference. A trace-based dropped-frame count on the reference devices (05 §1) is needed to close it |
+| R4-4 | Renderer work per phase, 3 pairs (high load 336–637; counts do not depend on load) | style recalculations and layouts during playback follow the frame count in both builds (LI-1 105–282, base 230–276); pan and zoom: 0 style recalcs and 0 layouts in both; main-thread task time per playback frame base 7.6–11.9 ms vs LI-1 6.9–7.4 ms (one LI-1 run at load 637: 29.7 ms); raw output lost in the host restart, values transcribed from the run | PASS (no extra rendering work) |
+| R4-5 | Classic Studio plan states, light and dark (iPhone 17 simulator, a free one, because another session took over the iPhone 17 Pro) | `ios/controlled/classic-v02-03-edit-with-ai-{light,dark}`, `classic-v02-03a-planning-light`, `classic-v02-05-preview-after-loss-{light,dark}`, `classic-v02-06-preview-before-{light,dark}` (the loss box appears in the same screens) | PASS (captured, checked by eye). Different device size from the iPhone 17 Pro set; Expo Go's developer button overlays the "Saved" badge |
+| R4-6 | Classic Inspector and Applied/saved | Inspector not reached in the time left; Applied/saved needs a save | NOT RUN / PENDING (not authorised) |
+| R4-7 | iOS Time Profiler, retried at load ~58 on a fresh simulator | `xctrace` attached to Expo Go again stopped at 52 KB with no samples | BLOCKED (reproduced twice) |
+| R4-8 | iOS frame rate (RN Perf Monitor) and matched recordings | production Metro for both builds started; interrupted by the host restart before measurement | NOT RUN |
+
+**Web budgets at low load (R4-2), base `cab022d` vs LI-1, 3 interleaved pairs, medians:**
+
+| Budget (05 §2) | Baseline | LI-1 | Result |
+|---|---|---|---|
+| LCP ≤ baseline + 5 % | 3016 ms (3828, 3016, 2844) | 2416 ms (2132, 2416, 2800) | PASS |
+| INP ≤ baseline + 5 %, and input latency ≤ 100 ms | 88 ms (112, 88, 80); interaction p75 48 | 88 ms (88, 88, 80); p75 32 | PASS (LI-1 runs all ≤ 100 ms; one baseline run 112 ms) |
+| No new network request | 57–59 requests | 57–62 (same endpoints; extra are polling) | PASS |
+| Interaction frame rate ≥ 58 fps median | playback 60, pan 60, zoom 60 | playback 60, pan 60, zoom 60 | PASS |
+| Slow frames ≤ 1 % over 16.7 ms | see R4-3 | see R4-3 | NOT MET as written (both builds; method) |
+| Memory: heap within 5 % after ten panel cycles, no node or listener growth | +1.6 to +2.4 %, +0 nodes, +0 listeners | +2.4 to +4.0 %, +0 nodes, +0 listeners | PASS |
+| Canvas pan, zoom and story preview keep their frame times | — | same fps and same share over 20 ms (0 %) | PASS |
+
+The pass 3 INCONCLUSIVE rows (LCP, pan/zoom fps, INP at load 22–125) are superseded by this table. Loom draw cost, ambient frame rate and CPU idle have no LI-1 subject (no Loom/Flow backdrop in LI-1, LI-2 onwards). Battery and thermal is a developer-run physical-device check.
+
+**Clean-up.** The host restart stopped this pass's backend, Metro servers and simulator; the scratch worktrees went with the cleared scratch folder and their stale entries were pruned (`git worktree prune`; one stale entry belonged to an earlier session's already-deleted `devbase` folder). Another session took over the iPhone 17 Pro simulator during this pass; before noticing, this session paused that simulator's media daemon for about a minute and terminated Expo Go once. Both were undone and reported to the developer; no data was involved.
 
 ## Not in LI-1
 

@@ -8,7 +8,9 @@ const ORIGIN = 'http://localhost:3000', PROJECT = '54e4af60-52bb-4c5e-8d50-640db
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const round = v => Math.round(v * 10) / 10;
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : 0; };
-const frames = d => ({ frames: d.length, fps: round(d.length / (d.reduce((a, b) => a + b, 0) / 1000 || 1)), p95ms: round(pct(d, 0.95)), maxms: round(Math.max(0, ...d)), over25: d.filter(x => x > 25).length, over50: d.filter(x => x > 50).length });
+const frames = d => ({ frames: d.length, fps: round(d.length / (d.reduce((a, b) => a + b, 0) / 1000 || 1)), p95ms: round(pct(d, 0.95)), maxms: round(Math.max(0, ...d)), over25: d.filter(x => x > 25).length, over50: d.filter(x => x > 50).length,
+  // spec 05 §2 slow-frame gate: share of frame intervals over 16.7 ms (raw), and over 20 ms (vsync jitter excluded)
+  pctOver16_7: round(100 * d.filter(x => x > 16.7).length / (d.length || 1)), pctOver20: round(100 * d.filter(x => x > 20).length / (d.length || 1)) });
 
 async function run(port) {
   const dir = mkdtempSync('/private/tmp/claude-501/s/360459719878/scratchpad/cdpa-');
@@ -51,18 +53,22 @@ async function run(port) {
     await until(`!!document.querySelector('[aria-label="Story frame"]')`, 60000); const ready = Date.now() - t0; await sleep(3000);
     const load = await ev(`({lcp:__m.lcp, cls:__m.cls, fcp:performance.getEntriesByName('first-contentful-paint')[0]?.startTime, dcl:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd})`);
     const loadRequests = requests;
+    // renderer work per phase (counts are host-load independent; durations are main-thread CPU seconds)
+    await send('Performance.enable'); const K = ['RecalcStyleCount','LayoutCount','RecalcStyleDuration','LayoutDuration','ScriptDuration','TaskDuration'];
+    const pm = async () => Object.fromEntries((await send('Performance.getMetrics')).metrics.filter(m => K.includes(m.name)).map(m => [m.name, m.value]));
+    const work = {}; const phase = async (name, fn) => { const a = await pm(); const r = await fn(); const b = await pm(); work[name] = Object.fromEntries(K.map(k => [k, k.endsWith('Count') ? b[k] - a[k] : round((b[k] - a[k]) * 1000)])); return r; };
     // story preview playback, 5 s
-    await ev(`window.__stop=__rec()`); await click('Play'); await sleep(5000); const play = await ev(`__stop()`); await click('Pause').catch(() => {});
+    const play = await phase('play', async () => { await ev(`window.__stop=__rec()`); await click('Play'); await sleep(5000); return ev(`__stop()`); }); await click('Pause').catch(() => {});
     await sleep(800);
     // canvas: wheel pan, then ctrl+wheel zoom, over the whiteboard
     await click('Canvas'); await until(`!!document.querySelector('[aria-label^="Whiteboard"]')`); await sleep(1500);
     const wb = await find('Whiteboard');
-    await ev(`window.__stop=__rec()`);
+    const pan = await phase('pan', async () => { await ev(`window.__stop=__rec()`);
     for (let i = 0; i < 60; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wb.x, y: wb.y, deltaX: i % 2 ? 12 : -6, deltaY: 18 * (i < 30 ? 1 : -1) }); await sleep(16); }
-    const pan = await ev(`__stop()`); await sleep(500);
-    await ev(`window.__stop=__rec()`);
+    return ev(`__stop()`); }); await sleep(500);
+    const zoom = await phase('zoom', async () => { await ev(`window.__stop=__rec()`);
     for (let i = 0; i < 40; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wb.x, y: wb.y, deltaX: 0, deltaY: i < 20 ? -20 : 20, modifiers: 2 }); await sleep(16); }
-    const zoom = await ev(`__stop()`); await sleep(500);
+    return ev(`__stop()`); }); await sleep(500);
     // input latency: ten toggles between Preview and Canvas (click), plus five key presses (Space on the preview)
     for (let i = 0; i < 5; i++) { await click('Preview'); await sleep(500); await click('Canvas'); await sleep(500); }
     await click('Preview'); await sleep(800);
@@ -79,7 +85,7 @@ async function run(port) {
     console.log(JSON.stringify({ build: label, load: Object.fromEntries(Object.entries(load).map(([k, v]) => [k, round(v || 0)])), readyMs: ready, loadRequests,
       play: frames(play), pan: frames(pan), zoom: frames(zoom),
       interactions: { count: 15, over16: lat.length, inp: round(Math.max(0, ...lat)), p75: round(pct(lat, 0.75)) },
-      memory: { before, after, afterCycle1_5_10: cycles } }));
+      memory: { before, after, afterCycle1_5_10: cycles }, work }));
     ws.close();
   } finally { chrome.kill(); await sleep(500); rmSync(dir, { recursive: true, force: true }); }
 }
