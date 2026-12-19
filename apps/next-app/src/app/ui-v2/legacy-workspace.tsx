@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { AnyCanvasDocument, CanvasSession } from '@nx-learning/canvas-core';
-import { SYSTEM_FONTS, TutorFrame, TutorStyles, Whiteboard } from '@nx-learning/canvas-web';
-import { LEGACY_TEXT, legacyHistory, loadLegacyView, readOnlySession, recheckLegacyView, type LegacyApis, type LegacyView } from '@nx-learning/canvas-sync';
+import { SYSTEM_FONTS, TutorFrame, TutorStyles, Whiteboard, type BoardApi } from '@nx-learning/canvas-web';
+import { LEGACY_TEXT, extent, legacyHistory, loadLegacyView, readOnlySession, recheckLegacyView, type LegacyApis, type LegacyView } from '@nx-learning/canvas-sync';
 import CanvasHistory, { historyIcon } from './canvas-history';
 import { CANVAS_TEXT } from './canvas-workspace';
 import { announcePanel, useOtherPanel } from './workspace-shell';
@@ -119,7 +119,15 @@ function LegacyBoard({ document, onRefused }: { document: AnyCanvasDocument; onR
 }
 function ReadOnlyBoard({ session }: { session: CanvasSession }) {
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
+  // a converted diagram has no pages: show all of it, wherever it was saved (keyed per document, so each preview too)
+  const board = useRef<BoardApi>(null);
+  useEffect(() => {
+    const r = extent(session.scene().els);
+    if (!r) return;
+    const id = requestAnimationFrame(() => board.current?.frame(r)); // after the canvas has its size
+    return () => cancelAnimationFrame(id);
+  }, [session]);
   return <TutorFrame fonts={SYSTEM_FONTS} className="v2-tutor-board v2-canvas-preview legacy-board">
-    <Whiteboard session={session} fonts={SYSTEM_FONTS} readOnly />
+    <Whiteboard ref={board} session={session} fonts={SYSTEM_FONTS} readOnly />
   </TutorFrame>;
 }

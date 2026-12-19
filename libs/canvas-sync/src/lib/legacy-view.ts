@@ -1,4 +1,4 @@
-import { CanvasSession, migrateProject, type AnyCanvasDocument, type CanvasDocument, type LegacyProject, type LegacyVersion } from '@nx-learning/canvas-core';
+import { CanvasSession, migrateProject, type AnyCanvasDocument, type Rect, type CanvasDocument, type LegacyProject, type LegacyVersion } from '@nx-learning/canvas-core';
 import { BoardApiError, type BoardApi } from './board-api';
 import type { AuthorityState, CanvasApi, VersionMeta } from './canvas-api';
 import { route, type Role } from './canvas-sync';
@@ -62,6 +62,17 @@ const noTutor = (async () => { throw new Error('A read-only view has no tutor');
 export function readOnlySession(document: AnyCanvasDocument): CanvasSession | null {
   const session = new CanvasSession({ endpoint: '', fetch: noTutor });
   return session.recover(document) ? session : null;
+}
+
+/**
+ * The world rectangle of every element: a diagram-only conversion has no pages, so a board fits this instead of
+ * opening at its default camera, where saved positions far from the origin look like an empty canvas (Codex P2).
+ */
+export function extent(elements: readonly { x: number; y: number; w: number; h: number }[]): Rect | null {
+  if (!elements.length) return null;
+  const xs = elements.flatMap((e) => [e.x, e.x + e.w]), ys = elements.flatMap((e) => [e.y, e.y + e.h]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(Math.max(...xs) - x, 1), h: Math.max(Math.max(...ys) - y, 1) };
 }
 
 // ---- the load ----
@@ -207,5 +218,7 @@ export async function recheckLegacyView(projectId: string, apis: LegacyApis, see
   if (!access.ok) return { kind: 'unavailable', access: true };
   if (now.kind === 'unavailable' || now.kind === 'refused') return { kind: 'unavailable', access: false };
   if (now.kind === 'canvas') return { kind: 'reload' };
-  return same(seen, now.fingerprint) ? { kind: 'same' } : { kind: 'reload' };
+  // a version list that is only unavailable now is not a change (§5.2.1: version-only failures keep the view, Codex P2)
+  const fingerprint = now.fingerprint.versions === null ? { ...now.fingerprint, versions: seen.versions } : now.fingerprint;
+  return same(seen, fingerprint) ? { kind: 'same' } : { kind: 'reload' };
 }

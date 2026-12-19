@@ -107,7 +107,7 @@ export default function LegacyProject({ project, token, access, account, onCanva
     <View style={s.app}>
       <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
       {screen === "board"
-        ? <Board key={preview?.id ?? `current:${phase.n}`} session={preview?.session ?? current} readOnly active={!side && !history} top={insets.top} bottom={insets.bottom} onMenu={() => setSide(true)} />
+        ? <Board key={preview?.id ?? `current:${phase.n}`} session={preview?.session ?? current} readOnly fitAll active={!side && !history} top={insets.top} bottom={insets.bottom} onMenu={() => setSide(true)} />
         : <View style={[s.center, { flex: 1, paddingTop: insets.top }]}><Text style={s.message} accessibilityRole="text">{view.notice}</Text></View>}
       {!side && (
         <Glass style={[s.flip, { top: insets.top + 4 }]} radius={27}>

@@ -5,7 +5,7 @@ import { BoardApiError } from './board-api';
 import type { AuthorityState, LoadedCanvas } from './canvas-api';
 import { LegacyApi, type LegacyVersionDetail } from './legacy-api';
 import { ProjectsApiError } from './projects-api';
-import { LEGACY_TEXT, accessCheck, legacyHistory, loadLegacyView, readOnlySession, recheckLegacyView, type AccessResult, type LegacyApis } from './legacy-view';
+import { LEGACY_TEXT, accessCheck, extent, legacyHistory, loadLegacyView, readOnlySession, recheckLegacyView, type AccessResult, type LegacyApis } from './legacy-view';
 
 const P = '0000bbbb-0000-4000-8000-000000000001';
 let n = 0;
@@ -181,6 +181,25 @@ describe('recheck (§5.5)', () => {
     expect(await recheckLegacyView(P, a, view.fingerprint)).toEqual({ kind: 'unauthorized' });
     rows.canvasError = new BoardApiError('UNAVAILABLE');
     expect(await recheckLegacyView(P, a, view.fingerprint)).toEqual({ kind: 'unavailable', access: false });
+  });
+  it('a version list that is only unavailable on a recheck keeps the view (Codex P2, §5.2.1); access loss on it still wins', async () => {
+    const rows: Rows = { state: 'LEGACY', diagram: { revision: 1, snapshot: graph(0, 0) }, versions: [version(graph(0, 0), 1)] };
+    const { a } = apis(rows);
+    const view = await loadLegacyView(P, a);
+    if (view.kind !== 'content') throw new Error(view.kind);
+    rows.listError = new BoardApiError('UNAVAILABLE');
+    expect(await recheckLegacyView(P, a, view.fingerprint)).toEqual({ kind: 'same' });
+    rows.diagram = { revision: 2, snapshot: graph(0, 0) };
+    expect(await recheckLegacyView(P, a, view.fingerprint)).toEqual({ kind: 'reload' }); // content moved: reload all the same
+    rows.listError = new BoardApiError('FORBIDDEN');
+    expect(await recheckLegacyView(P, a, view.fingerprint)).toEqual({ kind: 'accessLost' });
+  });
+});
+
+describe('extent (Codex P2: a page-less document is fitted, not shown at the default camera)', () => {
+  it('covers every element, lines with negative size included; null when empty', () => {
+    expect(extent([])).toBeNull();
+    expect(extent([{ x: 4000, y: 3000, w: 112, h: 72 }, { x: 4400, y: 3100, w: -300, h: -40 }])).toEqual({ x: 4000, y: 3000, w: 400, h: 100 });
   });
 });
 
