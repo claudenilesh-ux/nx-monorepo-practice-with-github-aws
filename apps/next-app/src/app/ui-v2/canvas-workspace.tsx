@@ -77,6 +77,8 @@ interface Props {
   onUnauthorized: () => void;
   onAccessLost: () => void;
   onBoardState?: (state: BoardState | null) => void;
+  /** R3.11 UI-24 rule 2: true while the read-only legacy view is shown (the header shows View only, New story is off). */
+  onLegacy?: (on: boolean) => void;
   onLesson?: () => void;
   /**
    * V2.03D R3.11: the read-only legacy view's reads (GET only). A legacy project, and every project while the canvas
@@ -102,7 +104,7 @@ export default function CanvasWorkspace(props: Props) {
   const [job, setJob] = useState<ExportJob | null>(null);
   // R3.11 EP-3 (OD-1, C1): without the canvas document only a proven legacy project is shown, read only; never a writer
   if (!enabled || !canvasApi || !boards) return <LegacyWorkspace projectId={props.projectId} apis={props.legacyApis} panel={props.panel} header={props.header}
-    onUnauthorized={props.onUnauthorized} onAccessLost={props.onAccessLost} />;
+    onLegacy={props.onLegacy} onUnauthorized={props.onUnauthorized} onAccessLost={props.onAccessLost} />;
   return <>
     <CanvasLoader {...props} canvasApi={canvasApi} boards={boards} exporting={!!job} onExport={setJob} />
     {job && <ExportDialog {...job} onClose={() => setJob(null)} />}
@@ -229,7 +231,7 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   // R3.11 (EP-1, EP-2): LEGACY, or FROZEN/MAINTENANCE without a canonical document: the read-only legacy view; a project
   // that moved on meanwhile comes back here through a full load
   if (phase.kind === 'legacy') return <LegacyWorkspace projectId={projectId} apis={props.legacyApis} panel={props.panel} header={props.header}
-    onCanvas={() => void load()} onUnauthorized={() => callbacks.current.onUnauthorized()} onAccessLost={() => callbacks.current.onAccessLost()} />;
+    onLegacy={props.onLegacy} onCanvas={() => void load()} onUnauthorized={() => callbacks.current.onUnauthorized()} onAccessLost={() => callbacks.current.onAccessLost()} />;
   if (phase.kind === 'offer') {
     const { draft, canvas, chat, route: r, kept } = phase;
     return overlay(phase.discard

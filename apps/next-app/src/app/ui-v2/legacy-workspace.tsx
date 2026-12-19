@@ -17,13 +17,14 @@ import { announcePanel, useOtherPanel } from './workspace-shell';
 type Phase = { kind: 'loading' } | { kind: 'error'; cx: boolean } | { kind: 'view'; view: Extract<LegacyView, { kind: 'content' | 'empty' }>; n: number };
 export const LEGACY_CX = "This diagram can't be shown here.";
 
-export default function LegacyWorkspace({ projectId, apis, panel, header, onCanvas, onUnauthorized, onAccessLost }: {
+export default function LegacyWorkspace({ projectId, apis, panel, header, onLegacy, onCanvas, onUnauthorized, onAccessLost }: {
   projectId: string;
   /** null: the Diagram Service is not configured; nothing can be proven, so the unavailable state */
   apis: LegacyApis | null;
   panel: HTMLElement | null;
   header?: { start: HTMLElement | null };
   onCanvas?: () => void;
+  onLegacy?: (on: boolean) => void;
   onUnauthorized: () => void;
   onAccessLost: () => void;
 }) {
@@ -37,6 +38,7 @@ export default function LegacyWorkspace({ projectId, apis, panel, header, onCanv
   callbacks.current = { onCanvas, onUnauthorized, onAccessLost };
   const loads = useRef(0), live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  useEffect(() => { onLegacy?.(true); return () => onLegacy?.(false); }, [onLegacy]);
 
   /** §5.2: one load at a time counts; anything else drops its answer. */
   const load = async () => {

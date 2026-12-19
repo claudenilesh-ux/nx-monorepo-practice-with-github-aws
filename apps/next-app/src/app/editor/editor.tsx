@@ -282,6 +282,7 @@ export default function Editor({
   }, [diagram.historyOutcome]);
   const latestDiagram = useRef(diagram); latestDiagram.current = diagram;
   const [boardState, setBoardState] = useState<BoardState | null>(null);
+  const [legacyView, setLegacyView] = useState(false); // R3.11: the read-only legacy view is shown
   const boardUnsafe = useRef(false); boardUnsafe.current = !!boardState?.unsafe;
   const boards = useMemo(() => boardOrigin && identity ? new BoardApi(boardOrigin, async () => {
     const token = await getToken({ skipCache: true });
@@ -688,11 +689,12 @@ export default function Editor({
   // A1.7: a board that is not on the server says so until it is
   const boardStatus = boardState?.status === "saving" ? "Saving…" : boardState?.status === "saved" ? <><Icon name="check" size="sm" aria-hidden="true" />Saved automatically</>
     : boardState && ["error", "conflict", "rejected"].includes(boardState.status) ? "Not saved" : null;
-  const saveStatus = !showSave ? boardState && <span className="save-feedback" role="status">{boardStatus}</span> : <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : pendingHistory?.state === "sending" ? (pendingHistory.kind === "create" ? "Creating version…" : "Restoring version…") : transientOutcome(diagram.historyOutcome) && diagram.historyOutcome ? <><Icon name="check" size="sm" aria-hidden="true" />{outcomeText[diagram.historyOutcome]}</> : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>;
+  const saveStatus = !showSave ? legacyView ? <span className="save-feedback" role="status">View only</span> : boardState && <span className="save-feedback" role="status">{boardStatus}</span> : <span className="save-feedback" role="status">{diagram.status === "saving" ? "Saving…" : pendingHistory?.state === "sending" ? (pendingHistory.kind === "create" ? "Creating version…" : "Restoring version…") : transientOutcome(diagram.historyOutcome) && diagram.historyOutcome ? <><Icon name="check" size="sm" aria-hidden="true" />{outcomeText[diagram.historyOutcome]}</> : diagram.saved ? <><Icon name="check" size="sm" aria-hidden="true" />{diagram.savedAutomatically ? "Saved automatically" : "Saved"}</> : null}</span>;
   const startStory = () => { openCopilot(); setStoryPending(true); };
   const historyButton = showHistory && <button ref={historyToggle} type="button" title="History" className="history-toggle" aria-expanded={historyOpen} aria-controls="version-history" onClick={toggleHistory}>{historyIcon} {navLabel("History")}</button>;
   const shareAction = access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title={persistence || ui ? "Share" : undefined} variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>;
-  const newStoryAction = tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" onClick={startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
+  // R3.11 UI-24 rule 2: shown but off on the read-only legacy view
+  const newStoryAction = tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" aria-disabled={legacyView || undefined} onClick={legacyView ? undefined : startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
   const copilotButton = <button ref={copilotToggle} type="button" title={ui ? (tutorOn ? "AI Chat" : "AI") : persistence ? "AI" : undefined} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>;
   const actions = <>
     <span ref={setStudioStart} className="v2-studio-slot" />
@@ -799,7 +801,7 @@ export default function Editor({
                 {/* V2.03D R3.11: flag off or a legacy project: the read-only legacy view, never the legacy board writer */}
                 <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
                   header={{ title: studioTitle, start: studioStart, end: studioEnd }} onNewStory={startStory}
-                  canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState}
+                  canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState} onLegacy={setLegacyView}
                   legacyApis={legacyApis} />
               </div>
             ) : persistence ? (
