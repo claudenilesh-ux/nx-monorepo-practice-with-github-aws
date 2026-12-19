@@ -6,7 +6,7 @@ import { stopSpeaking } from "./platform.ts";
 import { C, themed } from "./theme.ts";
 import { Icon, SHADOW, Tap, type IconName } from "./ui.tsx";
 
-type Props = { session: Session; project: string; onProjects: () => void; screen: "chat" | "board"; top: number; bottom: number; onGo: (s: "chat" | "board") => void; onLesson: (key: string) => void; onPlay: (key: string) => void; onSettings: () => void; onHistory: () => void; onStudio: () => void; onClose: () => void };
+type Props = { session: Session; project: string; onProjects: () => void; screen: "chat" | "board"; top: number; bottom: number; onGo: (s: "chat" | "board") => void; onLesson: (key: string) => void; onPlay: (key: string) => void; onSettings: () => void; onHistory: () => void; onStudio?: () => void; onClose: () => void; readOnly?: boolean };
 
 // asks first: a new board clears the board and the chat
 export const confirmNewBoard = (session: Session, done?: () => void) => Alert.alert("Start a new board?", "The board and the chat are cleared. What I learned about you stays.", [
@@ -14,11 +14,11 @@ export const confirmNewBoard = (session: Session, done?: () => void) => Alert.al
 ]);
 
 // going somewhere closes the sidebar by itself (the pager scrolls there); onClose after it scrolled back to the old screen
-export default function Sidebar({ session, project, onProjects, screen, top, bottom, onGo, onLesson, onPlay, onSettings, onHistory, onStudio }: Props) {
+export default function Sidebar({ session, project, onProjects, screen, top, bottom, onGo, onLesson, onPlay, onSettings, onHistory, onStudio, readOnly }: Props) {
   const lessons = [...session.lessons].reverse(); // newest first
   const actions = (key: string, title: string) => Alert.alert(title, undefined, [
     { text: "Play", onPress: () => onPlay(key) },
-    { text: "Delete", style: "destructive", onPress: () => session.removeLessons([key]) },
+    ...(readOnly ? [] : [{ text: "Delete", style: "destructive" as const, onPress: () => session.removeLessons([key]) }]), // R3.11: a read-only project deletes nothing
     { text: "Cancel", style: "cancel" },
   ]);
   const Item = ({ icon, label, on, onPress, onLongPress, small }: { icon?: IconName; label: string; on?: boolean; onPress: () => void; onLongPress?: () => void; small?: boolean }) => (
@@ -34,7 +34,7 @@ export default function Sidebar({ session, project, onProjects, screen, top, bot
         <Item icon="chevronLeft" label="All projects" onPress={onProjects} />
         <Item icon="chat" label="Chat" on={screen === "chat"} onPress={() => onGo("chat")} />
         <Item icon="canvas" label="Board" on={screen === "board"} onPress={() => onGo("board")} />
-        <Item icon="play" label="Studio" onPress={onStudio} />
+        {onStudio && <Item icon="play" label="Studio" onPress={onStudio} />}
         <Item icon="history" label="History" onPress={onHistory} />
         <Text maxFontSizeMultiplier={1.2} style={s.h}>Recents</Text>
         {lessons.length ? lessons.map((l) => (
