@@ -74,7 +74,9 @@ describe('loadLegacyView classes (§4)', () => {
     expect(nodes.map((e) => [e.x, e.y])).toEqual(g.nodes.map((x) => [x.position.x + view.offset[0], x.position.y + view.offset[1]]));
   });
   it('empty LEGACY pin: N2; FROZEN and MAINTENANCE without a canvas: N3 / N4', async () => {
-    expect(await loadLegacyView(P, apis({ state: 'LEGACY' }).a)).toMatchObject({ kind: 'empty', notice: LEGACY_TEXT.empty });
+    expect(await loadLegacyView(P, apis({ state: 'LEGACY' }).a)).toMatchObject({ kind: 'empty', notice: LEGACY_TEXT.empty, versionsError: false });
+    // History tells zero versions from a failed list (R3.11 pass 2, iOS/web runtime finding)
+    expect(await loadLegacyView(P, apis({ state: 'LEGACY', listError: new BoardApiError('UNAVAILABLE') }).a)).toMatchObject({ kind: 'empty', versionsError: true });
     expect(await loadLegacyView(P, apis({ state: 'FROZEN' }).a)).toMatchObject({ kind: 'empty', notice: LEGACY_TEXT.frozen });
     expect(await loadLegacyView(P, apis({ state: 'MAINTENANCE', diagram: { revision: 1, snapshot: graph(0, 0) } }).a)).toMatchObject({ kind: 'content', notice: LEGACY_TEXT.maintenance });
   });

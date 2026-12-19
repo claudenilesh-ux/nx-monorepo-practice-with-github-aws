@@ -87,7 +87,8 @@ export type LegacyNotice = typeof LEGACY_TEXT.legacy | typeof LEGACY_TEXT.empty 
 export interface LegacyFingerprint { state: AuthorityState; diagram: number; board: number; versions: string | null }
 export type LegacyView =
   | { kind: 'content'; document: CanvasDocument; versions: LegacyVersionView[]; versionsError: boolean; offset: [number, number]; notice: LegacyNotice; fingerprint: LegacyFingerprint }
-  | { kind: 'empty'; notice: LegacyNotice; fingerprint: LegacyFingerprint }
+  /** versionsError: the list could not be read (or named versions an empty project cannot show); false means truly none */
+  | { kind: 'empty'; notice: LegacyNotice; versionsError: boolean; fingerprint: LegacyFingerprint }
   /** not a legacy project: the canvas route decides (EP-1/EP-2), or the unavailable state (EP-3) */
   | { kind: 'canvas' }
   | { kind: 'unauthorized' }
@@ -188,7 +189,8 @@ async function attempt(projectId: string, apis: LegacyApis, signal?: AbortSignal
   if (!access.ok) return accessFail(access.error);
 
   const { state } = fingerprint;
-  if (migration.report.status === 'EMPTY') return { kind: 'empty', notice: noticeOf(state, false), fingerprint };
+  // History tells zero versions from a failed list (fail closed: listed versions without content are not shown as none)
+  if (migration.report.status === 'EMPTY') return { kind: 'empty', notice: noticeOf(state, false), versionsError: versionsError || !!read.list?.length, fingerprint };
   if (migration.report.status !== 'MIGRATED' || !migration.result) return { kind: 'refused', reason: `${migration.report.status}${migration.report.at ? ` at ${migration.report.at}` : ''}` };
   const meta = new Map((read.list ?? []).map((v) => [v.id, v]));
   const versions: LegacyVersionView[] = [];

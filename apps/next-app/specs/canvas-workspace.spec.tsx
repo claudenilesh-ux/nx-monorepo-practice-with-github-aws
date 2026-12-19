@@ -719,6 +719,19 @@ describe('R3.11 read-only legacy view', () => {
     expect(view.getAllByText(LEGACY_TEXT.empty).length).toBeGreaterThan(0);
     expect(board(view).dataset.readonly).toBe('true');
     view.unmount();
+    // History: zero versions is "No saved versions"; a failed list is the History error, never zero
+    let opened = await openWith(true);
+    await act(async () => { fireEvent.click(opened.start.querySelector('button')!); });
+    expect(opened.view.getByText('No saved versions')).toBeTruthy();
+    opened.view.unmount();
+    const list = legacyApis.legacy.versions as jest.Mock, listed = list.getMockImplementation();
+    list.mockImplementation(async () => { throw new BoardApiError('UNAVAILABLE'); }); // the list stays down, also for the History-open recheck
+    opened = await openWith(true);
+    await act(async () => { fireEvent.click(opened.start.querySelector('button')!); });
+    expect(opened.view.queryByText('No saved versions')).toBeNull();
+    expect(opened.view.getByLabelText('Version history').textContent).toMatch(/try again|Retry/i);
+    opened.view.unmount();
+    list.mockImplementation(listed);
     loads = [async () => canvasAt(0, text(), 'FROZEN')];
     ({ view } = await openWith(true));
     expect(view.getAllByText(CANVAS_TEXT.frozen).length).toBeGreaterThan(0);

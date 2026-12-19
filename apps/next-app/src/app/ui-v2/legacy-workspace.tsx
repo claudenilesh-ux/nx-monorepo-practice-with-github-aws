@@ -84,7 +84,7 @@ export default function LegacyWorkspace({ projectId, apis, panel, header, onLega
 
   const { view } = phase;
   const content = view.kind === 'content' ? view : null;
-  const history = content && !content.versionsError ? legacyHistory(content.versions) : { versions: async () => { throw new Error('versions'); }, version: async () => { throw new Error('versions'); } };
+  const history = !view.versionsError ? legacyHistory(content?.versions ?? []) : { versions: async () => { throw new Error('versions'); }, version: async () => { throw new Error('versions'); } };
   const toggle = () => { if (!historyOpen) { announcePanel('studio-history'); void recheck(); } setHistoryOpen(!historyOpen); };
   return <>
     <TutorStyles />

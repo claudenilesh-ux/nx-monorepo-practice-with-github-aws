@@ -49,9 +49,10 @@ export default function LegacyProject({ project, token, access, account, onCanva
   const load = async () => {
     const mine = ++loads.current;
     setPhase({ kind: "loading" }); setPreview(null); setHistory(false);
+    const t0 = Date.now(); // dev log only: load + convert time on Hermes (E10)
     const view = await loadLegacyView(project.id, apis);
     if (mine !== loads.current || !live.current) return;
-    if (__DEV__) console.log(`[legacy] ${view.kind}${view.kind === "content" ? ` ${view.document.elements.length} elements, ${view.versions.length} versions` : ""} on ${typeof (globalThis as { HermesInternal?: unknown }).HermesInternal === "object" ? "Hermes" : "another engine"}`);
+    if (__DEV__) console.log(`[legacy] ${view.kind}${view.kind === "content" ? ` ${view.document.elements.length} elements, ${view.versions.length} versions` : ""} on ${typeof (globalThis as { HermesInternal?: unknown }).HermesInternal === "object" ? "Hermes" : "another engine"} in ${Date.now() - t0} ms`);
     if (view.kind === "content" || view.kind === "empty") return setPhase({ kind: "view", view, n: mine });
     if (view.kind === "canvas") return cb.current.onCanvas(); // migrated meanwhile: the normal canvas route
     if (view.kind === "unauthorized") return cb.current.onUnauthorized();
@@ -78,7 +79,8 @@ export default function LegacyProject({ project, token, access, account, onCanva
   // F5: a session only from a document recover() accepted; a refused one is the CX message, never an empty board
   const current = useMemo(() => (phase.kind === "view" ? readOnlySession(content?.document ?? EMPTY) : null), [phase]);
   useEffect(() => { if (phase.kind === "view" && !current) setPhase({ kind: "error", text: TEXT.cx }); }, [current, phase]);
-  const versions = useMemo(() => (content && !content.versionsError ? legacyHistory(content.versions) : NO_VERSIONS), [content]);
+  const shown = phase.kind === "view" ? phase.view : undefined;
+  const versions = useMemo(() => (shown && !shown.versionsError ? legacyHistory(content?.versions ?? []) : NO_VERSIONS), [shown, content]);
 
   if (phase.kind !== "view" || !current) {
     const error = phase.kind === "error" ? phase.text : undefined;
