@@ -1,6 +1,6 @@
-import { requireV2Preview } from '../preview-gate';
+import { requireCanvasV2 } from '../preview-gate';
 
 export default async function UiV2EditorPage() {
-  await requireV2Preview();
+  await requireCanvasV2();
   return null;
 }
