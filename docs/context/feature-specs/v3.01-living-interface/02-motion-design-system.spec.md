@@ -153,10 +153,34 @@ Every consumer of a token LI-1 changes, what it means, and the rule LI-1 must fo
 | Lesson player: `libs/canvas-web/src/lib/Tutor.tsx` | chrome roles for its controls, `--canvas-bg` | controls restyle; the lesson canvas stays paper | canvas background through the pinned canvas role |
 | Legacy editor: `apps/next-app/src/app/editor/*` (`project-canvas.css`, `share-dialog.css`, `version-history.css`, `access-state.css`, `diagram-persistence.css`, `diagram-mapper.ts` edges `var(--accent-primary)`) | chrome roles inside its V2 appearance | would restyle a surface V2.03D is retiring; React Flow edge colours | **not touched:** the legacy editor is excluded from `data-look` (its root does not get the attribute), so its colours, edges and share or permission dialogs are unchanged until V2.03D removes it |
 | Clerk: `apps/next-app/src/app/layout.tsx` appearance (`var(--accent-primary)` etc.) on `/sign-in`, `/sign-up` | V1 `:root` values (`_colors.scss`), outside `[data-ui="v2"]` | none | `_colors.scss` and `global.scss` are not edited; no Clerk setting or appearance change in LI-1 (sign-in restyle is 03A/UI-22 plus LI-4) |
-| Angular app and shared Angular libraries (`apps/angular-app`, `libs/shared-ui` `uic-*`, `libs/shared-sections` `sic-*`) | V1 `:root` palette | none | not touched |
+| Angular app and shared Angular libraries (`apps/angular-app`, `libs/shared-ui` `uic-*`, `libs/shared-sections` `sic-*`) | V1 `:root` palette | none | not touched, except the scoped `shared-ui` deviation in §8.3.1 |
 | Mobile chrome: `apps/mobile/src/theme.ts` `C` (14 files import it); `C.accent` fills in `app.tsx:417`, `board.tsx:576, 578`, `chat.tsx:368, 374, 385`, `history.tsx:141`, `projects.tsx:182, 199`, `splash.tsx:128`, `story.tsx:76`, `studio.tsx:353, 384` | `base`, `surface`, `accent`, `text`, `muted`, `border`, `glass`, `rim`, `inverse` | intended restyle | each `C.accent` fill is classified: primary action → black pill (`inverse`) with white text; send-type or highlight → lime with ink text; progress fills → ink. White text never sits on lime |
 | Mobile board and lessons: `board.tsx` Skia drawing, `C.paper` | board paper and story palettes from `canvas-core` | none intended | `paper`, story palettes and the dark-mode board inversion are unchanged; checked on one lesson before/after |
 | E-mail (UI-10), server, AI, persistence, permissions | none | none | not touched |
+
+#### 8.3.1 Recorded deviation: `shared-ui` semantic action and focus tokens (approved in principle 18 December 2026)
+
+The developer approved, in principle, a minimal `libs/shared-ui` change, conditional on regression evidence that Angular, the legacy editor and the classic look are unchanged. Scope, all in `libs/shared-ui/src`:
+
+1. `uic-button.styles.ts`: the primary button reads `var(--action-primary, var(--accent-primary))`, `var(--text-on-action, var(--text-on-accent))` and `var(--action-hover, var(--accent-hover))`.
+2. Nine controls (`uic-button`, `uic-icon-button`, `uic-input`, `uic-textarea`, `uic-list-item`, `uic-modal`, `uic-profile`, `uic-scroll-area`, `uic-tabs`): the focus outline reads `var(--focus-ring-width, var(--focus-width))` and `outline-offset: var(--focus-ring-offset, <the component's previous offset>)`.
+
+**Why.** `shared-ui` controls render inside V2 (`canvas-tools`, `canvas-history`). Without (1) the V2 primary button becomes lime with ink text instead of the Clear Glass black pill; without (2) the shadow-root controls keep a 2 px ring while 06 §1 requires 3 px with a 3 px offset (Codex review P2 on `1ce1f20`).
+
+**Why it is safe.** Only `[data-ui="v2"]` defines `--action-*`; only `[data-look="clear-glass"]` defines `--focus-ring-width` and `--focus-ring-offset`. Every other host resolves the fallback, which is the previous value. No token is added to `:root`, `_colors.scss` or `global.scss`.
+
+**Regression evidence (LI-1 evidence folder).** Angular app on `dev` `84afd0b` and on the LI-1 branch, focused controls computed inside their shadow roots: identical (`regression/angular-shared-ui.result.txt`). Legacy editor after load, same document, viewport and theme: identical apart from the Clerk avatar image (`legacy-editor-compare.result.txt`). Classic look in V2: `--focus-ring-*` unset, the classic `--action-primary` equals the classic accent `#fc575b`, and the classic rollback capture is pixel-identical (F5).
+
+#### 8.3.2 Token amendments: Clear Glass contrast (approved 18 December 2026, LI-1 review round 3)
+
+Two Clear Glass pairs measured below WCAG AA 4.5:1 for text on the LI-1 build. The developer approved these exact values. Classic is unchanged.
+
+| Role | Look and theme | Was | Now | Ratio before → after |
+|---|---|---|---|---|
+| `textOnCopilot` / `--text-on-copilot` (new role: text on a copilot fill; Studio AI action, PREVIEW tag) | Clear Glass dark | white (hard-coded `#fff`) | `#0f0f10` | 2.71 → 7.06 on `#a88bfa` |
+| `danger` / `--state-error` (also the mobile `error` key) | Clear Glass light | `#d92d20` | `#b42318` | 4.15 → 5.65 on `#eceef0`; 4.23 → 5.75 on `#fdeceb`; 4.83 → 6.57 on white |
+
+`--text-on-copilot` is `#ffffff` in classic (both themes) and in Clear Glass light, so every other consumer keeps today's colour. `tokens.spec.ts` keeps web and mobile in parity and checks both ratios. Classic dark keeps its pre-existing 2.71:1 AI action (classic must not change in LI-1); recorded in `li1-evidence/contrast-findings.result.txt`.
 
 ### 8.4 LI-1 Definition of Done (for the later approval)
 

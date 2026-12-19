@@ -6,11 +6,10 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DEFAULT, ENTER, after, fontWeight, fitPoints, isLine, move, newId, pick, resize, shiftEnds, tieAt, type El, type Font, type Kind, type Pen, type Pt } from "@nx-learning/canvas-core";
-import { canConnect, connection, drawPorts, isNode, placeNode, removeNodes, type Component, type NodeLook } from "@nx-learning/canvas-core";
+import { canConnect, connection, drawPorts, isNode, placeNode, removeNodes, type Component } from "@nx-learning/canvas-core";
 import { CanvasSession, type Rect, type Session } from "@nx-learning/canvas-core";
 import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
-import { tokens } from "@nx-learning/design-tokens";
-import { fit, paint, seen, viewOf, type Cam, type World } from "./frame";
+import { boardLook, fit, paint, seen, viewOf, type Cam, type World } from "./frame";
 import { stopSpeaking } from "./platform";
 import { snap, type Guide } from "./snap";
 import { CREATOR_TOOLS, DESIGN_TOOLS, Properties, SHAPES, TextBox, TOOLS, Toolbar, UNIFIED_TOOLS, type Look, type Tool } from "./Tools";
@@ -24,14 +23,8 @@ type Drag =
   | { kind: "marquee"; start: Pt; now: Pt };
 type Editing = { id: string; cell?: [number, number] };
 
-// the host's V2 theme (CSS variables on [data-ui="v2"]), read from the canvas; light tokens when there is no host theme
-type BoardLook = World & { select: string; handle: string; node: NodeLook };
-const L = tokens.color.light;
-function lookOf(el: Element): BoardLook {
-  const css = getComputedStyle(el), v = (name: string, or: string) => css.getPropertyValue(name).trim() || or;
-  return { canvas: v("--canvas-bg", L.canvas), dot: v("--canvas-dot", L.canvasDot), edge: v("--border-default", L.divider), select: v("--learning", L.learning), handle: v("--bg-surface", L.surface),
-    node: { surface: v("--bg-surface", L.surface), border: v("--border-default", L.divider), ink: v("--text-primary", L.textPrimary), accent: v("--accent-primary", L.primary) } };
-}
+// the host's V2 theme (CSS variables on [data-ui="v2"]), read from the canvas (frame.ts boardLook)
+const lookOf = (el: Element) => { const css = getComputedStyle(el); return boardLook((name) => css.getPropertyValue(name)); };
 const union = (rs: Rect[]): Rect => { const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y)); return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y }; };
 const box = (e: El) => ({ x1: Math.min(e.x, e.x + e.w), y1: Math.min(e.y, e.y + e.h), x2: Math.max(e.x, e.x + e.w), y2: Math.max(e.y, e.y + e.h) });
 

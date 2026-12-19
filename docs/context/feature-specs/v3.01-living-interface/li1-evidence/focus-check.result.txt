@@ -1,0 +1,18 @@
+LI-1 focus check, real app /ui-v2/editor/<synthetic project>, 1440x900, light, keyboard Tab x12 from page start.
+Deep active element (through shadow roots), computed outline and offset after each Tab.
+
+Clear Glass (LOOK = 'clear-glass'):
+  uic-icon-button > button "Open projects sidebar"  3px solid rgb(36,99,235)  offset 3px
+  button "Storyboard" / "History" / "AI"            3px solid rgb(36,99,235)  offset 3px
+  uic-button > button (Share)                       3px solid rgb(36,99,235)  offset 3px
+  button "New story"                                3px solid rgb(36,99,235)  offset 3px
+  uic-icon-button > button "Dark theme"             3px solid rgb(36,99,235)  offset 3px
+  button "Open user menu" / "Preview" / "Canvas"    3px solid rgb(36,99,235)  offset 3px
+  input (Rehearse checkbox, native)                 3px solid rgb(36,99,235)  offset 3px
+  button "Show tools"                               3px solid rgb(36,99,235)  offset 3px
+
+Classic (LOOK = 'classic', same sequence) - unchanged component values:
+  uic-icon-button > button                          2px  offset 2px   (component's own 2px)
+  native rail/toolbar buttons                       2px  offset 2px
+  uic-button > button (Share)                       2px  offset 4px   (component's own var(--space-1))
+  input (Rehearse checkbox)                         2px  offset 2px

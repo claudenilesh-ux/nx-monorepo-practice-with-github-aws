@@ -1,0 +1,8 @@
+li1-c0 rss=495MB footprint=346 MB
+li1-c1 rss=497MB footprint=346 MB
+li1-c5 rss=501MB footprint=350 MB
+li1-c10 rss=500MB footprint=349 MB
+base-c0 rss=550MB footprint=344 MB
+base-c1 rss=552MB footprint=345 MB
+base-c5 rss=554MB footprint=344 MB
+base-c10 rss=503MB footprint=353 MB (EXCLUDED: RSS out of the base series 550-554 MB; bundle identity at sampling not verified)

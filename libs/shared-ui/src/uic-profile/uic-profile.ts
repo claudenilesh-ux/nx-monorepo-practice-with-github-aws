@@ -24,7 +24,8 @@ export class UicProfile extends LitElement {
       cursor: pointer;
     }
     .trigger:focus-visible {
-      outline: var(--focus-width) solid var(--focus-ring);
+      outline: var(--focus-ring-width, var(--focus-width)) solid var(--focus-ring);
+      outline-offset: var(--focus-ring-offset, 0);
     }
     uic-card {
       position: absolute;

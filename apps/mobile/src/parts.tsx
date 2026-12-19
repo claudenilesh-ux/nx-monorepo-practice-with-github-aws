@@ -135,7 +135,7 @@ const s = themed(() => StyleSheet.create({
   cardCell: { width: "48.5%" },
   result: { textAlign: "center", fontWeight: "600", fontSize: 15, color: C.text },
   go: { minHeight: 46, borderRadius: 23, backgroundColor: C.inverse, alignItems: "center", justifyContent: "center" },
-  goText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  goText: { color: C.onInverse, fontWeight: "700", fontSize: 15 },
   reset: { alignSelf: "flex-end", paddingHorizontal: 8, minHeight: 32, justifyContent: "center" },
   option: { minHeight: 46, justifyContent: "center", paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: C.base },
   codeBox: { borderRadius: 12, backgroundColor: "#172454", padding: 12 },

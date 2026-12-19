@@ -8,7 +8,7 @@ export class UicModal extends LitElement {
     :host([project-dialog]) dialog::backdrop{background:color-mix(in srgb,var(--bg-base) 80%,transparent)}
     :host([project-dialog]) h2{margin:0;font-size:var(--font-size-lg);line-height:var(--line-height-normal)}
     :host([project-dialog]) footer{margin-top:var(--space-4)}
-    :host([project-dialog]) header button:focus-visible{outline:var(--focus-width) solid var(--focus-ring);outline-offset:var(--space-1)}
+    :host([project-dialog]) header button:focus-visible{outline:var(--focus-ring-width,var(--focus-width)) solid var(--focus-ring);outline-offset: var(--focus-ring-offset, var(--space-1))}
   `;
   declare heading: string;
   declare open: boolean;
