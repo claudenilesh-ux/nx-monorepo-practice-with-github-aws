@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type FunctionComponent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
-import { useV2Theme } from './theme';
+import SettingsDialog from './settings-dialog';
 import './workspace.css';
 
 const IconButton = 'uic-icon-button' as unknown as FunctionComponent<Record<string, unknown>>;
@@ -74,7 +74,7 @@ function PanelResize({ width, onWidth, stage }: { width: number | null; onWidth:
 
 /** V2 chrome around the existing editor: presentation only, no project, diagram or access logic. */
 export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, title, tools, actions, more, account, children }: Props) {
-  const { theme, toggle } = useV2Theme();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const sidebarLabel = sidebarOpen ? 'Close projects sidebar' : 'Open projects sidebar';
   const [moreOpen, setMoreOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
@@ -95,7 +95,7 @@ export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarTo
         </button>
         <div className="v2-rail-group v2-rail-more-items" onClick={() => setMoreOpen(false)}>{more}</div>
       </div>}
-      <IconButton className="v2-theme-toggle" icon={theme === 'dark' ? 'sun' : 'moon'} label="Dark theme" title="Dark theme" pressed={String(theme === 'dark')} onClick={toggle} />
+      <IconButton className="v2-settings-toggle" icon="settings" label="Settings" title="Settings" expanded={String(settingsOpen)} onClick={() => setSettingsOpen(true)} />
       {account}
     </nav>
     <div ref={stage} className="v2-stage">
@@ -106,5 +106,6 @@ export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarTo
       {children}
       {panelOpen && <PanelResize width={width} onWidth={setWidth} stage={() => stage.current} />}
     </div>
+    <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
   </div>;
 }

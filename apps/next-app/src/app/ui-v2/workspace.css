@@ -14,9 +14,9 @@
 }
 .v2-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: var(--space-2); width: var(--rail-width); margin: var(--shell-gap) 0 var(--shell-gap) var(--shell-gap); }
 .v2-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--action-primary); color: var(--text-on-action); font-weight: 800; }
-.v2-theme-toggle { margin-top: auto; }
+.v2-settings-toggle { margin-top: auto; }
 /* A plain rail button in both states, as drawn; the icon and aria-pressed carry the state. */
-.v2-workspace .v2-theme-toggle { --accent-primary: transparent; --text-on-accent: var(--text-primary); --action-primary: transparent; --text-on-action: var(--text-primary); }
+.v2-workspace .v2-settings-toggle { --accent-primary: transparent; --text-on-accent: var(--text-primary); --action-primary: transparent; --text-on-action: var(--text-primary); }
 @media (min-width: 768px) {
   .v2-workspace .v2-rail { gap: var(--space-3); padding: 5px 0; }
   .v2-workspace .v2-rail uic-icon-button { --control-height: 40px; }
@@ -157,7 +157,7 @@
   .v2-rail { order: 2; flex-direction: row; justify-content: space-around; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
   .v2-mark { display: none; }
   .v2-rail-group { flex-direction: row; }
-  .v2-theme-toggle { margin-top: 0; }
+  .v2-settings-toggle { margin-top: 0; }
   .v2-rail-more { position: relative; padding: 0; border: 0; }
   .v2-workspace .v2-rail .v2-rail-more > .v2-rail-more-toggle { display: grid; }
   .v2-rail-more-items { position: absolute; z-index: 9; right: 0; bottom: calc(100% + var(--space-2)); display: none; padding: var(--space-1); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--glass-shadow); }
@@ -206,3 +206,29 @@
 
 /* V1's Connect panel, placed as the V2 component library: under the edit controls, top right (V2.03C, used by the U5 canvas tools) */
 .v2-workspace .project-canvas-wrap .connect-panel { top: calc(var(--edit-top) + var(--card) + var(--shell-gap)); right: var(--inset); bottom: auto; max-height: calc(100% - var(--edit-top) - var(--card) - var(--shell-gap) - var(--inset)); overflow: auto; border-radius: var(--radius-lg); }
+
+/* V3.01 Clear Glass (UI-23 r26): the Flow backdrop shows through the workspace ground; the rail and the title card are
+   glass (the rail is one of the two live-blur panels), the mark is the Archloom ring. Classic keeps the rules above. */
+[data-look="clear-glass"] .v2-workspace, [data-look="clear-glass"] .v2-workspace .editor-workspace { background: transparent !important; }
+[data-look="clear-glass"] .v2-workspace .v2-rail {
+  border: 1px solid var(--glass-rim); border-radius: 26px;
+  background: var(--glass-sheen), var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+[data-look="clear-glass"] .v2-mark {
+  position: relative; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--action-primary); color: transparent; font-size: 0;
+  &::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--accent-primary); }
+}
+[data-look="clear-glass"] .v2-workspace :is(.v2-title, .v2-actions) {
+  border: 1px solid var(--glass-rim); border-radius: 18px;
+  background: var(--glass-fill-small); box-shadow: var(--glass-highlight);
+  /* a text panel over the stage: blurred so nothing under it competes with its text (UI-23 §4.4, r26) */
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+/* Home draws its own greeting where the title card sits */
+[data-look="clear-glass"] .v2-workspace:has(.ph) .v2-top { display: none; }
+@media (max-width: 767px) {
+  [data-look="clear-glass"] .v2-workspace .v2-rail { border-radius: 24px; }
+}

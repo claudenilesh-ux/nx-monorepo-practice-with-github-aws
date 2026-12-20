@@ -192,6 +192,27 @@ const motion = {
   disabledOpacity: 0.4,
 } as const;
 
+// The Flow backdrop (UI-23 §4.1): decorative colours, never text or chrome roles. blur in px/pt; quarter: the web canvas
+// draws at a quarter of the CSS size and the CSS blur softens it.
+const flow = {
+  light: { washA: '#b4b8bd', body: '#08090b', washB: '#c3c6ca', fold: '#ffffff', glow: '#c9ea45', bodyAlpha: 0.96, foldAlpha: 0.1, glowAlpha: 0.85 },
+  dark: { washA: '#5a5d63', body: '#e4e6e9', washB: '#4a4d52', fold: '#ffffff', glow: '#d4f55a', bodyAlpha: 0.34, foldAlpha: 0.3, glowAlpha: 0.85 },
+  blur: 30,
+  quarter: 4,
+} as const;
+
+// Subject cards (UI-23 §3.2): the only colour in the chrome, drawn as a luminous field inside see-through glass.
+// neutral: a project whose title matches no subject (spec 04 §3 "woven field in neutral tones").
+const subject = {
+  nature: { deep: '#2a8a78', luminous: '#5fd3b8', edge: '#2c6e58', pale: '#a8ead8', highlight: '#eef0e8' },
+  systems: { deep: '#2b7f9a', luminous: '#6cc7dc', edge: '#2a5f7e', pale: '#a9dff0', highlight: '#eef2f6' },
+  science: { deep: '#b8582e', luminous: '#f0a45a', edge: '#8a3a2a', pale: '#f7c99a', highlight: '#fbefe2' },
+  neutral: { deep: '#5c6068', luminous: '#a3a8b0', edge: '#3f4248', pale: '#d4d7db', highlight: '#eef0f2' },
+  scrim: ['rgb(10 12 14 / 40%)', 'rgb(10 12 14 / 22%)'], // r26 title scrim, top 70 % of the card
+  titleShadow: 'rgb(0 0 0 / 28%)',
+  shadow: 'rgb(16 18 24 / 16%)',
+} as const;
+
 export type Look = 'classic' | 'clear-glass';
 
 // The mobile app's Clear Glass set (apps/mobile/src/theme.ts keys), built from the web roles above so both platforms
@@ -230,6 +251,8 @@ export const tokens = {
     reading: { size: 16, lineHeight: 1.6, measureEm: 36 }, // --reading-*
   },
   motion,
+  flow,
+  subject,
   font: {
     application: '"Plus Jakarta Sans", sans-serif', // --font-sans (V2)
     handwritten: '"Excalifont", cursive', // --font-handwritten

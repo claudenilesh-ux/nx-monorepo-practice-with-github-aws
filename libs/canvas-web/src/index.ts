@@ -9,3 +9,4 @@ export * from './lib/frame';
 export * from './lib/exporter';
 export * from './lib/video';
 export * from './lib/platform';
+export * from './lib/Living';

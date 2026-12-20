@@ -1,10 +1,13 @@
 // A chat answer as rich parts (core/answer.ts), the React Native twin of libs/ui-web/src/Parts.tsx: headings, lists,
 // tables, a flow diagram, number bars, cards, a simulator and a quiz, played right in the chat.
-import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { inline, type AnswerPart as Part, type Node, type Tone } from "@nx-learning/canvas-core";
+import { useEffect, useRef, useState } from "react";
+import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
+import { emphasisWord, inline, type AnswerPart as Part, type Node, type QuizPart, type Tone } from "@nx-learning/canvas-core";
+import { tokens } from "@nx-learning/design-tokens";
+import { haptic } from "./haptics.ts";
+import { Flow, KeepOut } from "./living.tsx";
 import { C, themed } from "./theme.ts";
-import { Tap } from "./ui.tsx";
+import { Glass, Icon, Tap, useMotion } from "./ui.tsx";
 
 const tint = (t?: Tone) => (t === "green" ? C.mint : t === "amber" ? C.sun : t === "red" ? C.error : t === "violet" ? "#7c4ddb" : C.learning);
 const Rich = ({ text, style }: { text: string; style?: object }) => (
@@ -54,6 +57,61 @@ function Quiz({ p }: { p: Extract<Part, { kind: "quiz" }> }) {
         </Tap>
       ))}
       {picked >= 0 && <Text style={[s.text, { color: picked === p.answer ? C.mint : C.error }]}>{picked === p.answer ? "Correct! " : "Not quite. "}{p.why}</Text>}
+    </View>
+  );
+}
+
+// V3.01 LI-6: the Quick check (UI-23 mock 20d), the answer's own quiz parts one at a time over the backdrop: progress
+// dashes, the question in display type with one word emphasised, lettered options, and on a pick one haptic and the
+// explanation (right or not quite: an icon and a word as well as the colour; no shake). Nothing is scored or sent.
+export function QuickCheck({ quizzes, top = 0, bottom = 0, onClose }: { quizzes: QuizPart[]; top?: number; bottom?: number; onClose: () => void }) {
+  const [at, setAt] = useState(0), [picked, setPicked] = useState(-1);
+  const { dur, reduceMotion } = useMotion(), reveal = useRef(new Animated.Value(0)).current;
+  const q = quizzes[at], right = picked === q.answer, word = emphasisWord(q), last = at === quizzes.length - 1;
+  const pick = (i: number) => {
+    if (picked >= 0) return;
+    setPicked(i); haptic(i === q.answer ? "quiz.correct" : "quiz.wrong");
+    reveal.setValue(0); Animated.timing(reveal, { toValue: 1, duration: dur("gentle"), useNativeDriver: true }).start();
+  };
+  const next = () => { if (last) return onClose(); setAt(at + 1); setPicked(-1); reveal.setValue(0); };
+  return (
+    <View style={s.qc}>
+      <Flow screen="other" scope="quiz" />
+      <ScrollView contentContainerStyle={{ paddingTop: top + 12, paddingBottom: bottom + 24, paddingHorizontal: 20, gap: 14 }}>
+        <View style={s.qcTop}>
+          <Glass small radius={22} style={s.qcBack}><Tap label="Close the quick check" style={s.qcBack} onPress={onClose}><Icon name="chevronLeft" size={22} color={C.text} /></Tap></Glass>
+          <View style={s.dashes} accessibilityLabel={`Question ${at + 1} of ${quizzes.length}`}>{quizzes.map((_, i) => <View key={i} style={[s.dash, i <= at && s.dashOn]} />)}</View>
+        </View>
+        <KeepOut scope="quiz" style={{ gap: 8 }}>
+          <Text style={s.eyebrow}>QUICK CHECK · {at + 1} OF {quizzes.length}</Text>
+          <Text style={s.question} accessibilityRole="header">{(word ? q.q.split(new RegExp(`(\\b${word}\\b)`)) : [q.q]).map((t, k) => t === word ? <Text key={k} style={s.qStrong}>{t}</Text>
+            : inline(t).map((r, j) => <Text key={`${k}.${j}`} style={r.b ? s.qStrong : r.c ? s.qCode : undefined}>{r.t}</Text>))}</Text>
+        </KeepOut>
+        {q.options.map((o, i) => {
+          const isRight = picked >= 0 && i === q.answer, isWrong = picked === i && i !== q.answer;
+          return (
+            <KeepOut key={`${at}:${i}`} scope="quiz">
+              <Tap label={`${String.fromCharCode(65 + i)}: ${o}`} selected={picked === i} onPress={() => pick(i)}
+                style={[s.opt, isRight && s.optRight, isWrong && s.optWrong]}>
+                <View style={[s.letter, isRight && { backgroundColor: C.mint, borderColor: C.mint }, isWrong && { borderColor: C.error }]}>
+                  {isRight ? <Icon name="check" size={16} color="#fff" width={2.4} /> : isWrong ? <Icon name="close" size={14} color={C.error} width={2.4} /> : <Text style={s.letterText}>{String.fromCharCode(65 + i)}</Text>}
+                </View>
+                <Text style={s.optText}>{o}</Text>
+              </Tap>
+            </KeepOut>
+          );
+        })}
+        {picked >= 0 && (
+          <Animated.View style={{ opacity: reveal, transform: reduceMotion ? [] : [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [tokens.motion.move.sm, 0] }) }] }}>
+            <KeepOut scope="quiz" style={{ gap: 14 }}>
+              <Glass radius={24}>
+                <Text style={s.why} accessibilityLiveRegion="polite"><Text style={[s.bold, { color: right ? C.mint : C.text }]}>{right ? "Right. " : "Not quite. "}</Text>{q.why}</Text>
+              </Glass>
+              <Tap label={last ? "Done" : "Next question"} style={s.qcNext} onPress={next}><Text style={s.qcNextText}>{last ? "Done" : "Next question"}</Text></Tap>
+            </KeepOut>
+          </Animated.View>
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -141,4 +199,23 @@ const s = themed(() => StyleSheet.create({
   codeBox: { borderRadius: 12, backgroundColor: "#172454", padding: 12 },
   codeText: { fontFamily: "Menlo", fontSize: 13, lineHeight: 19, color: "#e8ecf8" },
   note: { gap: 4, padding: 12, borderRadius: 14, borderLeftWidth: 4, backgroundColor: C.tint },
+  qc: { flex: 1, backgroundColor: C.base },
+  qcTop: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 6 },
+  qcBack: { width: 44, height: 44, borderRadius: 22 },
+  dashes: { flexDirection: "row", gap: 6 },
+  dash: { width: 22, height: 4, borderRadius: 2, backgroundColor: C.line },
+  dashOn: { backgroundColor: C.text },
+  eyebrow: { color: C.faint, fontSize: 13, fontWeight: "600", letterSpacing: 1.2 },
+  question: { color: C.display, fontSize: 32, lineHeight: 36, fontWeight: "300", letterSpacing: -1 },
+  qStrong: { color: C.text, fontWeight: "700" },
+  qCode: { fontFamily: "Menlo", backgroundColor: C.hover },
+  opt: { flexDirection: "row", justifyContent: "flex-start", gap: 14, minHeight: 56, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: C.rim, backgroundColor: C.glassSmall },
+  optRight: { borderColor: C.mint, borderWidth: 2 },
+  optWrong: { borderColor: C.error, borderWidth: 2 },
+  letter: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: C.control, alignItems: "center", justifyContent: "center" },
+  letterText: { color: C.muted, fontSize: 13, fontWeight: "600" },
+  optText: { flex: 1, color: C.text, fontSize: 16, lineHeight: 22 },
+  why: { color: C.muted, fontSize: 16, lineHeight: 25.6, padding: 18 },
+  qcNext: { minHeight: 52, borderRadius: 26, backgroundColor: C.action },
+  qcNextText: { color: C.onAction, fontSize: 17, fontWeight: "600" },
 }));

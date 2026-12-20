@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { UserButton, useAuth, useClerk } from "@clerk/nextjs";
+import { UserButton, useAuth, useClerk, useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
 import {
@@ -18,6 +18,9 @@ import WorkspaceShell, { ACCOUNT_APPEARANCE, announcePanel, useOtherPanel } from
 import { pruneBoards } from '../ui-v2/tutor-workspace';
 import { BoardApi, CanvasApi, LegacyApi, accessCheck, type LegacyApis } from '@nx-learning/canvas-sync';
 import CanvasWorkspace from '../ui-v2/canvas-workspace';
+import PersonalHome, { projectNameFor } from '../ui-v2/personal-home';
+import { clearResume, loadPrefs, openedProject, readResume } from '../ui-v2/personal';
+import { LOOK } from '../ui-v2/theme';
 import type { BoardState } from '../ui-v2/board-sync';
 import '../ui-v2/canvas-shell.css';
 import './access-state.css';
@@ -108,6 +111,9 @@ export default function Editor({
   const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
   const router = useRouter();
   const { signOut } = useClerk();
+  const { user } = useUser();
+  // V3.01 LI-5: the Clear Glass workspace greets the person on a personal Home at / (spec 04 §2)
+  const glass = !!ui && LOOK === 'clear-glass';
   const identity =
     isLoaded && isSignedIn && userId && sessionId
       ? `${userId}:${sessionId}`
@@ -123,6 +129,8 @@ export default function Editor({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [storyPending, setStoryPending] = useState(false); // C1: header New story, opened in the AI Chat panel
+  const [pendingAsk, setPendingAsk] = useState<{ projectId: string; text: string } | null>(null); // LI-5: Home's Ask bar
+  const [asking, setAsking] = useState(false);
   // V2: the open AI panel's body, where the tutor chat is placed
   const [tutorPanel, setTutorPanel] = useState<HTMLDivElement | null>(null);
   // C2b: where the Creator Studio puts its story selector (title), History (first action) and Export (before AI)
@@ -161,7 +169,7 @@ export default function Editor({
   useEffect(() => {
     import("@nx-learning/shared-sections").then(() => {
       // V2: with a project open every panel starts closed so the canvas has the room (UI-13, UI-20).
-      setSidebarOpen(!projectId && window.innerWidth >= 768);
+      setSidebarOpen(!projectId && !glass && window.innerWidth >= 768); // Clear Glass: Home lists the projects itself
       setReady(true);
     }).catch(() => setComponentsFailed(true));
   }, []);
@@ -180,6 +188,14 @@ export default function Editor({
   // The V2 mobile panel view hides the actions until it has closed, so V2 focuses them on the next frame.
   // W3: signing out removes the temporary boards kept in this browser
   useEffect(() => { if (isLoaded && !isSignedIn) pruneBoards(); }, [isLoaded, isSignedIn]);
+  // LI-5/LI-9: this person's preferences; sign-out clears their "last opened" record (04 §1)
+  const lastUser = useRef('');
+  useEffect(() => {
+    if (!isLoaded) return;
+    if (isSignedIn && userId) { lastUser.current = userId; void loadPrefs(userId); return; }
+    if (lastUser.current) void clearResume(lastUser.current);
+    lastUser.current = ''; void loadPrefs('');
+  }, [isLoaded, isSignedIn, userId]);
   const closeCopilot = () => { setCopilotOpen(false); requestAnimationFrame(() => copilotToggle.current?.focus()); };
   const clearProtected = () => {
     setStore(null);
@@ -213,6 +229,12 @@ export default function Editor({
   const access = useProjectAccess(ready && rejectedIdentity !== identity ? identity : '', projectId,
     (id, signal) => client().detail(id, signal), () => rejectSession(identity));
   const selected = access.project;
+  // LI-5: the open project becomes this person's "last opened" record (when allowed); a 403/404 drops it (04 §2.2)
+  useEffect(() => { if (userId) openedProject(userId, selected ? { id: selected.id, name: selected.name } : null); }, [userId, selected?.id, selected?.name]);
+  useEffect(() => {
+    if (!userId || !projectId || access.status !== 'unavailable') return;
+    void readResume(userId).then((r) => { if (r?.projectId === projectId) void clearResume(userId); });
+  }, [userId, projectId, access.status]);
   const canvasOn = !!canvas && !!diagramOrigin();
   // V2.03 unit 05 (B8): the board is saved to the project where diagram persistence is on, on the same service.
   const boardOrigin = diagramOrigin();
@@ -354,7 +376,7 @@ export default function Editor({
     // Identity determines the lifetime of all requests and protected state.
   }, [ready, identity, userId]);
   useEffect(() => {
-    if (!ready || !identity || activeTab !== 'shared' || rejectedIdentity === identity) return;
+    if (!ready || !identity || (activeTab !== 'shared' && !(glass && !projectId)) || rejectedIdentity === identity) return;
     const controller = new AbortController();
     let pending = false;
     const refresh = async () => {
@@ -374,7 +396,7 @@ export default function Editor({
     void refresh();
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', visibility);
     return () => { controller.abort(); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', visibility); };
-  }, [ready, identity, activeTab, rejectedIdentity, sharedRetry]);
+  }, [ready, identity, activeTab, rejectedIdentity, sharedRetry, glass, projectId]);
   const openDialog = (
     mode: DialogState["mode"],
     project: ApiProject | null = null,
@@ -408,6 +430,30 @@ export default function Editor({
       },
       { once: true },
     );
+  };
+  // LI-5: Home's Ask bar starts a project named after the question and asks it in that project's AI Chat.
+  const askFromHome = async (question: string) => {
+    if (!visible || visible.status !== "loaded" || submitting.current) return;
+    const name = projectNameFor(question, (candidate) => !!validateProjectName(candidate, projects).error);
+    if (!name) { openDialog("create"); return; }
+    const id = identity, controller = new AbortController();
+    requests.current.add(controller);
+    submitting.current = true; setAsking(true); setMessage("");
+    try {
+      const result = await client().create(name, controller.signal);
+      if (currentIdentity.current !== id || controller.signal.aborted) return;
+      setStore((previous) => previous?.identity === id ? { ...previous, projects: [result, ...previous.projects] } : previous);
+      setPendingAsk({ projectId: result.id, text: question });
+      setCopilotOpen(true);
+      router.push(projectPath(result.id));
+    } catch (error) {
+      if (currentIdentity.current !== id || controller.signal.aborted) return;
+      if (error instanceof ProjectsApiError && error.code === "UNAUTHORIZED") rejectSession(id);
+      else { setMessage("Unable to start a project for that question. Try again."); await load(id, true); }
+    } finally {
+      requests.current.delete(controller);
+      if (currentIdentity.current === id) { submitting.current = false; setAsking(false); }
+    }
   };
   const submit = async (event: CustomEvent<{ name: string; slug: string }>) => {
     if (
@@ -671,6 +717,7 @@ export default function Editor({
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03D R3.11: flag off or a legacy project: the read-only legacy view, never the legacy board writer */}
                 <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
+                  ask={pendingAsk?.projectId === selected.id ? { text: pendingAsk.text, done: () => setPendingAsk(null) } : undefined}
                   header={{ title: studioTitle, start: studioStart, end: studioEnd, bar: studioBar }} onNewStory={startStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState} onLegacy={setLegacyView}
                   legacyApis={legacyApis} />
@@ -681,6 +728,13 @@ export default function Editor({
             )
           ) : projectId && access.status === 'loading' ? (
             <p role="status">Checking project access…</p>
+          ) : !projectId && glass && userId ? (
+            <PersonalHome userId={userId} firstName={user?.firstName} status={visible?.status ?? "loading"} asking={asking}
+              projects={[...projects.map((p) => ({ id: p.id, name: p.name, role: "OWNER" as const, updatedAt: p.updatedAt })),
+                ...(shared?.identity === identity ? shared.projects.filter((p) => p.accessRole !== "OWNER").map((p) => ({ id: p.id, name: p.name, role: p.accessRole, updatedAt: p.updatedAt })) : [])]
+                .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))}
+              onOpen={(id) => router.push(projectPath(id))} onAsk={(q) => void askFromHome(q)} onCreate={() => openDialog("create")}
+              onRetry={() => { setMessage(""); void load(identity, true); }} />
           ) : !projectId ? (
             <div className="project-canvas-wrap editor-home-surface">
               <div className="editor-home-copy">

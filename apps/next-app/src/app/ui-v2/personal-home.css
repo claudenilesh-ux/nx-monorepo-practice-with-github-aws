@@ -1,0 +1,106 @@
+/* V3.01 LI-5: the personal Home (UI-23 r26 home mocks). Glass and subject-card values from v2.scss / UI-23 §3. */
+.ph {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 300px);
+  grid-template-rows: 1fr auto;
+  column-gap: 20px;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  padding: 18px 24px 16px;
+  overflow: auto;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  text-align: start;
+}
+.ph-main, .ph-side { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.ph-day, .ph-eyebrow { margin: 0; color: var(--text-faint); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.ph-greeting {
+  margin: 2px 0 0;
+  color: var(--text-display);
+  font-size: clamp(32px, 4vw, var(--display-size, 44px));
+  font-weight: var(--display-weight, 300);
+  letter-spacing: var(--display-tracking, -0.035em);
+  line-height: 1.02;
+  b { display: block; color: var(--text-primary); font-weight: 700; }
+}
+
+/* UI-23 §3.2 subject card: see-through, a luminous field per subject, title scrim, white title, white pill. */
+.ph-continue {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 190px;
+  padding: 14px 16px;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgb(16 18 24 / 16%);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  &::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border-top: 1px solid rgb(255 255 255 / 18%); mask: linear-gradient(180deg, #000, transparent 35%); }
+}
+.ph-continue-cover { position: absolute; inset: 0; background-size: cover; opacity: 0.92; }
+.ph-continue-scrim { position: absolute; inset: 0 0 30% 0; background: linear-gradient(180deg, rgb(10 12 14 / 40%), rgb(10 12 14 / 22%) 60%, transparent); }
+.ph-tag {
+  position: relative; justify-self: start;
+  padding: 3px 10px; border: 1px solid rgb(255 255 255 / 45%); border-radius: 999px;
+  background: rgb(0 0 0 / 20%); color: #fff; font-size: 12px;
+}
+.ph-continue-title { position: relative; margin: 0; color: #fff; font-size: 30px; font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; text-shadow: 0 1px 14px rgb(0 0 0 / 28%); }
+.ph-resume {
+  position: absolute; right: 14px; bottom: 14px;
+  min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px;
+  background: #fff; color: #0f0f10; font: 600 14px var(--font-sans); cursor: pointer;
+  transition: transform var(--dur-quick) var(--ease-standard);
+  &:active { transform: scale(0.97); }
+}
+
+.ph-subjects { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ph-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px 0 5px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+.ph-chip-cover { width: 22px; height: 22px; border-radius: 50%; background-size: cover; }
+
+.ph-list-head { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.ph-list { display: grid; margin: 0; padding: 6px; border-radius: 22px; list-style: none; }
+.ph-list li + li .ph-row { border-top: 1px solid var(--border-default); }
+.ph-row {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: 62px; padding: 8px 10px;
+  border: 0; border-radius: 14px; background: none; color: var(--text-primary);
+  font: inherit; text-align: start; cursor: pointer;
+  transition: background var(--dur-quick) var(--ease-standard);
+  &:hover { background: color-mix(in srgb, var(--bg-surface) 60%, transparent); }
+  svg { color: var(--text-muted); }
+}
+.ph-thumb { width: 46px; height: 46px; border-radius: 12px; background-size: cover; }
+.ph-row-text { display: grid; gap: 2px; min-width: 0; }
+.ph-row-title { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ph-row-meta { color: var(--text-muted); font-size: 13px; }
+.ph-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--text-primary); font: 600 13px var(--font-sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; justify-self: start; }
+.ph-error { margin: 0; color: var(--state-error); }
+
+.ph-empty { display: grid; gap: 8px; margin-top: 8px; max-width: 36em; }
+.ph-empty h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.ph-empty p { margin: 0; color: var(--text-muted); line-height: 1.5; }
+.ph-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
+.ph-idea { min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--text-primary); font: 500 14px var(--font-sans); cursor: pointer; }
+
+/* The Ask bar: a glass field and the one lime send button (UI-23 §2 lime rules). */
+.ph-ask { grid-column: 1 / -1; align-self: end; display: flex; gap: 10px; width: min(100%, 560px); margin: 24px auto 0; }
+.ph-field { flex: 1; min-width: 0; min-height: 52px; padding: 0 20px; border-radius: 999px; color: var(--text-primary); font: 400 16px var(--font-sans); }
+.ph-send {
+  display: grid; place-items: center; flex: none;
+  width: 52px; height: 52px; border: 0; border-radius: 50%;
+  background: var(--accent-primary); color: var(--text-on-accent); cursor: pointer;
+  transition: transform var(--dur-quick) var(--ease-standard);
+  &:active:not(:disabled) { transform: scale(0.94); }
+  &:disabled { opacity: 0.55; cursor: default; }
+}
+.ph-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 767px) {
+  .ph { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 16px; row-gap: 16px; }
+  .ph-ask { position: sticky; bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .ph-row, .ph-resume, .ph-send { transition: none; } }

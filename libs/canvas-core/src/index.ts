@@ -39,3 +39,6 @@ export type { Part } from './lib/shapes';
 export type { Scene as ReelScene } from './lib/reel';
 export type { Kind as FindingKind } from './lib/review';
 export type { Part as AnswerPart } from './lib/answer';
+export * from './lib/living';
+export * from './lib/personal';
+export * from './lib/haptics';

@@ -13,7 +13,9 @@ it('keeps the workspace mounted across theme, sidebar and panel changes, and onl
   const view = render(shell(true, false));
   const part = (selector: string) => view.container.querySelector(selector) as Element;
 
-  fireEvent.click(part('.v2-theme-toggle'));
+  fireEvent.click(part('.v2-settings-toggle'));
+  expect(part('uic-modal.st-modal').hasAttribute('open')).toBe(true);
+  fireEvent.click(view.getByText('Dark'));
   expect(part('[data-ui="v2"]').getAttribute('data-theme')).toBe('dark');
   fireEvent.click(part('.v2-sidebar-toggle'));
   expect(handlers.onToggleSidebar).toHaveBeenCalledTimes(1);

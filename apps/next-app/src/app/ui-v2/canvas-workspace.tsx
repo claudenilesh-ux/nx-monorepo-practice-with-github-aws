@@ -67,6 +67,8 @@ interface Props {
   panel: HTMLElement | null;
   /** C1: New story from the workspace header; pending opens the story dialog once. */
   newStory?: { pending: boolean; done: () => void };
+  /** LI-5: a question asked on Home for this new project; asked once in the AI Chat, then done() acknowledges it. */
+  ask?: { text: string; done: () => void };
   /** C2b: the header places where the Studio puts its story selector (title), History (start) and Export (end). */
   header?: { title: HTMLElement | null; start: HTMLElement | null; end: HTMLElement | null; bar?: HTMLElement | null };
   /** C2b: the Studio's empty state starts a story the way the header New story does. */
@@ -301,7 +303,7 @@ function docked(panel: ReactNode) {
   return host ? createPortal(panel, host) : panel;
 }
 
-function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, access, onSession, historyOpen, onHistory, authoring = false, newStory, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
+function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, access, onSession, historyOpen, onHistory, authoring = false, newStory, ask, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
   store?: CanvasStore; writable: boolean; preview: AnyCanvasDocument | null; access: () => Promise<boolean>; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
@@ -335,6 +337,11 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     session.attachEdits({ sync: store.canvas, identity: () => ({ projectId, user: userId }), writable: () => canWrite.current, draftPending: () => false, access });
     return () => { session.cancelStaged(); session.attachEdits(undefined); };
   }, [session, store, projectId, userId, access]);
+  // LI-5: Home's question, asked once on a writable board with the tutor running
+  useEffect(() => {
+    if (!ask || !writable || !baseUrl || session.busy || session.editLocked) return;
+    ask.done(); void session.ask(ask.text);
+  }, [ask?.text, writable, baseUrl, session]);
   const board = useRef<WhiteboardApi>(null);
   const disabled = !writable ? CANVAS_TEXT.chatReadOnly : !baseUrl ? DISABLED.offline : session.editLocked ? CANVAS_TEXT.editLocked : undefined;
 

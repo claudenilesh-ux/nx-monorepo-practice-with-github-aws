@@ -259,4 +259,51 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
   .tutor-drawer { left: var(--shell-gap); right: var(--shell-gap); width: auto; top: calc(var(--shell-gap) * 2 + 56px); }
   .tutor-props { width: 180px; }
 }
+
+/* V3.01 LI-6 Clear Glass chat and Quick check (UI-23 r26 chat 20c/20f/20g, quiz 20d, desktop 21b/23e). Only under the
+   Clear Glass look; classic keeps the rules above. Lime is a fill with ink text only (send, Create visual story). */
+[data-look="clear-glass"] .tutor-chat { position: relative; background: transparent; border: 0; }
+[data-look="clear-glass"] .tutor-state { align-self: flex-start; margin: 12px 16px 0; padding: 3px 10px; border: 1px solid var(--glass-rim); border-radius: 99px; background: var(--glass-fill-small); box-shadow: var(--glass-highlight); color: var(--text-primary); font-size: 12px; line-height: 18px; }
+[data-look="clear-glass"] .tutor-state[data-state="failed"] { color: var(--state-error); }
+[data-look="clear-glass"] .tutor-msg { border: 0; background: none; padding: 0; }
+[data-look="clear-glass"] .tutor-msg.from-tutor { max-width: var(--reading-measure, 36em); font-size: var(--reading-size, 16px); line-height: var(--reading-line-height, 1.6); }
+[data-look="clear-glass"] .tutor-msg.from-user { padding: 9px 16px; border-radius: 22px; background: var(--action-primary); color: var(--text-on-action); }
+[data-look="clear-glass"] .tutor-msg.from-user .tutor-msg-acts { color: inherit; }
+[data-look="clear-glass"] .tutor-wait { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--text-muted); }
+[data-look="clear-glass"] .tutor-wait-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-primary); animation: tutor-pulse var(--dur-ambient, 6s) var(--ease-standard, ease) infinite; animation-duration: 1.6s; }
+[data-look="clear-glass"] .tutor-wait[data-state="failed"] .tutor-wait-dot { background: var(--state-error); animation: none; }
+@keyframes tutor-pulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
+[data-look="clear-glass"] .tutor-answer-acts { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+[data-look="clear-glass"] .tutor .tutor-answer-acts button { min-height: 40px; padding: 0 16px; border-radius: 99px; font-weight: 600; transition: transform var(--dur-quick, 160ms) var(--ease-standard, ease); }
+[data-look="clear-glass"] .tutor .tutor-answer-acts button:active:not(:disabled) { transform: scale(.97); }
+[data-look="clear-glass"] .tutor .tutor-create { border: 0; background: var(--accent-primary); color: var(--text-on-accent); }
+[data-look="clear-glass"] .tutor .tutor-quick { border: 1px solid var(--glass-rim); background: var(--glass-fill-small); box-shadow: var(--glass-highlight); color: var(--text-primary); }
+[data-look="clear-glass"] .tutor-chat form { border-top: 0; }
+[data-look="clear-glass"] .tutor-compose { align-items: center; gap: 8px; }
+[data-look="clear-glass"] .tutor-compose textarea { min-height: 48px; padding: 13px 18px; border: 1px solid var(--glass-rim); border-radius: 26px; background: var(--glass-fill-small); box-shadow: var(--glass-highlight); font-size: 16px; line-height: 20px; }
+[data-look="clear-glass"] .tutor-compose button { width: 44px; height: 44px; border-radius: 50%; }
+[data-look="clear-glass"] .tutor-compose button.primary { width: 48px; height: 48px; }
+[data-look="clear-glass"] .tp-card { border: 1px solid var(--glass-rim); background: var(--glass-fill-small); box-shadow: var(--glass-highlight); }
+[data-look="clear-glass"] .tp-quiz .tp-title { color: var(--text-faint); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+[data-look="clear-glass"] .tp-quiz-options { display: grid; gap: 8px; }
+[data-look="clear-glass"] .tutor .tp-quiz button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 1px solid var(--glass-rim); border-radius: 18px; background: var(--glass-fill-small); color: var(--text-primary); font-size: 15px; text-align: left; transition: border-color var(--dur-quick, 160ms) var(--ease-standard, ease), background var(--dur-quick, 160ms) var(--ease-standard, ease); }
+[data-look="clear-glass"] .tutor .tp-quiz button:disabled { opacity: 1; }
+[data-look="clear-glass"] .tp-letter { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border: 1px solid var(--control-border); border-radius: 50%; font-size: 12px; font-weight: 600; }
+[data-look="clear-glass"] .tutor .tp-quiz button.right { border: 2px solid var(--state-success); background: var(--glass-fill-small); }
+[data-look="clear-glass"] .tutor .tp-quiz button.right .tp-letter { border: 0; background: var(--state-success); color: #fff; }
+[data-look="clear-glass"] .tutor .tp-quiz button.wrong { border: 2px solid var(--state-error); background: var(--glass-fill-small); }
+[data-look="clear-glass"] .tp-quiz-why { margin: 0; padding: 12px 14px; border-radius: 18px; background: var(--glass-fill-strong, var(--bg-surface)); color: var(--text-muted); animation: tutor-reveal var(--dur-gentle, 360ms) var(--ease-enter, ease-out) both; }
+[data-look="clear-glass"] .tp-quiz-why b { display: inline; color: var(--text-primary); }
+@keyframes tutor-reveal { from { opacity: 0; transform: translateY(var(--move-sm, 8px)); } to { opacity: 1; transform: none; } }
+[data-look="clear-glass"] .tp-quiz.big { padding: 0; border: 0; background: none; box-shadow: none; }
+[data-look="clear-glass"] .tp-quiz.big .tp-quiz-q { margin: 4px 0 10px; color: var(--text-display, var(--text-primary)); font-size: clamp(26px, 3.2vw, 34px); font-weight: var(--display-weight, 300); letter-spacing: var(--display-tracking, -0.035em); line-height: 1.08; }
+[data-look="clear-glass"] .tp-quiz.big .tp-quiz-q b { display: inline; color: var(--text-primary); font-weight: 700; }
+.tutor-check { position: absolute; inset: 0; z-index: 5; display: grid; align-content: start; gap: 14px; padding: 16px; overflow-y: auto; background: var(--glass-solid, var(--bg-surface)); }
+[data-look="clear-glass"] .tutor-check { background: color-mix(in srgb, var(--bg-base) 92%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); animation: tutor-reveal var(--dur-scene, 520ms) var(--ease-emphasized, ease) both; }
+.tutor-check header { display: flex; align-items: center; gap: 14px; }
+.tutor .tutor-check-back { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+.tutor-check-dots { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tutor-check-dots li { width: 18px; height: 3px; border-radius: 2px; background: var(--border-default); } .tutor-check-dots li.on { background: var(--text-primary); }
+.tutor .tutor-check-next { justify-self: start; min-height: 44px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--action-primary); color: var(--text-on-action); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { [data-look="clear-glass"] :is(.tutor-wait-dot, .tp-quiz-why, .tutor-check) { animation: none; } [data-look="clear-glass"] .tutor .tutor-answer-acts button { transition: none; } }
 `;

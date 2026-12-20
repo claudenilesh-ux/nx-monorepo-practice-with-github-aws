@@ -54,7 +54,7 @@ const sizes: Record<string, string> = {
 };
 // V2 variables native and canvas code do not need: aliases of other variables, the shadow-root font shorthand, and
 // the V1 glow layers V2 turns off
-const WEB_ONLY = ['--control-border-hover', '--control-border-error', '--control-placeholder', '--control-font', '--canvas-cyan-glow', '--canvas-purple-glow'];
+const WEB_ONLY = ['--control-border-hover', '--control-border-error', '--control-placeholder', '--control-font', '--canvas-cyan-glow', '--canvas-purple-glow', '--state-warning-surface', '--state-warning-border', '--state-error-surface'];
 
 const roles = Object.keys(cssVar) as ColorRole[];
 

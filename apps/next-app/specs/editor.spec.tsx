@@ -5,7 +5,7 @@ let mockSessionId = 'session';
 let mockIsLoaded = true;
 const mockGetToken = jest.fn(async () => 'token');
 const mockSignOut = jest.fn(async (_options: { sessionId: string; redirectUrl: string }) => undefined);
-jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: mockIsLoaded, isSignedIn: true, userId: mockUserId, sessionId: mockSessionId, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), UserButton: () => null }));
+jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: mockIsLoaded, isSignedIn: true, userId: mockUserId, sessionId: mockSessionId, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), useUser: () => ({ user: null }), UserButton: () => null }));
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }) }));

@@ -4,9 +4,10 @@
 // shows exactly what is sent. A picture can start a story there, or (ticked) be read as a design reference; a video is
 // always a design reference, sent as a few still frames.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { STORY_LABEL, STYLES, answerSource, blocks, type PageShape, type Session, type StoryLength, type StoryRequest } from "@nx-learning/canvas-core";
+import { STORY_LABEL, STYLES, answerSource, blocks, quizzesOf, type PageShape, type Session, type StoryLength, type StoryRequest } from "@nx-learning/canvas-core";
 import { Steps } from "./Waiting";
-import Parts from "./Parts";
+import Parts, { QuickCheck } from "./Parts";
+import { useAiState } from "./Living";
 import { readDoc, recordVoice, shrinkImage, stopSpeaking, transcribe, videoFrames } from "./platform";
 
 const Icon = ({ d }: { d: string }) => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
@@ -34,6 +35,11 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   const [story, setStory] = useState<{ brief: string; source?: string; image?: string }>(); // the create dialog, open
   useEffect(() => { if (newStory?.pending) { if (!disabled && !session.busy) setStory({ brief: "" }); newStory.done(); } }, [newStory?.pending]);
   const { messages, busy } = session;
+  // V3.01 LI-2/LI-6: the true AI state of this chat (no timer steps); it also sets the backdrop's mood
+  const ai = useAiState(session);
+  const last = messages.at(-1);
+  const pill = ai.status || (last?.role === "tutor" && !last.error && !busy ? "Done" : "");
+  const [check, setCheck] = useState<number>(); // the answer whose Quick check is open
 
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [messages.length, messages.at(-1)?.text, messages.at(-1)?.parts?.length]);
 
@@ -83,6 +89,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
 
   return (
     <section className="tutor-chat" aria-label="AI Chat">
+      {pill && !disabled && <p className="tutor-state" data-state={ai.state} role="status">{pill}</p>}
       <div className="tutor-messages" ref={list} aria-live="polite">
         {!messages.length && <p className="tutor-hint">Ask anything: &ldquo;How does a CDN cache work?&rdquo; Your chat is private. When an answer is ready, choose Create visual story to turn it into a story on the canvas.{exports && <> Then say &ldquo;export as MP4 4K 60fps&rdquo;, &ldquo;save as PDF&rdquo; or &ldquo;download PNG&rdquo;.</>}</p>}
         {messages.map((m, i) => (
@@ -92,14 +99,15 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             {m.image ? <img src={m.image} alt="Picture you sent" /> : m.pic ? <i>🖼 picture</i> : null}
             {m.title && !m.parts?.length && <b>{m.title}</b>}
             {m.parts?.length ? <Parts parts={m.parts} /> : m.text && (m.role === "tutor" ? blocks(m.text).map((b, k) => b.head ? <h4 key={k} className="tutor-h">{b.text}</h4> : <p key={k}>{b.text}</p>) : <p>{m.text}</p>)}
-            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">Writing<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps creative={session.creative} />)}
+            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">Writing<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps state={ai.state} status={ai.status} />)}
             {m.ready && i === lastReady && ( // a story is on the canvas: play it
               <div className="tutor-ready">
                 <button className="tutor-play" onClick={() => void session.replay([])} disabled={busy}><svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden style={{ marginRight: 7 }}><path d="M3 1.8v8.4L10 6z" /></svg>Play story</button>
               </div>
             )}
             {!disabled && m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && ( // an answer: make a story of it, explicitly
-              <div className="tutor-ready"><button onClick={() => setStory({ brief: asked(i).slice(0, 500), source: answerSource(m) })} disabled={busy}>Create visual story</button></div>
+              <div className="tutor-ready tutor-answer-acts"><button className="tutor-create" onClick={() => setStory({ brief: asked(i).slice(0, 500), source: answerSource(m) })} disabled={busy}>Create visual story</button>
+                {quizzesOf(m.parts).length > 0 && <button type="button" className="tutor-quick" onClick={() => setCheck(i)} disabled={busy}>Quick check</button>}</div>
             )}
             {m.file && ( // an export, ready: a look at it, what it is, and the download
               <div className="tutor-file">
@@ -154,6 +162,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
         </div>
         {!newStory && <button type="button" className="tutor-new-story" onClick={() => setStory({ brief: "" })} disabled={busy}>New story</button>}
       </form>}
+      {check !== undefined && quizzesOf(messages[check]?.parts).length > 0 && <QuickCheck quizzes={quizzesOf(messages[check].parts)} onClose={() => setCheck(undefined)} />}
       {story && !disabled && <StoryDialog init={story} shape={session.shape} busy={busy} onClose={() => setStory(undefined)} onCreate={(r) => { setStory(undefined); void session.createStory(r); }} />}
     </section>
   );

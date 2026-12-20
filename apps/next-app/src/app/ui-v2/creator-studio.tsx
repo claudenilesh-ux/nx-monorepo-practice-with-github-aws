@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { canExport, drawFilm, drawPage, webExporter, type BoardApi } from '@nx-learning/canvas-web';
+import { canExport, drawFilm, drawPage, motionAllowed, webExporter, type BoardApi } from '@nx-learning/canvas-web';
 import { filmOf, sceneIndexAt, scenesOf, storiesOf, type AnyCanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
 import { EDIT_TEXT, EditBanner, EditPanel, SceneMenu, useStudioEdit, type PlanEdit } from './studio-edit';
 import { announcePanel, useOtherPanel } from './workspace-shell';
@@ -148,7 +148,10 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const current = sceneIndexAt(scenes, t), currentId = scenes[current]?.id; // C2a: a scene is its frame id; index is position only
   const seek = (to: number) => { setPlaying(false); setT(Math.max(0, Math.min(duration, to))); };
   const toggle = () => { if (!film) return; if (playing) setPlaying(false); else { if (t >= duration - 0.05) setT(0); setPlaying(true); } };
-  const goTo = (s: SceneInfo) => { seek(s.start); if (showCanvas) board.current?.frame(s.frame); setDrawer((d) => (d === 'scenes' ? null : d)); };
+  // V3.01 LI-8: the scene switcher crossfades the stage over dur-standard; the board takes one camera tween instead
+  const goTo = (s: SceneInfo) => { seek(s.start); const stage = document.querySelector('.v2-studio-stage canvas');
+    if (!showCanvas && stage && motionAllowed()) stage.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+    if (showCanvas) board.current?.frame(s.frame); setDrawer((d) => (d === 'scenes' ? null : d)); };
   const chooseStory = (next: string) => { board.current?.select([]); setPicked(next); };
   const onSelection = (ids: string[]) => {
     setSelection(ids);
@@ -236,7 +239,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       {!showCanvas && (empty
         ? <div className="v2-studio-empty"><h2>{STUDIO_TEXT.emptyTitle}</h2><p>{writable ? STUDIO_TEXT.emptyWriter : STUDIO_TEXT.emptyViewer}</p>
             {writable && onNewStory && <button type="button" className="v2-board-action primary" onClick={onNewStory}>New story</button>}</div>
-        : film && <Stage film={film} t={t} aspect={aspect} captions={captions} pen={pen} redraw={fontsReady} onKey={(k) => (k === ' ' ? toggle() : seek(t + (k === 'ArrowLeft' ? -1 : 1)))} />)}
+        : film && <Stage film={film} view={edit.staged ? edit.view : undefined} t={t} aspect={aspect} captions={captions} pen={pen} redraw={fontsReady} onKey={(k) => (k === ' ' ? toggle() : seek(t + (k === 'ArrowLeft' ? -1 : 1)))} />)}
       {editing && <div className="v2-studio-cmdbar">{panel(true)}</div>}
     </section>
 
@@ -313,7 +316,7 @@ function Thumb({ film, index, pen, redraw }: { film: Film; index: number; pen: P
 }
 
 /** The preview: the film at time t, fitted whole into the chosen shape (the same `drawFilm` the MP4 export draws). */
-function Stage({ film, t, aspect, captions, pen, redraw, onKey }: { film: Film; t: number; aspect: Aspect; captions: boolean; pen: Pen; redraw: number; onKey: (key: string) => void }) {
+function Stage({ film, view, t, aspect, captions, pen, redraw, onKey }: { film: Film; view?: 'before' | 'after'; t: number; aspect: Aspect; captions: boolean; pen: Pen; redraw: number; onKey: (key: string) => void }) {
   const box = useRef<HTMLDivElement>(null), ref = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
@@ -337,7 +340,7 @@ function Stage({ film, t, aspect, captions, pen, redraw, onKey }: { film: Film; 
   }, [film, t, w, h, captions, pen, redraw]);
   return <div ref={box} className="v2-studio-stage" tabIndex={0} aria-label="Story preview. Space plays or pauses; arrow keys move one second."
     onKeyDown={(event) => { if (event.key === ' ' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); onKey(event.key); } }}>
-    <canvas ref={ref} role="img" aria-label="Story frame" style={{ width: w, height: h }} />
+    <canvas ref={ref} role="img" aria-label="Story frame" data-view={view} style={{ width: w, height: h }} />
   </div>;
 }
 

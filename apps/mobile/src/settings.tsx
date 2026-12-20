@@ -1,13 +1,14 @@
 // Settings: the account (sign out), appearance and, inside a project, the board and what the tutor has learned. Archloom (G2): the server holds the AI key, so the learner's own
 // key is not offered here; the voice always reads lessons that play.
 import { useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { promptNotes } from "@nx-learning/canvas-core";
 import type { Session } from "@nx-learning/canvas-core";
 import { TUTOR_ORIGIN } from "./platform.ts";
 import { C, themed, type Appearance, type Paper } from "./theme.ts";
-import { Icon, Tap, Toggle, type IconName } from "./ui.tsx";
+import { Flow, KeepOut, setPrefs, usePrefs } from "./living.tsx";
+import { Glass, Icon, Tap, Toggle, type IconName } from "./ui.tsx";
 
 // session, paper: inside an opened project only (the projects screen has no board)
 type Props = { session?: Session; look: Appearance; onLook: (v: Appearance) => void; paper?: Paper; onPaper?: (v: Paper) => void; email?: string; onSignOut: () => void; onClose?: () => void };
@@ -16,27 +17,36 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
   const [openLearned, setOpenLearned] = useState(false);
   const memory = session?.memory;
   const learned = memory ? [...(memory.design ? [`Design: ${memory.design.summary}`] : []), ...memory.prefs, ...promptNotes(memory)] : [];
+  const prefs = usePrefs();
   const signOut = () => Alert.alert("Sign out?", undefined, [{ text: "Cancel", style: "cancel" }, { text: "Sign out", style: "destructive", onPress: onSignOut }]);
 
   return (
     <View style={s.wrap}>
-      {/* an iOS sheet's header, like the Claude app's: close on the left, the title in the middle */}
+      <Flow screen="other" scope="settings" />
+      {/* UI-23 23c: close on the left, the title beside it */}
       <View style={s.head}>
         {onClose ? <Tap label="Close settings" style={s.close} onPress={onClose}><Icon name="close" size={22} color={C.text} width={2} /></Tap> : <View style={s.close} />}
-        <Text maxFontSizeMultiplier={1.2} style={s.big}>Settings</Text>
-        <View style={{ width: 48 }} />
+        <KeepOut scope="settings"><Text maxFontSizeMultiplier={1.2} style={s.big} accessibilityRole="header">Settings</Text></KeepOut>
       </View>
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
 
       <Group title="Appearance">
-        <View style={s.looks} accessibilityRole="radiogroup">
-          {([["system", "Automatic", "phone"], ["light", "Light", "sun"], ["dark", "Dark", "moon"]] as const).map(([v, name, icon]) => (
-            <Tap key={v} label={`${name} appearance`} selected={look === v} style={[s.look, look === v && s.lookOn]} onPress={() => onLook(v)}>
-              <Icon name={icon} size={20} color={look === v ? C.onInverse : C.text} />
-              <Text maxFontSizeMultiplier={1.2} style={[s.lookText, look === v && { color: C.onInverse }]}>{name}</Text>
-            </Tap>
-          ))}
-        </View>
+        <Segmented label="Appearance" value={look} onPick={onLook} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} />
+      </Group>
+
+      {/* V3.01 LI-9 (spec 04 §6): kept per member on this phone */}
+      <Group title="Motion">
+        <Segmented label="Motion" value={prefs.motion} onPick={(motion) => void setPrefs({ motion })} options={[["full", "Full"], ["calm", "Calm"], ["minimal", "Minimal"]]} />
+      </Group>
+      <KeepOut scope="settings"><Text maxFontSizeMultiplier={1.3} style={s.note}>Follows your device's Reduce Motion setting. Calm keeps feedback and drops ambient movement.</Text></KeepOut>
+
+      {Platform.OS === "ios" && <Group title="Feel">
+        <Row label="Haptic feedback" hint="Light taps for selections and results. Off when the device has haptics off." value={prefs.haptics} onToggle={(haptics) => void setPrefs({ haptics })} last />
+      </Group>}
+
+      <Group title="Personal">
+        <Row label="Greet me by name" hint="Uses the first name on your account." value={prefs.greetByName} onToggle={(greetByName) => void setPrefs({ greetByName })} />
+        <Row label="Continue where I left off" hint="From your own projects on this account." value={prefs.resume} onToggle={(resume) => void setPrefs({ resume })} last />
       </Group>
 
       {session && onPaper && <>
@@ -94,16 +104,28 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
 }
 
 const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <View style={{ marginTop: 26 }}>
-    <Text maxFontSizeMultiplier={1.2} style={s.h}>{title}</Text>
-    <View style={s.group}>{children}</View>
-  </View>
+  <KeepOut scope="settings" style={{ marginTop: 26 }}>
+    <Text maxFontSizeMultiplier={1.2} style={s.h}>{title.toUpperCase()}</Text>
+    <Glass radius={26}><View style={s.group}>{children}</View></Glass>
+  </KeepOut>
 );
+// one choice of a few, as UI-23 23c: the picked one a black pill
+function Segmented<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  return (
+    <View style={s.seg} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map(([v, name]) => (
+        <Tap key={v} label={`${label}: ${name}`} selected={value === v} style={[s.segItem, value === v && s.segOn]} onPress={() => onPick(v)}>
+          <Text maxFontSizeMultiplier={1.2} style={[s.segText, value === v && { color: C.onInverse }]}>{name}</Text>
+        </Tap>
+      ))}
+    </View>
+  );
+}
 // one settings row: an outline icon, a label with a hint, and on the right a switch, a value, or a chevron. The whole row is the button
-function Row({ icon, label, hint, detail, value, onToggle, onPress, chevron, open, disabled, last }: { icon: IconName; label: string; hint?: string; detail?: string; value?: boolean; onToggle?: (on: boolean) => void; onPress?: () => void; chevron?: boolean; open?: boolean; disabled?: boolean; last?: boolean }) {
+function Row({ icon, label, hint, detail, value, onToggle, onPress, chevron, open, disabled, last }: { icon?: IconName; label: string; hint?: string; detail?: string; value?: boolean; onToggle?: (on: boolean) => void; onPress?: () => void; chevron?: boolean; open?: boolean; disabled?: boolean; last?: boolean }) {
   return (
     <Tap label={label} disabled={disabled} selected={value ?? open} onPress={onToggle ? () => onToggle(!value) : onPress ?? (() => undefined)} style={s.rowTap}>
-      <View style={s.badge}><Icon name={icon} size={24} color={C.text} width={1.6} /></View>
+      {icon && <View style={s.badge}><Icon name={icon} size={24} color={C.text} width={1.6} /></View>}
       <View style={[s.rowBody, !last && s.line]}>
         <View style={{ flex: 1, paddingVertical: 12 }}>
           <Text maxFontSizeMultiplier={1.3} style={s.text}>{label}</Text>
@@ -122,11 +144,16 @@ const Chip = ({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 
 const s = themed(() => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: C.base },
-  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
-  close: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
-  big: { fontSize: 19, fontWeight: "700", color: C.text },
-  h: { fontSize: 16, fontWeight: "500", color: C.muted, marginLeft: 20, marginBottom: 8 },
-  group: { borderRadius: 26, backgroundColor: C.surface, overflow: "hidden", borderCurve: "continuous" },
+  head: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
+  close: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.glassSmall, borderWidth: StyleSheet.hairlineWidth, borderColor: C.rim },
+  big: { fontSize: 19, fontWeight: "600", color: C.text },
+  h: { fontSize: 14, fontWeight: "600", letterSpacing: 1.2, color: C.faint, marginLeft: 4, marginBottom: 10 },
+  group: { borderRadius: 26, overflow: "hidden", borderCurve: "continuous" },
+  note: { color: C.muted, fontSize: 15, lineHeight: 21, marginTop: 10, marginHorizontal: 6 },
+  seg: { flexDirection: "row", padding: 6, gap: 4 },
+  segItem: { flex: 1, minHeight: 44, borderRadius: 22 },
+  segOn: { backgroundColor: C.inverse },
+  segText: { color: C.text, fontSize: 16, fontWeight: "500" },
   rowTap: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: 16, paddingLeft: 20, borderRadius: 0, minHeight: 62 },
   rowBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 18, minHeight: 62 },
   line: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },

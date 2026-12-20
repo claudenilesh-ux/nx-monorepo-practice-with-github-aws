@@ -1,10 +1,17 @@
 // Clerk sign-in with an email code (spec 07 A6: custom flow, no OAuth or navigation packages). Development test
 // identities (+clerk_test) take Clerk's documented test code; real addresses get a real code from Clerk.
-import { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from "react-native";
+// V3.01 LI-4: the UI-23 Clear Glass sign-in (mock 20a) on the UI-22 layout: brand, display title, one-line subtitle,
+// email field and a black Continue pill over the Flow backdrop; the code is six cells over one real input and is
+// checked on the sixth digit (no Verify button). Google is not offered here: this flow has no OAuth (UI-22 row 10,
+// email only: no divider). The Clerk calls and their order are unchanged.
+import { useRef, useState } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { useSignIn } from "@clerk/expo";
+import { tokens } from "@nx-learning/design-tokens";
+import { haptic } from "./haptics.ts";
+import { Flow, useKeepOut } from "./living.tsx";
 import { C, themed } from "./theme.ts";
-import { Tap } from "./ui.tsx";
+import { Glass, Icon, Tap } from "./ui.tsx";
 
 const message = (e: { message?: string; longMessage?: string } | null | undefined) => e?.longMessage ?? e?.message ?? "Sign-in failed. Try again.";
 
@@ -12,47 +19,83 @@ export default function SignIn() {
   const { signIn } = useSignIn();
   const [email, setEmail] = useState(""), [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email"), [busy, setBusy] = useState(false), [error, setError] = useState<string>();
+  const cells = useRef<TextInputInstance>(null);
+  const keep = useKeepOut("signin");
   const run = async (work: () => Promise<{ error: unknown } | void>) => {
     setBusy(true); setError(undefined);
-    try { const r = await work(); if (r && r.error) setError(message(r.error as never)); } catch (e) { setError(message(e as never)); } finally { setBusy(false); }
+    let failed = false;
+    try { const r = await work(); if (r && r.error) { failed = true; setError(message(r.error as never)); } } catch (e) { failed = true; setError(message(e as never)); } finally { setBusy(false); }
+    return !failed;
   };
-  const send = () => run(async () => { const r = await signIn.emailCode.sendCode({ emailAddress: email.trim() }); if (!r.error) setStep("code"); return r; });
-  const verify = () => run(async () => {
-    const r = await signIn.emailCode.verifyCode({ code: code.trim() });
+  const send = () => { haptic("signin.continue"); void run(async () => { const r = await signIn.emailCode.sendCode({ emailAddress: email.trim() }); if (!r.error) setStep("code"); return r; }); };
+  const verify = (typed: string) => void run(async () => {
+    const r = await signIn.emailCode.verifyCode({ code: typed.trim() });
     if (r.error) return r;
     if (signIn.status !== "complete") return { error: { message: `This account needs another step (${signIn.status}); finish it on the web first.` } };
     return signIn.finalize();
-  });
+  }).then((ok) => haptic(ok ? "signin.sessionCreated" : "signin.codeRejected"));
+  // one real input behind the six cells: typing, paste and iOS code AutoFill all land here; the sixth digit checks it
+  const type = (v: string) => { const d = v.replace(/\D/g, "").slice(0, 6); setCode(d); if (error) setError(undefined); if (d.length === 6 && !busy) verify(d); };
   return (
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <View style={s.card}>
-        <Text style={s.title} accessibilityRole="header">Sign in to Archloom</Text>
+      <Flow screen="signin" scope="signin" />
+      <View style={s.column} {...keep}>
+        <View style={s.brand}><View style={s.dot} /><Text style={s.brandText}>ARCHLOOM</Text></View>
         {step === "email" ? <>
-          <Text style={s.label}>Email</Text>
-          <TextInput style={s.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" placeholder="you@example.com" placeholderTextColor={C.muted} accessibilityLabel="Email" returnKeyType="send" onSubmitEditing={send} />
-          <Tap label="Send code" disabled={busy || !email.trim()} style={s.button} onPress={send}><Text style={s.buttonText}>Send code</Text></Tap>
+          <Text style={s.display} accessibilityRole="header">Pick up{"\n"}<Text style={s.strong}>the thread.</Text></Text>
+          <Text style={s.sub}>Sign in or create an account. No password needed.</Text>
+          <Glass small radius={26} style={s.field}>
+            <TextInput style={s.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email"
+              placeholder="you@example.com" placeholderTextColor={C.muted} accessibilityLabel="Email address" returnKeyType="send" onSubmitEditing={send} />
+          </Glass>
+          <Tap label="Continue" disabled={busy || !email.trim()} style={s.action} onPress={send}>
+            {busy ? <ActivityIndicator color={C.onAction} /> : <><Text style={s.actionText}>Continue</Text><View style={s.arrow}><Icon name="arrow" size={16} color={C.onAction} width={2} /></View></>}
+          </Tap>
         </> : <>
-          <Text style={s.label}>Code sent to {email.trim()}</Text>
-          <TextInput style={s.input} value={code} onChangeText={setCode} keyboardType="number-pad" textContentType="oneTimeCode" placeholder="6-digit code" placeholderTextColor={C.muted} accessibilityLabel="Verification code" returnKeyType="done" onSubmitEditing={verify} />
-          <Tap label="Verify" disabled={busy || code.trim().length < 6} style={s.button} onPress={verify}><Text style={s.buttonText}>Verify</Text></Tap>
-          <Tap label="Use another email" style={s.link} onPress={() => { setStep("email"); setCode(""); setError(undefined); }}><Text style={s.linkText}>Use another email</Text></Tap>
+          <Text style={s.title} accessibilityRole="header">Check your email</Text>
+          <Text style={s.sub}>We sent a 6-digit code to <Text style={s.email}>{email.trim()}</Text>.</Text>
+          <Tap label="Verification code" style={s.cells} onPress={() => cells.current?.focus()}>
+            {Array.from({ length: 6 }, (_, i) => (
+              <View key={i} style={[s.cell, i === Math.min(code.length, 5) && !busy && s.cellOn, !!error && s.cellError]}>
+                <Text style={s.digit}>{code[i] ?? ""}</Text>
+              </View>
+            ))}
+            <TextInput ref={cells} style={s.hidden} value={code} onChangeText={type} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" autoFocus maxLength={6} editable={!busy} accessibilityLabel="Verification code" caretHidden />
+          </Tap>
+          {/* always reserved, so nothing jumps; the live region */}
+          <Text style={[s.status, !!error && { color: C.error }]} accessibilityLiveRegion="polite" accessibilityRole={error ? "alert" : "text"}>{error ?? (busy ? "Verifying…" : " ")}</Text>
+          <Tap label="Change email" style={s.link} onPress={() => { setStep("email"); setCode(""); setError(undefined); }}><Text style={s.linkText}>Change email</Text></Tap>
         </>}
-        {busy && <ActivityIndicator style={{ marginTop: 12 }} />}
-        {error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
+        {step === "email" && error && <Text style={[s.status, { color: C.error }]} accessibilityRole="alert">{error}</Text>}
       </View>
     </KeyboardAvoidingView>
   );
 }
 
+const D = tokens.type.display;
 const s = themed(() => StyleSheet.create({
-  page: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: C.base },
-  card: { backgroundColor: C.surface, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: C.border, gap: 8 },
-  title: { fontSize: 24, fontWeight: "700", color: C.text, marginBottom: 8 },
-  label: { fontSize: 14, color: C.muted },
-  input: { borderWidth: 1, borderColor: C.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17, color: C.text, backgroundColor: C.base },
-  button: { marginTop: 8, backgroundColor: C.inverse, borderRadius: 14, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: C.onInverse, fontSize: 17, fontWeight: "600" },
-  link: { alignItems: "center", paddingVertical: 10 },
-  linkText: { color: C.learning, fontSize: 15 },
-  error: { color: C.error, marginTop: 8 },
+  page: { flex: 1, justifyContent: "flex-end", backgroundColor: C.base },
+  column: { paddingHorizontal: 24, paddingBottom: 48, gap: 14 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 10 },
+  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 3, borderColor: C.text },
+  brandText: { color: C.text, fontSize: 14, fontWeight: "700", letterSpacing: 2.4 },
+  display: { color: C.display, fontSize: D.size, lineHeight: D.size * 1.05, fontWeight: "300", letterSpacing: D.tracking * D.size },
+  strong: { color: C.text, fontWeight: "700" },
+  title: { color: C.text, fontSize: 30, fontWeight: "600", letterSpacing: -0.6 },
+  sub: { color: C.muted, fontSize: 16, lineHeight: 23 },
+  email: { color: C.text, fontWeight: "600" },
+  field: { marginTop: 10 },
+  input: { minHeight: 52, paddingHorizontal: 20, fontSize: 17, color: C.text },
+  action: { flexDirection: "row", gap: 12, minHeight: 52, borderRadius: 26, backgroundColor: C.action },
+  actionText: { color: C.onAction, fontSize: 17, fontWeight: "600" },
+  arrow: { width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" },
+  cells: { flexDirection: "row", gap: 8, justifyContent: "flex-start", marginTop: 6 },
+  cell: { flex: 1, height: 56, borderRadius: 14, borderWidth: 1, borderColor: C.control, backgroundColor: C.glassSmall, alignItems: "center", justifyContent: "center" },
+  cellOn: { borderColor: C.learning, borderWidth: 2 },
+  cellError: { borderColor: C.error, backgroundColor: C.errorSoft },
+  digit: { color: C.text, fontSize: 24, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  hidden: { position: "absolute", opacity: 0, width: 1, height: 1 },
+  status: { color: C.muted, fontSize: 14, minHeight: 20 },
+  link: { alignSelf: "flex-start", paddingHorizontal: 2 },
+  linkText: { color: C.learning, fontSize: 15, fontWeight: "600" },
 }));

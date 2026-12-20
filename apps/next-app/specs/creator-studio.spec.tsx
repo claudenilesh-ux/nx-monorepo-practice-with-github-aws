@@ -12,6 +12,7 @@ const mockDraw = { film: jest.fn(), page: jest.fn() };
 let mockMp4 = true;
 let mockRun: jest.Mock;
 jest.mock('@nx-learning/canvas-web', () => ({
+  motionAllowed: () => false,
   drawFilm: (...args: unknown[]) => mockDraw.film(...args),
   drawPage: (...args: unknown[]) => mockDraw.page(...args),
   canExport: async () => mockMp4,
