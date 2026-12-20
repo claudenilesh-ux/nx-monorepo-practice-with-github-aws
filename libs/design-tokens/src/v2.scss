@@ -117,6 +117,10 @@
   --text-display: #172454;
   --text-faint: #5d6b82;
   --state-warning: #b45309;
+  /* UI-25: tinted state surfaces, derived from the state colours so every theme and look follows */
+  --state-warning-surface: color-mix(in srgb, var(--state-warning) 12%, var(--bg-surface));
+  --state-warning-border: color-mix(in srgb, var(--state-warning) 45%, var(--bg-surface));
+  --state-error-surface: color-mix(in srgb, var(--state-error) 10%, var(--bg-surface));
   --canvas-bg: #ffffff;
   --canvas-dot: #c5cbd4;
   // V3.01 LI-1: the whiteboard's own roles, pinned to the pre-V3 values in every look. Diagram colours, the stroke

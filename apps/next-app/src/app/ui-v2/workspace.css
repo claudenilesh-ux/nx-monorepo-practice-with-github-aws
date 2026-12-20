@@ -49,7 +49,7 @@
 /* The Studio's Preview/Canvas and aspect switches sit in the title row, so the canvas gets the row they used to take. */
 .v2-top-tools { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; pointer-events: auto; }
 .v2-top-tools:empty { display: none; }
-.v2-workspace .v2-top-tools .v2-studio-seg { min-height: var(--card); box-sizing: border-box; align-items: center; background: var(--bg-surface); border-radius: var(--radius-lg); }
+.v2-workspace .v2-top-tools .v2-studio-seg { min-height: var(--card); --segmented-track: var(--bg-surface); --segmented-selected: var(--bg-hover); --segmented-radius: var(--radius-lg); }
 .v2-subtitle { display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-xs); }
 .v2-workspace .save-feedback { position: static; height: auto; font-size: inherit; }
 .v2-subtitle .save-feedback:not(:empty)::before { content: '·'; }
@@ -118,7 +118,6 @@
 .v2-workspace .history-list button { gap: 10px; min-height: var(--control-height); padding: 0; border: 0; background: transparent; }
 .v2-workspace .history-alert button { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--learning); }
 .v2-workspace .share-owner-avatar { color: var(--text-primary); }
-.v2-workspace .connect-select select { border-color: var(--control-border); background: var(--bg-surface); }
 
 /* UI-20: the panel resize edge shows only where the panel sits beside the canvas */
 .v2-workspace .v2-panel-resize { display: none; }
@@ -139,6 +138,8 @@
   .v2-workspace sic-sidebar { z-index: 4; }
 }
 @media (min-width: 768px) and (max-width: 1199px) {
+  /* UI-25 tablet: the story switch gets the title card; the project name stays for screen readers */
+  .v2-title:has(.v2-studio-story) > strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* 13.06: History is not modal, so the canvas stays usable beside it. */
   .v2-workspace:has(.editor-workspace.has-history, .v2-canvas-history) { --canvas-left: calc(var(--overlay-width) + 2 * var(--shell-gap)); }
   .v2-workspace .copilot-panel { width: min(var(--overlay-width), calc(100% - 2 * var(--shell-gap))); }
@@ -149,6 +150,9 @@
   .v2-workspace { --inset: var(--space-2); flex-direction: column; }
   /* Phones: the title card holds the story switch only, so it fits the card height and does not cover the canvas. The project name stays for screen readers. */
   .v2-title:has(.v2-studio-story) strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* UI-25 phone: the story switch gets the room; the story count and the aspect switch drop (the preview keeps its aspect) */
+  .v2-title:has(.v2-studio-story) { flex: 1 1 auto; min-width: 0; }
+  .v2-workspace .v2-studio-count, .v2-workspace .v2-top-tools [aria-label="Aspect ratio"] { display: none; }
   /* UI-20: the rail is a bottom bar; Share, New story, Export and Save sit behind More */
   .v2-rail { order: 2; flex-direction: row; justify-content: space-around; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
   .v2-mark { display: none; }
@@ -156,7 +160,7 @@
   .v2-theme-toggle { margin-top: 0; }
   .v2-rail-more { position: relative; padding: 0; border: 0; }
   .v2-workspace .v2-rail .v2-rail-more > .v2-rail-more-toggle { display: grid; }
-  .v2-rail-more-items { position: absolute; z-index: 9; right: 0; bottom: calc(100% + var(--space-2)); display: none; padding: var(--space-1); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: 0 8px 30px rgb(0 0 0 / 18%); }
+  .v2-rail-more-items { position: absolute; z-index: 9; right: 0; bottom: calc(100% + var(--space-2)); display: none; padding: var(--space-1); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--glass-shadow); }
   .v2-rail-more.is-open .v2-rail-more-items { display: flex; flex-direction: column; }
   .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { left: 10px; right: 10px; top: auto; bottom: -4px; width: auto; height: 3px; }
   /* Keep the canvas attribution above the full-width zoom bar. */

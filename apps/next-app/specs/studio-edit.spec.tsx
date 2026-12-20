@@ -10,6 +10,7 @@ import { BoardApiError, type DocumentSave, type LoadedCanvas } from '@nx-learnin
 import { CanvasStore } from '../src/app/ui-v2/canvas-sync';
 import CreatorStudio from '../src/app/ui-v2/creator-studio';
 import { changeCount, holdNotes, EDIT_TEXT, type PlanEdit } from '../src/app/ui-v2/studio-edit';
+import { uicSelect } from './uic-select';
 
 // C3.5 (03-c3-structured-ai-editing.spec.md rev 3 §5 C3.5, UI-19 V01 r2): the Studio's AI edit command, preview banner,
 // loss confirmation and scene menu on the real CanvasSession, CanvasStore and DocumentSync with a fake server. The
@@ -242,14 +243,14 @@ describe('C3.5 the story stays put while an edit is open (Codex PR 67)', () => {
   it('the Story selector is locked from Preview until Cancel, so Apply never lands on a story not shown', async () => {
     const title = document.body.appendChild(document.createElement('div'));
     const view = await open(true, title);
-    const story = () => title.querySelector('select[aria-label="Story"]') as HTMLSelectElement;
-    expect(story().disabled).toBe(false);
+    const story = () => uicSelect('Story', title);
+    expect(story().hasAttribute('disabled')).toBe(false);
     await seek(view, 1);
     await type(view, 'make the heading orange');
     expect(session.stageState).toBe('staged');
-    expect(story().disabled).toBe(true);
+    expect(story().hasAttribute('disabled')).toBe(true);
     await act(async () => { fireEvent.click(view.getByRole('button', { name: /Cancel/ })); });
-    expect(story().disabled).toBe(false);
+    expect(story().hasAttribute('disabled')).toBe(false);
     title.remove();
   });
 });

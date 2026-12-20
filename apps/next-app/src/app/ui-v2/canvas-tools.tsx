@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type RefObject } from 'react';
 import { COMPONENTS, type El } from '@nx-learning/canvas-core';
 import type { BoardApi } from '@nx-learning/canvas-web';
+import { Select, type UicChange } from './uic';
 
 /**
  * V2.03C-U5 §2.3: the components library and the Connect panel of the one canvas. They act through the Whiteboard's
@@ -62,9 +63,9 @@ export function CanvasTools({ board, els }: { board: RefObject<BoardApi | null>;
       {...{ 'oncomponent-library-close': () => setLibraryOpen(false), 'oncomponent-library-activate': (event: CustomEvent<{ id: string }>) => { setLibraryOpen(false); board.current?.addNode(event.detail.id); } }} />}
     {connectOpen && <div ref={connectPanel} className="connect-panel" role="region" aria-labelledby="connect-panel-title" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeConnect(); } }}>
       <header className="connect-header"><span className="connect-icon"><Icon name="link" aria-hidden="true" /></span><div><h2 id="connect-panel-title">Connect nodes</h2><p>Create a directional connection.</p></div><IconButton icon="x" label="Close connect panel" title="Close connect panel" onClick={closeConnect} /></header>
-      <label>Source node <span className="connect-select"><select value={source} onChange={(event) => { setSource(event.target.value); setRefused(false); }}><option value="">Select source</option>{nodes.map((n) => <option key={n.id} value={n.id}>{names.get(n.id)}</option>)}</select><Icon name="chevron-down" aria-hidden="true" /></span></label>
+      <div className="connect-field"><span aria-hidden="true">Source node</span><Select className="connect-select" label="Source node" value={source} onuic-change={(event: UicChange) => { setSource(event.detail.value); setRefused(false); }}><option value="">Select source</option>{nodes.map((n) => <option key={n.id} value={n.id}>{names.get(n.id)}</option>)}</Select></div>
       <span className="connect-direction" aria-hidden="true">↓</span>
-      <label>Target node <span className="connect-select"><select value={target} onChange={(event) => { setTarget(event.target.value); setRefused(false); }}><option value="">Select target</option>{nodes.map((n) => <option key={n.id} value={n.id}>{names.get(n.id)}</option>)}</select><Icon name="chevron-down" aria-hidden="true" /></span></label>
+      <div className="connect-field"><span aria-hidden="true">Target node</span><Select className="connect-select" label="Target node" value={target} onuic-change={(event: UicChange) => { setTarget(event.detail.value); setRefused(false); }}><option value="">Select target</option>{nodes.map((n) => <option key={n.id} value={n.id}>{names.get(n.id)}</option>)}</Select></div>
       {valid && !refused && <p className="connect-summary">{names.get(source)} → {names.get(target)}</p>}
       {((source && target && !valid) || refused) && <p className="connect-error" role="status">{REFUSED}</p>}
       <footer><Button variant="secondary" onClick={closeConnect}>Cancel</Button><Button title="Create connection" disabled={!valid} onClick={connect}>Connect</Button></footer>

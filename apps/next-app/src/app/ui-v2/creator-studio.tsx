@@ -5,6 +5,7 @@ import { canExport, drawFilm, drawPage, webExporter, type BoardApi } from '@nx-l
 import { filmOf, sceneIndexAt, scenesOf, storiesOf, type AnyCanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
 import { EDIT_TEXT, EditBanner, EditPanel, SceneMenu, useStudioEdit, type PlanEdit } from './studio-edit';
 import { announcePanel, useOtherPanel } from './workspace-shell';
+import { Segmented, Select, type UicChange } from './uic';
 import './creator-studio.css';
 
 /**
@@ -80,6 +81,8 @@ interface Props {
 export default function CreatorStudio({ session, fonts, writable, exporting, onExport, board, canvas, header, history, notices, line, extras, onNewStory, planEdit }: Props) {
   const doc = session.doc;
   const stories = useMemo(() => storiesOf(doc), [doc]);
+  const counts = useMemo(() => new Map(stories.map((s) => [s.key, scenesOf(doc, s.key).length])), [doc, stories]);
+  const sceneCount = (k: string) => { const n = counts.get(k) ?? 0; return `${n} ${n === 1 ? 'scene' : 'scenes'}`; };
   const [picked, setPicked] = useState<string>();
   const key = stories.some((s) => s.key === picked) ? picked : stories.at(-1)?.key; // a removed story falls back to the latest
   const latest = stories.at(-1)?.key;
@@ -199,18 +202,18 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1" /><rect x="14" y="4" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
   </button>;
   // Preview/Canvas and the aspect ratio. With a header bar slot they sit beside the title, so the preview gets the row.
-  const views = <>{writable ? <div className="v2-studio-seg" role="group" aria-label="View">
+  const views = <>{writable ? <Segmented className="v2-studio-seg" role="group" aria-label="View">
       <button type="button" aria-pressed={!showCanvas} disabled={busy} onClick={() => showView('preview')}>Preview</button>
       <button type="button" aria-pressed={showCanvas} onClick={() => showView('canvas')}>Canvas</button>
-    </div> : <span className="v2-studio-h">Preview</span>}
-    {!showCanvas && !empty && <div className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
+    </Segmented> : <span className="v2-studio-h">Preview</span>}
+    {!showCanvas && !empty && <Segmented className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
       {ASPECTS.map((a) => <button key={a} type="button" aria-pressed={aspect === a} onClick={() => setAspect(a)}>{a}</button>)}
-    </div>}</>;
+    </Segmented>}</>;
   return <div ref={root} className={`v2-studio${showCanvas ? ' is-canvas' : ''}${boardOpen ? ' has-board' : ''}${hasInspector ? ' has-inspector' : ''}`}><div className="v2-studio-in">
     {header?.title && createPortal(<span className="v2-studio-story">
-      {stories.length ? <select aria-label="Story" value={key} disabled={edit.stage !== 'none' || edit.busy.kind === 'planning' || edit.busy.kind === 'settling'} onChange={(event) => chooseStory(event.target.value)}>
-        {stories.map((s, i) => <option key={s.key} value={s.key}>{s.title}{stories.filter((o) => o.title === s.title).length > 1 ? ` (${i + 1})` : ''}</option>)}
-      </select> : null}
+      {stories.length ? <Select label="Story" value={key ?? ''} heading={`Stories · ${stories.length}`} disabled={edit.stage !== 'none' || edit.busy.kind === 'planning' || edit.busy.kind === 'settling'} onuic-change={(event: UicChange) => chooseStory(event.detail.value)}>
+        {stories.map((s, i) => <option key={s.key} value={s.key} data-meta={sceneCount(s.key)}>{s.title}{stories.filter((o) => o.title === s.title).length > 1 ? ` (${i + 1})` : ''}</option>)}
+      </Select> : null}
       <span className="v2-studio-count">{stories.length ? `${stories.length} ${stories.length === 1 ? 'story' : 'stories'}` : STUDIO_TEXT.emptyTitle}</span>
     </span>, header.title)}
     {header?.start && createPortal(<>{boardButton}{history}</>, header.start)}
@@ -407,9 +410,9 @@ export function ExportDialog({ session, storyKey, title, fonts, aspect: initial,
   const film = useMemo(() => filmOf(session.doc, storyKey), [session.doc, storyKey]); // undefined once the story is removed
   const frames = Math.ceil((film?.duration ?? 0) * FPS);
   const seg = <T extends string>(label: string, value: T, options: [T, string][], pick: (v: T) => void) => <div className="v2-studio-field"><span>{label}</span>
-    <div className="v2-studio-seg" role="group" aria-label={label}>{options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} disabled={running} onClick={() => pick(v)}>{text}</button>)}</div></div>;
-  const onOff = (label: string, on: boolean, set: (v: boolean) => void, disabled = false) => <label className="v2-studio-field"><span>{label}</span>
-    <select value={on ? 'on' : 'off'} disabled={running || disabled} onChange={(event) => set(event.target.value === 'on')}><option value="on">On</option><option value="off">Off</option></select></label>;
+    <Segmented className="v2-studio-seg" role="group" aria-label={label}>{options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} disabled={running} onClick={() => pick(v)}>{text}</button>)}</Segmented></div>;
+  const onOff = (label: string, on: boolean, set: (v: boolean) => void, disabled = false) => <div className="v2-studio-field"><span>{label}</span>
+    <Segmented className="v2-studio-seg" role="group" aria-label={label}>{([[true, 'On'], [false, 'Off']] as const).map(([v, text]) => <button key={text} type="button" aria-pressed={on === v} disabled={running || disabled} onClick={() => set(v)}>{text}</button>)}</Segmented></div>;
 
   return <dialog ref={ref} className="v2-studio-export" aria-labelledby="studio-export-title" onCancel={(event) => { event.preventDefault(); finish(); }}>
     <h2 id="studio-export-title">Export story</h2>

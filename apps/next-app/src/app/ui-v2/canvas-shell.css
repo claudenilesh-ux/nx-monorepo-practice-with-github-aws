@@ -19,11 +19,8 @@
 .connect-header h2 { font-size: var(--font-size-md); }
 .connect-header p { color: var(--text-muted); font-size: var(--font-size-xs); }
 .connect-icon { display: grid; place-items: center; width: var(--control-height); height: var(--control-height); flex: none; border-radius: var(--radius-md); color: var(--accent-primary); background: color-mix(in srgb, var(--accent-primary) 15%, var(--bg-surface)); }
-.connect-panel label { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text-primary); font-weight: var(--font-weight-semibold); }
-.connect-select { display: flex; position: relative; min-width: 0; }
-.connect-select select { appearance: none; box-sizing: border-box; width: 100%; min-width: 0; min-height: calc(var(--control-height) + var(--space-1)); padding: var(--space-2) calc(var(--space-5) + var(--space-3)) var(--space-2) var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); color: var(--text-primary); background: var(--bg-base); font: inherit; font-weight: var(--font-weight-normal); text-overflow: ellipsis; }
-.connect-select select:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--space-1); }
-.connect-select > uic-icon { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text-muted); --icon-md: var(--icon-sm); }
+.connect-field { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text-primary); font-weight: var(--font-weight-semibold); }
+.connect-select { display: block; min-width: 0; --select-width: 100%; --select-height: calc(var(--control-height) + var(--space-1)); --select-font-weight: 400; }
 .connect-direction { align-self: center; color: var(--text-muted); line-height: 1; }
 .connect-summary, .connect-error { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-hover); color: var(--text-muted); overflow-wrap: anywhere; }
 .connect-error { color: var(--state-error); }

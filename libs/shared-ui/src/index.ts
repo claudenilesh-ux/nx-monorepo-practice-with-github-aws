@@ -14,3 +14,6 @@ export * from "./uic-list-item/uic-list-item";
 export * from "./uic-empty-state/uic-empty-state";
 
 export * from "./uic-profile/uic-profile";
+export * from "./uic-select/uic-select";
+export * from "./uic-segmented/uic-segmented";
+export * from "./uic-menu/uic-menu";
