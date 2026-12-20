@@ -74,7 +74,6 @@ it('Back to current clears the selected version, and the same version opens agai
 it.each([
   ['its close button', (view: ReturnType<typeof render>) => fireEvent.click(view.getByLabelText('Close history'))],
   ['the History toggle', (view: ReturnType<typeof render>) => fireEvent.click(view.getByTitle('History'))],
-  ['the AI toggle', (view: ReturnType<typeof render>) => fireEvent.click(view.getByTitle('AI'))],
 ])('closing History by %s clears the preview and restores the editable board', async (_how, close) => {
   const view = render(<WorkspaceFixture />);
   await waitFor(() => expect(view.getByLabelText('Whiteboard')).toBeTruthy());
@@ -85,7 +84,7 @@ it.each([
   await waitFor(() => expect(view.getByLabelText('Whiteboard').dataset.readonly).toBe('false'));
   expect(view.queryByText('Viewing a version · Read-only')).toBeNull();
   expect(mockBoards.at(-1)?.session).toBe(mockBoards[0].session);
-  fireEvent.click(view.getByTitle(view.queryByLabelText('Version history') ? 'AI' : 'History'));
+  fireEvent.click(view.getByTitle('History')); // the AI placeholder panel is gone (no AI panel without a project)
   await waitFor(() => expect(view.getByText('Before consumers')).toBeTruthy());
   expect(versionButton(view).getAttribute('aria-current')).toBeNull();
 });

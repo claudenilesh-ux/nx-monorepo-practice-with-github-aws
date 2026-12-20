@@ -608,9 +608,9 @@ export default function Editor({
     </section></main>;
   }
   const navLabel = (text: string) => <span className="nav-label">{text}</span>;
-  const panelOpen = copilotOpen;
-  const newStory = { pending: storyPending, done: () => setStoryPending(false) }; // not a hook: this follows early returns
   const tutorOn = !!projectId && !!selected;
+  const panelOpen = copilotOpen && tutorOn;
+  const newStory = { pending: storyPending, done: () => setStoryPending(false) }; // not a hook: this follows early returns
   // UI-20: one panel at a time at every width (projects, AI Chat, and the Studio's storyboard, inspector and History)
   const toggleSidebar = () => { setCopilotOpen(false); if (!sidebarOpen) announcePanel('projects'); setSidebarOpen((value) => !value); };
   const openCopilot = () => { setSidebarOpen(false); announcePanel('chat'); setCopilotOpen(true); };
@@ -624,7 +624,8 @@ export default function Editor({
   const shareAction = access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title="Share" variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>;
   // R3.11 UI-24 rule 2: shown but off on the read-only legacy view
   const newStoryAction = tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" aria-disabled={legacyView || undefined} onClick={legacyView ? undefined : startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
-  const copilotButton = <button ref={copilotToggle} type="button" title={tutorOn ? "AI Chat" : "AI"} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>;
+  // AI Chat for the open project; with no project there is no AI panel (the V2 "AI Copilot, coming soon" placeholder was removed 2026-12-20)
+  const copilotButton = tutorOn && <button ref={copilotToggle} type="button" title="AI Chat" className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>;
   const workspace = (
     <main
       className={`editor-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-copilot' : ''}`}
@@ -639,7 +640,7 @@ export default function Editor({
         maxWidth: "none",
       }}
     >
-      {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className={`copilot-panel${tutorOn ? ' v2-tutor-panel' : ''}`} aria-label={tutorOn ? 'AI Chat' : 'AI Copilot'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}>{tutorOn ? <><header><div><strong>AI Chat</strong><span>Ask anything. Create a visual story when you are ready.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></> : <><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></>}</aside></>}
+      {copilotOpen && tutorOn && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel v2-tutor-panel" aria-label="AI Chat" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Chat</strong><span>Ask anything. Create a visual story when you are ready.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></aside></>}
       <Sidebar
         ref={sidebar}
         isOpen={sidebarOpen}

@@ -7,7 +7,7 @@ import { promptNotes } from "@nx-learning/canvas-core";
 import type { Session } from "@nx-learning/canvas-core";
 import { TUTOR_ORIGIN } from "./platform.ts";
 import { C, themed, type Appearance, type Paper } from "./theme.ts";
-import { Flow, KeepOut, setPrefs, usePrefs } from "./living.tsx";
+import { Ground, setPrefs, usePrefs } from "./living.tsx";
 import { Glass, Icon, Tap, Toggle, type IconName } from "./ui.tsx";
 
 // session, paper: inside an opened project only (the projects screen has no board)
@@ -22,11 +22,11 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
 
   return (
     <View style={s.wrap}>
-      <Flow screen="other" scope="settings" />
+      <Ground />
       {/* UI-23 23c: close on the left, the title beside it */}
       <View style={s.head}>
         {onClose ? <Tap label="Close settings" style={s.close} onPress={onClose}><Icon name="close" size={22} color={C.text} width={2} /></Tap> : <View style={s.close} />}
-        <KeepOut scope="settings"><Text maxFontSizeMultiplier={1.2} style={s.big} accessibilityRole="header">Settings</Text></KeepOut>
+        <Text maxFontSizeMultiplier={1.2} style={s.big} accessibilityRole="header">Settings</Text>
       </View>
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
 
@@ -37,8 +37,10 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
       {/* V3.01 LI-9 (spec 04 §6): kept per member on this phone */}
       <Group title="Motion">
         <Segmented label="Motion" value={prefs.motion} onPick={(motion) => void setPrefs({ motion })} options={[["full", "Full"], ["calm", "Calm"], ["minimal", "Minimal"]]} />
+        <View style={s.line} />
+        <Row label="Animated background" hint="The moving smoke on sign-in and Home. Off shows a still picture." value={prefs.animatedBackground} onToggle={(animatedBackground) => void setPrefs({ animatedBackground })} last />
       </Group>
-      <KeepOut scope="settings"><Text maxFontSizeMultiplier={1.3} style={s.note}>Follows your device's Reduce Motion setting. Calm keeps feedback and drops ambient movement.</Text></KeepOut>
+      <Text maxFontSizeMultiplier={1.3} style={s.note}>Follows your device's Reduce Motion setting. Calm slows the background drift and keeps feedback.</Text>
 
       {Platform.OS === "ios" && <Group title="Feel">
         <Row label="Haptic feedback" hint="Light taps for selections and results. Off when the device has haptics off." value={prefs.haptics} onToggle={(haptics) => void setPrefs({ haptics })} last />
@@ -104,10 +106,10 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
 }
 
 const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <KeepOut scope="settings" style={{ marginTop: 26 }}>
+  <View style={{ marginTop: 26 }}>
     <Text maxFontSizeMultiplier={1.2} style={s.h}>{title.toUpperCase()}</Text>
     <Glass radius={26}><View style={s.group}>{children}</View></Glass>
-  </KeepOut>
+  </View>
 );
 // one choice of a few, as UI-23 23c: the picked one a black pill
 function Segmented<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {

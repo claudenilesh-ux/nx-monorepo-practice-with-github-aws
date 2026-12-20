@@ -23,9 +23,11 @@ export const usePrefs = () => useSyncExternalStore(subscribe, () => state.prefs,
 /** Loads the signed-in person's preferences; '' (signed out) goes back to the defaults. */
 export async function loadPrefs(userId: string) {
   if (userId === state.userId) return;
-  state = { userId, prefs: userId ? await prefsKv.read(userId) : DEFAULT_PREFS };
+  state = { userId, prefs: userId ? await prefsKv.read(userId) : await prefsKv.device() };
   emit();
 }
+// signed out (sign-in, sign-up): this browser's last "Animated background" choice
+if (typeof window !== 'undefined') void prefsKv.device().then((prefs) => { if (!state.userId) { state = { userId: '', prefs }; emit(); } });
 
 /** Saves a preference change. Turning "Continue where I left off" off also clears the record (04 §6). */
 export async function setPrefs(next: Partial<Prefs>) {

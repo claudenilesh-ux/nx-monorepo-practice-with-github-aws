@@ -345,7 +345,8 @@
 [data-ui="v2"][data-look="clear-glass"] {
   position: relative;
   isolation: isolate;
-  > .flow-backdrop { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; filter: blur(30px); pointer-events: none; }
+  > .flow-backdrop { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+  > .flow-backdrop[data-flow-gl="0"] { filter: blur(30px); } // the no-WebGL still frame: quarter-size canvas 2D, softened here
 }
 
 // V3.01 LI-6 to LI-9 (spec 02 §3–§4): the Clear Glass motion patterns, written only in the motion tokens, so reduce

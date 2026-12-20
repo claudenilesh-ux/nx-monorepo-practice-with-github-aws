@@ -24,7 +24,7 @@ import { API_ORIGIN, CLERK_KEY, DIAGRAM_ORIGIN, TUTOR_ORIGIN, canvasStoreKey, de
 import SignIn from "./auth.tsx";
 import { runChecks } from "./hermes-check.ts";
 import Projects, { type Item, type Opening } from "./projects.tsx";
-import { Flow, loadPrefs, resumes, usePrefs } from "./living.tsx";
+import { Ground, loadPrefs, resumes, usePrefs } from "./living.tsx";
 import History from "./history.tsx";
 import Settings from "./settings.tsx";
 import Sidebar from "./sidebar.tsx";
@@ -382,14 +382,14 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
         {/* the screens: rounded like the phone's own corners, so they look the same in place and read as cards when moved */}
         {wide ? (
           <View style={[s.page, s.wide, { width, paddingTop: insets.top, paddingBottom: kb || insets.bottom }]}>
-            <Flow screen="other" scope="chat" active={!side && !settings && !history && !studio} />
+            <Ground />
             <View style={s.panel}><Board session={session} readOnly={!writable} paper={paper} onMenu={() => showSide(true)} focus={focus} /></View>
             <View style={{ width: 400 }}>{chat}</View>
             <Animated.View style={[StyleSheet.absoluteFill, s.scrim, { opacity: fade }]} pointerEvents={side ? "auto" : "none"}><Pressable style={{ flex: 1 }} accessibilityLabel="Close the sidebar" onPress={() => showSide(false)} /></Animated.View>
           </View>
         ) : <>
           <View style={[s.page, { width }]}>
-            <Flow screen="other" scope="chat" active={(screen === "chat" || paging) && !side && !settings && !history && !studio} />
+            <Ground />
             {chat}
             <Animated.View style={[StyleSheet.absoluteFill, s.scrim, { opacity: fade }]} pointerEvents={side ? "auto" : "none"}><Pressable style={{ flex: 1 }} accessibilityLabel="Close the sidebar" onPress={() => showSide(false)} /></Animated.View>
           </View>
@@ -433,7 +433,7 @@ const s = themed(() => StyleSheet.create({
   page: { height: "100%", backgroundColor: C.base, borderRadius: 48, overflow: "hidden", borderCurve: "continuous" },
   scrim: { backgroundColor: "rgba(0,0,0,0.08)" },
   edge: { position: "absolute", left: 0, width: EDGE },
-  flip: { position: "absolute", right: 14, width: 54, height: 54 },
+  flip: { position: "absolute", right: 16, width: 54, height: 54 }, // the chat's 16 pt gutter
   flipTap: { width: 54, height: 54, borderRadius: 27 },
   wide: { flex: 1, flexDirection: "row", gap: 10, paddingHorizontal: 10 },
   noteBox: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 10, backgroundColor: C.surface, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: C.border },

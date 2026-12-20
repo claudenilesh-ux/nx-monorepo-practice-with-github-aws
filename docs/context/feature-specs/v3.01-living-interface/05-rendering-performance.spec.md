@@ -44,7 +44,11 @@ A unit that fails a budget is not accepted. The fix is in scope; a new dependenc
 4. During canvas drawing, pan or zoom, and while a lesson plays (narration and video export), every decorative animation is paused so the canvas has the frame budget.
 5. Reduced motion, Calm and Minimal: still backdrop; redraw only on state change.
 
+**20 December 2026, developer decision (UI-23 §4.8):** rules 3 and 3a no longer apply to the backdrop: it now exists only on sign-in and Home and drifts continuously at display rate while shown. Rules 1, 2 and 5 still apply; Calm is a slower drift, and the Settings switch "Animated background" off is a still frame with no loop.
+
 ## 4. Rendering constraints
+
+- **Backdrop shader (20 Dec 2026, supersedes the canvas 2D and Skia-picture backdrop lines below):** one fragment shader (`FLOW_SHADER`), WebGL at half the CSS resolution on the web, a Skia `RuntimeEffect` on iOS. Main-thread cost per frame on the web: uniforms and one draw call (measured below). Measured cost is recorded in `ui23-evidence/shader/README.md`.
 
 - **Web:** canvas 2D, `devicePixelRatio` capped at 2, path sampling every 6 px, no continuous `filter: blur()` on animated layers (the background light is a static blurred layer translated with `transform` only); the blended screen entrance (02 §2.7) may blur for ≤ 520 ms during a transition, and the Loom glow is a cached half-resolution layer redrawn only while its state changes. `backdrop-filter` only on panels that do not animate their size. With a 4× throttle or `navigator.hardwareConcurrency ≤ 4`, glass falls back to solid surfaces (same tokens, opaque).
 - **Mobile:** Skia picture per frame as in `board.tsx`. Paints and paths are created once and reused. No per-frame allocation in the hot loop. Glass panels (02 §2.6) use `expo-blur` `BlurView` only on static panels, at most six visible at once. `expo-blur` ~58.0.6 is already a dependency of `apps/mobile`, so glass needs no new package. Covers are rendered to cached `SkImage`s.

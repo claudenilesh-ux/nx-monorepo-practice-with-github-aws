@@ -2,7 +2,8 @@
 // dependency) and a button that visibly reacts to a press, so a tap is never in doubt.
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
-import { Canvas, LinearGradient, Path, Rect, vec } from "@shopify/react-native-skia";
+import { Canvas, Group, LinearGradient, Path, Rect, RoundedRect, vec } from "@shopify/react-native-skia";
+import { tokens } from "@nx-learning/design-tokens";
 import { BlurView } from "expo-blur";
 import { C, G, M, isDark, themed } from "./theme.ts";
 
@@ -200,6 +201,22 @@ export function Fade({ at, height }: { at: "top" | "bottom"; height: number }) {
       <Rect x={0} y={0} width={width} height={height}>
         <LinearGradient start={vec(0, at === "top" ? 0 : height)} end={vec(0, at === "top" ? height : 0)} colors={colors} positions={[0, 0.35, 0.7, 1]} />
       </Rect>
+    </Canvas>
+  );
+}
+
+// The ARCHLOOM mark (option A "Arch Weft", UI-23 V02, developer decision 2026-12-20), drawn from design-tokens' mark.
+export function Mark({ size = 28 }: { size?: number }) {
+  const m = tokens.mark, k = size / m.box, rim = m.rimWidth / k; // rim: 1.5 pt at any size
+  return (
+    <Canvas style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Group transform={[{ scale: k }]}>
+        <RoundedRect x={0} y={0} width={m.box} height={m.box} r={m.tileRadius} color={m.ink} />
+        {isDark() && <RoundedRect x={rim / 2} y={rim / 2} width={m.box - rim} height={m.box - rim} r={m.tileRadius - rim / 2} style="stroke" strokeWidth={rim} color={m.rim} />}
+        <Path path={m.arch} style="stroke" strokeWidth={m.width} strokeCap="round" strokeJoin="round" color={m.warp} />
+        <Path path={m.gap} style="stroke" strokeWidth={m.gapWidth} color={m.ink} />
+        {m.weftPaths.map((d) => <Path key={d} path={d} style="stroke" strokeWidth={m.width} strokeCap="round" color={m.weft} />)}
+      </Group>
     </Canvas>
   );
 }

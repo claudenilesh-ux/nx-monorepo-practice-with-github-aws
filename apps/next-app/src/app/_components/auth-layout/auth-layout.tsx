@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
+import { ArchloomMark } from "../../ui-v2/archloom-mark";
 import { V2Theme } from "../../ui-v2/theme";
 import { THEME_COOKIE, readTheme } from "../../ui-v2/theme-cookie";
 import "../../ui-v2/theme.scss";
@@ -16,7 +17,7 @@ export async function AuthLayout({ children }: { children: ReactNode }) {
     <V2Theme initial={theme} screen="signin">
       <main className="auth-layout">
         <section className="auth-card glass" aria-label="Account access">
-          <div className="auth-brand"><span className="auth-brand-mark" aria-hidden="true" />Archloom</div>
+          <div className="auth-brand"><ArchloomMark className="auth-brand-mark" size={28} />Archloom</div>
           {children}
         </section>
       </main>

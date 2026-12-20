@@ -1,11 +1,9 @@
 "use client";
 // V3.01 Living Interface on the web: the Flow backdrop (UI-23 §4, LI-2), the AI state hook and the subject covers (LI-5).
-// One backdrop canvas behind every V2 screen, drawn at a quarter of the CSS size and softened by a CSS blur. It holds
-// still while the tab is hidden, under reduced motion / Calm / Minimal (a still picture of the mood, redrawn only on a
-// state change), at idle rest after 10 s, and for 6 s after the person scrolls, selects, types or touches the board or
-// Studio stage (the reading pause). The shapes come from canvas-core's FlowModel; colours from the design tokens.
+// The Flow backdrop shows only on sign-in and Home (developer decision 2026-12-20): a WebGL smoke shader (canvas-core
+// FLOW_SHADER) drifting slowly and continuously; every other screen keeps the static Clear Glass ground.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { FlowModel, ReadingPause, SUBJECTS, aiState, aiStatus, coverSeed, seeded, subjectOf, RECEIVING_MS, SUCCESS_MS, type AiSnapshot, type AiState, type FlowOp, type FlowPalette, type FlowScreen, type Subject, type Zone } from "@nx-learning/canvas-core";
+import { FLOW_PARK, FLOW_SHADER, FLOW_ZONES, FlowModel, SUBJECTS, flowColors, mergeZones, aiState, aiStatus, coverSeed, seeded, subjectOf, RECEIVING_MS, SUCCESS_MS, type AiSnapshot, type AiState, type FlowOp, type FlowPalette, type FlowScreen, type Subject, type Zone } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 
 // ---------------------------------------------------------------- the one backdrop's inputs (any screen may set them)
@@ -84,13 +82,51 @@ const reducedQuery = () => typeof matchMedia !== "undefined" && matchMedia("(pre
 /** V3.01 02 §5: false under the system's Reduce Motion or the person's Motion "Minimal" (the V2 root's data-motion). */
 export const motionAllowed = () => !reducedQuery() && !document.querySelector('[data-motion="minimal"]');
 
+const RES = 0.5; // shader pixels per CSS pixel: the smoke is soft, the browser's upscale keeps it smooth
+const MARGIN = 56; // CSS px: the text keep-out (UI-23 §4.4)
+const CALM = 0.35; // Calm: the drift runs at this share of its speed
+
+/** One WebGL program for FLOW_SHADER, or undefined where WebGL (or the shader) is not available. */
+function glFlow(cv: HTMLCanvasElement) {
+  const gl = cv.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "low-power" });
+  if (!gl) return undefined;
+  const shader = (type: number, src: string) => { const sh = gl.createShader(type)!; gl.shaderSource(sh, src); gl.compileShader(sh); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : undefined; };
+  const vs = shader(gl.VERTEX_SHADER, "attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }");
+  const fs = shader(gl.FRAGMENT_SHADER, `#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n${FLOW_SHADER}\nvoid main() { gl_FragColor = flow(vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y)); }`);
+  if (!vs || !fs) return undefined;
+  const prog = gl.createProgram()!; gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return undefined;
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const at = (n: string) => gl.getUniformLocation(prog, n), zones = new Float32Array(FLOW_ZONES * 4);
+  const u = { res: at("uRes"), time: at("uTime"), energy: at("uEnergy"), park: at("uPark"), grey: at("uGrey"), washA: at("uWashA"), washB: at("uWashB"), body: at("uBody"), glow: at("uGlow"), alpha: at("uAlpha"), n: at("uZoneN"), margin: at("uMargin"), zones: at("uZones") };
+  return (w: number, h: number, t: number, f: FlowModel, p: FlowPalette, z: Zone[]) => {
+    const c = flowColors(p);
+    gl.viewport(0, 0, w, h);
+    gl.uniform2f(u.res, w, h); gl.uniform1f(u.time, t); gl.uniform1f(u.energy, f.e); gl.uniform2f(u.park, f.ax ?? FLOW_PARK.other[0], f.ay ?? FLOW_PARK.other[1]); gl.uniform1f(u.grey, f.grey);
+    gl.uniform3fv(u.washA, c.uWashA); gl.uniform3fv(u.washB, c.uWashB); gl.uniform3fv(u.body, c.uBody); gl.uniform3fv(u.glow, c.uGlow); gl.uniform3fv(u.alpha, c.uAlpha);
+    zones.fill(0); z.forEach((r, i) => zones.set(r, i * 4));
+    gl.uniform1f(u.n, z.length); gl.uniform1f(u.margin, MARGIN * RES); gl.uniform4fv(u.zones, zones);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+}
+
 /**
- * The Flow backdrop. root: the element whose text the shapes keep away from (the V2 root). dark: theme. reduced /
- * calm: the app's Motion setting (Minimal / Calm); the system's reduced motion is read here as well, the stricter wins.
+ * The Flow backdrop (developer decision 2026-12-20): only on sign-in and Home, a WebGL smoke shader with a slow,
+ * continuous drift at display rate; every other screen keeps the static Clear Glass ground. It stops while the tab is
+ * hidden; under reduced motion or Minimal it is one still frame (redrawn on a mood, size or theme change); Calm drifts
+ * slower. Without WebGL it falls back to one still canvas 2D frame under the CSS blur. root: the element whose text
+ * the smoke keeps away from (the V2 root).
  */
 export function FlowBackdrop({ root, dark, reduced = false, calm = false }: { root: () => Element | null; dark: boolean; reduced?: boolean; calm?: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
   const { state, screen } = useMood();
+  return screen === "other" ? null : <FlowShader root={root} dark={dark} reduced={reduced} calm={calm} state={state} screen={screen} />;
+}
+
+function FlowShader({ root, dark, reduced, calm, state, screen }: { root: () => Element | null; dark: boolean; reduced: boolean; calm: boolean; state: AiState; screen: FlowScreen }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [gl, setGl] = useState(true);
   const model = useRef<FlowModel | null>(null);
   model.current ??= new FlowModel();
   const live = useRef({ dark, reduced, calm, root });
@@ -99,57 +135,47 @@ export function FlowBackdrop({ root, dark, reduced = false, calm = false }: { ro
 
   useEffect(() => { model.current!.mood(state); wake.current(); }, [state]);
   useEffect(() => { model.current!.screen(screen); wake.current(); }, [screen]);
-  useEffect(() => { model.current!.wake(); wake.current(); }, [dark, reduced, calm]);
+  useEffect(() => { wake.current(); }, [dark, reduced, calm]);
 
   useEffect(() => {
     const cv = canvas.current, f = model.current!;
     if (!cv) return;
-    const q = tokens.flow.quarter, pause = new ReadingPause();
-    let raf = 0, last = performance.now(), zones: Zone[] = [], zonesAt = 0, drawn = false;
-    const hold = () => pause.hold(performance.now());
-    const select = () => { if (String(getSelection() ?? "").trim()) hold(); };
-    const touch = (e: Event) => { if ((e.target as Element | null)?.closest?.("[data-reading-pause], canvas")) hold(); };
+    const draw = glFlow(cv);
+    if (!draw) setGl(false);
+    let raf = 0, last = performance.now(), t = 0, zones: Zone[] = [], zonesAt = -Infinity, dirty = true;
     const frame = (now: number) => {
       raf = 0;
-      if (document.hidden) return; // paused while the tab is hidden; visibilitychange restarts it
+      if (document.hidden) return; // stopped while the tab is hidden; visibilitychange restarts it
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const { dark, reduced, calm, root } = live.current, still = reduced || reducedQuery();
-      const r = cv.getBoundingClientRect(), w = Math.max(1, Math.round(r.width / q)), h = Math.max(1, Math.round(r.height / q));
-      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; f.wake(); drawn = false; }
-      const holding = pause.holding(now) && drawn && !still;
-      const need = holding ? false : f.step(dt, { still, calm });
-      if (need || !drawn) {
-        const el = root();
-        if (el && (now - zonesAt > 200 || !drawn)) { zones = textZones(el, r, q); zonesAt = now; }
-        const palette: FlowPalette = dark ? tokens.flow.dark : tokens.flow.light;
-        const ctx = cv.getContext("2d"); if (ctx) paintFlow(ctx, f.shapes(w, h, palette, zones), w, h); // null: no 2D context (lost, or none)
-        drawn = true;
-      }
-      // keep the loop only while something can move: a still or resting backdrop sleeps until woken
-      if (holding || (!still && !calm && !f.resting)) raf = requestAnimationFrame(frame);
+      const r = cv.getBoundingClientRect(), q = draw ? 1 / RES : tokens.flow.quarter;
+      const w = Math.max(1, Math.round(r.width / q)), h = Math.max(1, Math.round(r.height / q));
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; dirty = true; }
+      const moved = f.step(dt, { still, calm: false }); // eases the mood's energy and the park; the drift is the clock below
+      if (!still) t += dt * ((0.25 + 0.9 * f.e) / 3) * (calm ? CALM : 1);
+      if (still && !dirty && !moved) return; // a still frame sleeps until woken
+      const el = root(), palette: FlowPalette = dark ? tokens.flow.dark : tokens.flow.light;
+      if (el && now - zonesAt > 250) { zones = textZones(el, r, q); zonesAt = now; }
+      if (draw) draw(w, h, t, f, palette, mergeZones(zones, MARGIN / q));
+      else { const ctx = cv.getContext("2d"); if (ctx) paintFlow(ctx, f.shapes(w, h, palette, zones), w, h); }
+      dirty = false;
+      if (draw && !still) raf = requestAnimationFrame(frame); // continuous drift: no idle rest (2026-12-20)
+      else if (moved) raf = requestAnimationFrame(frame); // a still frame finishes easing to the new mood, then sleeps
     };
     const start = () => { if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-    wake.current = start;
-    const onResize = () => { f.wake(); start(); };
+    const redraw = () => { dirty = true; zonesAt = -Infinity; start(); };
+    wake.current = redraw;
     document.addEventListener("visibilitychange", start);
-    addEventListener("resize", onResize);
-    document.addEventListener("scroll", hold, true);
-    addEventListener("wheel", hold, { passive: true });
-    document.addEventListener("selectionchange", select);
-    document.addEventListener("input", hold, true);
-    document.addEventListener("pointerdown", touch, true);
+    addEventListener("resize", redraw);
     const mq = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
-    mq?.addEventListener("change", onResize);
+    mq?.addEventListener("change", redraw);
     start();
     return () => {
       cancelAnimationFrame(raf); wake.current = () => {};
-      document.removeEventListener("visibilitychange", start); removeEventListener("resize", onResize);
-      document.removeEventListener("scroll", hold, true); removeEventListener("wheel", hold);
-      document.removeEventListener("selectionchange", select); document.removeEventListener("input", hold, true);
-      document.removeEventListener("pointerdown", touch, true); mq?.removeEventListener("change", onResize);
+      document.removeEventListener("visibilitychange", start); removeEventListener("resize", redraw); mq?.removeEventListener("change", redraw);
     };
   }, []);
-  return <canvas ref={canvas} className="flow-backdrop" aria-hidden="true" data-flow-state={state} />;
+  return <canvas ref={canvas} className="flow-backdrop" aria-hidden="true" data-flow-state={state} data-flow-gl={gl ? "1" : "0"} />;
 }
 
 // ---------------------------------------------------------------- subject covers (UI-23 §3.2, spec 04 §4)

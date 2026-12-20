@@ -31,17 +31,7 @@
   text-transform: uppercase;
 }
 
-.auth-brand-mark {
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--border-default);
-  border-radius: 50%;
-  background: var(--glass-fill-small, var(--bg-surface));
-  &::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--text-primary); }
-}
+.auth-brand-mark { display: block; flex: none; border-radius: 8px; }
 
 .pl-form { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
 .pl-title {

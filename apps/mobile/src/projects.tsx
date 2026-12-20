@@ -10,7 +10,7 @@ import { greeting, relativeDay, roleLabel, subjectCounts, subjectOf, type Resume
 import { validateProjectName } from "@nx-learning/project-data";
 import { tokens } from "@nx-learning/design-tokens";
 import { haptic } from "./haptics.ts";
-import { Cover, Flow, Scrim, readingPause, remeasureZones, resumes, useKeepOut, usePrefs } from "./living.tsx";
+import { Cover, Flow, Scrim, remeasureZones, resumes, useKeepOut, usePrefs } from "./living.tsx";
 import { C, themed } from "./theme.ts";
 import { Glass, Icon, Tap } from "./ui.tsx";
 
@@ -71,7 +71,7 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
       <Flow screen="home" scope="home" active={active} />
       <ScrollView contentContainerStyle={{ paddingTop: top + 8, paddingHorizontal: 16, paddingBottom: bottom + 110, gap: 18, width: "100%", maxWidth: tokens.size.pageMax, alignSelf: "center" }} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { haptic("projects.refreshThreshold"); void load(); }} />}
-        scrollEventThrottle={100} onScroll={readingPause} onMomentumScrollEnd={remeasureZones} onScrollEndDrag={remeasureZones}>
+        onMomentumScrollEnd={remeasureZones} onScrollEndDrag={remeasureZones}>
         <View style={s.bar}>
           <Tap label="Settings" style={s.round} onPress={onSettings}><Icon name="gear" size={22} color={C.text} /></Tap>
           <Tap label="New project" style={[s.round, s.add]} onPress={() => setNaming({ mode: "create" })}><Icon name="plus" size={22} color={C.onAction} width={2.2} /></Tap>
@@ -132,10 +132,11 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
           </View>
         </>}
       </ScrollView>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[s.dock, { paddingBottom: bottom + 8 }]} pointerEvents="box-none">
-        <View style={s.askRow} {...keepAsk}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.dock} pointerEvents="box-none">
+        {/* the home-bar gap sits on the row: KeyboardAvoidingView owns its own paddingBottom and would drop ours */}
+        <View style={[s.askRow, { marginBottom: bottom + 8 }]} {...keepAsk}>
           <Glass radius={28} style={{ flex: 1 }}>
-            <TextInput style={s.askInput} value={ask} onChangeText={(t) => { setAsk(t); readingPause(); }} placeholder={askIn ? "Ask anything…" : "Make a project to ask"} placeholderTextColor={C.muted}
+            <TextInput style={s.askInput} value={ask} onChangeText={setAsk} placeholder={askIn ? "Ask anything…" : "Make a project to ask"} placeholderTextColor={C.muted}
               editable={!!askIn} returnKeyType="send" onSubmitEditing={sendAsk} accessibilityLabel="Ask anything" />
           </Glass>
           <Tap label="Send" disabled={!ask.trim() || !askIn} style={s.send} onPress={sendAsk}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>

@@ -11,7 +11,7 @@ import { tokens } from "@nx-learning/design-tokens";
 import { haptic } from "./haptics.ts";
 import { Flow, useKeepOut } from "./living.tsx";
 import { C, themed } from "./theme.ts";
-import { Glass, Icon, Tap } from "./ui.tsx";
+import { Glass, Icon, Mark, Tap } from "./ui.tsx";
 
 const message = (e: { message?: string; longMessage?: string } | null | undefined) => e?.longMessage ?? e?.message ?? "Sign-in failed. Try again.";
 
@@ -40,7 +40,7 @@ export default function SignIn() {
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Flow screen="signin" scope="signin" />
       <View style={s.column} {...keep}>
-        <View style={s.brand}><View style={s.dot} /><Text style={s.brandText}>ARCHLOOM</Text></View>
+        <View style={s.brand}><Mark size={28} /><Text style={s.brandText}>ARCHLOOM</Text></View>
         {step === "email" ? <>
           <Text style={s.display} accessibilityRole="header">Pick up{"\n"}<Text style={s.strong}>the thread.</Text></Text>
           <Text style={s.sub}>Sign in or create an account. No password needed.</Text>
@@ -77,7 +77,6 @@ const s = themed(() => StyleSheet.create({
   page: { flex: 1, justifyContent: "flex-end", backgroundColor: C.base },
   column: { paddingHorizontal: 24, paddingBottom: 48, gap: 14 },
   brand: { flexDirection: "row", alignItems: "center", gap: 10 },
-  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 3, borderColor: C.text },
   brandText: { color: C.text, fontSize: 14, fontWeight: "700", letterSpacing: 2.4 },
   display: { color: C.display, fontSize: D.size, lineHeight: D.size * 1.05, fontWeight: "300", letterSpacing: D.tracking * D.size },
   strong: { color: C.text, fontWeight: "700" },

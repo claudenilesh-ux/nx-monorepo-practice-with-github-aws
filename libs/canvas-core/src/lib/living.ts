@@ -79,7 +79,7 @@ export const MOOD_ENERGY: Record<AiState, number> = { idle: 0.15, receiving: 0.7
 export const FLOW_PARK = { signin: [0.96, 0.2], home: [1.06, 0.7], other: [1.06, 0.62] } as const;
 export type FlowScreen = keyof typeof FLOW_PARK;
 /** UI-23 §4.5-4.6 timings, seconds */
-export const FLOW_TIME = { sweep: 2.4, mood: 1.2, rest: 10, readingPause: 6 } as const;
+export const FLOW_TIME = { sweep: 2.4, mood: 1.2, rest: 10 } as const;
 
 /** The backdrop's colours (from @nx-learning/design-tokens tokens.flow; this module keeps no colour of its own). */
 export type FlowPalette = { washA: string; body: string; washB: string; fold: string; glow: string; bodyAlpha: number; foldAlpha: number; glowAlpha: number };
@@ -175,9 +175,99 @@ export class FlowModel {
   }
 }
 
-/** The reading pause (UI-23 §4.6): after scroll, selection, typing or a board touch the backdrop holds its frame. */
-export class ReadingPause {
-  private until = 0;
-  hold(nowMs: number) { this.until = nowMs + FLOW_TIME.readingPause * 1000; }
-  holding(nowMs: number) { return nowMs < this.until; }
+
+// ---------------------------------------------------------------- Flow as a GPU shader (developer decision 2026-12-20)
+
+/**
+ * The Flow backdrop as one fragment shader, shared by WebGL (web) and Skia RuntimeEffect / SkSL (iOS). Only the
+ * vec/float subset both languages accept is used; each renderer wraps flow() in its own main(). p: the pixel, origin
+ * top-left, in the same units as uRes and uZones. The result is premultiplied (both renderers expect that).
+ * Smooth fbm smoke: a black body (white fog in dark) parked by uPark, a lime glow bottom-left that the body fades out
+ * before (no blending, UI-23 §4.2), two grey washes, all parted around the text keep-outs (UI-23 §4.4).
+ */
+export const FLOW_ZONES = 16; // keep-out rectangles the shader takes; more are merged (mergeZones)
+export const FLOW_SHADER = `
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uEnergy;
+uniform vec2 uPark;
+uniform float uGrey;
+uniform vec3 uWashA;
+uniform vec3 uWashB;
+uniform vec3 uBody;
+uniform vec3 uGlow;
+uniform vec3 uAlpha;
+uniform float uZoneN;
+uniform float uMargin;
+uniform vec4 uZones[${FLOW_ZONES}];
+
+float fhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } // cell coordinates stay small, so sin keeps its precision
+float fnoise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fhash(i), fhash(i + vec2(1.0, 0.0)), u.x), mix(fhash(i + vec2(0.0, 1.0)), fhash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float ffbm(vec2 p) {
+  float v = 0.0; float a = 0.5;
+  for (int i = 0; i < 4; i++) { v += a * fnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  return v;
+}
+vec4 fover(vec4 dst, vec3 c, float a) { return vec4(dst.rgb * (1.0 - a) + c * a, dst.a * (1.0 - a) + a); }
+
+vec4 flow(vec2 p) {
+  float S = min(uRes.x, uRes.y * 0.6);
+  vec2 q = p / S; vec2 box = uRes / S; float t = uTime;
+  vec2 w = vec2(ffbm(q * 1.3 + vec2(0.0, t * 0.6)), ffbm(q * 1.3 + vec2(5.2, -t * 0.5)));
+  vec2 r = q + 0.55 * (w - 0.5);
+  float smoke = ffbm(r * 2.2 + vec2(t * 0.35, -t * 0.25));
+  vec2 bc = uPark * box - vec2(0.2, 0.0) + vec2(0.06 * sin(t * 0.9), 0.08 * cos(t * 0.7));
+  float db = length((r - bc) * vec2(0.85, 1.1)) / (0.7 + 0.15 * uEnergy);
+  float body = smoothstep(1.0, 0.2, db + (smoke - 0.5) * 0.9) * (0.7 + 0.45 * smoke);
+  vec2 gc = vec2(0.02, 0.98) * box + vec2(0.04 * sin(t * 0.6), 0.03 * cos(t * 0.5));
+  float dg = length(r - gc) / 0.42;
+  float glow = smoothstep(1.0, 0.15, dg + (smoke - 0.5) * 0.6);
+  body *= smoothstep(1.05, 1.7, length(q - gc) / 0.42);
+  float washA = smoothstep(1.0, 0.0, length(r - vec2(0.92, 0.06) * box) / 0.95);
+  float washB = smoothstep(1.0, 0.0, length(r - vec2(0.1, 0.98) * box) / 0.75);
+  float k = 1.0;
+  for (int i = 0; i < ${FLOW_ZONES}; i++) {
+    if (float(i) < uZoneN) {
+      vec4 z = uZones[i]; vec2 d = abs(p - z.xy - z.zw * 0.5) - z.zw * 0.5;
+      k = min(k, smoothstep(0.0, uMargin, length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0)));
+    }
+  }
+  vec3 lime = mix(uGlow, vec3(dot(uGlow, vec3(0.299, 0.587, 0.114))), uGrey);
+  vec4 o = vec4(0.0);
+  o = fover(o, uWashA, washA * uAlpha.z * k);
+  o = fover(o, uWashB, washB * uAlpha.z * k);
+  o = fover(o, uBody, clamp(body, 0.0, 1.0) * uAlpha.x * k);
+  o = fover(o, lime, glow * uAlpha.y * k);
+  return o;
+}
+`;
+
+/** Shader colour inputs from a palette: rgb 0–1, and [body, glow, wash] alphas. */
+export function flowColors(p: FlowPalette) {
+  const rgb = (hex: string): [number, number, number] => { const n = parseInt(hex.slice(1, 7), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+  return { uWashA: rgb(p.washA), uWashB: rgb(p.washB), uBody: rgb(p.body), uGlow: rgb(p.glow), uAlpha: [p.bodyAlpha, p.glowAlpha, 0.45] as [number, number, number] };
+}
+
+/**
+ * Text keep-outs for the shader: rectangles closer than gap are joined, then the pair whose union grows least is joined
+ * until at most max remain. A joined box only ever covers more, so text is never left uncovered.
+ */
+export function mergeZones(zones: readonly Zone[], gap: number, max = FLOW_ZONES): Zone[] {
+  const out = zones.map((z) => [...z] as Zone);
+  const join = (a: Zone, b: Zone): Zone => { const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y]; };
+  const near = (a: Zone, b: Zone) => a[0] - gap < b[0] + b[2] && b[0] - gap < a[0] + a[2] && a[1] - gap < b[1] + b[3] && b[1] - gap < a[1] + a[3];
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < out.length && !merged; i++) for (let j = i + 1; j < out.length; j++) if (near(out[i], out[j])) { out[i] = join(out[i], out[j]); out.splice(j, 1); merged = true; break; }
+  }
+  // ponytail: O(n³) pair search, fine for the tens of boxes a screen has after the join above
+  while (out.length > max) {
+    let bi = 0, bj = 1, best = Infinity;
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) { const u = join(out[i], out[j]), grow = u[2] * u[3] - out[i][2] * out[i][3] - out[j][2] * out[j][3]; if (grow < best) { best = grow; bi = i; bj = j; } }
+    out[bi] = join(out[bi], out[bj]); out.splice(bj, 1);
+  }
+  return out;
 }

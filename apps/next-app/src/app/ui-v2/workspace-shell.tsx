@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type FunctionComponent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { ArchloomMark } from './archloom-mark';
 import SettingsDialog from './settings-dialog';
 import './workspace.css';
 
@@ -85,7 +86,7 @@ export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarTo
   return <div ref={root} className={`v2-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-panel' : ''}`} style={width ? { '--panel-width': `${width}px` } as CSSProperties : undefined}>
     {/* UI-20: the rail holds every panel and action; panels open one at a time beside it */}
     <nav className="v2-rail" aria-label="Workspace">
-      <span className="v2-mark" aria-hidden="true">A</span>
+      <ArchloomMark className="v2-mark" size={36} />
       <IconButton className="v2-sidebar-toggle" ref={sidebarToggle} icon="folder" label={sidebarLabel} title="Projects" expanded={String(sidebarOpen)} onClick={onToggleSidebar} />
       <div className="v2-rail-group">{actions}</div>
       {more && <div className={`v2-rail-more${moreOpen ? ' is-open' : ''}`}>

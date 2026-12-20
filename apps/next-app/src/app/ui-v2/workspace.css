@@ -13,7 +13,7 @@
   position: relative; display: flex; height: 100dvh; overflow: hidden; background: var(--bg-base); color: var(--text-primary);
 }
 .v2-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: var(--space-2); width: var(--rail-width); margin: var(--shell-gap) 0 var(--shell-gap) var(--shell-gap); }
-.v2-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--action-primary); color: var(--text-on-action); font-weight: 800; }
+.v2-mark { display: block; flex: none; width: 40px; height: 40px; border-radius: 10px; }
 .v2-settings-toggle { margin-top: auto; }
 /* A plain rail button in both states, as drawn; the icon and aria-pressed carry the state. */
 .v2-workspace .v2-settings-toggle { --accent-primary: transparent; --text-on-accent: var(--text-primary); --action-primary: transparent; --text-on-action: var(--text-primary); }
@@ -97,10 +97,7 @@
 .v2-workspace .copilot-close { width: 43px; height: var(--control-height); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); color: var(--text-primary); }
 .v2-workspace #ai-copilot header > uic-icon { display: none; }
 .v2-workspace #ai-copilot header > div { gap: 0; line-height: 17px; }
-.v2-workspace #ai-copilot :is(header span, .copilot-info p, .copilot-future) { font-size: var(--font-size-xs); line-height: 18px; }
-.v2-workspace #ai-copilot :is(.copilot-info, .copilot-future) { margin: var(--space-3) var(--space-3) 0; border-radius: 10px; background: var(--bg-surface); }
-.v2-workspace #ai-copilot .copilot-future strong { color: var(--text-primary); font-weight: 700; text-transform: none; letter-spacing: 0; }
-.v2-workspace #ai-copilot .copilot-icon { color: var(--text-primary); background: var(--bg-hover); }
+.v2-workspace #ai-copilot header span { font-size: var(--font-size-xs); line-height: 18px; }
 
 /* History as drawn: full-width Create version, flat version rows. The date stays beside the revision. */
 .v2-workspace .history-panel header > div { gap: 0; line-height: 17px; }
@@ -216,11 +213,8 @@
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-highlight), var(--glass-shadow);
 }
-[data-look="clear-glass"] .v2-mark {
-  position: relative; width: 36px; height: 36px; border-radius: 50%;
-  background: var(--action-primary); color: transparent; font-size: 0;
-  &::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--accent-primary); }
-}
+[data-look="clear-glass"] .v2-mark { width: 36px; height: 36px; background: none; border-radius: 10px; }
+[data-theme="dark"] .v2-mark { box-shadow: 0 0 0 1px var(--glass-rim); } /* the ink tile keeps an edge on the dark rail */
 [data-look="clear-glass"] .v2-workspace :is(.v2-title, .v2-actions) {
   border: 1px solid var(--glass-rim); border-radius: 18px;
   background: var(--glass-fill-small); box-shadow: var(--glass-highlight);

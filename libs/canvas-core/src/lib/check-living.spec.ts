@@ -1,9 +1,9 @@
 // V3.01 LI-2/LI-3/LI-5 (spec 01 §4.2, 03 §3, 04 §8): the AI state adapter, the Flow mood model, the haptic map and
 // the personal Home's data.
 import assert from "node:assert/strict";
-import { FlowModel, MOOD_ENERGY, RECEIVING_MS, ReadingPause, SUCCESS_MS, aiState, aiStatus, scenesReady, type AiSnapshot } from "./living";
+import { FlowModel, MOOD_ENERGY, mergeZones, RECEIVING_MS, SUCCESS_MS, aiState, aiStatus, scenesReady, type AiSnapshot } from "./living";
 import { HAPTIC_MAP, createHaptics, type HapticEvent } from "./haptics";
-import { DEFAULT_PREFS, coverSeed, dropsResume, emphasisWord, greeting, motionMode, prefsStore, quizzesOf, relativeDay, resumeStore, subjectCounts, subjectOf, type KV } from "./personal";
+import { DEFAULT_PREFS, coverSeed, dropsResume, emphasisWord, backdropMode, greeting, motionMode, prefsStore, quizzesOf, relativeDay, resumeStore, subjectCounts, subjectOf, type KV } from "./personal";
 import { STORY_LABEL, type Msg } from "./session";
 
 const snap = (busy: boolean, ...messages: Msg[]): AiSnapshot => ({ busy, messages });
@@ -78,10 +78,6 @@ describe("FlowModel (UI-23 §4)", () => {
     assert.equal(kinds.at(-1), "keepout");
     const kp = ops.at(-1)!; assert.ok(kp.kind === "keepout" && kp.margin * 4 === 56, "56 px keep-out at quarter resolution");
   });
-  test("reading pause holds for 6 s", () => {
-    const r = new ReadingPause(); r.hold(1000);
-    assert.ok(r.holding(6999)); assert.ok(!r.holding(7000));
-  });
 });
 
 describe("haptic map (spec 03 §3)", () => {
@@ -149,6 +145,23 @@ describe("personal Home data (spec 04 §8)", () => {
     assert.deepEqual(motionMode("calm", false), { reduced: false, calm: true });
     assert.deepEqual(motionMode("minimal", false), { reduced: true, calm: true });
   });
+  test("Animated background: persisted per user, remembered on the device for sign-in, off means a still backdrop", async () => {
+    const m = new Map<string, string>(); const kv: KV = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v), remove: (k) => void m.delete(k) };
+    const p = prefsStore(kv);
+    assert.equal((await p.device()).animatedBackground, true, "on by default, also signed out");
+    await p.write("u1", { ...DEFAULT_PREFS, animatedBackground: false });
+    assert.equal((await p.read("u1")).animatedBackground, false);
+    assert.equal((await p.device()).animatedBackground, false, "the sign-in screen follows the last choice on this device");
+    assert.equal((await p.read("u2")).animatedBackground, false, "a person with no choice yet takes the device's");
+    await p.write("u2", { ...DEFAULT_PREFS, animatedBackground: true });
+    assert.equal((await p.read("u1")).animatedBackground, false, "one person's choice never changes another's");
+    assert.equal((await p.device()).animatedBackground, true);
+    // the off path: still whatever the Motion setting; on: Motion and the system decide
+    assert.deepEqual(backdropMode({ motion: "full", animatedBackground: false }, false), { still: true, calm: false });
+    assert.deepEqual(backdropMode({ motion: "calm", animatedBackground: true }, false), { still: false, calm: true });
+    assert.deepEqual(backdropMode({ motion: "full", animatedBackground: true }, true), { still: true, calm: true });
+    assert.deepEqual(backdropMode({ motion: "full", animatedBackground: true }, false), { still: false, calm: false });
+  });
   test("relative day and quiz parts", () => {
     const now = new Date(2026, 11, 18, 10);
     assert.equal(relativeDay(new Date(2026, 11, 17, 8).toISOString(), now), "yesterday");
@@ -156,5 +169,16 @@ describe("personal Home data (spec 04 §8)", () => {
     const q = { kind: "quiz", q: "Where does a CDN usually answer a repeat request from?", options: ["The origin server, every time", "The edge server closest to you", "Your browser's DNS resolver"], answer: 1 } as const;
     assert.equal(quizzesOf([part, q as never]).length, 1);
     assert.equal(emphasisWord(q as never), "request");
+  });
+});
+
+describe("mergeZones (shader keep-outs)", () => {
+  it("joins near boxes, caps the count, and never uncovers text", () => {
+    const lines: [number, number, number, number][] = Array.from({ length: 40 }, (_, i) => [10 + (i % 5) * 300, 20 + Math.floor(i / 5) * 200 + (i % 2) * 30, 120, 18]);
+    const out = mergeZones(lines, 24, 16);
+    expect(out.length).toBeLessThanOrEqual(16);
+    for (const [x, y, w, h] of lines) expect(out.some(([zx, zy, zw, zh]) => zx <= x && zy <= y && zx + zw >= x + w && zy + zh >= y + h)).toBe(true);
+    expect(mergeZones([[0, 0, 10, 10], [12, 0, 10, 10]], 5)).toEqual([[0, 0, 22, 10]]);
+    expect(mergeZones([[0, 0, 10, 10], [100, 0, 10, 10]], 5)).toHaveLength(2);
   });
 });

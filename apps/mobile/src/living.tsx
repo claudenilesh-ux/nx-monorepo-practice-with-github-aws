@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppState, StyleSheet, View, useWindowDimensions, type ViewInstance, type ViewProps } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { BlendMode, BlurMask, BlurStyle, Canvas, Circle, Group, LinearGradient, Picture, Rect, RoundedRect, Skia, TileMode, vec, type SkPicture } from "@shopify/react-native-skia";
+import { BlurMask, Canvas, Circle, Fill, Group, LinearGradient, Rect, RoundedRect, Shader, Skia, vec } from "@shopify/react-native-skia";
 import {
-  DEFAULT_PREFS, FlowModel, RECEIVING_MS, ReadingPause, STORY_LABEL, SUCCESS_MS, aiState, aiStatus, coverSeed, motionMode, prefsStore, resumeStore, seeded, subjectOf,
+  DEFAULT_PREFS, FLOW_PARK, FLOW_SHADER, FLOW_ZONES, FlowModel, RECEIVING_MS, STORY_LABEL, SUCCESS_MS, aiState, aiStatus, backdropMode, coverSeed, flowColors, mergeZones, prefsStore, resumeStore, seeded, subjectOf,
   type AiSnapshot, type AiState, type FlowScreen, type KV, type Prefs, type Zone,
 } from "@nx-learning/canvas-core";
 import { tokens, rnColor } from "@nx-learning/design-tokens";
@@ -29,7 +29,7 @@ const emitPrefs = () => { setHapticsOn(prefs.haptics); prefsSubs.forEach((f) => 
 export async function loadPrefs(userId: string | null | undefined) {
   const user = userId ?? "";
   prefsUser = user;
-  const read = user ? await prefsKv.read(user) : DEFAULT_PREFS;
+  const read = user ? await prefsKv.read(user) : await prefsKv.device(); // signed out: this phone's last background choice
   if (prefsUser === user) { prefs = read; emitPrefs(); }
 }
 export const usePrefs = () => useSyncExternalStore((f) => { prefsSubs.add(f); return () => { prefsSubs.delete(f); }; }, () => prefs);
@@ -51,14 +51,9 @@ const moodSubs = new Set<(s: AiState) => void>();
 /** The AI state the backdrop follows (the chat publishes it; leaving the chat sets idle). */
 export const setFlowMood = (s: AiState) => { if (s !== mood) { mood = s; moodSubs.forEach((f) => f(s)); } };
 
-const pause = new ReadingPause();
-const pauseSubs = new Set<() => void>();
-/** The reading pause (UI-23 §4.6): call on scroll, text selection, typing and a board touch. */
-export const readingPause = () => { pause.hold(Date.now()); pauseSubs.forEach((f) => f()); };
-
 // Text keep-outs (UI-23 §4.4): views that hold text, a field or a black pill register their frame in window points.
 // scope: the screen they belong to, so a sheet's backdrop never parts around the text of the screen under it.
-export type Scope = "signin" | "home" | "chat" | "quiz" | "settings";
+export type Scope = "signin" | "home";
 const zones = new Map<number, { scope: Scope; z: Zone }>();
 let zoneId = 0;
 const zoneSubs = new Set<() => void>(), remeasureSubs = new Set<() => void>();
@@ -111,87 +106,79 @@ export function useAiState(s: AiSnapshot): { state: AiState; status: string } {
   return { state, status: aiStatus(state, s) };
 }
 
-// ---------------------------------------------------------------- the Flow backdrop (UI-23 §4): one Skia picture
+// ---------------------------------------------------------------- the Flow backdrop: a Skia RuntimeEffect (SkSL)
 
-const BLUR = tokens.flow.blur; // pt: the soft edge of every shape (web: CSS blur(30px) over the canvas)
-const FPS = 30; // ponytail: the drift is slow ((0.25 + 0.9 e) / 3 rad/s); 30 frames a second look the same at half the cost
-const HOLD_CHECK = 500; // ms: how often a held backdrop looks whether the reading pause has ended
+const EFFECT = Skia.RuntimeEffect.Make(`${FLOW_SHADER}\nhalf4 main(vec2 p) { return half4(flow(p)); }`); // null: the shader is not available, the ground stays
+const MARGIN = 56; // pt: the text keep-out (UI-23 §4.4)
+const CALM = 0.35; // Calm: the drift runs at this share of its speed
+const NO_ZONE = [0, 0, 0, 0];
+
+/** The static Clear Glass ground (every screen; the backdrop draws on it on sign-in and Home). */
+export function Ground() {
+  const { width, height } = useWindowDimensions(), g = isDark() ? GROUND.dark : GROUND.light;
+  return <Canvas style={StyleSheet.absoluteFill} pointerEvents="none"><Rect x={0} y={0} width={width} height={height}><LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[...g.colors]} positions={[0, g.mid, 1]} /></Rect></Canvas>;
+}
 
 /**
- * The decorative backdrop behind a screen (hidden from VoiceOver): the page ground, a black body (white fog in dark)
- * parked in the screen's empty space, a lime glow in the bottom-left corner that never touches it, two grey washes and a
- * light fold, all parted around the screen's text. Still under Reduce Motion / Minimal, no drift under Calm, paused in
- * the background, while inactive (another page or a sheet is in front) and during the reading pause; asleep after 10 s idle.
+ * The decorative backdrop on sign-in and Home only (developer decision 2026-12-20; hidden from VoiceOver): the ground
+ * and the shared smoke shader, a slow continuous drift at display rate on a requestAnimationFrame clock. Stopped in the
+ * background and while inactive (another page or a sheet in front). One still frame under Reduce Motion, Minimal or
+ * "Animated background" off; Calm drifts slower. The smoke parts around the screen's registered text keep-outs.
  */
 export function Flow({ screen, scope, active = true }: { screen: FlowScreen; scope: Scope; active?: boolean }) {
   const { width, height } = useWindowDimensions();
   const { reduceMotion } = useMotion();
-  const p = usePrefs(), { reduced, calm } = motionMode(p.motion, reduceMotion), dark = isDark();
-  const [pic, setPic] = useState<SkPicture | null>(null);
+  const p = usePrefs(), { still, calm } = backdropMode(p, reduceMotion), dark = isDark();
+  const [uniforms, setUniforms] = useState<Record<string, number | number[] | number[][]>>();
   const origin = useRef<[number, number]>([0, 0]), box = useRef<ViewInstance>(null);
   const model = useRef<FlowModel | null>(null);
   model.current ??= new FlowModel();
-  const live = useRef({ width, height, reduced, calm, dark, active, scope });
-  live.current = { width, height, reduced, calm, dark, active, scope };
+  const live = useRef({ width, height, still, calm, dark, active, scope });
+  live.current = { width, height, still, calm, dark, active, scope };
   const kick = useRef(() => {});
 
   useEffect(() => {
     const f = model.current!;
-    let raf = 0, timer: ReturnType<typeof setTimeout> | undefined, last = 0, lastDraw = 0, drawn = false, fg = AppState.currentState === "active";
+    let raf = 0, last = 0, t = 0, dirty = true, fg = AppState.currentState === "active", zoneList: number[][] = [], zoneN = 0, zonesDirty = true;
     const frame = (nowMs: number) => {
       raf = 0;
       const L = live.current;
-      if (!fg || !L.active) return; // woken again by AppState or by becoming active
+      if (!fg || !L.active || !EFFECT) return; // woken again by AppState or by becoming active
       const now = nowMs / 1000, dt = Math.min(0.1, last ? now - last : 0); last = now;
-      if (drawn && !L.reduced && pause.holding(Date.now())) { timer = setTimeout(start, HOLD_CHECK); return; } // the reading pause: hold this frame
       f.mood(mood);
-      const need = f.step(dt, { still: L.reduced, calm: L.calm });
-      if (!drawn || (need && now - lastDraw >= 1 / FPS - 0.004)) { setPic(record(f, L.width, L.height, L.dark, L.scope, origin.current)); drawn = true; lastDraw = now; }
-      // keep the loop only while something can move: a still, calm-and-settled or resting backdrop sleeps until woken
-      if (need || (!L.reduced && !L.calm && !f.resting)) raf = requestAnimationFrame(frame);
+      const moved = f.step(dt, { still: L.still, calm: false }); // eases the mood's energy and the park; the drift is t
+      if (!L.still) t += dt * ((0.25 + 0.9 * f.e) / 3) * (L.calm ? CALM : 1);
+      if (L.still && !dirty && !moved) return; // a still frame sleeps until woken
+      if (zonesDirty) {
+        const [ox, oy] = origin.current, mine: Zone[] = [];
+        for (const { scope: sc, z } of zones.values()) if (sc === L.scope) mine.push([z[0] - ox, z[1] - oy, z[2], z[3]]);
+        const merged = mergeZones(mine, MARGIN);
+        zoneList = Array.from({ length: FLOW_ZONES }, (_, i) => merged[i] ?? NO_ZONE); zoneN = Math.min(merged.length, FLOW_ZONES); zonesDirty = false;
+      }
+      const c = flowColors(L.dark ? tokens.flow.dark : tokens.flow.light);
+      setUniforms({ uRes: [L.width, L.height], uTime: t, uEnergy: f.e, uPark: [f.ax ?? FLOW_PARK.other[0], f.ay ?? FLOW_PARK.other[1]], uGrey: f.grey, ...c, uZoneN: zoneN, uMargin: MARGIN, uZones: zoneList });
+      dirty = false;
+      if (!L.still || moved) raf = requestAnimationFrame(frame); // continuous drift, no idle rest; a still frame finishes easing, then sleeps
     };
-    const start = () => { clearTimeout(timer); if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
-    const redraw = () => { f.wake(); drawn = false; start(); };
-    const onMood = (s: AiState) => { f.mood(s); start(); };
+    const start = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } };
+    const redraw = () => { dirty = true; zonesDirty = true; start(); };
+    const onMood = (s: AiState) => { f.mood(s); redraw(); };
     kick.current = redraw;
-    moodSubs.add(onMood); zoneSubs.add(redraw); pauseSubs.add(start);
+    moodSubs.add(onMood); zoneSubs.add(redraw);
     const app = AppState.addEventListener("change", (s) => { fg = s === "active"; if (fg) redraw(); });
     start();
-    return () => { cancelAnimationFrame(raf); clearTimeout(timer); moodSubs.delete(onMood); zoneSubs.delete(redraw); pauseSubs.delete(start); app.remove(); kick.current = () => {}; };
+    return () => { cancelAnimationFrame(raf); moodSubs.delete(onMood); zoneSubs.delete(redraw); app.remove(); kick.current = () => {}; };
   }, []);
   useEffect(() => { model.current!.screen(screen); kick.current(); }, [screen]);
-  useEffect(() => { kick.current(); }, [width, height, reduced, calm, dark, active]);
+  useEffect(() => { kick.current(); }, [width, height, still, calm, dark, active]);
 
   return (
     <View ref={box} pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       onLayout={() => box.current?.measureInWindow((x, y) => { origin.current = [x, y]; kick.current(); })}>
-      <Canvas style={StyleSheet.absoluteFill}>{pic && <Picture picture={pic} />}</Canvas>
+      <Ground />
+      {EFFECT && uniforms && <Canvas style={StyleSheet.absoluteFill}><Fill><Shader source={EFFECT} uniforms={uniforms} /></Fill></Canvas>}
     </View>
   );
-}
-
-function record(f: FlowModel, w: number, h: number, dark: boolean, scope: Scope, [ox, oy]: [number, number]): SkPicture {
-  const rec = Skia.PictureRecorder(), cv = rec.beginRecording(Skia.XYWHRect(0, 0, w, h));
-  const g = dark ? GROUND.dark : GROUND.light, ground = Skia.Paint();
-  ground.setShader(Skia.Shader.MakeLinearGradient(Skia.Point(0, 0), Skia.Point(0, h), g.colors.map((c) => Skia.Color(c)), [0, g.mid, 1], TileMode.Clamp));
-  cv.drawRect(Skia.XYWHRect(0, 0, w, h), ground);
-  const mine: Zone[] = [];
-  for (const { scope: s, z } of zones.values()) if (s === scope) mine.push([z[0] - ox, z[1] - oy, z[2], z[3]]);
-  // scale 4: the model's keep-out margin is in web quarter-canvas pixels (14 → 56 pt, UI-23 §4.4 r26)
-  const ops = f.shapes(w, h, dark ? tokens.flow.dark : tokens.flow.light, mine, 4);
-  const blur = Skia.MaskFilter.MakeBlur(BlurStyle.Normal, BLUR, true);
-  const path = (pts: [number, number][]) => { const b = Skia.PathBuilder.Make(); pts.forEach(([x, y], i) => (i ? b.lineTo(x, y) : b.moveTo(x, y))); b.close(); return b.build(); };
-  cv.saveLayer();
-  for (const op of ops) {
-    const paint = Skia.Paint(); paint.setAntiAlias(true); paint.setMaskFilter(blur);
-    if (op.kind === "blob") { paint.setColor(Skia.Color(op.color)); paint.setAlphaf(op.alpha); cv.drawPath(path(op.points), paint); continue; }
-    // no blending (§4.2) and text keep-outs (§4.4): cut out of everything drawn so far, as soft as the shapes
-    paint.setBlendMode(BlendMode.DstOut); paint.setColor(Skia.Color("#000"));
-    if (op.kind === "erase") cv.drawPath(path(op.points), paint);
-    else for (const [x, y, zw, zh] of op.zones) cv.drawRRect(Skia.RRectXY(Skia.XYWHRect(x - op.margin, y - op.margin * 0.8, zw + op.margin * 2, zh + op.margin * 1.6), 12, 12), paint);
-  }
-  cv.restore();
-  return rec.finishRecordingAsPicture();
 }
 
 // ---------------------------------------------------------------- subject covers (UI-23 §3.2, spec 04 §4)

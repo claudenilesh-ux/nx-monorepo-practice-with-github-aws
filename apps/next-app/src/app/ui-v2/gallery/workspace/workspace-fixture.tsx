@@ -67,7 +67,7 @@ export default function WorkspaceFixture() {
   const [ready, setReady] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
-  const [panel, setPanel] = useState<'ai' | 'history' | null>(null);
+  const [panel, setPanel] = useState<'history' | null>(null);
   const [unknown, setUnknown] = useState(false);
   const [preview, setPreview] = useState<AnyCanvasDocument | null>(null);
   const { session: tutor, fonts } = useTutor({ storeKey: 'archloom.gallery.fixture', store: FIXTURE_STORE, fetch: noNetwork, exports: false, document: true });
@@ -106,7 +106,7 @@ export default function WorkspaceFixture() {
     return () => window.removeEventListener('resize', update);
   }, []);
   useEffect(() => { if (narrow && panel) setSidebarOpen(false); }, [narrow, panel]);
-  const open = (next: 'ai' | 'history') => { if (narrow) setSidebarOpen(false); setPanel(current => current === next ? null : next); };
+  const open = (next: 'history') => { if (narrow) setSidebarOpen(false); setPanel(current => current === next ? null : next); };
   if (!ready) return <p role="status">Loading fixture…</p>;
   return <WorkspaceShell sidebarOpen={sidebarOpen} panelOpen={!!panel}
     onToggleSidebar={() => { if (narrow) setPanel(null); setSidebarOpen(value => !value); }}
@@ -114,7 +114,6 @@ export default function WorkspaceFixture() {
     account={<UserButton appearance={ACCOUNT_APPEARANCE} />}
     actions={<>
       <button type="button" title="History" className="history-toggle" aria-expanded={panel === 'history'} aria-controls="version-history" onClick={() => open('history')}>{historyIcon} <span className="nav-label">History</span></button>
-      <button type="button" title="AI" className="copilot-toggle" aria-expanded={panel === 'ai'} aria-controls="ai-copilot" onClick={() => open('ai')}><Icon name="sparkles" /> <span className="nav-label">AI</span></button>
     </>}
     more={<>
       <Button className="save-button" title="Save (shows the unknown-outcome card)" variant="secondary" onClick={() => setUnknown(true)}><Icon name="save" aria-hidden="true" /> <span className="nav-label">Save</span></Button>
@@ -122,7 +121,6 @@ export default function WorkspaceFixture() {
     </>}>
     <main className={`editor-workspace${sidebarOpen ? ' has-sidebar' : ''}${panel ? ' has-copilot' : ''}${panel === 'history' ? ' has-history' : ''}`}
       style={{ position: 'relative', flex: 1, minHeight: 0, margin: 0, padding: 0, maxWidth: 'none' }}>
-      {panel === 'ai' && <><div className="copilot-backdrop" aria-hidden="true" onClick={() => setPanel(null)} /><aside id="ai-copilot" className="copilot-panel" aria-label="AI Copilot"><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={() => setPanel(null)}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div></aside></>}
       {panel === 'history' && <CanvasHistory key={historyKey} api={API} projectId="fixture" writer edit={{ api: API, sync: SYNC, state: { status: 'idle', unsafe: false }, onRestored: () => undefined, onBusy: () => undefined }} message={null} onMessage={() => undefined}
         onClose={() => { setPreview(null); setPanel(null); }} onPreview={(document) => setPreview(document)} onUnauthorized={() => undefined} onAccessLost={() => undefined} />}
       <Sidebar isOpen={sidebarOpen} activeTab="mine" projects={PROJECTS} selectedId="0" onsidebar-close={() => setSidebarOpen(false)}><span slot="brand" className="v2-wordmark">ARCH<b>LOOM</b></span></Sidebar>

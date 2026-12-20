@@ -233,7 +233,25 @@ function rnSet<T extends Record<string, string>>(set: T): T {
   return Object.fromEntries(Object.entries(set).map(([k, v]) => [k, rnColor(v)])) as T;
 }
 
+// The ARCHLOOM mark, option A "Arch Weft" (UI-23 V02, developer decision 2026-12-20): an ink tile, a white arch of two
+// warp threads and one lime weft over the left warp and under the right. One source for the web rail, sign-in, the
+// favicon and the iPhone icon; drawn in a 64-unit box. gap: an ink stroke under the weft that cuts the arch where the
+// weft crosses over it.
+const mark = {
+  box: 64, tileRadius: 16, ink: '#0b0b0c', warp: '#ffffff', weft: '#d4f55a', width: 6, gapWidth: 11,
+  rim: 'rgba(255,255,255,0.22)', rimWidth: 1.5, // dark grounds only: keeps the ink tile's edge
+  arch: 'M21 50V30a11 11 0 0 1 22 0v20', gap: 'M15 38H27', weftPaths: ['M13 38H36.5', 'M49.5 38H51'],
+} as const;
+
+/** The mark as a standalone SVG document (favicon, app icon). */
+export function markSvg(size = 64): string {
+  const m = mark, line = (d: string, c: string, w: number, cap = 'round') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="${cap}" stroke-linejoin="round"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${m.box} ${m.box}"><rect width="${m.box}" height="${m.box}" rx="${m.tileRadius}" fill="${m.ink}"/>`
+    + line(m.arch, m.warp, m.width) + line(m.gap, m.ink, m.gapWidth, 'butt') + m.weftPaths.map((d) => line(d, m.weft, m.width)).join('') + '</svg>';
+}
+
 export const tokens = {
+  mark,
   color: { light: light as Palette, dark },
   look: {
     // the whole palette in Clear Glass: classic values for the roles it does not change (canvas, copilot)

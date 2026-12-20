@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { motionMode, type FlowScreen } from '@nx-learning/canvas-core';
+import { backdropMode, type FlowScreen } from '@nx-learning/canvas-core';
 import { FlowBackdrop, motionAllowed, useFlowScreen } from '@nx-learning/canvas-web';
 import { usePrefs } from './personal';
 import { THEME_COOKIE, type Theme } from './theme-cookie';
@@ -24,8 +24,8 @@ function FlowScreenOf({ screen }: { screen: FlowScreen }) { useFlowScreen(screen
 export function V2Theme({ initial, screen, children }: { initial: Theme; screen?: FlowScreen; children: React.ReactNode }) {
   const [theme, setTheme] = useState(initial);
   const root = useRef<HTMLDivElement>(null);
-  const { motion } = usePrefs();
-  const mode = motionMode(motion, false); // the backdrop reads the system's reduced motion itself
+  const { motion, animatedBackground } = usePrefs();
+  const mode = backdropMode({ motion, animatedBackground }, false); // the backdrop reads the system's reduced motion itself
   // Popovers that portal to <body> (Clerk account menu) sit outside the wrapper below. Removed on leaving V2.
   useEffect(() => {
     const { dataset } = document.body;
@@ -47,7 +47,7 @@ export function V2Theme({ initial, screen, children }: { initial: Theme; screen?
   };
   const toggle = () => set(theme === 'light' ? 'dark' : 'light');
   return <ThemeContext.Provider value={{ theme, toggle, set }}><div ref={root} data-ui="v2" data-theme={theme} data-look={LOOK} data-motion={motion} className="v2-root">
-    {LOOK === 'clear-glass' && <FlowBackdrop root={() => root.current} dark={theme === 'dark'} reduced={mode.reduced} calm={mode.calm} />}
+    {LOOK === 'clear-glass' && <FlowBackdrop root={() => root.current} dark={theme === 'dark'} reduced={mode.still} calm={mode.calm} />}
     {screen && <FlowScreenOf screen={screen} />}
     {children}
   </div></ThemeContext.Provider>;
