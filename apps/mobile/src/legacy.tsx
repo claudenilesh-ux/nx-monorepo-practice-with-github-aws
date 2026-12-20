@@ -90,7 +90,7 @@ export default function LegacyProject({ project, token, access, account, onCanva
           <Text style={[s.message, { color: C.error }]} accessibilityRole="alert">{error}</Text>
           <View style={s.row}>
             <Tap label="All projects" style={s.btn} onPress={onProjects}><Text style={s.btnText}>All projects</Text></Tap>
-            {error === TEXT.loadError && <Tap label="Retry load" style={[s.btn, s.primary]} onPress={() => void load()}><Text style={[s.btnText, { color: "#fff" }]}>Retry</Text></Tap>}
+            {error === TEXT.loadError && <Tap label="Retry load" style={[s.btn, s.primary]} onPress={() => void load()}><Text style={[s.btnText, { color: C.onAction }]}>Retry</Text></Tap>}
           </View>
         </> : <Text style={s.message} accessibilityRole="progressbar">{TEXT.loading}</Text>}
       </View>
@@ -126,7 +126,7 @@ export default function LegacyProject({ project, token, access, account, onCanva
             <Text style={s.noteText} accessibilityRole="text">{LEGACY_TEXT.preview}</Text>
             <View style={s.row}>
               <Tap label="History" style={s.btn} onPress={openHistory}><Text style={s.btnText}>History</Text></Tap>
-              <Tap label="Back to current" style={[s.btn, s.primary]} onPress={() => setPreview(null)}><Text style={[s.btnText, { color: "#fff" }]}>Back to current</Text></Tap>
+              <Tap label="Back to current" style={[s.btn, s.primary]} onPress={() => setPreview(null)}><Text style={[s.btnText, { color: C.onAction }]}>Back to current</Text></Tap>
             </View>
           </View>
         : <View style={[s.noteBox, { bottom: insets.bottom + 96 }]}><Text style={s.noteText} accessibilityRole="text">{view.notice}</Text></View>)}
@@ -158,7 +158,7 @@ const s = themed(() => StyleSheet.create({
   message: { textAlign: "center", color: C.muted, fontSize: 16 },
   row: { flexDirection: "row", gap: 10 },
   btn: { paddingHorizontal: 16, minHeight: 44, minWidth: 44, justifyContent: "center", borderRadius: 12, backgroundColor: C.hover },
-  primary: { backgroundColor: C.accent },
+  primary: { backgroundColor: C.action },
   btnText: { color: C.text, fontSize: 15, fontWeight: "600" },
   flip: { position: "absolute", right: 14, width: 54, height: 54 },
   flipTap: { width: 54, height: 54, borderRadius: 27 },

@@ -98,7 +98,7 @@ export default function History({ api, projectId, writer: canWrite, edit, legacy
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {writer ? naming === null
           ? <Tap label="Create version" disabled={!canChange || full || (edit?.sync.revision ?? 0) < 1} style={[s.btn, s.primary, (!canChange || full || (edit?.sync.revision ?? 0) < 1) && { opacity: 0.5 }]} onPress={() => setNaming("")}>
-              <Icon name="plus" size={18} color="#fff" width={2} /><Text style={[s.btnText, { color: "#fff" }]}>Create version</Text>
+              <Icon name="plus" size={18} color={C.onAction} width={2} /><Text style={[s.btnText, { color: C.onAction }]}>Create version</Text>
             </Tap>
           : <View style={s.card}>
               <Text style={s.muted}>Version name</Text>
@@ -107,7 +107,7 @@ export default function History({ api, projectId, writer: canWrite, edit, legacy
               <View style={s.actions}>
                 <Tap label="Cancel" style={s.btn} onPress={() => setNaming(null)}><Text style={s.btnText}>Cancel</Text></Tap>
                 <Tap label="Create" disabled={!naming.trim() || !canChange} style={[s.btn, s.primary, (!naming.trim() || !canChange) && { opacity: 0.5 }]} onPress={() => void create(naming)}>
-                  {working ? <ActivityIndicator color="#fff" /> : <Text style={[s.btnText, { color: "#fff" }]}>Create</Text>}
+                  {working ? <ActivityIndicator color={C.onAction} /> : <Text style={[s.btnText, { color: C.onAction }]}>Create</Text>}
                 </Tap>
               </View>
             </View>
@@ -148,6 +148,6 @@ const s = themed(() => StyleSheet.create({
   input: { borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: C.text, backgroundColor: C.base },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
   btn: { flexDirection: "row", gap: 6, paddingHorizontal: 16, minHeight: 44, minWidth: 44, borderRadius: 20, backgroundColor: C.hover, alignItems: "center", justifyContent: "center" },
-  primary: { backgroundColor: C.accent },
+  primary: { backgroundColor: C.action },
   btnText: { color: C.text, fontSize: 15, fontWeight: "600" },
 }));

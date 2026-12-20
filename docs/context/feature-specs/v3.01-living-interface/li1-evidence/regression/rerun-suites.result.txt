@@ -1,0 +1,59 @@
+LI-1 rerun of the five suites that failed under host load (18 Dec 2026). Branch c70e23d vs dev 1149052; diagram-service, canvas-core and package-lock identical between the two (git diff --stat origin/dev HEAD empty).
+Commands (CI flags, uncached):
+  npx jest --config apps/diagram-service/jest.config.cts --runInBand --no-cache apps/diagram-service/src/<spec>
+  (libs/canvas-core) node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --no-cache src/lib/check-ops.spec.ts
+  (apps/next-app) npx jest -c jest.config.cts --no-cache specs/<spec>
+
+Pass 1, sequential (branch first, then dev; load falling from ~60 to ~7):
+### branch-c70e23d diagram-reconciliation start 18:06:09Z load:{ 56.63 105.83 198.27 }
+  ● existence deadline on the real transport, with forced garbage collection › releases twenty concurrent stalled calls, closes every request, then still answers EXISTS and MISSING
+Tests:       1 failed, 33 passed, 34 total
+Time:        62.273 s
+### branch-c70e23d diagram-reconciliation exit=1 secs=67 load:{ 61.79 97.39 187.78 }
+### branch-c70e23d diagram-access-client start 18:07:17Z load:{ 61.79 97.39 187.78 }
+Tests:       68 passed, 68 total
+Time:        47.491 s
+### branch-c70e23d diagram-access-client exit=0 secs=51 load:{ 64.53 92.73 180.90 }
+### branch-c70e23d canvas-core-check-ops start 18:08:08Z load:{ 64.53 92.73 180.90 }
+Tests:       9 passed, 9 total
+Time:        300.223 s
+### branch-c70e23d canvas-core-check-ops exit=0 secs=303 load:{ 35.75 60.61 140.17 }
+### branch-c70e23d next-studio-edit start 18:13:11Z load:{ 35.75 60.61 140.17 }
+Tests:       16 passed, 16 total
+Time:        9.455 s
+### branch-c70e23d next-studio-edit exit=0 secs=15 load:{ 35.57 59.45 138.37 }
+### branch-c70e23d next-editor-persistence start 18:13:26Z load:{ 35.57 59.45 138.37 }
+Tests:       45 passed, 45 total
+Time:        5.543 s
+### branch-c70e23d next-editor-persistence exit=0 secs=9 load:{ 30.56 57.59 136.79 }
+### dev-1149052 diagram-reconciliation start 18:13:35Z load:{ 30.56 57.59 136.79 }
+Tests:       34 passed, 34 total
+Time:        25.53 s
+### dev-1149052 diagram-reconciliation exit=0 secs=28 load:{ 20.61 52.58 132.23 }
+### dev-1149052 diagram-access-client start 18:14:03Z load:{ 20.61 52.58 132.23 }
+Tests:       68 passed, 68 total
+Time:        20.081 s
+### dev-1149052 diagram-access-client exit=0 secs=21 load:{ 16.65 49.60 129.30 }
+### dev-1149052 canvas-core-check-ops start 18:14:24Z load:{ 16.65 49.60 129.30 }
+Tests:       9 passed, 9 total
+Time:        100.057 s
+### dev-1149052 canvas-core-check-ops exit=0 secs=101 load:{ 8.31 37.13 115.59 }
+### dev-1149052 next-studio-edit start 18:16:05Z load:{ 8.31 37.13 115.59 }
+Tests:       16 passed, 16 total
+Time:        8.112 s
+### dev-1149052 next-studio-edit exit=0 secs=11 load:{ 8.05 36.12 114.32 }
+### dev-1149052 next-editor-persistence start 18:16:16Z load:{ 8.05 36.12 114.32 }
+Tests:       45 passed, 45 total
+Time:        5.307 s
+### dev-1149052 next-editor-persistence exit=0 secs=8 load:{ 7.20 35.02 113.01 }
+
+Pass 2, interleaved under identical conditions (load ~7):
+run1 li1 load{ 7.18 34.09 111.77 } Tests:       34 passed, 34 total Time:        25.979 s 
+run1 devbase load{ 7.25 31.95 108.75 } Tests:       34 passed, 34 total Time:        25.416 s 
+run2 li1 load{ 7.28 29.62 105.25 } Tests:       34 passed, 34 total Time:        25.987 s 
+run2 devbase load{ 7.75 27.92 102.44 } Tests:       34 passed, 34 total Time:        26.728 s 
+run3 li1 load{ 7.20 25.85 99.11 } Tests:       34 passed, 34 total Time:        27.182 s 
+run3 devbase load{ 7.88 24.22 95.98 } Tests:       34 passed, 34 total Time:        26.421 s 
+branch check-ops load{ 6.33 22.04 92.29 }     C3.2a P2 (largest = codereel, 12 scenes, 139 elements; forty = 40 scenes, 280 elements) {"largestStyle":{"n":100,"p50":33.4,"p95":35.5},"largestStyleDuration":{"n":100,"p50":69,"p95":70.9},"fortyStyle":{"n":100,"p50":75,"p95":76.7},"fortyStyleDuration":{"n":100,"p50":97.8,"p95":100.3}} Tests:       9 passed, 9 total Time:        113.28 s 
+
+Conclusion: all five suites pass on the branch at low load. The single reconciliation failure (EXISTS answered UNCERTAIN, real-transport deadline) appeared only at load 56-62 and did not reproduce in 3 interleaved branch runs or on dev; the code under test is byte-identical on both trees. No timeout or assertion was changed.

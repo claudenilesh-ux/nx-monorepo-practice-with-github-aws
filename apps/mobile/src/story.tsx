@@ -62,7 +62,7 @@ function Chips<T extends string>({ value, options, onPick }: { value: T; options
   return (
     <View style={s.chips} accessibilityRole="radiogroup">
       {options.map(([v, name]) => <Tap key={v || "auto"} label={name} selected={value === v} style={[s.chip, value === v && s.chipOn]} onPress={() => onPick(v)}>
-        <Text style={[s.chipText, value === v && { color: "#fff" }]}>{name}</Text>
+        <Text style={[s.chipText, value === v && { color: C.onInverse }]}>{name}</Text>
       </Tap>)}
     </View>
   );
@@ -73,8 +73,8 @@ const s = themed(() => StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingTop: 14, paddingBottom: 8 },
   side: { minWidth: 76, height: 40, borderRadius: 20, paddingHorizontal: 12 },
   cancel: { color: C.text, fontSize: 16 },
-  go: { backgroundColor: C.accent },
-  goText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  go: { backgroundColor: C.action },
+  goText: { color: C.onAction, fontSize: 16, fontWeight: "700" },
   big: { flex: 1, textAlign: "center", fontSize: 17, fontWeight: "700", color: C.text },
   label: { color: C.muted, fontSize: 13, fontWeight: "600", textTransform: "uppercase" },
   input: { minHeight: 88, maxHeight: 160, padding: 12, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, fontSize: 16, color: C.text, textAlignVertical: "top" },

@@ -11,10 +11,10 @@
   --control-font: 400 var(--font-size-xs)/21px var(--font-sans);
   --tabs-margin: 9px 0; --tabs-gap: 0; --tabs-track: transparent; --tabs-divider: var(--border-width) solid var(--border-default); --tabs-track-radius: 0; --tabs-track-padding: 0;
   --tabs-item-flex: 0 0 auto; --tabs-item-padding: 7px 8px;
-  --tabs-selected-font: 600 var(--font-size-xs)/21px var(--font-sans); --tabs-selected-background: transparent; --tabs-selected-border: var(--focus-width) solid var(--accent-primary); --tabs-selected-radius: 0;
+  --tabs-selected-font: 600 var(--font-size-xs)/21px var(--font-sans); --tabs-selected-background: transparent; --tabs-selected-border: var(--focus-width) solid var(--indicator); --tabs-selected-radius: 0;
   --list-selected-background: var(--bg-hover); --list-selected-outline: 0; --list-selected-marker: none;
   /* Selection is not carried by the fill alone: coral edge, as under the selected tab, and semibold text. */
-  --list-selected-shadow: inset 3px 0 0 var(--accent-primary); --list-selected-weight: 600;
+  --list-selected-shadow: inset 3px 0 0 var(--indicator); --list-selected-weight: 600;
   /* 36px rows, 9px apart, around the unchanged row action targets; long names end in an ellipsis. */
   --list-padding: 2px 2px 2px 10px; --list-gap: 2px; --list-spacing: 9px; --list-label-space: nowrap; --list-label-overflow: hidden; --list-label-height: 32px;
 }
@@ -31,7 +31,7 @@
 .v2-gallery p { margin: 0 0 var(--space-2); }
 .v2-gallery-head { justify-content: space-between; margin-bottom: var(--space-4); }
 .v2-wordmark { font-size: 18px; font-weight: 800; letter-spacing: -.6px; }
-.v2-wordmark b { color: var(--accent-primary); font-weight: inherit; }
+.v2-wordmark b { color: var(--indicator); font-weight: inherit; }
 .v2-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
 .v2-section { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-3); min-width: 0; padding: var(--space-4); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
 .v2-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

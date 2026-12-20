@@ -1,7 +1,7 @@
 // Painting the board: the live canvas and the video export draw with these, so a video looks exactly like the app.
 import { STROKES, drawEl, enterSeconds, drawFlow, easeOut, type El, type Pen } from "@nx-learning/canvas-core";
 import { APPEAR, clipAt, lookAt, sceneAt, type Film, type Rect } from "@nx-learning/canvas-core";
-import { REEL } from "@nx-learning/canvas-core";
+import { REEL, type NodeLook } from "@nx-learning/canvas-core";
 import { isDark, stageColors, STAGE_BLOBS, STAGE_DOODLES } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 
@@ -14,7 +14,16 @@ export { fit, seen, viewOf, type Cam, type View };
 // the board around the lesson pages, in the host's V2 theme (dark theme: a dark desk; pages keep their own paper)
 export type World = { canvas: string; dot: string; edge: string };
 const L = tokens.color.light;
-export const LIGHT_WORLD: World = { canvas: L.canvas, dot: L.canvasDot, edge: L.divider };
+export const LIGHT_WORLD: World = { canvas: L.canvas, dot: L.canvasDot, edge: L.canvasEdge };
+// The whiteboard's colours from the host's CSS variables (get: a variable's computed value; light tokens when unset).
+// Only the pinned --canvas-* roles (V3.01 LI-1): a chrome look (Clear Glass) never reaches diagrams, the stroke saved
+// into a new connection, or exported frames.
+export type BoardLook = World & { select: string; handle: string; node: NodeLook };
+export function boardLook(get: (name: `--${string}`) => string): BoardLook {
+  const v = (name: `--${string}`, or: string) => get(name).trim() || or;
+  return { canvas: v("--canvas-bg", L.canvas), dot: v("--canvas-dot", L.canvasDot), edge: v("--canvas-edge", L.canvasEdge), select: v("--canvas-select", L.canvasSelect), handle: v("--canvas-node-surface", L.canvasNodeSurface),
+    node: { surface: v("--canvas-node-surface", L.canvasNodeSurface), border: v("--canvas-node-border", L.canvasNodeBorder), ink: v("--canvas-ink", L.canvasInk), accent: v("--canvas-accent", L.canvasAccent) } };
+}
 export function paint(ctx: CanvasRenderingContext2D, pages: (Rect & { paper?: string; glow?: string; wash?: string })[], els: El[], c: Cam, w: number, h: number, k: number, pen: Pen, bornAt: (e: El) => number | undefined, now: number, world: World = LIGHT_WORLD) {
   ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.fillStyle = world.canvas; ctx.fillRect(0, 0, w, h);
@@ -33,7 +42,7 @@ export function paint(ctx: CanvasRenderingContext2D, pages: (Rect & { paper?: st
   });
   // U5 F6: on a dark desk the default dark ink is drawn light, so free drawing stays readable; on a lesson page (its own paper) it is kept
   const dark = isDark(world.canvas), inside = (e: El) => pages.some((p) => Math.min(e.x, e.x + e.w) >= p.x && Math.max(e.x, e.x + e.w) <= p.x + p.w && Math.min(e.y, e.y + e.h) >= p.y && Math.max(e.y, e.y + e.h) <= p.y + p.h);
-  const ink = (e: El) => (dark && e.stroke === STROKES[0] && e.type !== "node" && !inside(e) ? { ...e, stroke: tokens.color.dark.textPrimary } : e);
+  const ink = (e: El) => (dark && e.stroke === STROKES[0] && e.type !== "node" && !inside(e) ? { ...e, stroke: tokens.color.dark.canvasInk } : e);
   shapes(ctx, els.filter((e) => seen(view, e.x, e.y, e.w, e.h)).map(ink), pen, bornAt, now);
 }
 

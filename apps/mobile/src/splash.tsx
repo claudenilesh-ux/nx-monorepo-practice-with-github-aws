@@ -32,7 +32,7 @@ function Scene({ t, w, h }: { t: number; w: number; h: number }) {
       ))}
       <Group transform={[{ translateX: w / 2 }, { translateY: oy - 110 }, { scale: Math.max(0.01, mark) }]}>
         <RoundedRect x={-32} y={-32} width={64} height={64} r={18} color={C.inverse} />
-        <Path path="M-14 12 L-4 9 L13 -8 L7 -14 L-10 3 Z M4 -11 L10 -5" style="stroke" strokeWidth={3} strokeJoin="round" strokeCap="round" color="#fff" />
+        <Path path="M-14 12 L-4 9 L13 -8 L7 -14 L-10 3 Z M4 -11 L10 -5" style="stroke" strokeWidth={3} strokeJoin="round" strokeCap="round" color={C.onInverse} />
         <Path path="M-16 18 C -6 14, 6 20, 16 16" style="stroke" strokeWidth={3} strokeCap="round" color={C.accent} end={ease((t - 0.35) / 0.35)} />
       </Group>
       <Group transform={[{ translateX: ox }, { translateY: oy }, { scale: k }]}>
@@ -94,7 +94,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
         <Animated.View style={[s.cardWrap, up(card, 50)]}>
           <Glass strong radius={30} style={s.card}>
             <View style={s.cardTop}>
-              <View style={[s.cardIcon, { backgroundColor: slide[3] }]}><Icon name={slide[0]} size={26} color="#fff" width={2} /></View>
+              <View style={[s.cardIcon, { backgroundColor: slide[3] }]}><Icon name={slide[0]} size={26} color={slide[3] === C.accent ? C.onAccent : "#fff"} width={2} /></View>
               {intro! < SLIDES.length - 1 && <Tap label="Skip the intro" onPress={finish}><Text style={s.skip}>Skip</Text></Tap>}
             </View>
             <Text style={s.cardTitle} maxFontSizeMultiplier={1.2}>{slide[1]}</Text>
@@ -125,7 +125,7 @@ const s = themed(() => StyleSheet.create({
   cardFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
   dots: { flexDirection: "row", gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "rgba(23,36,84,0.18)" },
-  next: { paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: C.accent },
-  nextText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  next: { paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: C.action },
+  nextText: { color: C.onAction, fontSize: 16, fontWeight: "700" },
   skip: { color: C.muted, fontWeight: "700", fontSize: 15, paddingHorizontal: 6 },
 }));

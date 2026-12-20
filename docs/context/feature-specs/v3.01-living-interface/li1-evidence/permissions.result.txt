@@ -1,0 +1,16 @@
+Viewer and Outsider on the LI-1 branch stack (Clear Glass on, light), archloom-browser, one isolated
+context per identity, Clerk development test accounts signed in with the 424242 test code, mock email.
+Fixture: LI-1 synthetic 51wo4d (54e4af60-...), created by the Owner test account for LI-1 only.
+Owner granted VIEWER through POST /api/projects/:id/collaborators (the Share dialog's call) -> 201 VIEWER.
+(The first two grant attempts returned 503 RATE_LIMIT_UNAVAILABLE: the recipient-lookup limiter's
+restart quarantine was active for one window; the call succeeded after it expired. No limiter change.)
+
+Identity                                  project read          collaborators list     V2 page /ui-v2/editor/:id
+archloom-viewer+clerk_test@example.com    200, accessRole VIEWER 403 FORBIDDEN          data-look=clear-glass, read-only preview, Export disabled
+                                                                                         -> web-viewer-clear-glass-light.png
+archloom-outsider+clerk_test@example.com  404 PROJECT_NOT_FOUND  404 PROJECT_NOT_FOUND  data-look=clear-glass, "You don't have access to this workspace."
+                                                                                         -> web-outsider-clear-glass-light.png
+
+Matches the existing access contract (ai-workflow-rules, Fixtures). LI-1 changes no access code;
+these checks show the role states render under Clear Glass. Reads only: no mutation enforcement is claimed.
+Coordination: only this fixture was written (one VIEWER grant). No other worktree, branch, project or fixture was touched.

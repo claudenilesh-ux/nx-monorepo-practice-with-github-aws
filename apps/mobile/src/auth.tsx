@@ -51,7 +51,7 @@ const s = themed(() => StyleSheet.create({
   label: { fontSize: 14, color: C.muted },
   input: { borderWidth: 1, borderColor: C.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17, color: C.text, backgroundColor: C.base },
   button: { marginTop: 8, backgroundColor: C.inverse, borderRadius: 14, paddingVertical: 14, alignItems: "center" },
-  buttonText: { color: "#fff", fontSize: 17, fontWeight: "600" },
+  buttonText: { color: C.onInverse, fontSize: 17, fontWeight: "600" },
   link: { alignItems: "center", paddingVertical: 10 },
   linkText: { color: C.learning, fontSize: 15 },
   error: { color: C.error, marginTop: 8 },

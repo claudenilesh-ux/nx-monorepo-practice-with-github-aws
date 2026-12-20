@@ -1,0 +1,30 @@
+LI-1 developer-directed follow-up, read-only state captures (18 Dec 2026, local stacks, archloom-browser).
+
+Identity: Owner Clerk development test account (email code sign-in, test code). Fixture: LI-1 synthetic 51wo4d,
+story "How a web page loads". Driver: regression/states-driver.js window.li1(state); page reloaded between states.
+Stacks (one at a time, same Postgres/Redis/Kafka, Rehearse on, TUTOR_PROVIDER_CALLS=off, AI_PROVIDER_CALL_LIMIT=0):
+  Clear Glass: branch feature/v3.01-li1-clear-glass-foundation at 0ee8cd6 (data-look="clear-glass")
+  classic:     dev 84afd0b (pre-LI-1; no data-look), scratchpad worktree; no product code changed for either
+
+Driver results (look, theme, viewport, playhead; both stacks returned the same state fields):
+  ui19-story       light 1440x900  t=5  panel "Whole story: every scene of this story may change. Other stories never do."
+  ui19-scenemenu   light 1440x900  t=5  menu "Duration (1–120 s) Set / Insert scene after… / Move up / Move down / Remove scene…"
+  ui20-inspector   light 1440x900  t=5  Inspector "Selection · 7 objects" (single click, no movement)
+  ui19-planning    light 1440x900       "Planning the edit… Stop", held with Slow 3G + 20x CPU throttling; the plan then
+                                        returned a PREVIEW that was cancelled (no Apply)
+  default          light 768x1024  t=5  scrollWidth 768 (no horizontal overflow)
+  storyboard       light 768x1024  t=5
+  ui19-refused     light 768x1024  t=5  "That edit is not supported."
+  ui19-preview     light 768x1024  t=5  banner "PREVIEW make the heading red"; cancelled by the driver reset
+  storyboard       light 390x844   t=5  scrollWidth 390
+  ui19-scenemenu   light 390x844   t=5  bottom sheet
+
+Network (DevTools, fetch/xhr, every navigation of both runs):
+  localhost:3001 GET /api/projects, /api/projects/<id>                         200
+  localhost:3003 GET /api/projects/<id>/canvas, /board/chat                    200
+  localhost:3004 POST /api/v1/projects/<id>/tutor/edit (planning, Rehearse)     200
+  No PUT/POST/PATCH/DELETE to the canvas, board or project APIs: no fixture write.
+
+Rail tooltips (UI-20 20.11): native title attributes, identical on both builds:
+  Projects, Storyboard, History, AI Chat, More, Share, New story, Export, Dark theme
+  (drawn by the browser outside the page; not capturable by a DevTools screenshot; not styled by either look)

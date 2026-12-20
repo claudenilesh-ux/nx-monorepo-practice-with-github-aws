@@ -1,0 +1,10 @@
+{"build":"base","lcp":0,"cls":0,"inp":0,"dcl":0,"heapMB":0.47,"requests":40,"ownRequests":14,"kb":637
+{"build":"li1","lcp":912,"cls":0,"inp":0,"fcp":912,"dcl":1055.9,"heapMB":9.31,"requests":94,"ownRequests":14,"kb":1636
+{"build":"base","lcp":924,"cls":0,"inp":0,"fcp":924,"dcl":992.1,"heapMB":9.4,"requests":96,"ownRequests":14,"kb":1636
+{"build":"li1","lcp":904,"cls":0,"inp":0,"fcp":904,"dcl":1039.1,"heapMB":9.31,"requests":94,"ownRequests":14,"kb":1636
+{"build":"base","lcp":1176,"cls":0,"inp":0,"fcp":1176,"dcl":1435.2,"heapMB":8.97,"requests":95,"ownRequests":14,"kb":1626
+{"build":"li1","lcp":968,"cls":0,"inp":0,"fcp":968,"dcl":1043.2,"heapMB":9.29,"requests":96,"ownRequests":14,"kb":1636
+{"build":"base","lcp":6144,"cls":0.03,"inp":72,"fcp":620,"dcl":588.5,"heapMB":16.75,"requests":37,"ownRequests":14,"kb":589
+{"build":"li1","lcp":1256,"cls":0,"inp":0,"fcp":1256,"dcl":1396.4,"heapMB":9.29,"requests":96,"ownRequests":14,"kb":1636
+{"build":"base","lcp":888,"cls":0,"inp":0,"fcp":888,"dcl":963.5,"heapMB":9.41,"requests":96,"ownRequests":14,"kb":1636
+{"build":"li1","lcp":884,"cls":0,"inp":0,"fcp":884,"dcl":985.2,"heapMB":9.31,"requests":98,"ownRequests":14,"kb":1637

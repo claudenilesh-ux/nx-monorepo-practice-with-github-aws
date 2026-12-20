@@ -1,0 +1,12 @@
+base run 1: 18322 ms (15 polls, load at start 13.8)
+li1 run 1: 17823 ms (17 polls, load at start 13.4)
+base run 2: 18200 ms (16 polls, load at start 12.2)
+li1 run 2: 18007 ms (16 polls, load at start 10.6)
+base run 3: 15364 ms (16 polls, load at start 10.4)
+li1 run 3: 20076 ms (16 polls, load at start 9.8)
+base run 4: 21770 ms (16 polls, load at start 13.1)
+li1 run 4: 23240 ms (16 polls, load at start 13.9)
+base run 5: 19453 ms (14 polls, load at start 15.1)
+li1 run 5: 17855 ms (17 polls, load at start 15.7)
+base median 18322 ms; all [18322, 18200, 15364, 21770, 19453]
+li1 median 18007 ms; all [17823, 18007, 20076, 23240, 17855]

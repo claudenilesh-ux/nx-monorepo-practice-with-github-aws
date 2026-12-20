@@ -13,10 +13,10 @@
   position: relative; display: flex; height: 100dvh; overflow: hidden; background: var(--bg-base); color: var(--text-primary);
 }
 .v2-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: var(--space-2); width: var(--rail-width); margin: var(--shell-gap) 0 var(--shell-gap) var(--shell-gap); }
-.v2-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--accent-primary); color: var(--text-on-accent); font-weight: 800; }
+.v2-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--action-primary); color: var(--text-on-action); font-weight: 800; }
 .v2-theme-toggle { margin-top: auto; }
 /* A plain rail button in both states, as drawn; the icon and aria-pressed carry the state. */
-.v2-workspace .v2-theme-toggle { --accent-primary: transparent; --text-on-accent: var(--text-primary); }
+.v2-workspace .v2-theme-toggle { --accent-primary: transparent; --text-on-accent: var(--text-primary); --action-primary: transparent; --text-on-action: var(--text-primary); }
 @media (min-width: 768px) {
   .v2-workspace .v2-rail { gap: var(--space-3); padding: 5px 0; }
   .v2-workspace .v2-rail uic-icon-button { --control-height: 40px; }
@@ -29,7 +29,7 @@
   border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }
 .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .new-story-toggle, .v2-rail-btn, .v2-rail-more-toggle):hover { background: var(--bg-hover); color: var(--text-primary); }
 .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn, .v2-rail-more-toggle)[aria-expanded="true"] { background: var(--bg-hover); color: var(--text-primary); }
-.v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--accent-primary); }
+.v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--indicator); }
 .v2-workspace .v2-rail .copilot-toggle[aria-expanded="true"] { color: var(--accent-copilot); }
 .v2-workspace .v2-rail .copilot-toggle[aria-expanded="true"]::before { background: var(--accent-copilot); }
 .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .new-story-toggle, .v2-rail-btn, .v2-rail-more-toggle):focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
@@ -37,7 +37,7 @@
 .v2-workspace .v2-rail uic-button { display: grid; --border-default: transparent; --space-4: 11px; --space-2: 0px; }
 .v2-workspace .v2-rail .v2-rail-more > .v2-rail-more-toggle { display: none; }
 .v2-workspace .v2-rail uic-button { --bg-surface: transparent; --text-primary: var(--text-muted); }
-.v2-workspace.has-sidebar .v2-sidebar-toggle { border-radius: var(--radius-md); background: var(--bg-hover); box-shadow: -6px 0 0 -3px var(--accent-primary); }
+.v2-workspace.has-sidebar .v2-sidebar-toggle { border-radius: var(--radius-md); background: var(--bg-hover); box-shadow: -6px 0 0 -3px var(--indicator); }
 .v2-stage { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
 
 /* Title and actions: cards over the top of the canvas. */
@@ -126,7 +126,7 @@
   /* UI-20: the open panel's edge; drag or arrow keys resize it against the canvas */
   .v2-workspace .v2-panel-resize { display: block; position: absolute; z-index: 6; top: var(--shell-gap); bottom: var(--shell-gap); left: calc(var(--panel-width) + var(--shell-gap)); width: var(--shell-gap); cursor: col-resize; touch-action: none; border-radius: 4px; }
   .v2-workspace .v2-panel-resize::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; border-radius: 2px; background: var(--border-default); transform: translate(-50%, -50%); }
-  .v2-workspace .v2-panel-resize:hover::after, .v2-workspace .v2-panel-resize:active::after { background: var(--accent-primary); height: 64px; }
+  .v2-workspace .v2-panel-resize:hover::after, .v2-workspace .v2-panel-resize:active::after { background: var(--indicator); height: 64px; }
   .v2-workspace .v2-panel-resize:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-ring, var(--accent-primary)); outline-offset: 1px; }
 }
 @media (min-width: 1001px) {
@@ -194,8 +194,8 @@
 .v2-workspace .v2-board-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .v2-workspace .v2-board-action { min-height: var(--control-height); padding: 0 var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: inherit; cursor: pointer; }
 .v2-workspace .v2-board-action:hover { background: var(--bg-hover); }
-.v2-workspace .v2-board-action.primary { background: var(--accent-primary); border-color: transparent; color: var(--text-on-accent); }
-.v2-workspace .v2-board-action.primary:hover { background: var(--accent-hover); }
+.v2-workspace .v2-board-action.primary { background: var(--action-primary); border-color: transparent; color: var(--text-on-action); }
+.v2-workspace .v2-board-action.primary:hover { background: var(--action-hover); }
 
 /* V1's Connect panel, placed as the V2 component library: under the edit controls, top right (V2.03C, used by the U5 canvas tools) */
 .v2-workspace .project-canvas-wrap .connect-panel { top: calc(var(--edit-top) + var(--card) + var(--shell-gap)); right: var(--inset); bottom: auto; max-height: calc(100% - var(--edit-top) - var(--card) - var(--shell-gap) - var(--inset)); overflow: auto; border-radius: var(--radius-lg); }

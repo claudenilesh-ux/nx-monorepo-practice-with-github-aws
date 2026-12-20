@@ -365,7 +365,7 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
   const shape = SHAPE_TOOLS.find(([id]) => id === tool);
   const toolIcon = (TOOLS.find(([id]) => id === tool) ?? shape)?.[0] ?? "hand";
   const pick1 = <T,>(v: T, opts: [T, IconName, string][], on: (v: T) => void) => (
-    <View style={s.seg}>{opts.map(([o, icon, name]) => <Tap key={String(o)} label={name} selected={v === o} style={[s.segBtn, v === o && s.segOn]} onPress={() => on(o)}><Icon name={icon} size={20} color={v === o ? "#fff" : C.text} /><Text maxFontSizeMultiplier={1.1} style={[s.segText, v === o && { color: "#fff" }]}>{name}</Text></Tap>)}</View>
+    <View style={s.seg}>{opts.map(([o, icon, name]) => <Tap key={String(o)} label={name} selected={v === o} style={[s.segBtn, v === o && s.segOn]} onPress={() => on(o)}><Icon name={icon} size={20} color={v === o ? C.onInverse : C.text} /><Text maxFontSizeMultiplier={1.1} style={[s.segText, v === o && { color: C.onInverse }]}>{name}</Text></Tap>)}</View>
   );
   const words = selected.length ? selected.some((e) => WORDS.has(e.type) || e.type === "table") : ["text", "note", "rect", "ellipse", "diamond", "table"].includes(tool);
   const lines = selected.length ? selected.some((e) => e.type !== "text") : tool !== "text";
@@ -377,10 +377,10 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
 
       <View pointerEvents="box-none" style={[s.over, { top: top + 4, bottom }]}>
       <View pointerEvents="box-none" style={s.topBar}>
-        {onMenu && <Glass style={s.round} radius={27}><Tap label="Open the sidebar" style={s.roundTap} onPress={onMenu}><Icon name="menu" size={24} /></Tap></Glass>}
+        {onMenu && <Glass small style={s.round} radius={27}><Tap label="Open the sidebar" style={s.roundTap} onPress={onMenu}><Icon name="menu" size={24} /></Tap></Glass>}
         <View style={{ flex: 1 }} />
         {editable && open && (
-          <Glass style={s.mini} radius={26}>
+          <Glass small style={s.mini} radius={26}>
             <Tap label="Undo" style={s.icon} onPress={undo}><Icon name="undo" size={21} /></Tap>
             <Tap label="Redo" style={s.icon} onPress={redo}><Icon name="redo" size={21} /></Tap>
           </Glass>
@@ -406,8 +406,8 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
             {panel === "shapes" ? (
               <View style={s.grid}>{SHAPE_TOOLS.map(([id, name]) => (
                 <Tap key={id} label={name} selected={tool === id} style={[s.shape, tool === id && s.toolOn]} onPress={() => { setTool(id); setSel([]); setPanel(undefined); }}>
-                  <Icon name={id as IconName} size={24} color={tool === id ? "#fff" : C.text} />
-                  <Text maxFontSizeMultiplier={1.1} style={[s.shapeText, tool === id && { color: "#fff" }]}>{name}</Text>
+                  <Icon name={id as IconName} size={24} color={tool === id ? C.onInverse : C.text} />
+                  <Text maxFontSizeMultiplier={1.1} style={[s.shapeText, tool === id && { color: C.onInverse }]}>{name}</Text>
                 </Tap>))}
               </View>
             ) : (
@@ -428,8 +428,8 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
                       const on = fontWeight(current.font, current.bold) === wt;
                       return (
                         <Tap key={wt} label={`${name} text`} selected={on} style={[s.segBtn, on && s.segOn]} onPress={() => restyle({ bold: wt })}>
-                          <Text maxFontSizeMultiplier={1.1} style={[s.weightAa, { fontWeight: String(wt) as "400" }, on && { color: "#fff" }]}>Aa</Text>
-                          <Text maxFontSizeMultiplier={1.1} style={[s.segText, on && { color: "#fff" }]}>{name}</Text>
+                          <Text maxFontSizeMultiplier={1.1} style={[s.weightAa, { fontWeight: String(wt) as "400" }, on && { color: C.onInverse }]}>Aa</Text>
+                          <Text maxFontSizeMultiplier={1.1} style={[s.segText, on && { color: C.onInverse }]}>{name}</Text>
                         </Tap>
                       );
                     })}</View>
@@ -457,11 +457,11 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
         <Glass style={s.dock} radius={28}>
           {TOOLS.map(([id, name]) => (
             <Tap key={id} label={name} selected={tool === id} style={[s.tool, tool === id && s.toolOn]} onPress={() => { setTool(id); setPanel(undefined); if (id !== "select") setSel([]); }}>
-              <Icon name={id as IconName} color={tool === id ? "#fff" : C.text} />
+              <Icon name={id as IconName} color={tool === id ? C.onInverse : C.text} />
             </Tap>
           ))}
           <Tap label="Shapes" selected={panel === "shapes" || !!shape} style={[s.tool, shape && s.toolOn, panel === "shapes" && !shape && s.toolOpen]} onPress={() => setPanel(panel === "shapes" ? undefined : "shapes")}>
-            <Icon name={(shape?.[0] ?? "rect") as IconName} color={shape ? "#fff" : C.text} />
+            <Icon name={(shape?.[0] ?? "rect") as IconName} color={shape ? C.onInverse : C.text} />
           </Tap>
           <Tap label="Style" selected={panel === "style"} style={[s.tool, panel === "style" && s.toolOpen]} onPress={() => setPanel(panel === "style" ? undefined : "style")}>
             <Icon name="palette" />
@@ -509,7 +509,7 @@ function Painter({ show }: { show: React.RefObject<(p: SkPicture) => void> }) {
   return <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">{pic && <Picture picture={pic} />}</Canvas>;
 }
 const Chip = ({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) => (
-  <Tap label={label} selected={on} style={[s.chip, on && s.chipOn]} onPress={onPress}><Text style={[s.chipText, on && { color: "#fff" }]}>{label}</Text></Tap>
+  <Tap label={label} selected={on} style={[s.chip, on && s.chipOn]} onPress={onPress}><Text style={[s.chipText, on && { color: C.onInverse }]}>{label}</Text></Tap>
 );
 const Swatch = ({ color, on, onPress }: { color: string; on: boolean; onPress: () => void }) => (
   <Tap label={`Colour ${color === "transparent" ? "none" : color}`} selected={on} style={s.swatchTap} onPress={onPress}>
@@ -576,12 +576,12 @@ const s = themed(() => StyleSheet.create({
   deleteBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.errorSoft },
   check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: C.control, alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: SELECT, borderColor: "#fff" },
-  playBtn: { flex: 1, flexDirection: "row", gap: 8, height: 44, borderRadius: 22, backgroundColor: C.accent },
-  playText: { color: "#fff", fontSize: 15, fontWeight: "700" },
-  live: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
+  playBtn: { flex: 1, flexDirection: "row", gap: 8, height: 44, borderRadius: 22, backgroundColor: C.action },
+  playText: { color: C.onAction, fontSize: 15, fontWeight: "700" },
+  live: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.indicator },
   drawingText: { color: C.text, fontSize: 14, fontWeight: "700", flexShrink: 1 },
   textbox: { position: "absolute", left: 10, right: 10, bottom: 78, flexDirection: "row", alignItems: "flex-end", gap: 6, padding: 6 },
   input: { flex: 1, minHeight: 44, maxHeight: 120, paddingHorizontal: 10, paddingTop: 12, fontSize: 16, color: C.text },
   done: { paddingHorizontal: 18, backgroundColor: C.inverse, borderRadius: 16 },
-  doneText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  doneText: { color: C.onInverse, fontWeight: "700", fontSize: 15 },
 }));

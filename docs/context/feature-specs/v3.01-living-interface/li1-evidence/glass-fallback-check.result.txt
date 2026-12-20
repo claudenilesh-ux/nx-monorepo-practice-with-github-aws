@@ -1,0 +1,69 @@
+== default
+{
+ "clear-glass-light": {
+  "glass": "rgba(255, 255, 255, 0.64) | img linear-gradient(155deg | blur blur(30px) saturate(1.8)",
+  "small": "rgba(255, 255, 255, 0.8)",
+  "ringW": "3px"
+ },
+ "clear-glass-dark": {
+  "glass": "rgba(30, 30, 34, 0.62) | img linear-gradient(155deg | blur blur(30px) saturate(1.8)",
+  "small": "rgba(30, 30, 34, 0.82)",
+  "ringW": "3px"
+ },
+ "classic-light": {
+  "glass": "rgba(0, 0, 0, 0) | img none | blur none",
+  "small": "rgba(0, 0, 0, 0)",
+  "ringW": "(unset)"
+ },
+ "classic-dark": {
+  "glass": "rgba(0, 0, 0, 0) | img none | blur none",
+  "small": "rgba(0, 0, 0, 0)",
+  "ringW": "(unset)"
+ }
+}
+== reduced-transparency
+{
+ "clear-glass-light": {
+  "glass": "rgb(255, 255, 255) | img none, none | blur none",
+  "small": "rgb(255, 255, 255)",
+  "ringW": "3px"
+ },
+ "clear-glass-dark": {
+  "glass": "rgb(28, 28, 32) | img none, none | blur none",
+  "small": "rgb(28, 28, 32)",
+  "ringW": "3px"
+ },
+ "classic-light": {
+  "glass": "rgba(0, 0, 0, 0) | img none | blur none",
+  "small": "rgba(0, 0, 0, 0)",
+  "ringW": "(unset)"
+ },
+ "classic-dark": {
+  "glass": "rgba(0, 0, 0, 0) | img none | blur none",
+  "small": "rgba(0, 0, 0, 0)",
+  "ringW": "(unset)"
+ }
+}
+== no-backdrop-filter (@supports branch forced)
+{
+ "clear-glass-light": {
+  "glass": "rgb(255, 255, 255) | img none, none | blur none",
+  "small": "rgb(255, 255, 255)",
+  "ringW": "3px"
+ },
+ "clear-glass-dark": {
+  "glass": "rgb(28, 28, 32) | img none, none | blur none",
+  "small": "rgb(28, 28, 32)",
+  "ringW": "3px"
+ },
+ "classic-light": {
+  "glass": "rgba(0, 0, 0, 0) | img none | blur none",
+  "small": "rgba(0, 0, 0, 0)",
+  "ringW": "(unset)"
+ },
+ "classic-dark": {
+  "glass": "rgba(0, 0, 0, 0) | img none | blur none",
+  "small": "rgba(0, 0, 0, 0)",
+  "ringW": "(unset)"
+ }
+}

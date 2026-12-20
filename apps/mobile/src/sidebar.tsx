@@ -61,5 +61,5 @@ const s = themed(() => StyleSheet.create({
   foot: { position: "absolute", left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 14 },
   gear: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
   newBtn: { flex: 1, flexDirection: "row", gap: 8, height: 52, paddingHorizontal: 22, borderRadius: 26, backgroundColor: C.inverse },
-  newText: { color: "#fff", fontSize: 17, fontWeight: "600" },
+  newText: { color: C.onInverse, fontSize: 17, fontWeight: "600" },
 }));
