@@ -77,8 +77,6 @@
 /* Block-level hosts, so the floating cards are exactly one control plus padding (48px). */
 .v2-workspace :is(.v2-actions, .project-canvas-controls) uic-button { display: flex; --space-2: 6px; }
 .v2-workspace .project-canvas-controls uic-button { --font-size-sm: var(--font-size-md); }
-.v2-workspace .react-flow__attribution { background: transparent; }
-.v2-workspace .react-flow__attribution a { color: var(--text-muted); }
 .v2-workspace .project-canvas-wrap .project-canvas-controls.canvas-edit-controls { top: var(--edit-top); right: var(--inset); bottom: auto; left: auto; }
 .v2-workspace .project-canvas-wrap .component-panel { top: calc(var(--edit-top) + var(--card) + var(--shell-gap)); right: var(--inset); bottom: var(--inset); }
 .v2-workspace .project-canvas-wrap .diagram-card,
@@ -156,7 +154,6 @@
   .v2-rail-more.is-open .v2-rail-more-items { display: flex; flex-direction: column; }
   .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { left: 10px; right: 10px; top: auto; bottom: -4px; width: auto; height: 3px; }
   /* Keep the canvas attribution above the full-width zoom bar. */
-  .v2-workspace .react-flow__panel.bottom { bottom: calc(var(--card) + var(--inset)); }
   .v2-workspace .copilot-close { min-width: var(--control-height); min-height: var(--control-height); }
   .v2-workspace .copilot-panel header { padding-block: 7px; }
   /* Icon-only actions; the hidden labels remain their accessible names. */

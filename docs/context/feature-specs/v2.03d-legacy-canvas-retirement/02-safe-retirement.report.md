@@ -576,3 +576,55 @@ The gallery is a preview-flag tool (`requireV2Preview`), so it is 404 at P0C1R1 
 **RC-8 — Data unchanged.** Read-only fingerprints of all four restored databases after the checks are identical to those taken right after restore (`fp-before.tsv` = `fp-after.tsv`), after deleting my Viewer fixtures.
 
 **Review-round result.** The switch and redirects behave as specified, and nothing in R3 changed data, drafts or authority. R0.7(3) fails for genuine legacy content on web (switch ON or preview) and iOS: neither shows a read-only legacy view. This predates R3, but it blocks the R3.8 activation gate, so the switch must stay OFF until a read-only legacy view exists or the developer decides otherwise.
+
+## R4 — Remove React Flow (20 Dec 2026)
+
+Approval: the developer approved R4 by name on 20 Dec 2026 in the project thread ("Yes approved"), and confirmed that there are no real users, the project is entirely in development and E4–E7 serve nobody. That closes R4 gate 2 and the G-EXT line. Branch `feature/v2-03d-r4-remove-react-flow`, based on `fc2fd40` (`dev` `e8b2f68` plus the R3.8 docs).
+
+**What changed (R4.1, R4.2, R4.4).**
+
+| Removed | Why |
+| --- | --- |
+| `editor/project-canvas.tsx`, `editor/project-canvas.css` | The React Flow canvas |
+| `editor/use-diagram.ts`, `editor/diagram-api.ts`, `editor/diagram-mapper.ts`, `editor/canvas-mapper.ts` | The V1 diagram draft, save and history client and its mappers. `toFlow`/`toSnapshot` and the React Flow types go with them |
+| `editor/version-history.tsx` | The V1 History panel. `ui-v2/version-history.css` stays because Canvas V2's History uses it |
+| `editor/component-catalog.ts` | A V1 alias of the canvas-core `COMPONENTS` catalog |
+| V1 branches of `editor/editor.tsx` | The navbar shell, Save, the V1 History and version dialogs, the diagram notices and preview banner, and the coming-soon copilot inside a project |
+| `.react-flow__*` overrides in `ui-v2/workspace.css`; `.persistent-navbar` rules in `diagram-persistence.css` | Styles for the removed V1 elements |
+| `@xyflow/react` in `package.json` and `package-lock.json` (with `@xyflow/system`, `zustand`, `classcat` and the d3 typings it pulled in) | `npm ls @xyflow/react` is empty, and no dependency was added. The only `react-flow` strings left in source are the negative DOM assertions in `editor-v2.spec` and `workspace-fixture.spec` (R3.7) |
+
+- **Kept:** the `diagramOrigin` persistence guard, moved to `editor/diagram-origin.ts` with its tests unchanged. The legacy readers are also kept: format-1 readers in canvas-sync and canvas-core, `GET /diagram`, `/diagram/versions`, `/board`, `migrateProject`, the migration CLI, and the mobile imports.
+- **`/editor` with the switch OFF (R4.4):** it now renders the same Canvas V2 workspace as `/ui-v2/editor`, with links kept under `/editor`. With the switch ON it still answers 307 to `/ui-v2/editor`. The V1 page files stay as thin redirect hosts until R6.
+
+**Deviation DV-R4-1 (non-blocking).** R4.1's "P1 non-unified Design-mode branches in `canvas-web`" are kept. They do not use React Flow, and only `canvas-design.spec` exercises them. The developer's local checkout has uncommitted edits in `Whiteboard.tsx` and `Tools.tsx`, and removing the branches there would conflict with that work. This is a follow-up for after that work lands.
+
+**Spec mapping (R4.3).** Each deleted spec is listed with its declared case count. Rows written with `.each` run more cases. The case names are in `r4-evidence/deleted-spec-cases.txt`.
+
+| Deleted spec | Cases | What it asserted | Now covered by |
+| --- | --- | --- | --- |
+| `project-canvas.spec` | 17 | React Flow nodes, drag, connect, delete, keyboard, read-only | Parity R1–R5, R7, R9; `canvas-design.spec` (components, connections, delete, limits, read-only); canvas-core `check-node`, `check-ops`, `check-structural` |
+| `use-diagram.spec` | 56 | V1 draft, autosave, 409 conflict, lost-response replay, drafts per identity, revalidation | Parity R6, R7, R9, R14 (superseded), R15; `canvas-workspace.spec` (autosave, conflict, Keep mine / Load latest, access loss, drafts); `canvas-sync.spec`, `canvas-api.spec`, `device-cache.spec` |
+| `version-history.spec` | 18 | V1 versions: list, create, preview, restore | Parity R8; `canvas-workspace.spec` (canvas History); canvas-core `check-history`, `check-restore-identity`; `legacy-view.spec` (legacy History) |
+| `diagram-api.spec` | 13 | V1 client requests, deadlines, error codes; `diagramOrigin` | `diagramOrigin` cases moved unchanged to `diagram-origin.spec`; client behaviour covered by Parity R6, R16; `canvas-api.spec`, `canvas-sync.spec` (same `REQUEST_DEADLINE_MS`, `exactRecord`) |
+| `diagram-mapper.spec` | 5 | Snapshot ↔ React Flow mapping, body limit | Parity R7, R10 (superseded), R16; canvas-core `check-migrate` (format-1 to canvas), `check-format2` |
+| `canvas-mapper.spec` | 6 | Snapshot ↔ canvas elements (P1 adapter) | canvas-core `check-migrate`; `legacy-view.spec` (`migrateProject` in the read-only view) |
+| `editor-persistence.spec` | 40 | V1 editor wiring for save, notices, discard on leave, Back/Forward guard | Parity R6, R9, R15, R17; `editor-v2.spec` (board discard guard, project switch, access states); `editor.spec` (Back/Forward guard through the board's unsafe state); `canvas-workspace.spec` |
+| `editor-history.spec` | 8 | V1 editor History wiring and focus return | Parity R8; `canvas-workspace.spec` and `creator-studio.spec` (History in the Studio) |
+| `component-catalog.spec` | 1 | The V1 alias equals the catalog | `canvas-catalog.spec` N11 (catalog = server ids, icons) |
+
+`editor.spec` (27), `editor-v2.spec`, `editor-loading.spec` and `workspace-fixture.spec` were updated, not removed. They no longer mock `project-canvas`. `editor.spec` uses a stand-in for the Canvas V2 workspace that records the role it receives. The home and copilot cases assert the V2 shell.
+
+**Verification.**
+
+| Check | Result |
+| --- | --- |
+| next-app Jest | 22 suites, 392/392 PASS (9 spec files removed, 1 added) |
+| Typecheck and lint | `tsc -p apps/next-app` 0 errors; ESLint on the changed files 0 problems |
+| Production build (R4.5), local-development profile | PASS. `.next/static/chunks` 2460 → 2164 KB; gzip of all client JS 717,266 → 622,650 bytes (−13.2 %). Next 16 prints no per-route sizes |
+| Browser, E1 services, R4 tree on :3000, switch ON | Owner: `21b7815b`, `3ff357a0` (CANVAS) and `54e4af60` (NEW) go from `/editor/<id>?r4=1` to `/ui-v2/editor/<id>?r4=1` (query kept), with Canvas V2, no React Flow class and no V1 navbar. Viewer identity holding EDITOR on `3ff357a0`: canvas, New story, no Share. Same identity without a grant on `21b7815b`: access screen |
+| Browser, switch OFF | `/editor/3ff357a0…` stays on `/editor` and renders Canvas V2, with no React Flow and no navbar (`r4-evidence/web-owner-3ff357a0-switch-off-editor-route.png`) |
+| Data (R4.6) | E1 read-only fingerprint before and after identical (`r4-evidence/r4-fp-before.tsv` = `r4-fp-after.tsv`); `legacyhash_project_scope` unchanged |
+
+Rollback: revert the merge commit, then reinstall from the reverted lockfile (`npm ci`). No data step.
+
+Still open: the D4 launcher run from the main checkout. R4 ran against services the launcher started (`--local --diagram-persistence --tutor`) with Next from the R4 tree, because the main checkout carries the developer's uncommitted work. R5 stays DEFERRED; R6 needs separate approval.

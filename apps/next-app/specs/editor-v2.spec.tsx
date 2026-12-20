@@ -24,11 +24,6 @@ jest.mock('@nx-learning/shared-sections', () => {
   }
   return {};
 });
-let mockGraphMounts = 0;
-jest.mock('../src/app/editor/project-canvas', () => {
-  const { useEffect } = jest.requireActual('react');
-  return { __esModule: true, default: function Canvas() { useEffect(() => { mockGraphMounts++; }, []); return <div aria-label="Project canvas" />; } };
-});
 type MockTutor = { storeKey: string; store?: { setItem(key: string, value: string): void; getItem(key: string): string | null }; fetch: typeof fetch; exports: boolean };
 let mockTutor: MockTutor; let mockBoard: { readOnly: boolean }; let mockChat: { disabled?: string; exports: boolean };
 let mockBoardMounts = 0;
@@ -70,7 +65,7 @@ let boardReply: (init?: RequestInit) => Response;
 let chatReply: (init?: RequestInit) => Response;
 const env = { ...process.env };
 beforeEach(() => {
-  jest.clearAllMocks(); mockTutor = undefined as unknown as MockTutor; role = 'OWNER'; mockSignedIn = true; mockNoUserId = false; mockGraphMounts = 0; mockBoardMounts = 0; localStorage.clear();
+  jest.clearAllMocks(); mockTutor = undefined as unknown as MockTutor; role = 'OWNER'; mockSignedIn = true; mockNoUserId = false; mockBoardMounts = 0; localStorage.clear();
   tutorReply = json({ ok: true });
   boardReply = () => json(EMPTY); chatReply = () => json(EMPTY); canvasReply = () => json(LEGACY_PIN);
   Object.assign(process.env, { NEXT_PUBLIC_API_URL: 'http://localhost:3911', NEXT_PUBLIC_DIAGRAM_API_URL: 'http://localhost:3913', NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'isolated-test', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_x', NEXT_PUBLIC_TUTOR_API_URL: 'http://localhost:3004' });
@@ -94,20 +89,18 @@ afterEach(() => { process.env = { ...env }; });
 async function open(ui?: 'v2', canvas = false) {
   if (canvas) canvasReply = () => json(ON_CANVAS);
   const view = render(<Editor projectId={project.id} ui={ui} canvas={canvas} />);
-  await waitFor(() => expect(ui ? view.queryByLabelText('Whiteboard') : view.queryByText('History')).toBeTruthy(), { timeout: 5000 }); // first render is slow under load
+  await waitFor(() => expect(view.queryByLabelText('Whiteboard')).toBeTruthy(), { timeout: 5000 }); // first render is slow under load
   return view;
 }
 const emit = (view: RenderResult, tag: string, name: string, detail?: object) => act(async () => { view.container.querySelector(tag)?.dispatchEvent(new CustomEvent(name, { detail })); });
 const requests = () => jest.mocked(fetch).mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`).sort();
 const openPanel = (view: RenderResult) => act(async () => { fireEvent.click(view.getByText('AI')); });
 
-it('shows the canvas in the V2 shell, not React Flow, reading only (R3.11 EP-3: the read-only legacy view); V1 keeps React Flow', async () => {
+it('shows the canvas in the V2 shell, never React Flow, reading only (R3.11 EP-3: the read-only legacy view); /editor shows the same workspace (V2.03D R4)', async () => {
   const v1 = await open();
-  expect(v1.queryByLabelText('Project canvas')).toBeTruthy();
-  expect(v1.queryByLabelText('Whiteboard')).toBeNull();
-  const before = requests();
-  expect(before).toContain(`GET ${diagramUrl}`);
-  v1.unmount(); jest.mocked(fetch).mockClear(); mockGraphMounts = 0;
+  expect(v1.container.querySelector('.react-flow, sic-editor-navbar')).toBeNull();
+  expect(v1.container.querySelector('.v2-title strong')?.textContent).toBe('First');
+  v1.unmount(); jest.mocked(fetch).mockClear();
 
   const v2 = await open('v2');
   expect(v2.container.querySelector('sic-editor-navbar')).toBeNull();
@@ -115,24 +108,22 @@ it('shows the canvas in the V2 shell, not React Flow, reading only (R3.11 EP-3: 
   expect(v2.container.querySelector('.v2-title strong')?.textContent).toBe('First');
   for (const label of ['Share', 'AI']) expect(v2.getByText(label).className).toBe('nav-label');
   expect(v2.queryByText('Save')).toBeNull(); // W2, B3: nothing to save
-  expect(mockGraphMounts).toBe(0);
+  expect(v2.container.querySelector('.react-flow')).toBeNull();
   expect(v2.getAllByText(LEGACY_TEXT.empty).length).toBeGreaterThan(0); // an empty LEGACY pin (N2)
   expect(mockTutor).toBeUndefined(); // no tutor session, no SessionStore
   expect(requests().every((r) => r.startsWith('GET '))).toBe(true);
   expect(requests()).not.toContain(`GET ${chatUrl}`);
-  expect(before).toContain(`GET ${diagramUrl}`);
 });
 
 it('R2.2: the V2 route never mounts React Flow, also while the user ID is not known yet', async () => {
   mockNoUserId = true;
   const view = render(<Editor projectId={project.id} ui="v2" />);
   await waitFor(() => expect(view.getByText('Loading editor…')).toBeTruthy());
-  expect(view.queryByLabelText('Project canvas')).toBeNull();
+  expect(view.container.querySelector('.react-flow')).toBeNull();
   mockNoUserId = false;
   view.rerender(<Editor projectId={project.id} ui="v2" />);
   await waitFor(() => expect(view.queryByLabelText('Whiteboard')).toBeTruthy(), { timeout: 5000 });
-  expect(view.queryByLabelText('Project canvas')).toBeNull();
-  expect(mockGraphMounts).toBe(0);
+  expect(view.container.querySelector('.react-flow')).toBeNull();
 });
 
 it('places the AI Chat in the AI panel and sends tutor requests to tutor-service with the session token', async () => {
@@ -250,14 +241,14 @@ it("keeps only the signed-in user's boards in this browser and removes them all 
 });
 
 // UI-20: with a project open the V2 drawer starts closed at every width
-it.each([[1024, false], [1440, false]])('opens the V2 projects drawer at %ipx: %s; V1 is unchanged', async (width, docked) => {
+it.each([[1024, false], [1440, false]])('opens the V2 projects drawer at %ipx: %s; /editor the same (V2.03D R4)', async (width, docked) => {
   const original = window.innerWidth; window.innerWidth = width;
   const drawer = (view: RenderResult) => view.container.querySelector('.editor-workspace')?.classList.contains('has-sidebar');
   const v2 = await open('v2');
   await waitFor(() => expect(drawer(v2)).toBe(docked));
   v2.unmount();
   const v1 = await open();
-  await waitFor(() => expect(drawer(v1)).toBe(true));
+  await waitFor(() => expect(drawer(v1)).toBe(docked));
   window.innerWidth = original;
 });
 
