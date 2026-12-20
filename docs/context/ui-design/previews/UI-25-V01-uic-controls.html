@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<!-- UI-25 V01: UIC select, segmented control and menu in the Clear Glass workspace header (mock, not the app).
+     ?view=desktop|tablet|phone  ?state=default|select|menu|canvas  ?theme=dark -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI-25 V01 UIC controls</title>
+<style>
+:root {
+  --bg-base: #eceef0; --bg-ground: linear-gradient(180deg, #f7f8f9, #e6e8eb 55%, #d6d9dd); --bg-surface: #fff; --bg-hover: #f1f1f2;
+  --action-primary: #0f0f10; --text-on-action: #fff; --focus-ring: #2463eb; --text-primary: #0f0f10; --text-muted: #53565c;
+  --border-default: rgb(15 15 16 / 8%); --control-border: #8b8f97; --state-error: #b42318;
+  --glass-fill: rgb(255 255 255 / 64%); --glass-highlight: inset 0 1px 0 #fff, inset 0 0 0 1px rgb(15 15 16 / 4%);
+  --glass-shadow: 0 1px 2px rgb(16 18 24 / 5%), 0 14px 36px rgb(16 18 24 / 8%);
+  --radius-lg: 14px; --radius-md: 10px; --card: 40px; --gap: 10px; --touch: 32px;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+[data-theme="dark"] {
+  --bg-base: #0b0b0c; --bg-ground: linear-gradient(180deg, #17181a, #0b0b0c 60%, #050506); --bg-surface: #151518; --bg-hover: #1e1e22;
+  --action-primary: #f5f5f6; --text-on-action: #0c0c0e; --focus-ring: #8ab4ff; --text-primary: #f5f5f6; --text-muted: #a9acb4;
+  --border-default: rgb(255 255 255 / 9%); --control-border: #8f939b; --state-error: #ff7a6e;
+  --glass-fill: rgb(30 30 34 / 62%); --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(255 255 255 / 4%);
+  --glass-shadow: 0 18px 40px rgb(0 0 0 / 45%);
+}
+[data-view="phone"] { --card: 56px; --touch: 44px; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-sans); color: var(--text-primary); background: var(--bg-ground); min-height: 100vh; }
+.app { display: flex; height: 100vh; padding: var(--gap); gap: var(--gap); }
+[data-view="phone"] .app { flex-direction: column-reverse; padding: 8px; gap: 8px; }
+.rail { width: 56px; display: flex; flex-direction: column; align-items: center; gap: 22px; padding-top: 8px; color: var(--text-muted); }
+.rail i { width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 5px; display: block; opacity: .8; }
+.rail .brand { width: 36px; height: 36px; border-radius: 10px; background: var(--action-primary); color: var(--text-on-action); display: grid; place-items: center; font-weight: 700; border: 0; }
+[data-view="phone"] .rail { width: auto; flex-direction: row; justify-content: space-around; height: 60px; padding: 0 8px; background: var(--bg-surface); border-radius: 22px; box-shadow: var(--glass-shadow); }
+[data-view="phone"] .rail .brand { display: none; }
+.stage { position: relative; flex: 1; min-width: 0; border-radius: 22px; background: var(--bg-surface); box-shadow: var(--glass-shadow); overflow: hidden; }
+.board { position: absolute; inset: 12px 12px 76px; border-radius: 16px; background-color: var(--bg-hover);
+  background-image: radial-gradient(color-mix(in srgb, var(--text-muted) 35%, transparent) 1px, transparent 1px); background-size: 18px 18px; }
+.frame { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); width: min(56%, 560px); aspect-ratio: 1; border-radius: 12px;
+  background: linear-gradient(150deg, #dfe8f1, #ece8f6 50%, #dcd0ef); box-shadow: 0 6px 24px rgb(0 0 0 / 14%); padding: 6% 7%; color: #1d2b7a; }
+[data-theme="dark"] .frame { filter: brightness(.82); }
+.frame b { font-size: clamp(16px, 2.6vw, 34px); display: block; } .frame small { color: #45507a; font-size: clamp(10px, 1.2vw, 15px); }
+.timeline { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 52px; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border-default);
+  display: flex; align-items: center; gap: 12px; padding: 0 12px; color: var(--text-muted); font-size: 13px; }
+.timeline .play { width: 34px; height: 34px; border-radius: 50%; background: var(--action-primary); }
+.timeline .track { flex: 1; height: 26px; border-radius: 8px; background: color-mix(in srgb, #d9f99d 45%, var(--bg-surface)); border: 1px solid var(--control-border); }
+
+/* The header: floats over the stage (no empty band). */
+.top { position: absolute; z-index: 3; top: 12px; left: 12px; right: 12px; display: flex; gap: var(--gap); align-items: flex-start; }
+.card { min-height: var(--card); background: var(--glass-fill); backdrop-filter: blur(18px) saturate(1.4); box-shadow: var(--glass-highlight), var(--glass-shadow);
+  border-radius: var(--radius-lg); display: flex; align-items: center; }
+.title { padding: 0 6px 0 14px; gap: 10px; min-width: 0; }
+.title strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title .sep { color: var(--text-muted); }
+.count { color: var(--text-muted); font-size: 13px; white-space: nowrap; padding-right: 8px; }
+.tools { margin-left: auto; gap: 8px; display: flex; }
+[data-view="tablet"] .title strong, [data-view="tablet"] .title .sep, [data-view="phone"] .title strong, [data-view="phone"] .title .sep { display: none; }
+[data-view="phone"] .title .count, [data-view="phone"] .seg[aria-label="Aspect ratio"] { display: none; }
+[data-view="phone"] .title { flex: 1; min-width: 0; }
+[data-view="phone"] .uic-select button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* uic-select */
+.uic-select { position: relative; }
+.uic-select > button { white-space: nowrap; font: 600 14px var(--font-sans); color: var(--text-primary); display: inline-flex; align-items: center; gap: 8px; height: var(--touch); min-height: 32px;
+  padding: 0 10px 0 12px; border-radius: 999px; border: 1px solid transparent; background: transparent; cursor: pointer; }
+.uic-select > button:hover, .uic-select.open > button { background: var(--bg-hover); }
+.uic-select.open > button { border-color: var(--border-default); }
+.chev { width: 8px; height: 8px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: translateY(-2px) rotate(45deg); opacity: .7; }
+.uic-select.open .chev { transform: translateY(2px) rotate(-135deg); }
+.popover { position: absolute; top: calc(100% + 8px); left: 0; min-width: 300px; padding: 6px; border-radius: 16px; background: var(--bg-surface);
+  backdrop-filter: blur(22px) saturate(1.5); box-shadow: var(--glass-highlight), var(--glass-shadow), 0 24px 60px rgb(16 18 24 / 14%); }
+.popover .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); padding: 8px 10px 6px; }
+.opt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 10px; font-size: 14px; }
+.opt small { margin-left: auto; color: var(--text-muted); font-size: 12px; }
+.opt.active { background: var(--bg-hover); }
+.opt.focus { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.opt .tick { width: 16px; height: 16px; display: grid; place-items: center; }
+.opt[aria-selected="true"] .tick::after { content: ""; width: 9px; height: 5px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(-45deg); }
+.opt[aria-selected="true"] { font-weight: 700; }
+
+/* uic-segmented */
+.seg { padding: 3px; gap: 2px; }
+.seg button { font: 500 13px var(--font-sans); color: var(--text-muted); height: calc(var(--card) - 8px); min-width: 44px; padding: 0 14px; border: 0; border-radius: 11px; background: transparent; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 10%), inset 0 0 0 1px var(--border-default); }
+[data-theme="dark"] .seg button[aria-pressed="true"] { background: #2a2a30; }
+.seg button.focus { outline: 3px solid var(--focus-ring); outline-offset: 1px; }
+
+/* uic-menu */
+.menu-anchor { position: absolute; z-index: 4; left: 40px; top: 210px; }
+.scene { width: 250px; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: var(--bg-surface); border: 2px solid var(--text-primary); font-size: 13px; }
+.scene .thumb { width: 64px; height: 48px; border-radius: 6px; background: linear-gradient(150deg, #dfe8f1, #dcd0ef); }
+.scene .more { margin-left: auto; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--bg-hover); letter-spacing: 1px; font-weight: 700; }
+.menu { position: absolute; top: 64px; left: 150px; width: 232px; padding: 6px; border-radius: 16px; background: var(--bg-surface); backdrop-filter: blur(22px);
+  box-shadow: var(--glass-highlight), var(--glass-shadow), 0 24px 60px rgb(16 18 24 / 14%); }
+.mi { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 14px; }
+.mi.active { background: var(--bg-hover); } .mi[aria-disabled="true"] { color: var(--text-muted); opacity: .6; }
+.mi.danger { color: var(--state-error); } .menu hr { border: 0; border-top: 1px solid var(--border-default); margin: 4px 6px; }
+
+/* Phone: the select opens as a bottom sheet with 44px rows. */
+.sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; padding: 8px 10px 18px; border-radius: 22px 22px 0 0; background: var(--bg-surface); box-shadow: 0 -20px 50px rgb(0 0 0 / 18%); }
+.sheet .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--border-default); margin: 4px auto 10px; background: color-mix(in srgb, var(--text-muted) 40%, transparent); }
+.sheet .opt { min-height: 48px; font-size: 16px; }
+.scrim { position: absolute; z-index: 4; inset: 0; background: rgb(10 10 12 / 28%); }
+.legend { position: fixed; right: 16px; bottom: 12px; font: 11px var(--font-sans); color: var(--text-muted); }
+</style>
+</head>
+<body>
+<script>
+const q = new URLSearchParams(location.search), view = q.get('view') || 'desktop', state = q.get('state') || 'default';
+document.documentElement.dataset.view = view; document.documentElement.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+const stories = [['How a web page loads', '6 scenes'], ['How Kafka moves an event', '5 scenes'], ['What a CDN does', '4 scenes']];
+const canvas = state === 'canvas';
+const opts = (cls) => stories.map(([t, s], i) => `<div class="opt${i === 1 ? ' active focus' : ''}" role="option" aria-selected="${i === 0}"><span class="tick"></span>${t}<small>${s}</small></div>`).join('');
+document.body.innerHTML = `
+<div class="app">
+  <nav class="rail" aria-label="Workspace"><span class="brand">A</span><i></i><i></i><i></i><i></i><i></i></nav>
+  <main class="stage">
+    <div class="board">${canvas ? '' : '<div class="frame"><b>How a web page loads</b><small>From typing a URL to pixels on screen</small></div>'}</div>
+    <div class="timeline"><span class="play"></span>0:00 / 0:20<span class="track"></span>CC</div>
+    <div class="top">
+      <div class="card title"><strong>LI-1 synthetic 51wo4d</strong><span class="sep">/</span>
+        <div class="uic-select${state === 'select' && view !== 'phone' ? ' open' : ''}"><button type="button" aria-haspopup="listbox" aria-expanded="${state === 'select'}">How a web page loads <span class="chev"></span></button>
+          ${state === 'select' && view !== 'phone' ? `<div class="popover" role="listbox" aria-label="Story"><div class="label">Stories · 3</div>${opts()}</div>` : ''}
+        </div><span class="count">3 stories</span></div>
+      <div class="tools">
+        <div class="card seg" role="group" aria-label="View"><button aria-pressed="${!canvas}">Preview</button><button aria-pressed="${canvas}">Canvas</button></div>
+        ${canvas ? '' : `<div class="card seg" role="group" aria-label="Aspect ratio"><button aria-pressed="false">16:9</button><button aria-pressed="false"${view === 'phone' ? ' hidden' : ''}>9:16</button><button aria-pressed="true">1:1</button></div>`}
+      </div>
+    </div>
+    ${state === 'menu' ? `<div class="menu-anchor"><div class="scene"><span class="thumb"></span><span><b>01 web</b><br><small>0:00 – 0:20</small></span><span class="more" aria-expanded="true">···</span></div>
+      <div class="menu" role="menu" aria-label="Scene 1"><div class="mi active" role="menuitem">Scene length…</div><div class="mi" role="menuitem">Insert scene after…</div>
+      <div class="mi" role="menuitem" aria-disabled="true">Move up</div><div class="mi" role="menuitem">Move down</div><hr><div class="mi danger" role="menuitem">Remove scene…</div></div></div>` : ''}
+    ${state === 'select' && view === 'phone' ? `<div class="scrim"></div><div class="sheet" role="listbox" aria-label="Story"><div class="grab"></div><div class="label" style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);padding:0 10px 6px">Stories · 3</div>${opts()}</div>` : ''}
+  </main>
+</div>
+<div class="legend">UI-25 V01 mock · ${view} · ${state} · ${document.documentElement.dataset.theme}</div>`;
+</script>
+</body>
+</html>
