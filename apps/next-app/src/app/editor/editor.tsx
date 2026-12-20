@@ -93,7 +93,7 @@ export default function Editor({
 }: {
   projectId?: string | null;
   /**
-   * The route the workspace lives under: "v2" for /ui-v2/editor, absent for /editor. V2.03D R4: both show the same
+   * The route the workspace lives under: "v2" for / and /p/<id>, absent for /editor. V2.03D R4: both show the same
    * Canvas V2 workspace (React Flow is gone); /editor only renders while the rollout switch is off (R4.4).
    */
   ui?: "v2";
@@ -102,7 +102,8 @@ export default function Editor({
   /** C1 Q4 (`ARCHLOOM_AUTHORING_TOOLS`): the internal authoring tools on the V2 canvas; off: the creator Studio set. */
   authoring?: boolean;
 }) {
-  const base = ui ? "/ui-v2/editor" : "/editor";
+  const home = ui ? "/" : "/editor";
+  const projectPath = (id: string) => ui ? `/p/${encodeURIComponent(id)}` : `/editor/${encodeURIComponent(id)}`;
   const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
   const router = useRouter();
   const { signOut } = useClerk();
@@ -457,7 +458,7 @@ export default function Editor({
               }
             : previous,
         );
-        if (selectedId === dialog.project.id) router.replace(base);
+        if (selectedId === dialog.project.id) router.replace(home);
       } else if (result) {
         setStore((previous) =>
           previous?.identity === id
@@ -478,7 +479,7 @@ export default function Editor({
         );
         if (dialog.mode === "create") {
           depart(() => {
-            router.push(`${base}/${result.id}`);
+            router.push(projectPath(result.id));
             setActiveTab("mine");
           });
         }
@@ -555,7 +556,7 @@ export default function Editor({
       <span className="access-icon" aria-hidden="true">{denied ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg> : warningIcon}</span>
       <h1 id="access-title">{denied ? "You don't have access to this workspace." : 'Unable to verify project access.'}</h1>
       <p>{denied ? 'Head back to your editor home to open a project you can access.' : 'Check your connection and try again.'}</p>
-      <Button onClick={denied ? () => router.replace(base) : access.revalidate}>{denied ? 'Back to Editor' : 'Retry'}</Button>
+      <Button onClick={denied ? () => router.replace(home) : access.revalidate}>{denied ? 'Back to Editor' : 'Retry'}</Button>
     </section></main>;
   }
   const navLabel = (text: string) => <span className="nav-label">{text}</span>;
@@ -605,7 +606,7 @@ export default function Editor({
         onshared-retry={() => setSharedRetry(value => value + 1)}
         onproject-create={() => openDialog("create")}
         onproject-select={(event: CustomEvent<{ id: string }>) => {
-          const open = () => router.push(`${base}/${event.detail.id}`);
+          const open = () => router.push(projectPath(event.detail.id));
           if (event.detail.id === selectedId) open();
           else depart(open);
         }}

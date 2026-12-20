@@ -252,24 +252,24 @@ it.each([[1024, false], [1440, false]])('opens the V2 projects drawer at %ipx: %
   window.innerWidth = original;
 });
 
-it('stays under /ui-v2/editor when switching projects', async () => {
+it('uses the simple routes when switching projects', async () => {
   const view = await open('v2');
   await emit(view, 'sic-sidebar', 'project-select', { id: other.id });
-  expect(mockPush).toHaveBeenCalledWith(`/ui-v2/editor/${other.id}`); // no unsaved-diagram guard: V2 has no React Flow draft
+  expect(mockPush).toHaveBeenCalledWith(`/p/${other.id}`); // no unsaved-diagram guard: V2 has no React Flow draft
 });
 
 it('returns to the V2 home after creating, deleting and a denied project', async () => {
   const view = await open('v2');
   await emit(view, 'sic-sidebar', 'project-create');
   await emit(view, 'sic-project-dialog', 'project-submit', { name: 'Second', slug: 'second' });
-  expect(mockPush).toHaveBeenCalledWith(`/ui-v2/editor/${other.id}`);
+  expect(mockPush).toHaveBeenCalledWith(`/p/${other.id}`);
   await emit(view, 'sic-sidebar', 'project-delete', { id: project.id });
   await emit(view, 'sic-project-dialog', 'project-submit', { name: 'First', slug: 'first' });
-  expect(mockReplace).toHaveBeenCalledWith('/ui-v2/editor');
+  expect(mockReplace).toHaveBeenCalledWith('/');
   view.unmount(); mockReplace.mockClear(); role = null;
   const denied = render(<Editor projectId={project.id} ui="v2" />);
   fireEvent.click(await denied.findByText('Back to Editor'));
-  expect(mockReplace).toHaveBeenCalledWith('/ui-v2/editor');
+  expect(mockReplace).toHaveBeenCalledWith('/');
 });
 
 // ---- V2.03D R3.11 EP-3 (OD-1, C1): the unit 04/05 TutorWorkspace is never mounted on the V2 route ----

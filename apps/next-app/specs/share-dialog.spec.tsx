@@ -66,7 +66,7 @@ it('copies the project URL without granting access and reports success or failur
   render(<ShareDialog projectId="project" projectName="Project" api={api} onClose={() => undefined} onUnauthorized={() => undefined} onAccessLost={() => undefined} />);
   fireEvent.click(screen.getByText('Copy link'));
   expect(await screen.findByText('Link copied.')).toBeTruthy();
-  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/editor/project`);
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/p/project`);
   expect(api.grant).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Copy link'));
   expect(await screen.findByText('Unable to copy link.')).toBeTruthy();

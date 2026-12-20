@@ -24,7 +24,7 @@ export function V2Theme({ initial, children }: { initial: Theme; children: React
     const next = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
     // If cookies are refused the theme still switches for this visit.
-    try { document.cookie = `${THEME_COOKIE}=${next}; path=/ui-v2; max-age=31536000; samesite=lax`; } catch { /* not persisted */ }
+    try { document.cookie = `${THEME_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`; } catch { /* not persisted */ }
   };
   return <ThemeContext.Provider value={{ theme, toggle }}><div data-ui="v2" data-theme={theme} data-look={LOOK} className="v2-root">{children}</div></ThemeContext.Provider>;
 }

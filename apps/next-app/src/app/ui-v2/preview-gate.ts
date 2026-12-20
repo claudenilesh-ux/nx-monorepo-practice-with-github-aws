@@ -50,10 +50,13 @@ export function canvasV2Rollout(): boolean {
 }
 
 export type Query = Record<string, string | string[] | undefined>;
-/** V2.03D R3.2: the Canvas V2 address for a V1 editor URL, the same project and query (redirected with 307). */
+/** The Canvas V2 address for an old editor URL (/editor, /ui-v2/editor), the same project and query (redirected with 307). */
 export function canvasV2Path(projectId: string | undefined, query: Query): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) for (const one of [value ?? []].flat()) search.append(key, one);
-  const path = projectId === undefined ? '/ui-v2/editor' : `/ui-v2/editor/${encodeURIComponent(projectId)}`;
+  const path = workspacePath(projectId);
   return search.size ? `${path}?${search}` : path;
 }
+
+/** The simple workspace routes: / for the projects, /p/<projectId> for one project. */
+export const workspacePath = (projectId?: string) => projectId === undefined ? '/' : `/p/${encodeURIComponent(projectId)}`;

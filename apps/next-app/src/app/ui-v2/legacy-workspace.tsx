@@ -78,7 +78,7 @@ export default function LegacyWorkspace({ projectId, apis, panel, header, onLega
   const overlay = (children: React.ReactNode) => <div className="diagram-overlay">{children}</div>;
   if (phase.kind === 'loading') return overlay(<p role="status">{CANVAS_TEXT.loading}</p>);
   if (phase.kind === 'error') return overlay(phase.cx
-    ? <section className="access-card" role="alert"><h1>{LEGACY_CX}</h1><a className="v2-board-action" href="/ui-v2/editor">All projects</a></section>
+    ? <section className="access-card" role="alert"><h1>{LEGACY_CX}</h1><a className="v2-board-action" href="/">All projects</a></section>
     : <section className="access-card" role="alert"><h1>{CANVAS_TEXT.loadError}</h1><p>Check your connection and try again.</p>
         <button type="button" className="v2-board-action" onClick={() => void load()}>Retry load</button></section>);
 
