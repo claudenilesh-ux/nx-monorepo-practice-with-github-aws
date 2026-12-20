@@ -19,11 +19,15 @@ const COPY = "M9 9h11v11H9z M5 15H4V4h11v1", EDIT = "M4 20l4-1L19 8l-3-3L5 16z M
 
 // exports: offer the export commands in the hint. disabled: why the learner cannot ask (no composer; history stays)
 // newStory: the workspace header owns New story (C1); pending opens the dialog once, done() acknowledges it
-type Props = { session: Session; transcribeUrl: string; fetch?: typeof fetch; exports?: boolean; disabled?: string; newStory?: { pending: boolean; done: () => void } };
+type Props = { session: Session; transcribeUrl: string; fetch?: typeof fetch; exports?: boolean; disabled?: string; newStory?: { pending: boolean; done: () => void };
+  // Home's Ask bar with a file or a voice clip (the question text alone goes straight to session.ask): handled here once,
+  // by the same attach and voice paths as this composer's own buttons
+  incoming?: Incoming };
+export type Incoming = { text: string; file?: File; clip?: Blob };
 
 const LONG = 500; // characters: a longer message is lesson material
 
-export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled, newStory }: Props) {
+export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled, newStory, incoming }: Props) {
   const [text, setText] = useState("");
   // pics: one picture, or frames of a video; design: read it as a design to copy, not a picture to teach
   // doc: the learner's own material (a PDF's or text file's words), built into a lesson in its own words
@@ -74,16 +78,22 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   };
   const mic = async () => {
     if (recording) { // second press: stop, turn the clip into words, and send them
-      setRecording(undefined); setStatus("Listening to your clip…");
-      try {
-        const words = await transcribe(transcribeUrl, await recording(), post);
-        if (words) send(words); else setStatus("I did not catch any words. Try again.");
-      } catch (e) { setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+      setRecording(undefined); await hear(await recording());
       return;
     }
     try { const stop = await recordVoice(); setRecording(() => stop); setStatus("Recording… press the mic again to send."); }
     catch { setStatus("The microphone is not available. Allow it in the browser, or type instead."); }
   };
+  const hear = async (clip: Blob) => {
+    setStatus("Listening to your clip…");
+    try { const words = await transcribe(transcribeUrl, clip, post); if (words) send(words); else setStatus("I did not catch any words. Try again."); }
+    catch (e) { setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+  };
+  useEffect(() => {
+    if (!incoming) return;
+    if (incoming.clip) void hear(incoming.clip);
+    else if (incoming.file) { setText(incoming.text); void attach(incoming.file); } // shown in the composer; the learner sends it
+  }, [incoming]);
   const lastReady = messages.findLastIndex((m) => m.ready);
   const asked = (i: number) => messages.slice(0, i).findLast((m) => m.role === "user")?.text ?? ""; // the question an answer replies to
 

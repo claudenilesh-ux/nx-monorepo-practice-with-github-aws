@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CanvasSession, COMPONENTS, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
-import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design } from '@nx-learning/canvas-web';
+import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design, type Incoming } from '@nx-learning/canvas-web';
 import { editStory, tutorClient, type EditStoryRequest } from '@nx-learning/tutor-api';
 import { BoardApiError, type BoardApi, type CanvasApi, type LegacyApis, type LoadedCanvas } from '@nx-learning/canvas-sync';
 import type { BoardState, Loaded } from './board-sync';
@@ -68,7 +68,7 @@ interface Props {
   /** C1: New story from the workspace header; pending opens the story dialog once. */
   newStory?: { pending: boolean; done: () => void };
   /** LI-5: a question asked on Home for this new project; asked once in the AI Chat, then done() acknowledges it. */
-  ask?: { text: string; done: () => void };
+  ask?: { text: string; file?: File; clip?: Blob; done: () => void };
   /** C2b: the header places where the Studio puts its story selector (title), History (start) and Export (end). */
   header?: { title: HTMLElement | null; start: HTMLElement | null; end: HTMLElement | null; bar?: HTMLElement | null };
   /** C2b: the Studio's empty state starts a story the way the header New story does. */
@@ -338,10 +338,13 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     return () => { session.cancelStaged(); session.attachEdits(undefined); };
   }, [session, store, projectId, userId, access]);
   // LI-5: Home's question, asked once on a writable board with the tutor running
+  const [incoming, setIncoming] = useState<Incoming>();
   useEffect(() => {
     if (!ask || !writable || !baseUrl || session.busy || session.editLocked) return;
-    ask.done(); void session.ask(ask.text);
-  }, [ask?.text, writable, baseUrl, session]);
+    ask.done();
+    if (ask.file || ask.clip) setIncoming({ text: ask.text, file: ask.file, clip: ask.clip }); // the chat reads or hears it
+    else void session.ask(ask.text);
+  }, [ask?.text, ask?.file, ask?.clip, writable, baseUrl, session]);
   const board = useRef<WhiteboardApi>(null);
   const disabled = !writable ? CANVAS_TEXT.chatReadOnly : !baseUrl ? DISABLED.offline : session.editLocked ? CANVAS_TEXT.editLocked : undefined;
 
@@ -365,7 +368,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     </div>
     {preview && <PreviewBoard document={preview} fonts={fonts} />}
     {panel && createPortal(<TutorFrame fonts={fonts} className="v2-tutor-chat">
-      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} newStory={newStory} />
+      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} newStory={newStory} incoming={incoming} />
     </TutorFrame>, panel)}
   </>;
 }

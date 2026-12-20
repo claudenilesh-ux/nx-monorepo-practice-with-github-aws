@@ -129,7 +129,7 @@ export default function Editor({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [storyPending, setStoryPending] = useState(false); // C1: header New story, opened in the AI Chat panel
-  const [pendingAsk, setPendingAsk] = useState<{ projectId: string; text: string } | null>(null); // LI-5: Home's Ask bar
+  const [pendingAsk, setPendingAsk] = useState<{ projectId: string; text: string; file?: File; clip?: Blob } | null>(null); // LI-5: Home's Ask bar
   const [asking, setAsking] = useState(false);
   // V2: the open AI panel's body, where the tutor chat is placed
   const [tutorPanel, setTutorPanel] = useState<HTMLDivElement | null>(null);
@@ -432,9 +432,11 @@ export default function Editor({
     );
   };
   // LI-5: Home's Ask bar starts a project named after the question and asks it in that project's AI Chat.
-  const askFromHome = async (question: string) => {
+  // with: a file or a voice clip from the Ask bar, handed to the new project's chat (it reads or hears it there)
+  const askFromHome = async (question: string, with_: { file?: File; clip?: Blob } = {}) => {
     if (!visible || visible.status !== "loaded" || submitting.current) return;
-    const name = projectNameFor(question, (candidate) => !!validateProjectName(candidate, projects).error);
+    const title = question || with_.file?.name.replace(/\.[^.]+$/, "") || (with_.clip ? "Voice question" : "");
+    const name = projectNameFor(title, (candidate) => !!validateProjectName(candidate, projects).error);
     if (!name) { openDialog("create"); return; }
     const id = identity, controller = new AbortController();
     requests.current.add(controller);
@@ -443,7 +445,7 @@ export default function Editor({
       const result = await client().create(name, controller.signal);
       if (currentIdentity.current !== id || controller.signal.aborted) return;
       setStore((previous) => previous?.identity === id ? { ...previous, projects: [result, ...previous.projects] } : previous);
-      setPendingAsk({ projectId: result.id, text: question });
+      setPendingAsk({ projectId: result.id, text: question, ...with_ });
       setCopilotOpen(true);
       router.push(projectPath(result.id));
     } catch (error) {
@@ -718,7 +720,7 @@ export default function Editor({
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03D R3.11: flag off or a legacy project: the read-only legacy view, never the legacy board writer */}
                 <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
-                  ask={pendingAsk?.projectId === selected.id ? { text: pendingAsk.text, done: () => setPendingAsk(null) } : undefined}
+                  ask={pendingAsk?.projectId === selected.id ? { text: pendingAsk.text, file: pendingAsk.file, clip: pendingAsk.clip, done: () => setPendingAsk(null) } : undefined}
                   header={{ title: studioTitle, start: studioStart, end: studioEnd, bar: studioBar }} onNewStory={startStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState} onLegacy={setLegacyView}
                   legacyApis={legacyApis} />
@@ -734,7 +736,7 @@ export default function Editor({
               projects={[...projects.map((p) => ({ id: p.id, name: p.name, role: "OWNER" as const, updatedAt: p.updatedAt })),
                 ...(shared?.identity === identity ? shared.projects.filter((p) => p.accessRole !== "OWNER").map((p) => ({ id: p.id, name: p.name, role: p.accessRole, updatedAt: p.updatedAt })) : [])]
                 .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))}
-              onOpen={(id) => router.push(projectPath(id))} onAsk={(q) => void askFromHome(q)} onCreate={() => openDialog("create")}
+              onOpen={(id) => router.push(projectPath(id))} onAsk={(q, with_) => void askFromHome(q, with_)} onCreate={() => openDialog("create")}
               onRetry={() => { setMessage(""); void load(identity, true); }} />
           ) : !projectId ? (
             <div className="project-canvas-wrap editor-home-surface">

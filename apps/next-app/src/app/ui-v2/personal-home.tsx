@@ -2,9 +2,9 @@
 // V3.01 LI-5 (spec 04 §2, §5; UI-23 home mocks 20b, 21a, 23a/d): the personal Home at /. Day line and greeting, the
 // Continue card from this browser's "last opened" record, up to three subject chips, the project list with procedural
 // covers, and the Ask bar. Only data the workspace already has; nothing new is sent anywhere.
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { SUBJECTS, greeting, relativeDay, roleLabel, subjectCounts, type Resume } from '@nx-learning/canvas-core';
-import { coverUrl, useFlowScreen } from '@nx-learning/canvas-web';
+import { coverUrl, recordVoice, useFlowScreen } from '@nx-learning/canvas-web';
 import { clearResume, readResume, resumeAt, usePrefs } from './personal';
 import './personal-home.css';
 
@@ -26,11 +26,15 @@ function Cover({ id, title, w, h, story, className }: { id: string; title: strin
 }
 
 const Arrow = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+const Plus = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
+const Mic = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM19 11a7 7 0 0 1-14 0M12 18v3M8 21h8" /></svg>;
+const X = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
+const ACCEPT = 'image/*,application/pdf,.pdf,.txt,.md,text/plain,text/markdown'; // the chat's own attach accepts the same
 const Up = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>;
 
 export default function PersonalHome({ userId, firstName, projects, status, onOpen, onAsk, onCreate, onRetry, asking }: {
   userId: string; firstName?: string | null; projects: HomeProject[]; status: 'loading' | 'loaded' | 'error';
-  onOpen: (id: string) => void; onAsk: (question: string) => void; onCreate: () => void; onRetry: () => void; asking: boolean;
+  onOpen: (id: string) => void; onAsk: (question: string, with_?: { file?: File; clip?: Blob }) => void; onCreate: () => void; onRetry: () => void; asking: boolean;
 }) {
   useFlowScreen('home');
   const prefs = usePrefs();
@@ -43,7 +47,18 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
   const resumable = resume && status === 'loaded' ? projects.find((p) => p.id === resume.projectId) : undefined;
   useEffect(() => { if (resume && status === 'loaded' && !resumable) { void clearResume(userId); setResume(null); } }, [resume, resumable, status, userId]);
   const subjects = useMemo(() => subjectCounts(projects.map((p) => p.name)), [projects]);
-  const ask = (event: FormEvent) => { event.preventDefault(); const q = question.trim(); if (q && !asking) onAsk(q); };
+  // the Ask bar also takes a picture or document (+) and a voice question (mic: press to record, press again to send);
+  // both go to the new project's chat, which reads or hears them with its own paths
+  const [file, setFile] = useState<File>();
+  const [recording, setRecording] = useState<() => Promise<Blob>>();
+  const [note, setNote] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+  const ask = (event: FormEvent) => { event.preventDefault(); const q = question.trim(); if ((q || file) && !asking) onAsk(q, file ? { file } : undefined); };
+  const mic = async () => {
+    if (recording) { setRecording(undefined); setNote(''); onAsk(question.trim(), { clip: await recording() }); return; }
+    try { const stop = await recordVoice(); setRecording(() => stop); setNote('Recording… press the mic again to send.'); }
+    catch { setNote('The microphone is not available. Allow it in the browser, or type instead.'); }
+  };
   const empty = status === 'loaded' && !projects.length;
 
   return <section className={`ph${empty ? ' is-empty' : ''}`} aria-labelledby="ph-greeting">
@@ -87,8 +102,14 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
     </div>
     <form className="ph-ask" onSubmit={ask}>
       <label className="ph-sr" htmlFor="ph-question">Ask anything</label>
-      <input id="ph-question" className="ph-field glass" placeholder="Ask anything…" autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
-      <button type="submit" className="ph-send" aria-label="Send" disabled={!question.trim() || asking}><Up /></button>
+      {(file || note) && <p className="ph-note" role="status">{file ? <><span>{file.name}</span><button type="button" className="ph-in" aria-label="Remove attachment" onClick={() => setFile(undefined)}><X /></button></> : note}</p>}
+      <div className="ph-field glass">
+        <button type="button" className="ph-in" aria-label="Add a picture or a document" title="Add a picture or a document (PDF, TXT, MD)" disabled={asking || !!recording} onClick={() => picker.current?.click()}><Plus /></button>
+        <input ref={picker} type="file" accept={ACCEPT} hidden onChange={(e) => { setFile(e.target.files?.[0]); e.target.value = ''; }} />
+        <input id="ph-question" className="ph-input" placeholder={recording ? 'Listening…' : 'Ask anything…'} autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <button type="button" className={`ph-in${recording ? ' is-on' : ''}`} aria-label={recording ? 'Stop and send voice' : 'Speak'} aria-pressed={!!recording} title="Speak" disabled={asking} onClick={() => void mic()}><Mic /></button>
+      </div>
+      <button type="submit" className="ph-send" aria-label="Send" disabled={(!question.trim() && !file) || asking || !!recording}><Up /></button>
     </form>
   </section>;
 }
