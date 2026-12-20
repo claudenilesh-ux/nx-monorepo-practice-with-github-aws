@@ -85,17 +85,17 @@ const CSS = `
 .tutor-dock .tutor-tools, .tutor-dock .tutor-drawing { position: static; transform: none; }
 .tutor-tools { display: flex; gap: 3px; min-width: 0; overflow-x: auto; padding: 5px; }
 .tutor-tools button { position: relative; flex: none; width: var(--control-height); padding: 0; border: 0; display: grid; place-items: center; }
-.tutor-tools button[aria-pressed="true"] { background: var(--accent-primary); color: var(--text-on-accent); }
+.tutor-tools button[aria-pressed="true"] { background: var(--action-primary, var(--accent-primary)); color: var(--text-on-action, var(--text-on-accent)); }
 .tutor-tools small { position: absolute; right: 3px; bottom: 1px; font-size: 9px; line-height: 1; color: var(--text-muted); }
-.tutor-tools button[aria-pressed="true"] small { color: var(--text-on-accent); }
+.tutor-tools button[aria-pressed="true"] small { color: var(--text-on-action, var(--text-on-accent)); }
 .tutor-drawing { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 14px; color: var(--text-muted); white-space: nowrap; min-width: 0; }
 .tutor-drawing span { padding: 7px 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tutor-lessons { display: grid; gap: 2px; margin-bottom: 8px; }
-.tutor-lessons label { display: flex; gap: 8px; align-items: center; padding: 5px 0; cursor: pointer; accent-color: var(--accent-primary); }
+.tutor-lessons label { display: flex; gap: 8px; align-items: center; padding: 5px 0; cursor: pointer; accent-color: var(--indicator, var(--accent-primary)); }
 .tutor-lesson-go { display: flex; gap: 6px; flex-wrap: wrap; }
 .tutor-shape { display: flex; gap: 4px; }
 .tutor-shape button { flex: 1; padding: 6px 4px; display: grid; gap: 1px; }
-.tutor-shape button.on { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--text-on-accent); }
+.tutor-shape button.on { background: var(--action-primary, var(--accent-primary)); border-color: var(--action-primary, var(--accent-primary)); color: var(--text-on-action, var(--text-on-accent)); }
 .tutor-shape small { font-size: 11px; opacity: 0.75; font-variant-numeric: tabular-nums; }
 .tutor-note { display: block; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-muted); }
 .tutor-zoom { left: 12px; bottom: 12px; display: flex; gap: 2px; padding: 4px; }
@@ -108,9 +108,9 @@ const CSS = `
 .tutor .tutor-swatch { position: relative; width: 24px; min-height: 24px; height: 24px; padding: 0; border: 1px solid var(--control-border); border-radius: 6px; cursor: pointer; }
 .tutor .tutor-swatch[aria-pressed="true"] { outline: 2px solid var(--learning); outline-offset: 1px; }
 .tutor-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.tutor-props input[type=range] { width: 100%; accent-color: var(--accent-primary); }
+.tutor-props input[type=range] { width: 100%; accent-color: var(--indicator, var(--accent-primary)); }
 .tutor-textbox { position: absolute; padding: 0; line-height: 1.2; background: transparent; border: 1px dashed var(--learning); outline: none; resize: none; overflow: hidden; }
-.tutor-textbox.in-shape { border: 0; caret-color: var(--accent-primary); }
+.tutor-textbox.in-shape { border: 0; caret-color: var(--indicator, var(--accent-primary)); }
 .tutor-fonts { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
 .tutor-fonts button { width: 100%; min-height: 32px; border: 0; text-align: left; font-size: 16px; background: transparent; }
 .tutor-fonts button[aria-selected="true"], .tutor-fonts button:hover { background: var(--bg-hover); }
@@ -121,7 +121,7 @@ const CSS = `
 .tutor-rail { flex: none; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-panel); }
 .tutor-rail button { width: 40px; min-height: 40px; padding: 0; border-color: transparent; display: grid; place-items: center; }
 .tutor-rail button.on { background: var(--bg-hover); border-color: var(--control-border); }
-.tutor-logo { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 6px; border-radius: 10px; background: var(--accent-primary); color: var(--text-on-accent); font-weight: 700; }
+.tutor-logo { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 6px; border-radius: 10px; background: var(--action-primary, var(--accent-primary)); color: var(--text-on-action, var(--text-on-accent)); font-weight: 700; }
 .tutor-drawer { position: absolute; z-index: 20; top: var(--shell-gap); bottom: var(--shell-gap); left: calc(var(--shell-gap) * 2 + 56px); width: 320px; max-width: calc(100% - 2 * var(--shell-gap)); overflow-y: auto;
   padding: 0 16px 16px; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-panel); box-shadow: 0 8px 32px rgba(23,36,84,.16); }
 .tutor-drawer header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 12px 0; background: var(--bg-surface); border-bottom: 1px solid var(--border-default); }
@@ -131,7 +131,7 @@ const CSS = `
 .tutor-drawer section:last-child { border-bottom: 0; }
 .tutor-drawer h4 { margin: 0 0 8px; font-size: 12px; line-height: 18px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
 .tutor-ok { margin-left: 6px; color: var(--state-success); text-transform: none; letter-spacing: 0; }
-.tutor-switch { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; padding: 6px 0; cursor: pointer; accent-color: var(--accent-primary); }
+.tutor-switch { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; padding: 6px 0; cursor: pointer; accent-color: var(--indicator, var(--accent-primary)); }
 .tutor-switch small { grid-column: 2; font-size: 12px; line-height: 16px; color: var(--text-muted); }
 .tutor-key { display: grid; gap: 8px; font-size: 12px; line-height: 17px; color: var(--text-muted); }
 .tutor-key div { display: flex; gap: 8px; }
@@ -190,12 +190,12 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 .tp-note.example { border-color: #7c4ddb; background: color-mix(in srgb, #7c4ddb 10%, var(--bg-surface)); } .tp-note.warn { border-color: #d97b29; background: color-mix(in srgb, #d97b29 10%, var(--bg-surface)); } .tp-note.key { border-color: #2f9e64; background: color-mix(in srgb, #2f9e64 10%, var(--bg-surface)); }
 @keyframes tutor-bounce { 0%, 70%, 100% { transform: translateY(0); opacity: .35; } 35% { transform: translateY(-4px); opacity: 1; } }
 .tutor-steps { list-style: none; margin: 0; padding: 12px 14px; display: grid; gap: 7px; border-radius: var(--radius-lg); background: var(--bg-base); border: 1px solid var(--border-default); position: relative; overflow: hidden; }
-.tutor-steps::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 40%; background: linear-gradient(90deg, transparent, var(--accent-primary), transparent); animation: tutor-glide 1.8s infinite ease-in-out; }
+.tutor-steps::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 40%; background: linear-gradient(90deg, transparent, var(--indicator, var(--accent-primary)), transparent); animation: tutor-glide 1.8s infinite ease-in-out; }
 @keyframes tutor-glide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 .tutor-steps li { display: flex; align-items: center; color: var(--text-muted); opacity: .45; transition: opacity .4s, color .4s; }
 .tutor-steps li.done { opacity: .8; } .tutor-steps li.now { opacity: 1; color: var(--text-primary); font-weight: 600; }
 .tutor-steps li i { flex: none; width: 18px; height: 18px; margin-right: 9px; border-radius: 50%; border: 1.5px solid var(--border-default); display: grid; place-items: center; font-style: normal; font-size: 11px; color: #fff; transition: background .3s, border-color .3s; }
-.tutor-steps li.now i { border-color: var(--accent-primary); border-top-color: transparent; animation: tutor-spin .9s linear infinite; }
+.tutor-steps li.now i { border-color: var(--indicator, var(--accent-primary)); border-top-color: transparent; animation: tutor-spin .9s linear infinite; }
 .tutor-steps li.done i { background: #15a05a; border-color: #15a05a; }
 @keyframes tutor-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tutor-steps::after, .tutor-dots span, .tutor-steps li.now i { animation: none; } }
@@ -218,8 +218,8 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 
 .tutor-muted { color: var(--text-muted); font-size: 12px; line-height: 18px; }
 .tutor-ready { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
-.tutor .tutor-play { background: var(--accent-primary); border-color: transparent; color: var(--text-on-accent); font-weight: 600; }
-.tutor .tutor-play:hover:not(:disabled) { background: var(--accent-hover); }
+.tutor .tutor-play { background: var(--action-primary, var(--accent-primary)); border-color: transparent; color: var(--text-on-action, var(--text-on-accent)); font-weight: 600; }
+.tutor .tutor-play:hover:not(:disabled) { background: var(--action-hover, var(--accent-hover)); }
 .tutor-doc { display: inline-block; padding: 4px 10px; border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-default); font-style: normal; font-size: 12px; }
 .tutor-asks { display: flex; flex-wrap: wrap; gap: 6px; }
 .tutor-new-story { align-self: flex-start; margin-top: 8px; }
@@ -244,8 +244,8 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 .tutor-file-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tutor-file-details { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .tutor-file-details li { padding: 1px 8px; border-radius: 99px; background: var(--bg-hover); font-size: 12px; line-height: 20px; color: var(--text-muted); }
-.tutor-download { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-height); border-radius: var(--radius-md); background: var(--accent-primary); color: var(--text-on-accent); font-weight: 600; text-decoration: none; }
-.tutor-download:hover { background: var(--accent-hover); }
+.tutor-download { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-height); border-radius: var(--radius-md); background: var(--action-primary, var(--accent-primary)); color: var(--text-on-action, var(--text-on-accent)); font-weight: 600; text-decoration: none; }
+.tutor-download:hover { background: var(--action-hover, var(--accent-hover)); }
 .tutor-download:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .tutor.tutor-part { position: relative; inset: auto; width: 100%; height: 100%; padding: 0; gap: 0; background: none; }
 .tutor-part > .tutor-board { flex: 1; }

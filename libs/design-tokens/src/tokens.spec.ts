@@ -2,7 +2,7 @@
 // SCSS_DIR lets a run point at a scratch copy (used to prove a changed value fails).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cssVar, tokens, type ColorRole } from './tokens';
+import { cssVar, rnColor, tokens, type ColorRole } from './tokens';
 
 const here = join(process.cwd(), 'src'); // jest runs with cwd libs/design-tokens (ESM: no __dirname)
 const dir = process.env['SCSS_DIR'] ?? here;
@@ -46,6 +46,11 @@ const sizes: Record<string, string> = {
   '--shell-gap': px(tokens.size.shellGap),
   '--control-height': px(tokens.size.controlHeight),
   '--icon-md': px(tokens.size.iconMd),
+  // V3.01 motion (spec 02 §2.1-2.4)
+  ...Object.fromEntries(Object.entries(tokens.motion.dur).map(([k, ms]) => [`--dur-${k}`, `${ms}ms`])),
+  ...Object.fromEntries(Object.entries(tokens.motion.ease).map(([k, b]) => [`--ease-${k}`, `cubic-bezier(${b.join(', ')})`])),
+  ...Object.fromEntries(Object.entries(tokens.motion.move).map(([k, n]) => [`--move-${k}`, px(n)])),
+  '--stagger': `${tokens.motion.stagger}ms`,
 };
 // V2 variables native and canvas code do not need: aliases of other variables, the shadow-root font shorthand, and
 // the V1 glow layers V2 turns off
@@ -94,4 +99,111 @@ test('base spacing, radius, borders and line height match the partials', () => {
 test('every font file named exists, with its licence', () => {
   for (const f of Object.values(tokens.font.files)) expect([f, existsSync(join(here, 'fonts', f))]).toEqual([f, true]);
   for (const l of ['PlusJakartaSans-OFL.txt', 'Excalifont-OFL.txt', 'InstrumentSerif-OFL.txt']) expect(existsSync(join(here, 'fonts', l))).toBe(true);
+});
+
+// ---- V3.01 LI-1: Clear Glass (UI-23 r26), selected by data-look="clear-glass" ----
+const clearCss = vars(v2, '[data-ui="v2"][data-look="clear-glass"] {');
+const clearDarkCss = vars(v2, '[data-ui="v2"][data-look="clear-glass"][data-theme="dark"] {');
+const reducedCss = vars(v2.slice(v2.indexOf('@media (prefers-reduced-motion: reduce)')), '[data-ui="v2"] {');
+const canvasRoles = roles.filter((r) => r.startsWith('canvas'));
+// Clear Glass variables that are not colour roles: the page gradient, glass, display and reading type, the focus ring
+const CLEAR_ONLY = ['--bg-ground', '--glass-fill', '--glass-fill-small', '--glass-fill-strong', '--glass-sheen', '--glass-rim', '--glass-highlight', '--glass-shadow', '--glass-blur', '--glass-solid',
+  '--display-size', '--display-weight', '--display-tracking', '--reading-size', '--reading-line-height', '--reading-measure', '--focus-ring-width', '--focus-ring-offset'];
+
+test('Clear Glass light colours match v2.scss (unset roles keep the classic value)', () => {
+  for (const r of roles) expect([cssVar[r], tokens.look.clearGlass.light[r]]).toEqual([cssVar[r], clearCss.get(cssVar[r]) ?? lightCss.get(cssVar[r])]);
+});
+
+test('Clear Glass dark colours match v2.scss, cascading classic dark < Clear Glass light < Clear Glass dark', () => {
+  for (const r of roles) {
+    const css = clearDarkCss.get(cssVar[r]) ?? clearCss.get(cssVar[r]) ?? darkCss.get(cssVar[r]) ?? lightCss.get(cssVar[r]);
+    expect([cssVar[r], tokens.look.clearGlass.dark[r]]).toEqual([cssVar[r], css]);
+  }
+  // every colour the light block sets, the dark block sets again, so no light colour leaks into dark
+  const SAME_IN_DARK = ['--glass-blur', '--display-size', '--display-weight', '--display-tracking', '--reading-size', '--reading-line-height', '--reading-measure', '--focus-ring-width', '--focus-ring-offset'];
+  expect([...clearDarkCss.keys()].sort()).toEqual([...clearCss.keys()].filter((v) => !SAME_IN_DARK.includes(v)).sort());
+});
+
+test('canvas roles are pinned: no look sets them, and both looks give the classic values', () => {
+  for (const r of canvasRoles) {
+    expect([...clearCss.keys(), ...clearDarkCss.keys()]).not.toContain(cssVar[r]);
+    expect(tokens.look.clearGlass.light[r]).toBe(tokens.color.light[r]);
+    expect(tokens.look.clearGlass.dark[r]).toBe(tokens.color.dark[r]);
+  }
+  // today's values (V2.03 diagrams, the stroke saved into new connections)
+  expect([tokens.color.light.canvasAccent, tokens.color.light.canvasInk, tokens.color.light.canvasNodeSurface, tokens.color.light.canvasNodeBorder]).toEqual(['#fc575b', '#172454', '#ffffff', '#e8eaec']);
+});
+
+test('the classic values of the new roles are the colours their call sites showed before V3', () => {
+  const L = tokens.color.light, D = tokens.color.dark;
+  expect([L.action, L.actionHover, L.textOnAction, L.indicator]).toEqual([L.primary, L.primaryHover, L.textOnPrimary, L.primary]);
+  expect([D.action, D.indicator, L.textDisplay, L.textFaint, D.textDisplay, D.textFaint]).toEqual([D.primary, D.primary, L.textPrimary, L.textSecondary, D.textPrimary, D.textSecondary]);
+});
+
+test('Clear Glass blocks set only colour roles and the Clear Glass variables', () => {
+  const known = new Set<string>([...Object.values(cssVar), ...CLEAR_ONLY]);
+  expect([...clearCss.keys(), ...clearDarkCss.keys()].filter((v) => !known.has(v))).toEqual([]);
+});
+
+test('glass and type tokens match v2.scss', () => {
+  for (const [theme, css] of [['light', clearCss], ['dark', clearDarkCss]] as const) {
+    const g = tokens.glass[theme];
+    expect([css.get('--glass-fill'), css.get('--glass-fill-small'), css.get('--glass-fill-strong'), css.get('--glass-rim'), css.get('--glass-solid')]).toEqual([g.fill, g.fillSmall, g.fillStrong, g.rim, g.solid]);
+  }
+  const { display, reading } = tokens.type;
+  expect([clearCss.get('--display-size'), clearCss.get('--display-weight'), clearCss.get('--display-tracking')]).toEqual([px(display.size), String(display.weight), `${display.tracking}em`]);
+  expect([clearCss.get('--reading-size'), clearCss.get('--reading-line-height'), clearCss.get('--reading-measure')]).toEqual([px(reading.size), String(reading.lineHeight), `${reading.measureEm}em`]);
+});
+
+test('reduced motion: no travel, and every transition at most the reduced duration', () => {
+  for (const k of Object.keys(tokens.motion.move)) expect([k, reducedCss.get(`--move-${k}`)]).toEqual([k, '0px']);
+  for (const k of ['quick', 'standard', 'gentle', 'scene']) expect([k, reducedCss.get(`--dur-${k}`)]).toEqual([k, `${tokens.motion.reducedDur}ms`]);
+});
+
+// ---- mobile parity (apps/mobile/src/theme.ts), read as text: no React Native runtime is loaded here ----
+const themeTs = readFileSync(join(process.cwd(), '../../apps/mobile/src/theme.ts'), 'utf8');
+const objectKeys = (name: string) => {
+  const m = themeTs.match(new RegExp(`const ${name}(?:: typeof LIGHT)? = \\{([\\s\\S]*?)\\n\\};`));
+  if (!m) throw new Error(`${name} not found in theme.ts`);
+  return [...m[1].matchAll(/(\w+):\s*"/g)].map((k) => k[1]).sort();
+};
+
+test('mobile: theme.ts takes Clear Glass and motion from these tokens (one source, no copied values)', () => {
+  expect(themeTs).toMatch(/import \{ tokens \} from "@nx-learning\/design-tokens";/);
+  expect(themeTs).toContain('{ ...LIGHT, ...tokens.mobile.clearGlass.light }');
+  expect(themeTs).toContain('{ ...DARK, ...tokens.mobile.clearGlass.dark }');
+  expect(themeTs).toContain('export const M = tokens.motion;');
+  expect(themeTs).toMatch(/export const LOOK = "(classic|clear-glass)" as "classic" \| "clear-glass";/);
+});
+
+test('mobile: classic and Clear Glass sets have the same keys', () => {
+  const classic = objectKeys('LIGHT');
+  expect(objectKeys('DARK')).toEqual(classic);
+  for (const theme of ['light', 'dark'] as const) expect([theme, Object.keys(tokens.mobile.clearGlass[theme]).filter((k) => !classic.includes(k))]).toEqual([theme, []]);
+});
+
+test('mobile: Clear Glass colours are the web roles, in a form React Native parses', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    const m = tokens.mobile.clearGlass[theme], p = tokens.look.clearGlass[theme], g = tokens.glass[theme];
+    expect([m.base, m.surface, m.text, m.muted, m.accent, m.onAccent, m.inverse, m.onInverse, m.indicator, m.error, m.mint, m.learning, m.control])
+      .toEqual([p.app, p.surface, p.textPrimary, p.textSecondary, p.primary, p.textOnPrimary, p.action, p.textOnAction, p.indicator, p.danger, p.success, p.learning, p.controlBorder]);
+    expect([m.border, m.glass, m.glassSmall, m.glassStrong, m.rim]).toEqual([p.divider, g.fill, g.fillSmall, g.fillStrong, g.rim].map(rnColor));
+    for (const v of Object.values(m)) expect(v).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+,\d+,\d+,(0|1|0?\.\d+)\))$/);
+  }
+});
+
+// LI-1 round 3 token amendments (developer-approved 18 Dec 2026): both were below WCAG AA 4.5:1 for text
+const lum = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+test('Clear Glass amendments: text on copilot and error text reach 4.5:1; classic keeps its values', () => {
+  const CL = tokens.look.clearGlass.light, CD = tokens.look.clearGlass.dark;
+  expect([CD.textOnCopilot, CL.danger]).toEqual(['#0f0f10', '#b42318']);
+  expect(contrast(CD.textOnCopilot, CD.copilot)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(CL.textOnCopilot, CL.copilot)).toBeGreaterThanOrEqual(4.5);
+  for (const bg of [CL.app, CL.surface, '#fdeceb']) expect(contrast(CL.danger, bg)).toBeGreaterThanOrEqual(4.5);
+  expect([tokens.color.light.textOnCopilot, tokens.color.dark.textOnCopilot, tokens.color.light.danger]).toEqual(['#ffffff', '#ffffff', '#b91c1c']);
 });

@@ -26,13 +26,14 @@ export const uicButtonStyles = css`
     cursor: pointer;
   }
 
+  /* V3.01: --action-* is the primary action (Clear Glass black pill); hosts without it keep the accent */
   button.primary {
-    background: var(--accent-primary);
-    color: var(--text-on-accent);
+    background: var(--action-primary, var(--accent-primary));
+    color: var(--text-on-action, var(--text-on-accent));
   }
 
   button.primary:hover:not(:disabled) {
-    background: var(--accent-hover);
+    background: var(--action-hover, var(--accent-hover));
   }
 
   button.destructive { background: var(--state-error); color: var(--state-error-contrast, var(--text-on-accent)); }
@@ -48,8 +49,8 @@ export const uicButtonStyles = css`
   }
 
   button:focus-visible {
-    outline: var(--focus-width) solid var(--focus-ring);
-    outline-offset: var(--space-1);
+    outline: var(--focus-ring-width,var(--focus-width)) solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset, var(--space-1));
   }
 
   button:disabled {

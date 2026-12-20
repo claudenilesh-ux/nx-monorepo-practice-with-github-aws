@@ -1,0 +1,12 @@
+Angular app (apps/angular-app, V1 :root tokens, no --action-* or --focus-ring-* defined), dev server,
+same browser, shared-ui-probe.js run on each build. Each control focused; values read inside its shadow root.
+
+pre-LI-1 dev 84afd0b (port 4201) and LI-1 branch (port 4200) returned the same object:
+uic-button       outline 2px solid rgb(6,196,212)  offset 4px  bg rgb(6,196,212)  color rgb(5,5,6)
+uic-icon-button  outline 2px solid rgb(6,196,212)  offset 2px  bg transparent     color rgb(255,255,255)
+uic-input        outline 2px solid rgb(6,196,212)  offset 1px  bg rgb(5,5,6)      color rgb(255,255,255)
+uic-textarea     outline 2px solid rgb(6,196,212)  offset 0px  bg rgb(5,5,6)      color rgb(255,255,255)
+
+Result: identical. The new var() fallbacks resolve to the old values in a host without the V2 tokens.
+(The Angular dev build shows its "Authentication is unavailable" route locally; the shared-ui
+custom elements are registered by the same bundle, which is what the probe exercises.)

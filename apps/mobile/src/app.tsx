@@ -243,7 +243,7 @@ function Project({ project, userId, token, roleNow, onProjects, onUnauthorized, 
           <Text style={[s.message, { color: C.error }]} accessibilityRole="alert">{error}</Text>
           <View style={s.row}>
             <Tap label="All projects" style={s.btn} onPress={onProjects}><Text style={s.btnText}>All projects</Text></Tap>
-            <Tap label="Retry load" style={[s.btn, s.primary]} onPress={() => void load()}><Text style={[s.btnText, { color: "#fff" }]}>Retry</Text></Tap>
+            <Tap label="Retry load" style={[s.btn, s.primary]} onPress={() => void load()}><Text style={[s.btnText, { color: C.onAction }]}>Retry</Text></Tap>
           </View>
         </> : <Text style={s.message} accessibilityRole="progressbar">Loading canvas…</Text>}
       </View>
@@ -374,7 +374,7 @@ function Main({ project, userId, token, store, writable, saving, notice, access,
       {/* chat <-> board: one button above the pager, not inside it (a button inside the paged scroll view lost its
           touches), in the same place on both screens */}
       {!wide && !side && (
-        <Glass style={[s.flip, { top: insets.top + 4 }]} radius={27}>
+        <Glass small style={[s.flip, { top: insets.top + 4 }]} radius={27}>
           <Tap label={screen === "board" ? "Back to the chat" : "Show the board"} style={s.flipTap} onPress={() => go(screen === "board" ? "chat" : "board")}>
             <Icon name={screen === "board" ? "chat" : "canvas"} size={24} />
           </Tap>
@@ -414,7 +414,7 @@ const s = themed(() => StyleSheet.create({
   message: { textAlign: "center", color: C.muted, fontSize: 16 },
   row: { flexDirection: "row", gap: 10 },
   btn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: C.hover },
-  primary: { backgroundColor: C.accent },
+  primary: { backgroundColor: C.action },
   btnText: { color: C.text, fontSize: 15, fontWeight: "600" },
   panel: { flex: 1, borderRadius: 26, borderWidth: 1, borderColor: C.border, overflow: "hidden", backgroundColor: C.surface },
 }));

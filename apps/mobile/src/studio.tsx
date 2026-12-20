@@ -127,7 +127,7 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
         {notice && <View style={s.card} accessibilityRole="alert"><Text style={[s.muted, notice.error && { color: C.error }]}>{notice.text}</Text>
           {notice.actions && <View style={s.row}>{notice.actions.map((a) => <Tap key={a.label} label={a.label} style={s.btn} onPress={a.run}><Text style={s.btnText}>{a.label}</Text></Tap>)}</View>}</View>}
         {stories.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {stories.map((x) => <Tap key={x.key} label={`Story ${x.title}`} selected={x.key === key} disabled={locked} style={[s.chip, x.key === key && s.chipOn]} onPress={() => setPicked(x.key)}><Text style={[s.chipText, x.key === key && { color: "#fff" }]} numberOfLines={1}>{x.title}</Text></Tap>)}
+          {stories.map((x) => <Tap key={x.key} label={`Story ${x.title}`} selected={x.key === key} disabled={locked} style={[s.chip, x.key === key && s.chipOn]} onPress={() => setPicked(x.key)}><Text style={[s.chipText, x.key === key && { color: C.onInverse }]} numberOfLines={1}>{x.title}</Text></Tap>)}
         </ScrollView>}
 
         {/* the stage, and its playback */}
@@ -138,7 +138,7 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
         <Scrub t={t} duration={duration} scenes={scenes} onSeek={seek} />
         <View style={s.controls}>
           <Tap label="Previous scene" style={s.round} disabled={current <= 0} onPress={() => goTo(scenes[current - 1])}><Icon name="chevronLeft" size={22} color={current <= 0 ? C.control : C.text} /></Tap>
-          <Tap label={playing ? "Pause" : "Play"} style={[s.round, s.play]} onPress={toggle}><Icon name={playing ? "pause" : "play"} size={22} color="#fff" fill={playing ? undefined : "#fff"} width={playing ? 2.4 : 1.7} /></Tap>
+          <Tap label={playing ? "Pause" : "Play"} style={[s.round, s.play]} onPress={toggle}><Icon name={playing ? "pause" : "play"} size={22} color={C.onInverse} fill={playing ? undefined : C.onInverse} width={playing ? 2.4 : 1.7} /></Tap>
           <Tap label="Next scene" style={s.round} disabled={current >= scenes.length - 1} onPress={() => goTo(scenes[current + 1])}><Icon name="chevronRight" size={22} color={current >= scenes.length - 1 ? C.control : C.text} /></Tap>
           <Text style={s.time} numberOfLines={1}>{clock(t)} / {clock(duration)}</Text>
           {writable && <>
@@ -199,8 +199,8 @@ function Actions({ edit }: { edit: StudioEditState<TextInputInstance> }) {
   return <View style={[s.actions, { paddingBottom: Math.max(insets.bottom, 12) }]}>
     <Text style={[s.muted, { flex: 1 }]} numberOfLines={2}>{stale ? "The canvas changed: revalidate first." : needsTick ? "Tick the confirmation above to apply." : "Not applied yet."}</Text>
     <Tap label="Cancel the preview" style={s.btn} onPress={edit.cancel}><Text style={s.btnText}>Cancel</Text></Tap>
-    {stale ? <Tap label="Revalidate" style={[s.btn, s.primary]} onPress={() => void edit.revalidate()}><Text style={[s.btnText, { color: "#fff" }]}>Revalidate</Text></Tap>
-      : <Tap label="Apply" disabled={needsTick} style={[s.btn, s.primary, needsTick && { opacity: 0.45 }]} onPress={() => void edit.apply()}><Text style={[s.btnText, { color: "#fff" }]}>Apply</Text></Tap>}
+    {stale ? <Tap label="Revalidate" style={[s.btn, s.primary]} onPress={() => void edit.revalidate()}><Text style={[s.btnText, { color: C.onAction }]}>Revalidate</Text></Tap>
+      : <Tap label="Apply" disabled={needsTick} style={[s.btn, s.primary, needsTick && { opacity: 0.45 }]} onPress={() => void edit.apply()}><Text style={[s.btnText, { color: C.onAction }]}>Apply</Text></Tap>}
   </View>;
 }
 
@@ -227,9 +227,9 @@ function EditCard({ edit, selectionName, onFocus }: { edit: StudioEditState<Text
   const blocked = busy.kind === "settling" || busy.kind === "planning" || stage !== "none";
   if (!edit.format2) return <View style={s.card}><Text style={s.muted}>{EDIT_TEXT.format}</Text></View>;
   const scope = (c: ScopeChoice, label: string, off = false) => <Tap key={c} label={label} selected={choice === c} disabled={off || blocked} style={[s.chip, choice === c && s.chipOn, (off || blocked) && { opacity: 0.45 }]} onPress={() => edit.setChoice(c)}>
-    <Text style={[s.chipText, choice === c && { color: "#fff" }]} numberOfLines={1}>{label}</Text></Tap>;
+    <Text style={[s.chipText, choice === c && { color: C.onInverse }]} numberOfLines={1}>{label}</Text></Tap>;
   return <View style={s.card}>
-    <View style={[s.row, { alignItems: "center" }]}><Icon name="compose" size={18} color={C.accent} /><Text style={s.h}>{EDIT_TEXT.title}</Text></View>
+    <View style={[s.row, { alignItems: "center" }]}><Icon name="compose" size={18} color={C.indicator} /><Text style={s.h}>{EDIT_TEXT.title}</Text></View>
     <View style={[s.row, { flexWrap: "wrap" }]}>
       {scope("selection", `Selection${edit.hasSelection && selectionName ? ` · ${selectionName}` : ""}`, !edit.hasSelection)}
       {scope("scene", current ? `Scene ${two(current.index)}` : "Scene", !current)}
@@ -244,7 +244,7 @@ function EditCard({ edit, selectionName, onFocus }: { edit: StudioEditState<Text
     {busy.kind === "values" && <View style={s.refusal} accessibilityRole="alert"><Text style={s.refusalText}>{EDIT_TEXT.values}</Text><Tap label="Ask again" style={s.btnSmall} onPress={edit.askAgain}><Text style={s.btnText}>Ask again</Text></Tap></View>}
     <Text style={s.muted}>{EDIT_TEXT.note}</Text>
     <Tap label="Preview edit" disabled={blocked || !edit.instruction.trim() || !edit.canPlan} style={[s.btn, s.primary, (blocked || !edit.instruction.trim() || !edit.canPlan) && { opacity: 0.5 }]} onPress={() => void edit.submit()}>
-      <Text style={[s.btnText, { color: "#fff" }]}>Preview edit</Text></Tap>
+      <Text style={[s.btnText, { color: C.onAction }]}>Preview edit</Text></Tap>
   </View>;
 }
 
@@ -263,7 +263,7 @@ function Banner({ edit, before }: { edit: StudioEditState<TextInputInstance>; be
     <View style={[s.row, { alignItems: "center", flexWrap: "wrap" }]}>
       <View style={[s.pill, stage === "applying" ? { backgroundColor: C.learningSoft } : done ? { backgroundColor: unsaved ? C.errorSoft : C.mintSoft } : { backgroundColor: C.accentSoft }]}>
         <Text style={s.pillText}>{stage === "applying" ? "Applying" : done ? (unsaved ? "Not saved" : busy.kind === "undone" ? "Undone" : "Applied · saved") : "Preview"}</Text></View>
-      {st && stage !== "applying" && <Text style={[s.muted, { color: C.accent, fontWeight: "600" }]}>{EDIT_TEXT.notApplied}</Text>}
+      {st && stage !== "applying" && <Text style={[s.muted, { color: C.indicator, fontWeight: "600" }]}>{EDIT_TEXT.notApplied}</Text>}
     </View>
     {st && <><Text style={s.name}>{st.plan.summary}</Text>
       <Text style={s.muted}>{scopeText} · {n} {n === 1 ? "change" : "changes"}{k ? ` · ${LOSS_TEXT.count(k)}` : ""}</Text>
@@ -271,7 +271,7 @@ function Banner({ edit, before }: { edit: StudioEditState<TextInputInstance>; be
     {busy.kind === "done" && <Text style={s.name}>{busy.summary}</Text>}
     {st && stage !== "applying" && <View style={s.seg} accessibilityRole="radiogroup" accessibilityLabel="Compare">
       {(["before", "after"] as const).map((v) => <Tap key={v} label={v === "before" ? "Before" : "After"} selected={edit.view === v} style={[s.segBtn, edit.view === v && s.segOn]} onPress={() => edit.setView(v)}>
-        <Text style={[s.btnText, edit.view === v && { color: "#fff" }]}>{v === "before" ? "Before" : "After"}</Text></Tap>)}
+        <Text style={[s.btnText, edit.view === v && { color: C.onInverse }]}>{v === "before" ? "Before" : "After"}</Text></Tap>)}
     </View>}
     {stage === "applying" && <View style={s.row}><ActivityIndicator size="small" /><Text style={s.muted}>Applying and saving… Keep the app open.</Text></View>}
     {busy.kind === "done" && (edit.saved
@@ -314,7 +314,7 @@ function SceneMenu({ edit, scene, count, onClose, onInsert }: { edit: StudioEdit
       <Text style={s.label}>{EDIT_TEXT.duration}</Text>
       <View style={[s.row, { alignItems: "center" }]}>
         <TextInput style={[s.input, { flex: 1, minHeight: 44 }]} keyboardType="decimal-pad" value={seconds} onChangeText={setSeconds} placeholder={`${Math.round(scene.effective * 10) / 10} (automatic)`} placeholderTextColor={C.muted} accessibilityLabel={EDIT_TEXT.duration} />
-        <Tap label="Set the duration" disabled={!valid} style={[s.btn, s.primary, !valid && { opacity: 0.45 }]} onPress={() => go({ op: "setDuration", scene: scene.id, durationMs: Math.round(v * 1000) }, { scenes: [scene.id] }, `Hold scene ${at} for ${v} s`)}><Text style={[s.btnText, { color: "#fff" }]}>Set</Text></Tap>
+        <Tap label="Set the duration" disabled={!valid} style={[s.btn, s.primary, !valid && { opacity: 0.45 }]} onPress={() => go({ op: "setDuration", scene: scene.id, durationMs: Math.round(v * 1000) }, { scenes: [scene.id] }, `Hold scene ${at} for ${v} s`)}><Text style={[s.btnText, { color: C.onAction }]}>Set</Text></Tap>
       </View>
       {scene.requestedMs !== undefined && <Item label="Automatic duration" run={() => go({ op: "setDuration", scene: scene.id, durationMs: null }, { scenes: [scene.id] }, `Automatic duration for scene ${at}`)} />}
       <View style={s.hr} />
@@ -342,7 +342,7 @@ const s = themed(() => StyleSheet.create({
   muted: { color: C.muted, fontSize: 13, lineHeight: 18 },
   empty: { padding: 32, gap: 8, alignItems: "center" },
   card: { backgroundColor: C.surface, borderRadius: 18, padding: 14, gap: 10 },
-  banner: { borderWidth: 1.5, borderColor: C.accent },
+  banner: { borderWidth: 1.5, borderColor: C.indicator },
   row: { flexDirection: "row", gap: 8 },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   stage: { borderRadius: 18, overflow: "hidden", alignSelf: "center", borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
@@ -350,14 +350,14 @@ const s = themed(() => StyleSheet.create({
   tagText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   track: { height: 28, justifyContent: "center", marginHorizontal: 4 },
   rail: { position: "absolute", left: 0, right: 0, height: 4, borderRadius: 2, backgroundColor: C.line },
-  fill: { position: "absolute", left: 0, height: 4, borderRadius: 2, backgroundColor: C.accent },
+  fill: { position: "absolute", left: 0, height: 4, borderRadius: 2, backgroundColor: C.indicator },
   tick: { position: "absolute", width: 2, height: 12, borderRadius: 1, backgroundColor: C.line },
   controls: { flexDirection: "row", alignItems: "center", gap: 6 },
   round: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.surface },
   play: { backgroundColor: C.inverse },
   time: { flex: 1, fontSize: 13, color: C.muted, fontVariant: ["tabular-nums"], textAlign: "center" },
   thumb: { width: 148, padding: 8, borderRadius: 16, backgroundColor: C.surface, borderWidth: 2, borderColor: "transparent" },
-  thumbOn: { borderColor: C.accent },
+  thumbOn: { borderColor: C.indicator },
   thumbTitle: { fontSize: 14, fontWeight: "600", color: C.text },
   more: { position: "absolute", right: 6, bottom: 4, width: 36, height: 32, borderRadius: 16 },
   chip: { paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: C.hover, maxWidth: 240 },
@@ -381,7 +381,7 @@ const s = themed(() => StyleSheet.create({
   confirm: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingTop: 6 },
   btn: { flexDirection: "row", gap: 6, paddingHorizontal: 18, minHeight: 42, borderRadius: 21, backgroundColor: C.hover, alignItems: "center", justifyContent: "center" },
   btnSmall: { paddingHorizontal: 14, minHeight: 34, borderRadius: 17, backgroundColor: C.hover, alignItems: "center", justifyContent: "center" },
-  primary: { backgroundColor: C.accent },
+  primary: { backgroundColor: C.action },
   btnText: { color: C.text, fontSize: 15, fontWeight: "600" },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.25)" },
   sheet: { backgroundColor: C.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 40, gap: 8 },

@@ -99,6 +99,7 @@
   --accent-primary: #fc575b;
   --accent-hover: #ff777a;
   --accent-copilot: #6d28d9;
+  --text-on-copilot: #ffffff;
   --focus-ring: #2463eb;
   --text-primary: #172454;
   --text-muted: #5d6b82;
@@ -108,8 +109,24 @@
   --state-error-contrast: #ffffff;
   --state-success: #15803d;
   --learning: #2463eb;
+  // V3.01 LI-1 roles. Classic values reproduce today's colours, so moving a call site to them changes nothing here.
+  --action-primary: #fc575b;
+  --action-hover: #ff777a;
+  --text-on-action: #172454;
+  --indicator: #fc575b;
+  --text-display: #172454;
+  --text-faint: #5d6b82;
+  --state-warning: #b45309;
   --canvas-bg: #ffffff;
   --canvas-dot: #c5cbd4;
+  // V3.01 LI-1: the whiteboard's own roles, pinned to the pre-V3 values in every look. Diagram colours, the stroke
+  // written into new connections and exported frames read only these, so a chrome restyle never changes a document.
+  --canvas-node-surface: #ffffff;
+  --canvas-node-border: #e8eaec;
+  --canvas-ink: #172454;
+  --canvas-accent: #fc575b;
+  --canvas-edge: #e8eaec;
+  --canvas-select: #2463eb;
   --canvas-cyan-glow: transparent;
   --canvas-purple-glow: transparent;
 
@@ -133,6 +150,23 @@
   --shell-gap: 10px;
   --control-height: 36px;
   --icon-md: 19px;
+
+  // V3.01 motion tokens (spec 02 §2.1-2.4), the same in every look; mobile mirrors them from tokens.ts (theme.ts M)
+  --dur-instant: 90ms;
+  --dur-quick: 160ms;
+  --dur-standard: 240ms;
+  --dur-gentle: 360ms;
+  --dur-scene: 520ms;
+  --dur-ambient: 6000ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1.15);
+  --move-xs: 4px;
+  --move-sm: 8px;
+  --move-md: 16px;
+  --move-lg: 32px;
+  --stagger: 40ms;
 
   background: var(--bg-base);
   color: var(--text-primary);
@@ -159,9 +193,146 @@
   --state-error-contrast: #172454;
   --state-success: #22c55e;
   --learning: #80aaff;
+  --text-display: #f5f5f5;
+  --text-faint: #a8b0be;
+  --state-warning: #fbbf24;
   --canvas-bg: #0d0d0d;
   --canvas-dot: #555555;
+  --canvas-node-surface: #181818;
+  --canvas-node-border: #363636;
+  --canvas-ink: #f5f5f5;
+  --canvas-edge: #363636;
+  --canvas-select: #80aaff;
   --control-border: #737373;
+}
+
+// V3.01 LI-1: Clear Glass (UI-23 r26 §2-§3), selected by data-look="clear-glass" on the V2 root (ui-v2/theme.tsx LOOK).
+// Without the attribute the classic values above apply unchanged: that is the rollback. Canvas roles are never set here.
+[data-ui="v2"][data-look="clear-glass"] {
+  --bg-base: #eceef0;
+  --bg-ground: linear-gradient(180deg, #f7f8f9, #e6e8eb 55%, #d6d9dd);
+  --bg-surface: #ffffff;
+  --bg-hover: #f1f1f2;
+  --bg-overlay: rgb(15 15 16 / 36%);
+  --accent-primary: #d4f55a;
+  --accent-hover: #c9ea45;
+  --text-on-accent: #0f0f10;
+  --action-primary: #0f0f10;
+  --action-hover: #2a2b2e;
+  --text-on-action: #ffffff;
+  --indicator: #0f0f10;
+  --focus-ring: #2463eb;
+  --text-primary: #0f0f10;
+  --text-display: #44474d;
+  --text-muted: #53565c;
+  --text-faint: #53565c;
+  --border-default: rgb(15 15 16 / 8%);
+  --control-border: #8b8f97;
+  --text-on-copilot: #ffffff;
+  --state-error: #b42318;
+  --state-error-contrast: #ffffff;
+  --state-success: #12813c;
+  --state-warning: #b45309;
+  --learning: #2463eb;
+
+  --glass-fill: rgb(255 255 255 / 64%);
+  --glass-fill-small: rgb(255 255 255 / 80%);
+  --glass-fill-strong: rgb(255 255 255 / 86%);
+  --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 72%), rgb(255 255 255 / 18%) 52%, rgb(255 255 255 / 38%));
+  --glass-rim: rgb(255 255 255 / 92%);
+  --glass-highlight: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgb(15 15 16 / 4%);
+  --glass-shadow: 0 1px 2px rgb(16 18 24 / 5%), 0 14px 36px rgb(16 18 24 / 8%);
+  --glass-blur: blur(30px) saturate(1.8);
+  --glass-solid: #ffffff;
+
+  --display-size: 44px;
+  --display-weight: 300;
+  --display-tracking: -0.035em;
+  --reading-size: 16px;
+  --reading-line-height: 1.6;
+  --reading-measure: 36em;
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 3px;
+
+  background: var(--bg-ground);
+}
+
+[data-ui="v2"][data-look="clear-glass"][data-theme="dark"] {
+  --bg-base: #0b0b0c;
+  --bg-ground: linear-gradient(180deg, #17181a, #0b0b0c 60%, #050506);
+  --bg-surface: #151518;
+  --bg-hover: #1e1e22;
+  --bg-overlay: rgb(0 0 0 / 60%);
+  --accent-primary: #d4f55a;
+  --accent-hover: #c9ea45;
+  --text-on-accent: #0c0c0e;
+  --action-primary: #f5f5f6;
+  --action-hover: #d9dadd;
+  --text-on-action: #0c0c0e;
+  --indicator: #f5f5f6;
+  --focus-ring: #8ab4ff;
+  --text-primary: #f5f5f6;
+  --text-display: #c3c6cc;
+  --text-muted: #a9acb4;
+  --text-faint: #a9acb4;
+  --border-default: rgb(255 255 255 / 9%);
+  --control-border: #8f939b;
+  --text-on-copilot: #0f0f10;
+  --state-error: #ff7a6e;
+  --state-error-contrast: #0c0c0e;
+  --state-success: #4ade80;
+  --state-warning: #fbbf24;
+  --learning: #8ab4ff;
+
+  --glass-fill: rgb(30 30 34 / 62%);
+  --glass-fill-small: rgb(30 30 34 / 82%);
+  --glass-fill-strong: rgb(22 22 26 / 88%);
+  --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 2%) 52%, rgb(255 255 255 / 5%));
+  --glass-rim: rgb(255 255 255 / 13%);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(255 255 255 / 4%);
+  --glass-shadow: 0 18px 40px rgb(0 0 0 / 45%);
+  --glass-solid: #1c1c20;
+}
+
+// Large glass (live blur; at most two on screen) and small glass (no blur). Clear Glass only: classic has no glass.
+[data-ui="v2"][data-look="clear-glass"] :is(.glass, .glass-small) {
+  border: 1px solid var(--glass-rim);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+[data-ui="v2"][data-look="clear-glass"] .glass {
+  background: var(--glass-sheen), var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+[data-ui="v2"][data-look="clear-glass"] .glass-small {
+  background: var(--glass-fill-small);
+  box-shadow: var(--glass-highlight);
+}
+
+// Reduce transparency, or no backdrop blur at all: glass keeps its shape, rim and shadow and turns solid.
+@mixin solid-glass {
+  --glass-fill: var(--glass-solid);
+  --glass-fill-small: var(--glass-solid);
+  --glass-fill-strong: var(--glass-solid);
+  --glass-sheen: none;
+  --glass-blur: none;
+}
+// Both selectors list the dark one too, so the fallback outranks the dark palette (0,3,0) as well as the light one.
+@media (prefers-reduced-transparency: reduce) {
+  [data-ui="v2"][data-look="clear-glass"], [data-ui="v2"][data-look="clear-glass"][data-theme="dark"] { @include solid-glass; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-ui="v2"][data-look="clear-glass"], [data-ui="v2"][data-look="clear-glass"][data-theme="dark"] { @include solid-glass; }
+}
+
+// UI-23 §2: a 3 px focus ring with a 3 px offset on every focusable control, over component outlines. Lit controls
+// (shadow roots) read the same --focus-ring-width / --focus-ring-offset, which classic does not set, so classic keeps
+// --focus-width and each component's own offset.
+:where([data-ui="v2"][data-look="clear-glass"]) :focus-visible {
+  outline-color: var(--focus-ring) !important;
+  outline-style: solid !important;
+  outline-width: var(--focus-ring-width) !important;
+  outline-offset: var(--focus-ring-offset) !important;
 }
 
 @media (max-width: 767px) {
@@ -182,8 +353,20 @@
   }
 }
 
+// Reduce motion (spec 02 §5): no travel, crossfades of at most 120 ms
 @media (prefers-reduced-motion: reduce) {
-  [data-ui="v2"] { --motion-sidebar: 0ms; }
+  [data-ui="v2"] {
+    --motion-sidebar: 0ms;
+    --dur-quick: 120ms;
+    --dur-standard: 120ms;
+    --dur-gentle: 120ms;
+    --dur-scene: 120ms;
+    --move-xs: 0px;
+    --move-sm: 0px;
+    --move-md: 0px;
+    --move-lg: 0px;
+    --stagger: 0ms;
+  }
 }
 
 // Native controls; zero specificity so existing component rules still win.

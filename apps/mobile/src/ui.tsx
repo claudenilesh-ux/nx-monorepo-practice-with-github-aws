@@ -1,10 +1,10 @@
 // Shared look for the app: line icons (24x24 SVG paths, the same set as the web UI, drawn with Skia so no extra
 // dependency) and a button that visibly reacts to a press, so a tap is never in doubt.
-import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { Canvas, LinearGradient, Path, Rect, vec } from "@shopify/react-native-skia";
 import { BlurView } from "expo-blur";
-import { C, isDark, themed } from "./theme.ts";
+import { C, G, M, isDark, themed } from "./theme.ts";
 
 export const ICONS = {
   hand: "M8 13V5.5a1.5 1.5 0 0 1 3 0V11 M11 11V4a1.5 1.5 0 0 1 3 0v7 M14 11V5.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.8L3.2 13a1.5 1.5 0 0 1 2.6-1.5L8 14",
@@ -152,13 +152,39 @@ const s = themed(() => StyleSheet.create({
   label: { color: C.text, fontSize: 15, fontWeight: "600" },
 }));
 
+// The system's Reduce Motion and Reduce Transparency (iOS), read once and followed live through their change events
+// (V3.01 LI-1, F-06). One shared store, so every component sees the same values without its own listeners.
+type A11y = { reduceMotion: boolean; reduceTransparency: boolean };
+let a11y: A11y = { reduceMotion: false, reduceTransparency: false };
+const a11yListeners = new Set<() => void>();
+const setA11y = (next: Partial<A11y>) => { a11y = { ...a11y, ...next }; a11yListeners.forEach((f) => f()); };
+void AccessibilityInfo.isReduceMotionEnabled().then((v) => setA11y({ reduceMotion: v }), () => undefined);
+void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => setA11y({ reduceTransparency: v }), () => undefined);
+AccessibilityInfo.addEventListener("reduceMotionChanged", (v) => setA11y({ reduceMotion: v }));
+AccessibilityInfo.addEventListener("reduceTransparencyChanged", (v) => setA11y({ reduceTransparency: v }));
+const useA11y = () => useSyncExternalStore((f) => { a11yListeners.add(f); return () => { a11yListeners.delete(f); }; }, () => a11y);
+
+// motion for a component: durations in ms and a distance in pt from the shared tokens (theme.ts M), already reduced
+// when Reduce Motion is on (crossfades of at most M.reducedDur ms, no travel; spec 02 §5)
+export function useMotion() {
+  const { reduceMotion, reduceTransparency } = useA11y();
+  const dur = (name: keyof typeof M.dur) => (reduceMotion ? Math.min(M.dur[name], M.reducedDur) : M.dur[name]);
+  const move = (name: keyof typeof M.move) => (reduceMotion ? 0 : M.move[name]);
+  return { reduceMotion, reduceTransparency, dur, move };
+}
+
 // frosted glass: a native blur of whatever is behind (the board, the chat), a thin white rim like iOS materials,
-// and a soft shadow on an outer view (a view that clips its corners cannot cast a shadow itself)
-export function Glass({ style, radius = 22, children, strong }: { style?: StyleProp<ViewStyle>; radius?: number; children: ReactNode; strong?: boolean }) {
+// and a soft shadow on an outer view (a view that clips its corners cannot cast a shadow itself).
+// Clear Glass (UI-23 §3.1): large panels blur; small (icon buttons, chips) never blur and use a denser fill; with
+// Reduce Transparency every glass is solid. The classic look keeps the pre-V3 blur and fills.
+export function Glass({ style, radius = 22, children, strong, small }: { style?: StyleProp<ViewStyle>; radius?: number; children: ReactNode; strong?: boolean; small?: boolean }) {
+  const { reduceTransparency } = useA11y();
+  const solid = reduceTransparency, blur = !solid && !(G.live && small);
+  const fill = solid ? C.glassSolid : G.live ? (small ? C.glassSmall : strong ? C.glassStrong : C.glass) : strong ? C.glassStrong : C.glass;
   return (
     <View style={[SHADOW, { borderRadius: radius }, style]}>
-      <BlurView tint={isDark() ? "dark" : "default"} intensity={strong ? 55 : 40} style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]} />
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: C.rim, backgroundColor: strong ? C.glassStrong : C.glass }]} />
+      {blur && <BlurView tint={isDark() ? "dark" : "default"} intensity={G.live ? G.blurIntensity : strong ? 55 : 40} style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]} />}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: C.rim, backgroundColor: fill }]} />
       {children}
     </View>
   );

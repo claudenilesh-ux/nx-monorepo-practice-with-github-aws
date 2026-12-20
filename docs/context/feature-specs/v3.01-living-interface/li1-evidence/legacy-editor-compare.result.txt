@@ -1,0 +1,12 @@
+Legacy editor /editor/54e4af60-52bb-4c5e-8d50-640dbaa0accd (LI-1 synthetic project), Owner test account,
+archloom-browser, viewport 1440x900 at device scale 1, light (default) theme, captured after the
+editor finished loading (toolbar present, no loading text, fonts ready, +4 s settle).
+
+before: dev 84afd0b (pre-LI-1, baseline worktree stack)  -> legacy-editor-before.png
+after:  LI-1 branch stack                                 -> legacy-editor-after.png
+
+Page state, both runs: no data-look, no [data-ui="v2"] scope, --accent-primary #06c4d4.
+
+Pixel diff (RGB): 191 px differ, all inside box (1396,16)-(1424,41), max channel delta 14.
+That box is the Clerk UserButton avatar (a gradient image served by Clerk, re-rendered per load).
+Every other pixel of the 1440x900 capture is identical.

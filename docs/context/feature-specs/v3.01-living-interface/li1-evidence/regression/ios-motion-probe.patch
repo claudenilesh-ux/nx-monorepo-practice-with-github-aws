@@ -1,0 +1,28 @@
+diff --git a/apps/mobile/src/app.tsx b/apps/mobile/src/app.tsx
+index 3061200..5cc2b88 100644
+--- a/apps/mobile/src/app.tsx
++++ b/apps/mobile/src/app.tsx
+@@ -29,9 +29,9 @@ import Settings from "./settings.tsx";
+ import Sidebar from "./sidebar.tsx";
+ import Splash from "./splash.tsx";
+ import Studio from "./studio.tsx";
+-import { Glass, Icon, Tap } from "./ui.tsx";
++import { Glass, Icon, Tap, useMotion } from "./ui.tsx";
+ import { setHandFace } from "./skia-surface.ts";
+-import { applyTheme, C, themed, type Appearance, type Paper } from "./theme.ts";
++import { applyTheme, C, M, themed, type Appearance, type Paper } from "./theme.ts";
+ 
+ const HAND = require("../assets/fonts/Excalifont-Latin.woff2");
+ const EDGE = 28; // the board's left strip a swipe back to the chat starts on (the rest of the board draws)
+@@ -40,8 +40,10 @@ type Screen = "chat" | "board";
+ 
+ export default function App() {
+   if (!CLERK_KEY.startsWith("pk_")) return <Text style={{ margin: 40, marginTop: 120 }}>Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY in apps/mobile/.env.local (the web app's pk_test_ key), then restart Metro.</Text>;
+-  return <ClerkProvider publishableKey={CLERK_KEY} tokenCache={tokenCache}><SafeAreaProvider><Gate /><Launch /></SafeAreaProvider></ClerkProvider>;
++  return <ClerkProvider publishableKey={CLERK_KEY} tokenCache={tokenCache}><SafeAreaProvider><Gate /><Launch /><MotionProbe /></SafeAreaProvider></ClerkProvider>;
+ }
++// LI1-PROBE (temporary, not committed): shows the shared accessibility state and resolved motion tokens
++function MotionProbe() { const m = useMotion(); const d = Object.fromEntries(Object.keys(M.dur).map((k) => [k, m.dur(k as keyof typeof M.dur)])); const v = Object.fromEntries(Object.keys(M.move).map((k) => [k, m.move(k as keyof typeof M.move)])); const s = JSON.stringify({ reduceMotion: m.reduceMotion, reduceTransparency: m.reduceTransparency, dur: d, move: v }); console.log("LI1-PROBE " + s); return <Text testID="li1-probe" style={{ position: "absolute", left: 8, right: 8, bottom: 40, fontSize: 11, backgroundColor: "#ffffe0", color: "#000", padding: 4, zIndex: 99 }}>{s}</Text>; }
+ // the splash plays once, when the app starts (not each time a project opens)
+ function Launch() { const [on, setOn] = useState(true); return on ? <Splash onDone={() => setOn(false)} /> : null; }
+ 
