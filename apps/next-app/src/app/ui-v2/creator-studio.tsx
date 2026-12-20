@@ -65,7 +65,7 @@ interface Props {
   board: RefObject<BoardApi | null>;
   /** The existing Whiteboard, given where its properties go and how to report the selection. */
   canvas: (inspect: { inspector: HTMLElement | null; onSelection: (ids: string[]) => void }) => ReactNode;
-  header?: { title: HTMLElement | null; start: HTMLElement | null; end: HTMLElement | null };
+  header?: { title: HTMLElement | null; start: HTMLElement | null; end: HTMLElement | null; bar?: HTMLElement | null };
   history?: ReactNode;
   /** Save, conflict and access notices of the workspace. */
   notices?: ReactNode;
@@ -198,6 +198,14 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
     onKeyDown={(event) => { if (event.key === 'Escape' && boardShown) { event.stopPropagation(); toggleBoard(); } }}>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1" /><rect x="14" y="4" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
   </button>;
+  // Preview/Canvas and the aspect ratio. With a header bar slot they sit beside the title, so the preview gets the row.
+  const views = <>{writable ? <div className="v2-studio-seg" role="group" aria-label="View">
+      <button type="button" aria-pressed={!showCanvas} disabled={busy} onClick={() => showView('preview')}>Preview</button>
+      <button type="button" aria-pressed={showCanvas} onClick={() => showView('canvas')}>Canvas</button>
+    </div> : <span className="v2-studio-h">Preview</span>}
+    {!showCanvas && !empty && <div className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
+      {ASPECTS.map((a) => <button key={a} type="button" aria-pressed={aspect === a} onClick={() => setAspect(a)}>{a}</button>)}
+    </div>}</>;
   return <div ref={root} className={`v2-studio${showCanvas ? ' is-canvas' : ''}${boardOpen ? ' has-board' : ''}${hasInspector ? ' has-inspector' : ''}`}><div className="v2-studio-in">
     {header?.title && createPortal(<span className="v2-studio-story">
       {stories.length ? <select aria-label="Story" value={key} disabled={edit.stage !== 'none' || edit.busy.kind === 'planning' || edit.busy.kind === 'settling'} onChange={(event) => chooseStory(event.target.value)}>
@@ -217,17 +225,8 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
     </section>
 
     <section className="v2-studio-card v2-studio-preview" aria-label="Preview">
-      <div className="v2-studio-bar">
-        {writable ? <div className="v2-studio-seg" role="group" aria-label="View">
-          <button type="button" aria-pressed={!showCanvas} disabled={busy} onClick={() => showView('preview')}>Preview</button>
-          <button type="button" aria-pressed={showCanvas} onClick={() => showView('canvas')}>Canvas</button>
-        </div> : <span className="v2-studio-h">Preview</span>}
-        {!header?.start && <>{boardButton}{history}</>}
-        {!showCanvas && !empty && <div className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
-          {ASPECTS.map((a) => <button key={a} type="button" aria-pressed={aspect === a} onClick={() => setAspect(a)}>{a}</button>)}
-        </div>}
-        {empty && extras}
-      </div>
+      {header?.bar ? <>{createPortal(views, header.bar)}{empty && extras && <div className="v2-studio-bar">{extras}</div>}</>
+        : <div className="v2-studio-bar">{views}{!header?.start && <>{boardButton}{history}</>}{empty && extras}</div>}
       {notices}
       {writable && <EditBanner edit={edit} before={doc} narrow={layout === 'narrow'} />}
       <div className="v2-studio-canvas" hidden={!showCanvas}>{canvas({ inspector: drawer === 'inspector' ? sheetEl : inspectorEl, onSelection })}</div>

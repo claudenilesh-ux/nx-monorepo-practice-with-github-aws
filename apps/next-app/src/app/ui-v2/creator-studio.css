@@ -140,7 +140,7 @@
   .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
   .v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { display: none; }
-  .v2-workspace .v2-studio-bar .v2-studio-seg button { min-height: var(--touch-target, 44px); }
+  .v2-workspace :is(.v2-studio-bar, .v2-top-tools) .v2-studio-seg button { min-height: var(--touch-target, 44px); }
 }
 /* Short screens (a phone held sideways): stacked rows would leave the preview no height, so the preview takes the left
    column and the compact timeline and the Scenes/Inspector sheet buttons sit beside it. */

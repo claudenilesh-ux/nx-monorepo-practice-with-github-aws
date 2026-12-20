@@ -129,6 +129,7 @@ export default function Editor({
   const [studioTitle, setStudioTitle] = useState<HTMLSpanElement | null>(null);
   const [studioStart, setStudioStart] = useState<HTMLSpanElement | null>(null);
   const [studioEnd, setStudioEnd] = useState<HTMLSpanElement | null>(null);
+  const [studioBar, setStudioBar] = useState<HTMLDivElement | null>(null);
   const copilotToggle = useRef<HTMLButtonElement>(null);
   const [activeTab, setActiveTab] = useState<SidebarTab>("mine");
   const [shared, setShared] = useState<{ identity: string; projects: AccessibleProject[]; status: 'loading' | 'loaded' | 'error' } | null>(null);
@@ -670,7 +671,7 @@ export default function Editor({
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03D R3.11: flag off or a legacy project: the read-only legacy view, never the legacy board writer */}
                 <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
-                  header={{ title: studioTitle, start: studioStart, end: studioEnd }} onNewStory={startStory}
+                  header={{ title: studioTitle, start: studioStart, end: studioEnd, bar: studioBar }} onNewStory={startStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState} onLegacy={setLegacyView}
                   legacyApis={legacyApis} />
               </div>
@@ -733,6 +734,7 @@ export default function Editor({
       sidebarToggle={v2SidebarToggle}
       onToggleSidebar={toggleSidebar}
       title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle"><span ref={setStudioTitle} className="v2-studio-slot" /><span className="v2-workspace-label">Workspace</span>{saveStatus}</span></>}
+      tools={<div ref={setStudioBar} className="v2-top-tools" />}
       actions={<><span ref={setStudioStart} className="v2-studio-slot" />{copilotButton}</>}
       more={<>{shareAction}{newStoryAction}<span ref={setStudioEnd} className="v2-studio-slot" /></>}
       account={<UserButton appearance={ACCOUNT_APPEARANCE} />}

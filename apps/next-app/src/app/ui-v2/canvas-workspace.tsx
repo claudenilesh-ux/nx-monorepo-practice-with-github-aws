@@ -68,7 +68,7 @@ interface Props {
   /** C1: New story from the workspace header; pending opens the story dialog once. */
   newStory?: { pending: boolean; done: () => void };
   /** C2b: the header places where the Studio puts its story selector (title), History (start) and Export (end). */
-  header?: { title: HTMLElement | null; start: HTMLElement | null; end: HTMLElement | null };
+  header?: { title: HTMLElement | null; start: HTMLElement | null; end: HTMLElement | null; bar?: HTMLElement | null };
   /** C2b: the Studio's empty state starts a story the way the header New story does. */
   onNewStory?: () => void;
   /** Null when diagram persistence is off: the canvas needs the Diagram Service, so today's workspace is used. */

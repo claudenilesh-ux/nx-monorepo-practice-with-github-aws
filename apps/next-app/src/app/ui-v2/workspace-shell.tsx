@@ -19,6 +19,8 @@ interface Props {
   /** History or AI is showing. One panel at a time. */
   panelOpen: boolean;
   title: ReactNode;
+  /** View controls beside the title (the Studio's Preview/Canvas and aspect switches), so they need no row of their own. */
+  tools?: ReactNode;
   /** UI-20: the panel buttons (Storyboard, History, AI Chat), icons in the rail. */
   actions: ReactNode;
   /** UI-20: the other actions (Share, New story, Export, Save): in the rail on wider screens, behind More on phones. */
@@ -71,7 +73,7 @@ function PanelResize({ width, onWidth, stage }: { width: number | null; onWidth:
 }
 
 /** V2 chrome around the existing editor: presentation only, no project, diagram or access logic. */
-export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, title, actions, more, account, children }: Props) {
+export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, title, tools, actions, more, account, children }: Props) {
   const { theme, toggle } = useV2Theme();
   const sidebarLabel = sidebarOpen ? 'Close projects sidebar' : 'Open projects sidebar';
   const [moreOpen, setMoreOpen] = useState(false);
@@ -99,6 +101,7 @@ export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarTo
     <div ref={stage} className="v2-stage">
       <div className="v2-top"><div className="v2-top-row">
         <header className="v2-title">{title}</header>
+        {tools}
       </div></div>
       {children}
       {panelOpen && <PanelResize width={width} onWidth={setWidth} stage={() => stage.current} />}
