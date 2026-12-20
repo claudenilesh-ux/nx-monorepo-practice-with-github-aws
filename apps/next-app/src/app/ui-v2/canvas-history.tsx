@@ -154,9 +154,12 @@ export default function CanvasHistory({ api, projectId, writer: canWrite, edit, 
         ? naming === null
           ? <Button className="history-create" variant="secondary" disabled={!canChange || full || (edit?.sync.revision ?? 0) < 1} onClick={() => setNaming('')}><Icon name="plus" size="sm" aria-hidden="true" /> Create version</Button>
           : <form className="history-name" onSubmit={(event) => { event.preventDefault(); if (naming.trim()) void create(naming); }}>
-              <label>Version name <input value={naming} maxLength={100} autoFocus onChange={(event) => setNaming(event.target.value)} /></label>
-              <Button variant="secondary" onClick={() => setNaming(null)}>Cancel</Button>
-              <button type="submit" className="v2-board-action primary" disabled={!naming.trim() || !canChange}>Create</button>
+              <label>Version name <input value={naming} maxLength={100} autoFocus placeholder="For example: First draft" onChange={(event) => setNaming(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setNaming(null); } }} /></label>
+              <div className="history-name-actions">
+                <Button variant="secondary" onClick={() => setNaming(null)}>Cancel</Button>
+                <button type="submit" className="v2-board-action primary" disabled={!naming.trim() || !canChange}>Create</button>
+              </div>
             </form>
         : <p className="history-note">{legacy ? LEGACY_TEXT.historyFooter : 'You can view and preview versions. Only owners and editors can create or restore them.'}</p>}
       {writer && !settled && <p className="history-note" role="status">{HISTORY_TEXT.unsafe}</p>}
