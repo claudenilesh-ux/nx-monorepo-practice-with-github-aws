@@ -2,13 +2,14 @@
 .ph {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 340px) minmax(0, 300px);
+  /* UI-23 21a: one centred column of at most --page-max; the main column a little wider than the project list */
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   grid-template-rows: 1fr auto;
-  column-gap: 20px;
+  column-gap: clamp(20px, 3vw, 56px);
   align-content: start;
   width: 100%;
   height: 100%;
-  padding: 18px 24px 16px;
+  padding: 18px max(24px, calc((100% - var(--page-max)) / 2)) 16px;
   overflow: auto;
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -19,7 +20,7 @@
 .ph-greeting {
   margin: 2px 0 0;
   color: var(--text-display);
-  font-size: clamp(32px, 4vw, var(--display-size, 44px));
+  font-size: clamp(32px, 3.4vw, 64px);
   font-weight: var(--display-weight, 300);
   letter-spacing: var(--display-tracking, -0.035em);
   line-height: 1.02;
@@ -81,13 +82,15 @@
 .ph-error { margin: 0; color: var(--state-error); }
 
 .ph-empty { display: grid; gap: 8px; margin-top: 8px; max-width: 36em; }
+/* no projects: one centred column (greeting, empty state, ideas and the create link), nothing in a lone side column */
+.ph.is-empty { grid-template-columns: minmax(0, 640px); justify-content: center; }
 .ph-empty h2 { margin: 0; font-size: 22px; font-weight: 600; }
 .ph-empty p { margin: 0; color: var(--text-muted); line-height: 1.5; }
 .ph-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
 .ph-idea { min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--text-primary); font: 500 14px var(--font-sans); cursor: pointer; }
 
 /* The Ask bar: a glass field and the one lime send button (UI-23 §2 lime rules). */
-.ph-ask { grid-column: 1 / -1; align-self: end; display: flex; gap: 10px; width: min(100%, 560px); margin: 24px auto 0; }
+.ph-ask { grid-column: 1 / -1; align-self: end; justify-self: center; display: flex; gap: 10px; width: min(100%, 720px); margin-top: 24px; }
 .ph-field { flex: 1; min-width: 0; min-height: 52px; padding: 0 20px; border-radius: 999px; color: var(--text-primary); font: 400 16px var(--font-sans); }
 .ph-send {
   display: grid; place-items: center; flex: none;
@@ -100,7 +103,7 @@
 .ph-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 767px) {
-  .ph { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 16px; row-gap: 16px; }
+  .ph, .ph.is-empty { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 16px; row-gap: 16px; }
   .ph-ask { position: sticky; bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .ph-row, .ph-resume, .ph-send { transition: none; } }

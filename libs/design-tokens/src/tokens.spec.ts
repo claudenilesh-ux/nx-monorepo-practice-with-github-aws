@@ -43,6 +43,7 @@ const sizes: Record<string, string> = {
   '--rail-width': px(tokens.size.railWidth),
   '--sidebar-width': px(tokens.size.sidebarWidth),
   '--panel-width': px(tokens.size.panelWidth),
+  '--page-max': px(tokens.size.pageMax),
   '--shell-gap': px(tokens.size.shellGap),
   '--control-height': px(tokens.size.controlHeight),
   '--icon-md': px(tokens.size.iconMd),

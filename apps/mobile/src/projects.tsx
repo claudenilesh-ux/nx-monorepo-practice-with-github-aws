@@ -69,7 +69,7 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
   return (
     <View style={s.page}>
       <Flow screen="home" scope="home" active={active} />
-      <ScrollView contentContainerStyle={{ paddingTop: top + 8, paddingHorizontal: 16, paddingBottom: bottom + 110, gap: 18 }} keyboardShouldPersistTaps="handled"
+      <ScrollView contentContainerStyle={{ paddingTop: top + 8, paddingHorizontal: 16, paddingBottom: bottom + 110, gap: 18, width: "100%", maxWidth: tokens.size.pageMax, alignSelf: "center" }} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { haptic("projects.refreshThreshold"); void load(); }} />}
         scrollEventThrottle={100} onScroll={readingPause} onMomentumScrollEnd={remeasureZones} onScrollEndDrag={remeasureZones}>
         <View style={s.bar}>

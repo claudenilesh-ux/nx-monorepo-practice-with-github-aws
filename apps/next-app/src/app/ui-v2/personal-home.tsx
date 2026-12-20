@@ -46,7 +46,7 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
   const ask = (event: FormEvent) => { event.preventDefault(); const q = question.trim(); if (q && !asking) onAsk(q); };
   const empty = status === 'loaded' && !projects.length;
 
-  return <section className="ph" aria-labelledby="ph-greeting">
+  return <section className={`ph${empty ? ' is-empty' : ''}`} aria-labelledby="ph-greeting">
     <div className="ph-main">
       <header className="ph-hello">
         <p className="ph-day">{hello.day}</p>
@@ -66,6 +66,7 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
         <h2>Your loom is waiting.</h2>
         <p>Ask a question below. Each one starts a project you can turn into a visual story.</p>
         <div className="ph-ideas">{IDEAS.map((idea) => <button key={idea} type="button" className="ph-idea glass-small" disabled={asking} onClick={() => onAsk(idea)}>{idea}</button>)}</div>
+        <button type="button" className="ph-link" onClick={onCreate}>Or create an empty project</button>
       </div>}
     </div>
     <div className="ph-side">
@@ -83,7 +84,6 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
           </li>)}
         </ul>
       </>}
-      {empty && <button type="button" className="ph-link" onClick={onCreate}>Or create an empty project</button>}
     </div>
     <form className="ph-ask" onSubmit={ask}>
       <label className="ph-sr" htmlFor="ph-question">Ask anything</label>

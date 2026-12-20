@@ -274,6 +274,7 @@ export const tokens = {
     railWidth: 46,
     sidebarWidth: 242,
     panelWidth: 380,
+    pageMax: 1180, // V3.01 Home: the centred content column on wide screens (UI-23 mock 21a)
     shellGap: 10,
     iconMd: 19,
     borderWidth: 1,
