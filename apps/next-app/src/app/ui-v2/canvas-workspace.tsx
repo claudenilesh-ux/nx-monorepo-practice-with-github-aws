@@ -4,9 +4,10 @@ import { createPortal } from 'react-dom';
 import { CanvasSession, COMPONENTS, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
 import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design } from '@nx-learning/canvas-web';
 import { editStory, tutorClient, type EditStoryRequest } from '@nx-learning/tutor-api';
-import { BoardApiError, type BoardApi, type CanvasApi, type LoadedCanvas } from '@nx-learning/canvas-sync';
+import { BoardApiError, type BoardApi, type CanvasApi, type LegacyApis, type LoadedCanvas } from '@nx-learning/canvas-sync';
 import type { BoardState, Loaded } from './board-sync';
 import CanvasHistory, { historyIcon } from './canvas-history';
+import LegacyWorkspace from './legacy-workspace';
 import { CanvasTools } from './canvas-tools';
 import type { PlanEdit } from './studio-edit';
 import CreatorStudio, { ExportDialog, type ExportJob } from './creator-studio';
@@ -76,9 +77,15 @@ interface Props {
   onUnauthorized: () => void;
   onAccessLost: () => void;
   onBoardState?: (state: BoardState | null) => void;
+  /** R3.11 UI-24 rule 2: true while the read-only legacy view is shown (the header shows View only, New story is off). */
+  onLegacy?: (on: boolean) => void;
   onLesson?: () => void;
-  /** Today's workspace for this project; readOnly: FROZEN/MAINTENANCE without a canonical document. */
-  legacy: (readOnly: boolean) => ReactNode;
+  /**
+   * V2.03D R3.11: the read-only legacy view's reads (GET only). A legacy project, and every project while the canvas
+   * document is off (EP-3), opens read only through them; the legacy board writer is never mounted here. null: no
+   * Diagram Service, so nothing can be shown (the unavailable state).
+   */
+  legacyApis: LegacyApis | null;
   /** Tests only: the draft storage. */
   local?: Local | null;
 }
@@ -95,7 +102,9 @@ export default function CanvasWorkspace(props: Props) {
   // NB3: the export dialog lives above the loader. A reload (downgrade to Viewer, a newer canvas) keeps a running export;
   // closing the workspace (access revoked, another project) unmounts it, which aborts the run and releases its file.
   const [job, setJob] = useState<ExportJob | null>(null);
-  if (!enabled || !canvasApi || !boards) return <>{props.legacy(false)}</>;
+  // R3.11 EP-3 (OD-1, C1): without the canvas document only a proven legacy project is shown, read only; never a writer
+  if (!enabled || !canvasApi || !boards) return <LegacyWorkspace projectId={props.projectId} apis={props.legacyApis} panel={props.panel} header={props.header}
+    onLegacy={props.onLegacy} onUnauthorized={props.onUnauthorized} onAccessLost={props.onAccessLost} />;
   return <>
     <CanvasLoader {...props} canvasApi={canvasApi} boards={boards} exporting={!!job} onExport={setJob} />
     {job && <ExportDialog {...job} onClose={() => setJob(null)} />}
@@ -143,11 +152,14 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
     const mine = ++loads.current;
     setPhase({ kind: 'loading' }); setConfirmKeep(false); setPreview(null);
     try {
-      const [canvas, chat] = await Promise.all([canvasApi.load(projectId), boards.load(projectId, 'chat')]);
+      // R3.11 §5.1: authority first; a legacy project takes the store-less path and never reads chat, so a chat outage cannot block it
+      const canvas = await canvasApi.load(projectId);
       if (mine !== loads.current || !live.current) return;
       setLost(false);
       const r = route(true, canvas, roleNow.current);
       if (r.kind === 'legacy') { setPhase({ kind: 'legacy', readOnly: r.readOnly }); return; }
+      const chat = await boards.load(projectId, 'chat');
+      if (mine !== loads.current || !live.current) return;
       const { offer, kept } = r.writable ? draftFor(canvas, userId, projectId, local) : { offer: null, kept: false };
       if (offer) setPhase({ kind: 'offer', canvas, chat, route: r, draft: offer, discard: false, kept });
       else ready(canvas, chat, r, undefined, kept);
@@ -219,10 +231,10 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
     <h1>{phase.unsupported ? CANVAS_TEXT.unsupported : CANVAS_TEXT.loadError}</h1>{!phase.unsupported && <p>Check your connection and try again.</p>}
     <button type="button" className="v2-board-action" onClick={() => void load()}>Retry load</button>
   </section>);
-  if (phase.kind === 'legacy') return <>
-    {props.legacy(phase.readOnly)}
-    {phase.readOnly && <p className="diagram-card v2-board-card v2-canvas-state" role="status">{CANVAS_TEXT.frozen}</p>}
-  </>;
+  // R3.11 (EP-1, EP-2): LEGACY, or FROZEN/MAINTENANCE without a canonical document: the read-only legacy view; a project
+  // that moved on meanwhile comes back here through a full load
+  if (phase.kind === 'legacy') return <LegacyWorkspace projectId={projectId} apis={props.legacyApis} panel={props.panel} header={props.header}
+    onLegacy={props.onLegacy} onCanvas={() => void load()} onUnauthorized={() => callbacks.current.onUnauthorized()} onAccessLost={() => callbacks.current.onAccessLost()} />;
   if (phase.kind === 'offer') {
     const { draft, canvas, chat, route: r, kept } = phase;
     return overlay(phase.discard
@@ -263,11 +275,12 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   return <>
     <CanvasBoard key={phase.generation} {...props} store={store ?? undefined} writable={writable} preview={preview} access={access}
       onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => { if (!historyOpen) announcePanel('studio-history'); setHistoryOpen(!historyOpen); }} notice={notice} line={line} />
-    {historyOpen && store && <CanvasHistory api={canvasApi} projectId={projectId} writer={phase.route.writable && !lost} sync={store.canvas} state={state}
+    {historyOpen && store && <CanvasHistory api={canvasApi} projectId={projectId} writer={phase.route.writable && !lost}
+      edit={{ api: canvasApi, sync: store.canvas, state, onBusy: setRestoring,
+        // The chat goes on from what its sync last confirmed, not the page-load copy (that revision is stale: chat PUT 409).
+        onRestored: (loaded) => { if (loaded && phase.kind === 'ready') ready(loaded, chatNow(store), { ...phase.route, state: loaded.authority.state }); else void load(); } }}
       message={historyMessage} onMessage={setHistoryMessage}
-      onClose={() => { setHistoryOpen(false); setHistoryMessage(null); }} onPreview={setPreview} onBusy={setRestoring}
-      // The chat goes on from what its sync last confirmed, not the page-load copy (that revision is stale: chat PUT 409).
-      onRestored={(loaded) => { if (loaded && phase.kind === 'ready') ready(loaded, chatNow(store), { ...phase.route, state: loaded.authority.state }); else void load(); }}
+      onClose={() => { setHistoryOpen(false); setHistoryMessage(null); }} onPreview={(document) => setPreview(document)}
       onUnauthorized={() => callbacks.current.onUnauthorized()} onAccessLost={() => { setLost(true); callbacks.current.onAccessLost(); }} />}
   </>;
 }

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, PanResponder, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from "react-native";
 import { Canvas, ClipOp, PaintStyle, Picture, PointMode, Skia, type SkPicture } from "@shopify/react-native-skia";
 import { DEFAULT, ENTER, FILLS, FONTS, STROKES, after, drawEl, drawFlow, enterSeconds, fitPoints, fontWeight, isLine, move, newId, pick, resize, shiftEnds, tieAt, type El, type Font, type Kind, type Pt, type Style } from "@nx-learning/canvas-core";
+import { extent } from "@nx-learning/canvas-sync";
 import { fit as fitCam, seen, viewOf, type Cam, type Rect, type Scene, type Session } from "@nx-learning/canvas-core";
 import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
 import { FONT_KEYS, backdrop, measureText, skiaPen, skiaSurface } from "./skia-surface.ts";
@@ -35,8 +36,8 @@ const WORDS = new Set(["text", "note", "rect", "diamond", "ellipse"]);
 type Drag = { kind: "pan" } | { kind: "move"; start: Pt; orig: El[]; tied: El[] } | { kind: "resize"; corner: number; orig: El } | { kind: "create"; id: string; start: Pt } | { kind: "erase" } | { kind: "marquee"; start: Pt; now: Pt };
 
 // readOnly: view and replay only (Viewer, or a story opened before editing is ported); header: onMenu opens the sidebar (the chat/board button is the app's, above the pager). focus: show this lesson (n changes each ask)
-type Props = { session: Session; readOnly?: boolean; paper?: Paper; active?: boolean; top?: number; bottom?: number; onMenu?: () => void; focus?: { key: string; n: number } };
-export default function Board({ session, readOnly = false, paper = "dots", active = true, top = 0, bottom = 0, onMenu, focus }: Props) {
+type Props = { session: Session; readOnly?: boolean; paper?: Paper; active?: boolean; top?: number; bottom?: number; onMenu?: () => void; focus?: { key: string; n: number }; fitAll?: boolean };
+export default function Board({ session, readOnly = false, paper = "dots", active = true, top = 0, bottom = 0, onMenu, focus, fitAll }: Props) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const show = useRef<(p: SkPicture) => void>(() => undefined); // the Painter below: only it re-renders per frame
   const view = useRef({ cam: { x: 450, y: 340, z: 0.5 } as Cam, follow: true, dirty: true });
@@ -349,9 +350,11 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
   const framed = useRef(false);
   useEffect(() => {
     const all = session.scene().pages, pages = focus ? all.filter((p) => p.key === focus.key) : framed.current || session.scene().focus ? [] : all;
-    if (!pages.length || !size.w) return;
+    // R3.11 fitAll (the legacy screen): a document without pages (a converted legacy diagram) is shown whole, not at the default camera
+    const whole = !pages.length && fitAll && !framed.current && !focus ? extent(session.scene().els) : null;
+    if ((!pages.length && !whole) || !size.w) return;
     framed.current = true;
-    Object.assign(view.current.cam, fit(pages[0], size.w, size.h)); view.current.follow = false; view.current.dirty = true;
+    Object.assign(view.current.cam, fit(whole ?? pages[0], size.w, size.h)); view.current.follow = false; view.current.dirty = true;
   }, [focus?.n, size.w, els.length > 0]);
   const duplicate = () => { const copies = all().filter((e) => sel.includes(e.id)).map((e) => ({ ...move(e, 20, 20), id: newId(), group: e.group && `${e.group}c` })); session.edit([...all(), ...copies]); setSel(copies.map((c) => c.id)); };
   const selected = els.filter((e) => sel.includes(e.id)), word = selected.find((e) => e.type === "text") ?? selected[0];

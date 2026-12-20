@@ -7,3 +7,5 @@ export * from './lib/canvas-api';
 export * from './lib/canvas-sync';
 export * from './lib/projects-api';
 export * from './lib/device-cache';
+export * from './lib/legacy-api';
+export * from './lib/legacy-view';

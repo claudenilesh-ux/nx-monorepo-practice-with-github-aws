@@ -1,0 +1,93 @@
+diff --git a/apps/mobile/src/app.tsx b/apps/mobile/src/app.tsx
+index 06cdddb..76d0e11 100644
+--- a/apps/mobile/src/app.tsx
++++ b/apps/mobile/src/app.tsx
+@@ -100,7 +100,7 @@ function Gate() {
+   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: C.base }} />;
+   if (!isSignedIn) return <SignIn />;
+   if (!open) return <>
+-    <Projects api={projects} top={insets.top} onOpen={setOpen} onSettings={() => setPrefs(true)} onUnauthorized={out} />
++    <Projects api={projects} top={insets.top} onOpen={(x) => { (globalThis as { __rk3t?: number }).__rk3t = performance.now(); (globalThis as { __rk3?: (n: string) => void }).__rk3 = (n) => { const l = `[rk3] ${n} +${(performance.now() - ((globalThis as { __rk3t?: number }).__rk3t ?? 0)).toFixed(1)} ms`; console.log(l); if (!__DEV__) void fetch('http://127.0.0.1:3199/', { method: 'POST', body: l }).catch(() => undefined); }; if (!__DEV__) void fetch('http://127.0.0.1:3199/', { method: 'POST', body: `[rk3] select ${x.id} dev=false` }).catch(() => undefined); console.log(`[rk3] select ${x.id} dev=${__DEV__}`); setOpen(x); }} onSettings={() => setPrefs(true)} onUnauthorized={out} />
+     <Modal visible={prefs} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setPrefs(false)}>
+       <Settings look={look} onLook={choose} email={email} onSignOut={out} onClose={() => setPrefs(false)} />
+     </Modal>
+@@ -160,7 +160,9 @@ function Project({ project, userId, token, roleNow, access: accessNow, onProject
+     const mine = ++loads.current;
+     setPhase({ kind: "loading" });
+     try {
++      (globalThis as { __rk3?: (n: string) => void }).__rk3?.('app.mount');
+       const canvas = await canvasApi.load(project.id);
++      (globalThis as { __rk3?: (n: string) => void }).__rk3?.('app.authority');
+       if (mine !== loads.current) return;
+       setLost(false);
+       // R3.11 (M1, M5, §5.1): a legacy project opens the read-only legacy screen, decided by the authority alone (before any
+diff --git a/apps/mobile/src/legacy.tsx b/apps/mobile/src/legacy.tsx
+index 23c89ea..4ad70fd 100644
+--- a/apps/mobile/src/legacy.tsx
++++ b/apps/mobile/src/legacy.tsx
+@@ -50,7 +50,9 @@ export default function LegacyProject({ project, token, access, account, onCanva
+     const mine = ++loads.current;
+     setPhase({ kind: "loading" }); setPreview(null); setHistory(false);
+     const t0 = Date.now(); // dev log only: load + convert time on Hermes (E10)
++    (globalThis as { __rk3?: (n: string) => void }).__rk3?.('legacy.start');
+     const view = await loadLegacyView(project.id, apis);
++    (globalThis as { __rk3?: (n: string) => void }).__rk3?.('legacy.loaded');
+     if (mine !== loads.current || !live.current) return;
+     if (__DEV__) console.log(`[legacy] ${view.kind}${view.kind === "content" ? ` ${view.document.elements.length} elements, ${view.versions.length} versions` : ""} on ${typeof (globalThis as { HermesInternal?: unknown }).HermesInternal === "object" ? "Hermes" : "another engine"} in ${Date.now() - t0} ms`);
+     if (view.kind === "content" || view.kind === "empty") return setPhase({ kind: "view", view, n: mine });
+@@ -77,7 +79,8 @@ export default function LegacyProject({ project, token, access, account, onCanva
+ 
+   const content = phase.kind === "view" && phase.view.kind === "content" ? phase.view : null;
+   // F5: a session only from a document recover() accepted; a refused one is the CX message, never an empty board
+-  const current = useMemo(() => (phase.kind === "view" ? readOnlySession(content?.document ?? EMPTY) : null), [phase]);
++  const current = useMemo(() => { const s = phase.kind === "view" ? readOnlySession(content?.document ?? EMPTY) : null; if (s) (globalThis as { __rk3?: (n: string) => void }).__rk3?.('session'); return s; }, [phase]);
++  useEffect(() => { if (current) requestAnimationFrame(() => requestAnimationFrame(() => (globalThis as { __rk3?: (n: string) => void }).__rk3?.('first-frame'))); }, [current]);
+   useEffect(() => { if (phase.kind === "view" && !current) setPhase({ kind: "error", text: TEXT.cx }); }, [current, phase]);
+   const shown = phase.kind === "view" ? phase.view : undefined;
+   const versions = useMemo(() => (shown && !shown.versionsError ? legacyHistory(content?.versions ?? []) : NO_VERSIONS), [shown, content]);
+diff --git a/libs/canvas-sync/src/lib/legacy-view.ts b/libs/canvas-sync/src/lib/legacy-view.ts
+index a6ef8c7..1ff6d98 100644
+--- a/libs/canvas-sync/src/lib/legacy-view.ts
++++ b/libs/canvas-sync/src/lib/legacy-view.ts
+@@ -1,3 +1,4 @@
++const __m = (n: string) => (globalThis as { __rk3?: (n: string) => void }).__rk3?.(n); // RK3-LOCAL
+ import { CanvasSession, migrateProject, type AnyCanvasDocument, type Rect, type CanvasDocument, type LegacyProject, type LegacyVersion } from '@nx-learning/canvas-core';
+ import { BoardApiError, type BoardApi } from './board-api';
+ import type { AuthorityState, CanvasApi, VersionMeta } from './canvas-api';
+@@ -129,8 +130,10 @@ type Probe =
+ async function probe(projectId: string, apis: LegacyApis, signal?: AbortSignal): Promise<Probe> {
+   let canvas;
+   try { canvas = await apis.canvas.load(projectId); } catch (error) { return worst([error]) ?? { kind: 'unavailable' }; }
++  __m('probe.authority');
+   if (route(true, canvas, 'VIEWER').kind === 'canvas') return { kind: 'canvas' };
+   const [diagram, board, list] = await Promise.all([settle(apis.legacy.diagram(projectId, signal)), settle(apis.boards.load(projectId, 'board')), settle(apis.legacy.versions(projectId, signal))]);
++  __m('probe.rows');
+   const failed = worst([diagram, board].flatMap((r) => (r.ok ? [] : [r.error])));
+   const listAccess = list.ok ? null : worst([list.error]);
+   // priority across every answer: a list's 401/403/PROJECT_NOT_FOUND beats an unavailable diagram
+@@ -166,6 +169,7 @@ async function attempt(projectId: string, apis: LegacyApis, signal?: AbortSignal
+     else legacyVersions = values.map(({ id, versionNumber, name, createdBy, createdAt, snapshot }) => ({ id, versionNumber, name, createdBy, createdAt, snapshot }));
+   }
+ 
++  __m('details');
+   // convert in memory (D2): a versions[…] refusal degrades History only, any other refusal is CX
+   const project: Omit<LegacyProject, 'versions'> = {
+     ...(read.diagram.revision > 0 && { diagram: { revision: read.diagram.revision, snapshot: read.diagram.snapshot } }),
+@@ -177,6 +181,7 @@ async function attempt(projectId: string, apis: LegacyApis, signal?: AbortSignal
+     migration = await migrateProject({ ...project, versions: [] });
+   }
+ 
++  __m('convert');
+   // confirm pass (authority revalidation), then the typed access check
+   const confirm = await probe(projectId, apis, signal);
+   if (confirm.kind !== 'legacy') return confirm;
+@@ -185,7 +190,9 @@ async function attempt(projectId: string, apis: LegacyApis, signal?: AbortSignal
+   if (!same(read.fingerprint, listGap ? { ...confirm.fingerprint, versions: read.fingerprint.versions } : confirm.fingerprint)) return 'retry';
+   if (listGap) versionsError = true;
+   const fingerprint = listGap ? { ...read.fingerprint, versions: null } : read.fingerprint;
++  __m('confirm');
+   const access = await apis.access(projectId, signal);
++  __m('access');
+   if (!access.ok) return accessFail(access.error);
+ 
+   const { state } = fingerprint;

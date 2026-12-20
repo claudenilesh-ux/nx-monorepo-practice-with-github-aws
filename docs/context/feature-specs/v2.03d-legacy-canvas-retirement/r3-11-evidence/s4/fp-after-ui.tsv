@@ -1,0 +1,52 @@
+### legacy
+## identity
+archloom_diagrams_test	archloom_diagrams_test	on	t
+authority	CANVAS	NEW_PROJECT	2
+authority	FROZEN	SYNTHETIC_FIXTURE	1
+authority	LEGACY	PRE_CANVAS_PIN	7
+authority	NONE	-	3
+legacy_rows_no_authority	3
+canvas_document_schema	1	2
+canvas_version_kind_schema	CANVAS	1	2
+diagram_schema	1	3
+diagram_version_schema	1	3
+diagram_save_op	11
+board	personal_chat	5
+board	project	3
+board_save_op	personal_chat	11
+board_save_op	project	28
+tombstone	8
+quarantine	0
+legacyhash_project_scope	88a0e7471e1faedb63f5b002684abe9c
+legacyhash_u6_formula	a4b9d4d03c8c1878ded752e126a72259
+migrations	4	20261208120000_canvas_persistence
+## identity
+archloom_test	archloom_project_test	on	t
+projects	13
+owners_distinct	3
+share_grants_by_role	EDITOR	2
+share_grants_by_role	VIEWER	3
+share_grants_total	5
+migrations	7	20261204120000_lifecycle_local_environment
+### e1
+## identity
+archloom_diagrams_test	archloom_diagrams_test	on	t
+authority	CANVAS	NEW_PROJECT	2
+legacy_rows_no_authority	0
+canvas_document_schema	2	2
+canvas_version_kind_schema	CANVAS	2	1
+diagram_save_op	0
+board	personal_chat	5
+board_save_op	personal_chat	19
+tombstone	1
+quarantine	0
+legacyhash_project_scope	d41d8cd98f00b204e9800998ecf8427e
+legacyhash_u6_formula	b299a55346c597be7e2b917493e2b6e8
+migrations	5	20261214120000_canvas_format_2
+## identity
+archloom_test	archloom_project_test	on	t
+projects	3
+owners_distinct	2
+share_grants_by_role	EDITOR	2
+share_grants_total	2
+migrations	7	20261204120000_lifecycle_local_environment

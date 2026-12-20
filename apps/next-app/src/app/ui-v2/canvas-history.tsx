@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes } from 'react';
 import type { AnyCanvasDocument } from '@nx-learning/canvas-core';
-import { BoardApiError, type CanvasApi, type LoadedCanvas, type VersionMeta } from '@nx-learning/canvas-sync';
+import { BoardApiError, LEGACY_TEXT, type LoadedCanvas, type ReadOnlyHistoryApi, type VersionMeta, type WritableHistoryApi } from '@nx-learning/canvas-sync';
 import type { BoardState, DocumentSync } from './board-sync';
 import './version-history.css';
 
@@ -35,21 +35,29 @@ export const HISTORY_TEXT = {
 };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-interface Props {
-  api: Pick<CanvasApi, 'versions' | 'version' | 'createVersion' | 'restore' | 'load'>;
-  projectId: string;
-  /** Role and authority allow writing (route(...).writable). */
-  writer: boolean;
+/** Create and restore: only with a writable API (F4, R3.11 §5.6), so the read-only legacy History cannot reach them. */
+export interface HistoryEdit {
+  api: WritableHistoryApi;
   sync: DocumentSync;
   /** The workspace's save state (re-renders this panel when it changes). */
   state: BoardState;
-  onClose: () => void;
-  /** A version's document to show read only, or null to show the canvas again. */
-  onPreview: (document: AnyCanvasDocument | null) => void;
   /** Called with the canvas as loaded after a committed restore, or after a refusal that needs a fresh load. */
   onRestored: (loaded: LoadedCanvas | null) => void;
   /** The canvas is locked while a restore is being committed (G3: no edit is made against the old revision). */
   onBusy: (busy: boolean) => void;
+}
+interface Props {
+  api: ReadOnlyHistoryApi;
+  projectId: string;
+  /** Role and authority allow writing (route(...).writable); create/restore also need `edit`. */
+  writer: boolean;
+  /** Absent: view and preview only (CANVAS viewers keep it; the legacy view has none). */
+  edit?: HistoryEdit;
+  /** R3.11: the legacy view (UI-24 rule 6): a Preview button per row, the legacy footer, Retry reloads the whole view. */
+  legacy?: { onRetry: () => void };
+  onClose: () => void;
+  /** A version's document to show read only, or null to show the canvas again. */
+  onPreview: (document: AnyCanvasDocument | null, versionId?: string) => void;
   onUnauthorized: () => void;
   onAccessLost: () => void;
   /** Kept by the workspace: the panel is remounted when the canvas is loaded again after a restore. */
@@ -57,7 +65,9 @@ interface Props {
   onMessage: (message: string | null) => void;
 }
 
-export default function CanvasHistory({ api, projectId, writer, sync, state, onClose, onPreview, onRestored, onBusy, onUnauthorized, onAccessLost, message, onMessage: setMessage }: Props) {
+export default function CanvasHistory({ api, projectId, writer: canWrite, edit, legacy, onClose, onPreview, onUnauthorized, onAccessLost, message, onMessage: setMessage }: Props) {
+  const writer = canWrite && !!edit;
+  const state: BoardState = edit?.state ?? { status: 'idle', unsafe: false };
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [versions, setVersions] = useState<VersionMeta[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
@@ -91,11 +101,13 @@ export default function CanvasHistory({ api, projectId, writer, sync, state, onC
     try {
       const full = await api.version(projectId, version.id);
       if (!live.current) return;
-      setPreview(version.id); onPreview(full.document);
+      setPreview(version.id); onPreview(full.document, version.id);
     } catch (error) { if (live.current) setMessage(failure(error)); }
   };
 
   const create = async (name: string) => {
+    if (!edit) return;
+    const { api, sync } = edit;
     setWorking(true); setMessage(null);
     try {
       await api.createVersion(projectId, { operationId: crypto.randomUUID(), expectedRevision: sync.revision, name: name.trim() });
@@ -107,6 +119,8 @@ export default function CanvasHistory({ api, projectId, writer, sync, state, onC
 
   /** G3: hold the autosave (waits for a save in flight), commit on the server, then continue from the loaded result. */
   const restore = async (version: VersionMeta) => {
+    if (!edit) return;
+    const { api, sync, onBusy, onRestored } = edit;
     setConfirm(null); setWorking(true); setMessage(null); onBusy(true);
     await sync.hold();
     let committed = false;
@@ -138,13 +152,13 @@ export default function CanvasHistory({ api, projectId, writer, sync, state, onC
     <div className="history-body">
       {writer
         ? naming === null
-          ? <Button className="history-create" variant="secondary" disabled={!canChange || full || sync.revision < 1} onClick={() => setNaming('')}><Icon name="plus" size="sm" aria-hidden="true" /> Create version</Button>
+          ? <Button className="history-create" variant="secondary" disabled={!canChange || full || (edit?.sync.revision ?? 0) < 1} onClick={() => setNaming('')}><Icon name="plus" size="sm" aria-hidden="true" /> Create version</Button>
           : <form className="history-name" onSubmit={(event) => { event.preventDefault(); if (naming.trim()) void create(naming); }}>
               <label>Version name <input value={naming} maxLength={100} autoFocus onChange={(event) => setNaming(event.target.value)} /></label>
               <Button variant="secondary" onClick={() => setNaming(null)}>Cancel</Button>
               <button type="submit" className="v2-board-action primary" disabled={!naming.trim() || !canChange}>Create</button>
             </form>
-        : <p className="history-note">You can view and preview versions. Only owners and editors can create or restore them.</p>}
+        : <p className="history-note">{legacy ? LEGACY_TEXT.historyFooter : 'You can view and preview versions. Only owners and editors can create or restore them.'}</p>}
       {writer && !settled && <p className="history-note" role="status">{HISTORY_TEXT.unsafe}</p>}
       {message && <p className={message === HISTORY_TEXT.created || message === HISTORY_TEXT.restored ? 'history-note' : 'history-alert'} role={message === HISTORY_TEXT.created || message === HISTORY_TEXT.restored ? 'status' : 'alert'}>
         {message} <button type="button" onClick={() => setMessage(null)}>Dismiss</button></p>}
@@ -156,7 +170,7 @@ export default function CanvasHistory({ api, projectId, writer, sync, state, onC
         </div>
       </section>}
       {phase === 'loading' ? <p role="status" className="history-note">Loading versions…</p>
-        : phase === 'error' ? <p className="history-alert" role="alert">Unable to load versions. <button type="button" onClick={() => void list()}>Retry</button></p>
+        : phase === 'error' ? <p className="history-alert" role="alert">{LEGACY_TEXT.versionsError} <button type="button" onClick={() => (legacy ? legacy.onRetry() : void list())}>Retry</button></p>
           : !versions.length ? <div className="history-empty"><strong>No saved versions</strong><p>{writer ? 'Create a version to keep a named checkpoint of this canvas.' : 'Versions created by owners and editors appear here.'}</p></div>
             : <ul className="history-list">{versions.map((version) => {
               const isOpen = preview === version.id;
@@ -167,6 +181,7 @@ export default function CanvasHistory({ api, projectId, writer, sync, state, onC
                     <span>{version.kind === 'LEGACY_ARCHITECTURE' ? `${HISTORY_TEXT.legacyLabel} · ` : ''}{when(version.createdAt)} · revision {version.sourceRevision}</span></span>
                 </button>
                 {writer && <Button variant="secondary" disabled={!canChange} onClick={() => ask(version)}>Restore</Button>}
+                {legacy && <button type="button" className="v2-board-action history-preview" aria-pressed={isOpen} onClick={() => void open(version)}>{isOpen ? 'Close preview' : 'Preview'}</button>}
               </li>;
             })}</ul>}
     </div>
