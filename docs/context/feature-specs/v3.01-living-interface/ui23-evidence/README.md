@@ -18,6 +18,7 @@ tutor services), signed in as the Clerk development Owner test account (`archloo
 | 09-theme-reveal-midway.jpg | theme change: circle reveal growing from the Dark control | 02 §3 |
 | 10-studio-story-generated.jpg | story created; scene frame fades in from 0.94 | 21c |
 | 11/12-board-camera-tween-*.jpg | scene pick on the board: one 520 ms camera tween (start, end) | 02 §3 |
+| 14/15-home-projects-backdrop-t4s/t7s.jpg | Home with the project list loaded; backdrop frames 3 s apart (charcoal liquid moved) | 21a |
 
 ## Functional DoD (web)
 
@@ -78,3 +79,10 @@ button, not part of the app.
 | L37–L43 | fps, draw cost, latency, startup, LCP/INP, memory, CPU | traces on target devices | NOT RUN |
 | L45–L47 | Contrast sweep, Dynamic Type, keyboard order | not re-run on the build | NOT RUN |
 | L48 | Android parity | — | BLOCKED |
+
+## Backdrop movement check (20 December 2026, 16:20Z)
+
+Web Home at :3000, Motion Full, `prefers-reduced-motion` off. Canvas sampled once a second after a reload:
+moving for seconds 1 to 13, still from 14 s on. This is the approved idle rest (UI-23 §4.6 rule 6 "Calm by default",
+spec 02 §2.6 and r12, spec 05 §3.3): after a 2.4 s screen sweep and 10 s of idle with no state change the backdrop
+holds still and stops redrawing; a screen change, AI work or a mood change wakes it.
