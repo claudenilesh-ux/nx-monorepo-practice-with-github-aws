@@ -72,7 +72,12 @@
 .v2-workspace .v2-studio-canvas { position: relative; flex: 1; min-height: 0; }
 .v2-workspace .v2-studio-canvas[hidden] { display: none; }
 .v2-workspace .v2-studio-canvas > .v2-canvas-board { position: absolute; inset: 0; padding: 0; background: transparent; }
-.v2-workspace .v2-studio .tutor-dock { top: 12px; }
+.v2-workspace .v2-studio .tutor-dock { top: calc(var(--card) + var(--shell-gap)); }
+/* No empty band under the title row: the preview card runs to the top and the title and view cards float over it.
+   What sits inside keeps clear of those cards; the storyboard and inspector start below them. */
+.v2-workspace .v2-studio-in { padding-top: var(--inset); }
+.v2-workspace .v2-studio-stage { padding-top: calc(var(--card) + var(--shell-gap)); }
+.v2-workspace :is(.v2-studio-scenes, .v2-studio-inspector) { margin-top: calc(var(--card) + var(--shell-gap)); }
 .v2-workspace .v2-studio .v2-board-card { position: absolute; top: calc(var(--control-height) + var(--space-5)); left: var(--space-3); right: var(--space-3); z-index: 3; }
 .v2-workspace .v2-studio-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--space-2); padding: var(--space-5); text-align: center; background: var(--bg-hover); }
 .v2-workspace .v2-studio-empty h2 { margin: 0; font-size: var(--font-size-lg); }

@@ -316,7 +316,9 @@ function Stage({ film, t, aspect, captions, pen, redraw, onKey }: { film: Film; 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    // The content box: the stage is padded to keep the frame clear of the cards that float over its top.
+    const measure = () => { const cs = getComputedStyle(el), px = (v: string) => parseFloat(v) || 0;
+      setSize({ w: el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h: el.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom) }); };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const o = new ResizeObserver(measure); o.observe(el);
