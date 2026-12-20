@@ -20,7 +20,7 @@ export class SicComponentLibrary extends LitElement {
     uic-card:hover, uic-card:focus-within { border-color: var(--accent-primary); }
     .tile { display: flex; width: 100%; min-height: var(--space-6); flex-direction: column; justify-content: center; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; color: inherit; background: transparent; border: 0; font: inherit; font-size: var(--font-size-xs); cursor: grab; }
     .tile:active { cursor: grabbing; }
-    .tile:focus-visible { outline: var(--focus-width) solid var(--focus-ring); }
+    .tile:focus-visible { outline: var(--focus-ring-width, var(--focus-width)) solid var(--focus-ring); outline-offset: var(--focus-ring-offset, 0); }
     uic-icon { flex: none; color: var(--accent-primary); }
     uic-empty-state { padding: var(--space-4); }
   `;

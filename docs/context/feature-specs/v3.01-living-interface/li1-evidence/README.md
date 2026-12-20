@@ -410,6 +410,72 @@ The pass 3 iOS voice open/close memory (`perf/memory-ios-voice-cycles.result.txt
 | Classic Inspector, Applied/saved | NOT RUN (no write made) |
 | F11 | FAIL (unchanged) |
 
+## Acceptance pass 6, quiet-host closure (20 Dec 2026, architect decisions under the coordinator brief; no product behaviour change)
+
+Product change in this pass: one focus-ring line (`sic-component-library.ts` `.tile:focus-visible` now reads `--focus-ring-width` / `--focus-ring-offset`, falling back to the Classic values), which closes the Codex P2 "Propagate the focus dimensions into shadow-root controls". Every other Lit control already read these tokens; the light-DOM `select, textarea, input` rule in `v2.scss` is overridden by the Clear Glass `!important` focus rule, so it needs no change.
+
+### Decision: how "frames over 16.7 ms" is measured (spec 05 clarification)
+
+Spec 05 §2 now carries a dated measurement clarification; the budget numbers are unchanged. Frames over budget are compositor dropped frames (`PipelineReporter` `STATE_DROPPED`) as a share of presented plus dropped, and only quiet-host runs count (1-minute load at most 12, one per core, recorded before and after each run). Reason: pass 5 showed that `requestAnimationFrame` deltas put 44–66 % of frames "over 16.7 ms" on both builds even with nothing dropped, because the deltas land at 16.6–16.8 ms around a 16.7 ms refresh. That is timer jitter, not rendering cost. The pass 5 proposal to move the threshold to 25 ms was **not** adopted. This answers the Codex P1 "Check the approved slow-frame threshold before marking PASS": the gate below uses 16.7 ms.
+
+### Web slow-frame gate, quiet host
+
+`perf/frames-p6.sh` ran `perf/perf-frames.mjs` 12 times, interleaving base (`dev` `cab022d`) and LI-1 production builds, 3 pairs per configuration, headed Chrome, load 4–12 at start. Raw: `perf/web-frames-p6.result.txt`; table: `perf/web-frames-p6.summary.md`. Traces (first pair of each configuration) are kept outside the repo (`~/.archloom/li1-work/traces-p6/`, 12 × .json.gz).
+
+| Config, phase | Base dropped % (runs) | LI-1 dropped % (runs) | Base / LI-1 median | Main-thread ms per frame base / LI-1 | Result |
+|---|---|---|---|---|---|
+| Desktop playback | 0.3 / 0.7 / 0.3 | 0.7 / 0.3 / 0.7 | 0.3 / 0.7 | 6.1 / 5.9 | PASS (60 fps, ≤ 1 %) |
+| Desktop pan | 0 / 0 / 0 | 29.2* / 0 / 0 | 0 / 0 | 5.3 / 5.4 | PASS |
+| Desktop zoom | 0 / 0 / 0 | 27.3* / 0 / 0 | 0 / 0 | 5.9 / 5.7 | PASS |
+| 390×844 4× CPU playback | 1 / 0.7 / 1.3 | 1.7 / 1.3 / 0.7 | 1.0 / 1.3 | 26.1 / 26.7 | No regression shown (ranges overlap) |
+| 390×844 4× CPU pan | 0 / 1.8 / 0 | 0 / 0.5 / 0 | 0 / 0 | 15.9 / 16.1 | PASS |
+| 390×844 4× CPU zoom | 7.3 / 26.9 / 10.1 | 12.7 / 19.8 / 13.3 | 10.1 / 13.3 | 29.5 / 30.9 | Pre-existing miss on both builds (ranges overlap) |
+
+\* The first LI-1 desktop run's host load rose from 10.8 to 39.9 during the journey, so under the clarification it is reported but not used; the other two LI-1 runs dropped 0 frames.
+
+- **Desktop (spec 05 reference 1440×900): PASS** on the original budget.
+- **4× CPU throttle:** playback and zoom spreads between runs of the same build are wider than the gap between builds, and main-thread cost per frame is within 5 % on every phase. Canvas row of 05 §2 ("no regression") is met as far as this method can show. Zoom at 4× CPU misses ≤ 1 % on base too: a pre-existing canvas cost, recorded as follow-up F-P6-1, not an LI-1 regression.
+
+### Web memory, quiet host (unrounded bytes)
+
+Ten chat and ten board open/close cycles per run, heap compared after a 5 s settle, 4× CPU rows now actually throttled (`cpuRate` 4 in the raw file).
+
+| Journey | Base growth (6 runs) | LI-1 growth (6 runs) | Nodes / listeners | Result |
+|---|---|---|---|---|
+| Chat ×10 | 3.1–4.3 % | 2.8–4.6 % | +27 / +146 in both builds (chat panel stays mounted after the first open), no growth between runs | PASS (≤ 5 %) |
+| Board ×10 | −1.4 to 2.7 % | −1.1 to 2.0 % | return to the starting count | PASS |
+
+This supersedes the pass 5 chat row (one LI-1 run at 6.3 %, computed from rounded MB values on a loaded host), which answers the Codex P2 "Keep the memory gate incomplete when a run exceeds its budget": that run stays recorded as NOT MET for pass 5; the gate passes on the pass 6 quiet-host data.
+
+### iOS, exclusive simulator (LI-1 iPhone 17 Pro, iOS 26.5, production Metro bundle)
+
+Signed in as the Owner test account; fixture `LI-1 synthetic 51wo4d`. Screenshots in `ios/p6/`.
+
+| Check | Evidence | Result |
+|---|---|---|
+| Board pan, story playback, chat scroll (RN Perf Monitor) | UI thread 58–60 fps in every journey; JS 22–29 fps during pan and playback (JS-driven work, host load 30–70 from other sessions), 60 fps in chat | UI frame rate PASS on the simulator; JS rate recorded as a diagnostic |
+| Memory after ten chat/board cycles | Expo Go RAM 340.9 MB before → 349.3 MB after (+2.5 %); Hermes heap 12.1 → 11.0 MB | PASS (single sample each) |
+| Instruments Animation Hitches | "Hitches is not supported on this platform" on the simulator | Deferred to the physical iPhone run that spec 05 already makes developer-run (F-P6-2) |
+| Clear Glass Applied/saved | `clear-glass-v02-08-applied-saved-light.png` ("Make the heading red", Preview → confirm replaced change → Apply → "Applied · saved") | PASS |
+| Classic Inspector | `classic-v02-03b-inspector-light.png` (`LOOK` set to `classic` for the capture only, reverted before commit) | PASS |
+| Classic Applied/saved | `classic-v02-08-applied-saved-light.png` ("Make the heading blue") | PASS |
+
+The two authorised saves were made on the synthetic fixture only. A 105 MB screen recording of the journey stays outside the repo (`~/.archloom/li1-work/ios-p6/li1-journey.mp4`).
+
+### Pass 6 summary
+
+| Area | Status |
+|---|---|
+| Web slow-frame gate, desktop | PASS |
+| Web slow-frame, 4× CPU, regression vs base | No regression shown; zoom pre-existing miss (F-P6-1) |
+| Web memory, chat and board ×10 | PASS |
+| iOS UI frame rate and memory (simulator) | PASS; Instruments hitches deferred to device (F-P6-2) |
+| Classic Inspector, Applied/saved (both looks) | PASS |
+| Codex focus-ring P2 | Fixed |
+| F11 | FAIL (unchanged, recorded incident; restoration completed 18 Dec) |
+
+Follow-ups: F-P6-1 canvas zoom cost under 4× CPU (both builds); F-P6-2 Animation Hitches and energy on a physical iPhone.
+
 ## Not in LI-1
 
 Flow backdrop and state adapter (LI-2), haptics (LI-3), personal home (LI-5), screen layouts. `.glass` and `.glass-small` exist but are applied to screens in later units. Android remains BLOCKED (no SDK on this Mac).
