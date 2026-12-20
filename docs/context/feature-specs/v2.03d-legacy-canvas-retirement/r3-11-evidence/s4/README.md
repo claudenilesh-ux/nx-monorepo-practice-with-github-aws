@@ -119,6 +119,33 @@ Measured from the tap on a project in the Projects list (`select`) to the first 
 
 Reading (no waiver, no change made): every content case is over 500 ms in every build tried; only the near-empty cases come close. **Conversion is the largest phase** (roughly 50–65 % in the warm and lower-load runs: 0.6–0.8 s for 58 elements, 0.9–1.4 s for 116). The remaining reads are sequential and repeat: `/canvas` is read three times (app, loader, confirm) and the rows twice; together with the access check they cost about 0.35–0.45 s warm even on loopback, so removing conversion alone would still not reach 500 ms. "prod JS" is Expo Go with `--no-dev --minify` (no `__DEV__`, minified JS, Hermes interpreting source): it showed **no** measurable speedup over dev here. A native Release build (Hermes bytecode) on a physical device was **not** measured: it needs a native iOS build and signing this pass did not set up, so no release speedup is assumed. Samples are few (2–4 per cell) and host load varied widely; treat cells as ranges, not means.
 
+## Pass 4: Visual DoD after the LI-1 merge (20 Dec 2026)
+
+Branch `ef61c08` (dev `876acc0` with LI-1 merged in; Clear Glass is the default look). One fresh disposable restore `archloom-r311-legacy` (pre-U6 E9 + R07 c2a2, label `v203d-r311-disposable`, loopback :55483) with the pass 1 and pass 2 synthetic fixtures; own processes only (Express :3151, Diagram Service :3163 behind the logging proxy :3153, Next dev :3250 with the preview flag, Metro :8095 production JS); a fresh ephemeral `isolated-test-` service key, deleted at cleanup. Web: Chrome DevTools MCP, isolated context, Owner test account. iOS: this session's own simulator "LI-1 iPhone 17 Pro (exclusive)". Captures in `pass4/`.
+
+| UI-24 state (mock) | Runtime capture | Result |
+|---|---|---|
+| Genuine legacy N1, 1440 light / dark (`web-desktop-legacy`, `-dark`) | `web-1440-legacy-light.png`, `web-1440-legacy-dark.png` | MATCH in content, copy and controls; placement deviation V-1 |
+| 768 and 390 (`web-tablet-legacy`, `web-mobile-legacy`) | `web-768-legacy-dark.png`, `web-390-legacy-dark.png` | MATCH. 390: no horizontal overflow (scrollWidth 390), every button ≥ 44×44, N1 wraps to 4 lines |
+| History (`web-desktop-history`, `web-mobile-history`) | `web-1440-history-light.png`, `web-390-history-dark.png` | MATCH: one version, footer sentence, Preview only, no Create or Restore; V-2 |
+| Preview (`web-desktop-preview`) | `web-1440-preview-light.png` ("Preview. Close it in History to return to the canvas.", Close preview) | MATCH |
+| AI Chat (`web-desktop-chat`) | `web-1440-chat-light.png` (N1 in the panel body, no composer) | MATCH |
+| N2 FROZEN | `web-1440-n2-frozen-dark.png` ("This project is being moved to the new canvas. It is view only for now.") | MATCH |
+| Empty (`web-desktop-empty`) | `web-1440-empty-dark.png` | MATCH |
+| Load error (`web-desktop-error`) | `web-1440-load-error-dark.png` (proxy answered 503 on `GET /diagram`: "Unable to load the canvas.", Retry load, `role=alert`) | MATCH |
+| iOS board light / dark (`ios-board`, `ios-board-dark`) | `ios-cg-board-light.png`, `ios-cg-board-dark.png` | MATCH: N1 in the note box, wraps |
+| iOS History (`ios-history`) | `ios-cg-history-light.png` | MATCH: V1 row wraps in full, Preview V1, footer sentence |
+| iOS preview (`ios-preview`) | `ios-cg-preview-light.png` ("Viewing a saved version.", History, Back to current) | MATCH; Back to current now uses `C.action` / `C.onAction` (LI-1 token) |
+| iOS chat (`ios-chat`) | `ios-cg-chat-light.png`, `ios-cg-chat-dark.png` (N1 centred, no composer) | MATCH |
+| Versions error, iOS empty and iOS error | not recaptured; pass 1–3 runtime evidence stands (`pass2/`, `pass3/`); only colours changed with LI-1 | Carried over |
+
+Deviations (architect decision DR-3, spec §10.2a):
+- **V-1** On web, N1/N2 show in the existing UI-20 canvas notice at the bottom right of the board, not as a line under the header as the mock draws it. D5 says reuse the UI-20 workspace with no redesign, and pass 1 showed the same placement; the notice is `role="status"`, wraps, and does not cover the header. Accepted.
+- **V-2** On the web History panel the row's second line ("Architecture only, before migration · date · revision") is cut with an ellipsis by the shared list item; the full text is the row's accessible name and wraps on iOS. Accepted as non-blocking; follow-up F-V2 lets the line wrap.
+- **V-3** The mocks are drawn in the Classic look; runtime is Clear Glass since LI-1. Copy, structure and placement are compared; colours follow the LI-1 tokens.
+
+Zero writes: 109 GET and 94 CORS preflight requests reached the Diagram Service, nothing else; the restore fingerprint before and after is identical (`pass4/fp4-fixtures.tsv`, `pass4/fp4-close.tsv`). The theme toggle used for dark captures writes only the browser's own theme preference.
+
 ### Cleanup
 
 Only own resources, after the evidence was saved: own Express, Diagram Service, proxy, Next, Metro and mark-sink processes stopped by PID; containers `archloom-r311-legacy`, `archloom-r311-e1` and their volumes removed; simulators `R311 Viewer iPhone` and `R311 Outsider iPhone` deleted; the ephemeral isolated-test service key deleted; the browser test session signed out. The shared simulator, normal stack, original data, backups (checksums re-verified OK at close) and PR #78 were not touched.
