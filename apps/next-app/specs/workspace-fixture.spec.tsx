@@ -5,8 +5,6 @@ import WorkspaceFixture, { frameRect } from '../src/app/ui-v2/gallery/workspace/
 // V2.03D R2.1: the gallery workspace shows the unified canvas with fixtures only (no React Flow, no network, nothing kept).
 jest.mock('@nx-learning/shared-sections', () => ({}));
 jest.mock('@clerk/nextjs', () => ({ UserButton: () => null }));
-jest.mock('../src/app/editor/project-canvas', () => { throw new Error('the fixture must not load React Flow'); });
-jest.mock('../src/app/editor/version-history', () => { throw new Error('the fixture must not load the V1 history'); });
 let mockBoards: { readOnly: boolean; session: unknown }[] = [];
 let mockStore: { getItem(key: string): unknown; setItem(key: string, value: string): unknown } | undefined;
 jest.mock('@nx-learning/canvas-web', () => {

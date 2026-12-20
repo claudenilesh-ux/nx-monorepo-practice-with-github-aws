@@ -1,0 +1,172 @@
+## project-canvas.spec.tsx (17 cases)
+it('disables mutation controls for viewers while retaining zoom and reset
+it('rejects stale connection callbacks after editing is suspended
+it('pans by keyboard, clamps zoom and resets
+it('preserves the viewport when opening and closing the library
+it('adds independent nodes through authenticated library drag and reset preserves them
+it('rejects external drops without a matching active library drag
+it('rejects a stale drop after the component library closes during a drag
+it('offers an accessible connection control
+it('validates directed connections and removes incident edges
+it('revalidates rapid native duplicate submissions
+it('labels the icon-based zoom-in control
+it('provides a labelled compact connection control
+it('offers a labelled panel that closes without creating a connection
+it('shows a single component name without an instance suffix
+it('hydrates a persisted graph, reports it and replaces the temporary notice
+it('keeps the temporary notice without a persisted graph
+it('keeps the V1 canvas unless the V2 appearance is requested
+## use-diagram.spec.tsx (56 cases)
+it('waits for verified access, then loads without writing
+it('stays inert without a base
+it('never turns a load failure into an editable empty diagram and retries on request
+it('derives dirty state from logical changes only and clears it on return
+it('does not save during an active drag
+it('refuses to save a locally invalid graph
+it('sends one immutable request for duplicate clicks
+it('confirms only the submitted snapshot and keeps later edits dirty without another save
+it('shows success for three seconds and cancels it on a newer edit
+it('keeps an uncertain operation unresolved when a retry is refused
+it('requires reconciliation instead of a retry once the receipt window has passed
+it('lets the user change and save a rejected draft
+it('ends the session on 401
+it('suspends on 403 and continues with the draft when the same role is verified
+it('clears everything on a conclusive not-found answer
+it('drops drafts and retries on a downgrade, then loads the read-only snapshot
+it('keeps the draft through focus revalidation and a temporary access failure
+it('reloads when access failed during the first load
+it('discards late answers after A to B to A and after an account switch
+it('stays denied after not-found through revalidation, and ignores a load that answers late
+it('ignores a first load that answers after a revocation
+it('cancels obsolete work within the commit, before any passive effect
+it('refuses stale save and retry handlers, and manual loads, without verified access
+it('does not retry a first load while a 403 awaits revalidation
+it('keeps the identical operation when a save becomes unknown during an access failure
+it('ignores graph reports of a replaced canvas
+it('warns before unload only while something could be lost
+it('aborts everything on unmount
+describe('autosave (13.05)
+  it('uses a 1500 ms trailing debounce
+  it('lets continuous editing postpone the save without a periodic one
+  it('never writes for hydration or rendering-only changes, which also do not reset a pending debounce
+  it('cancels the schedule when the graph returns to its baseline
+  it('suspends during a drag and saves only the final graph after a fresh interval
+  it('starts a fresh interval when a drag ends where the dirty draft already was
+  it('never submits an invalid graph and resumes once it is valid
+  it('shares one admission with manual Save, which replaces the pending debounce
+  it('sends one request when the timer and a click arrive in the same frame
+  it('coalesces edits made during a save into one follow-up from the confirmed revision
+  it('schedules nothing more when the draft equals the confirmed baseline
+  it('saves a return to the previous baseline made during a save
+  it('shows automatic success for three seconds only while nothing newer is dirty
+  it('is not dismissed early by an older feedback timer that outlived its cancellation
+  it('autosaves the newer draft after a confirmed retry
+  it('counts the receipt window from the original operation
+  it('stays blocked after a conflict until a reload succeeds, then schedules from the new revision
+  it('cancels a pending save when an explicit reload starts and replaces the draft
+  it('does not resend a refused save just because access was verified again
+  it('admits no edit and no save for an abandoned workspace, also after a verified access, until the scope is replaced
+  it('undoes its own departure after a role change, and nothing after a later departure
+  it('does not retry an unresolved save of an abandoned workspace
+  it('ignores a superseded debounce that outlived its cancellation
+  it('cancels on unmount
+it('V2.03C: 409 LEGACY_READ_ONLY (the project is edited on the canvas now) makes the editor read only and sends nothing more
+## version-history.spec.tsx (18 cases)
+describe('history list and preview
+  it('lists versions newest first and keeps them per scope
+  it('drops a list answer of an earlier scope
+  it('shows a list failure as an error with the earlier versions kept
+  it('loads a preview read-only: never into the draft, never saved, editing paused
+  it('enters a preview only from a settled live graph
+  it('closes a preview of a version that no longer exists
+describe('checkpoint creation
+  it('creates from the confirmed revision and refreshes history
+  it('refuses with unsaved changes, before the first save and for a Viewer
+  it('keeps the exact operation for an explicit retry after an unknown outcome; never retries itself
+  it('treats a revision conflict as the existing conflict state
+describe('restore
+  it('restores, then takes the diagram from a fresh authorized read
+  it('does not call a newer server state the restored one
+  it('keeps a blocked recovery state when the restored diagram cannot be loaded
+  it('retries an unknown restore with the same operation, or gives it up for a reload
+  it('abandons a pending restore with its scope
+describe('stale history callbacks (D20)
+## diagram-api.spec.ts (13 cases)
+describe('diagramOrigin
+  it('is off by default and on only for the complete isolated configuration
+  it('is on for the complete local development configuration
+it('rejects invalid origins
+it('loads with a fresh token and safe request options
+it('accepts only the exact receipt of the submitted operation
+it('keeps the current revision of a conflict and treats mismatched errors as unknown
+it('never retries and never fetches without a token
+it('does not send a request whose caller gave up while the token was loading
+describe('DiagramApi history
+  it('accepts only a newest-first list within the cap
+  it('requires 201 and the requested name and revision for a creation
+  it('maps the version error contract
+## diagram-mapper.spec.ts (5 cases)
+it('round-trips identities, coordinates, directed edges and order, and hydrates the rendering fields
+it('excludes transient React Flow state
+it('does not share mutable positions with the canvas
+it('agrees with the Diagram Service on valid, limit and malformed graphs
+it('keeps the largest permitted graph below the request limit
+## canvas-mapper.spec.ts (6 cases)
+it('S1 maps ids, components, positions and directed edges 1:1, arrows on the ports
+it('S2 R10 a round trip gives the canonical snapshot and the same snapshotKey
+it('S4 R16 refuses whole every snapshot V1 refuses
+it('S5 R16 refuses a canvas the snapshot cannot hold, with the reasons, never partly
+it('S6 the Diagram Service accepts whatever the adapter saves
+it('S7 R15 only a real edit changes the key
+## editor-persistence.spec.tsx (40 cases)
+it('keeps ordinary development temporary without Save or diagram requests
+it('places Save before Share and enables it only for changes, then confirms the save
+it('gives viewers the stored graph without Save
+it('shows Save to an editor without Share
+it('confirms before project selection discards changes
+it('navigates without a question when nothing would be lost
+it('asks before deleting the open project and before following a created one
+it('keeps the draft after a conflict until a confirmed reload succeeds
+it('V2.03C: a project edited on the canvas now (409 LEGACY_READ_ONLY) opens read only with that message, not 
+it('retries an uncertain save with the identical body
+it('shows a load failure with a retry and no editable canvas
+it('explains a graph the service would refuse and keeps it
+describe('autosave (13.05)
+  it('saves after the quiet interval and says so for three seconds
+  it('waits while leaving is being confirmed and resumes after Stay here
+  it('never saves a draft the user confirmed leaving, however long the navigation takes
+  it('sends nothing for edits or Save made while a confirmed departure is still navigating
+  it('takes no edits and no Save while a clean navigation is still loading, and restores the workspace on return
+  it('takes no edits during a confirmed navigation and never revives the discarded draft on return
+  it('follows a superseding navigation without asking again and sends nothing
+  it('restores the workspace after its access was checked again during the navigation
+  it('stays given up when the role changes during the navigation, until the workspace is opened again
+  it('offers no Retry load once the workspace is given up
+  it('offers no Retry save once the workspace is given up
+  it('never saves into another project when the workspace changes during the debounce
+  it('does not save while deletion of the open project is being confirmed, and resumes when it is cancelled
+describe('browser Back/Forward (13.07)
+  it('lets a clean workspace go back and forward without a question
+  it('asks before Back discards edits, and Stay here keeps the draft, the revision and autosave
+  it('Leave and discard follows exactly the chosen entry once and never saves the draft
+  it('never traps: a traversal the browser does not let the page cancel goes through
+  it('ignores traversals that stay on this workspace and every non-traversal navigation
+  it('asks again after each Stay here and follows only the latest destination
+  it('protects an in-flight save and an unknown outcome
+  it('protects an unresolved revision conflict
+  it('returns to the stored workspace when the confirmed entry no longer exists
+  it('stays given up when a newer navigation supersedes the confirmed one
+  it('ignores a late failure of an earlier traversal once the user has left again
+  it('drops a question of an earlier workspace (A to B to A) and never acts on it
+  it('never protects a Viewer and removes its listener on unmount
+## editor-history.spec.tsx (8 cases)
+it('offers History between Save and Share, and nothing of it without persistence
+it('shows the empty state
+it('gives a Viewer history and preview but no mutations
+it('previews read-only without touching the live draft, then returns to it
+it('restores only after a confirmation that says what happens
+it('creates a named version of the confirmed revision
+it('returns focus to the control that opened a history confirmation when it closes
+it('13.07: protects an unresolved restore from browser Back and keeps it retryable after Stay here
+## component-catalog.spec.ts (1 cases)
+it('contains twelve uniquely identified entries in the approved category order

@@ -1,0 +1,21 @@
+## identity
+archloom_diagrams	archloom_local	on	t
+authority	CANVAS	NEW_PROJECT	3
+legacy_rows_no_authority	0
+canvas_document_schema	2	3
+canvas_version_kind_schema	CANVAS	2	1
+diagram_save_op	0
+board	personal_chat	6
+board_save_op	personal_chat	21
+tombstone	1
+quarantine	0
+legacyhash_project_scope	d41d8cd98f00b204e9800998ecf8427e
+legacyhash_u6_formula	259ae38f7916438bf2d73ffd1b05e8a3
+migrations	5	20261214120000_canvas_format_2
+## identity
+archloom	archloom_local	on	t
+projects	4
+owners_distinct	2
+share_grants_by_role	EDITOR	2
+share_grants_total	2
+migrations	7	20261204120000_lifecycle_local_environment

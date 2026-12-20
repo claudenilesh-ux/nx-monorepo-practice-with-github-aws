@@ -15,6 +15,9 @@ jest.mock('@nx-learning/shared-sections', () => {
   }
   return {};
 });
+// V2.03D R4: the editor is the Canvas V2 workspace on both routes; the canvas itself is tested in editor-v2.spec, so a
+// stand-in records the role the workspace opened it with.
+jest.mock('../src/app/ui-v2/canvas-workspace', () => ({ __esModule: true, default: ({ role }: { role: string }) => <div aria-label="Project canvas" data-role={role} /> }));
 const project = { id: '11111111-1111-4111-8111-111111111111', name: 'First', slug: 'first', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
 const json = (value: unknown, status = 200) => ({ ok: true, status, json: async () => value }) as Response;
 beforeEach(() => { mockUserId = 'first'; mockSessionId = 'session'; mockIsLoaded = true; localStorage.clear(); process.env.NEXT_PUBLIC_API_URL = 'http://localhost:3001'; global.fetch = jest.fn(); });
@@ -24,27 +27,27 @@ it('shows a loading state while the session is restoring', async () => {
   expect(getByRole('status').textContent).toMatch(/loading/i);
   await act(async () => undefined);
 });
-it('toggles the coming-soon copilot without remounting the project canvas', async () => {
+it('toggles the AI Chat without remounting the project canvas', async () => {
   jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
   const { findByText, findByLabelText, queryByLabelText } = render(<Editor projectId={project.id} />);
   const canvas = await findByLabelText('Project canvas');
   const toggle = await findByText('AI');
   fireEvent.click(toggle);
-  expect(await findByLabelText('AI Copilot')).toBeTruthy();
+  expect(await findByLabelText('AI Chat')).toBeTruthy();
   expect(await findByLabelText('Project canvas')).toBe(canvas);
   fireEvent.click(toggle);
-  expect(queryByLabelText('AI Copilot')).toBeNull();
+  expect(queryByLabelText('AI Chat')).toBeNull();
 });
-it('dismisses the copilot with Escape and restores focus to its toggle', async () => {
-  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
-  const { findByText, findByLabelText, queryByLabelText } = render(<Editor projectId={project.id} />);
+it('dismisses the coming-soon copilot (no project open) with Escape and restores focus to its toggle', async () => {
+  jest.mocked(fetch).mockImplementation(async () => json({ projects: [project] }));
+  const { findByText, findByLabelText, queryByLabelText } = render(<Editor />);
   const toggle = await findByText('AI');
   fireEvent.click(toggle);
   expect(await findByText('Architecture assistant')).toBeTruthy();
   expect(await findByText('Future capabilities')).toBeTruthy();
   fireEvent.keyDown(await findByLabelText('Close AI Copilot'), { key: 'Escape' });
   expect(queryByLabelText('AI Copilot')).toBeNull();
-  expect(document.activeElement).toBe(toggle);
+  await waitFor(() => expect(document.activeElement).toBe(toggle.closest('button')));
 });
 it('loads shared projects on tab entry without placing them in owned projects', async () => {
   const shared = { ...project, accessRole: 'VIEWER' };
@@ -70,7 +73,7 @@ it('discards a late shared response from a previous identity', async () => {
 it('opens a directly authorized viewer project without relying on the owned list', async () => {
   jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'VIEWER' } }) : json({ projects: [] }));
   const { findByLabelText, queryByText } = render(<Editor projectId={project.id} />);
-  expect((await findByLabelText('Project canvas')).getAttribute('data-editable')).toBe('false');
+  expect((await findByLabelText('Project canvas')).getAttribute('data-role')).toBe('VIEWER');
   expect(queryByText('Components')).toBeNull();
   expect(queryByText('Connect')).toBeNull();
   expect(queryByText('Share')).toBeNull();
@@ -210,7 +213,7 @@ it('renames and deletes only after server confirmation', async () => {
   act(() => sidebar.dispatchEvent(new CustomEvent('project-edit', { detail: { id: project.id } })));
   act(() => dialog.dispatchEvent(new CustomEvent('project-submit', { detail: { name: 'Renamed', slug: 'renamed' } })));
   await waitFor(() => expect((sidebar as HTMLElement & { projects: unknown[] }).projects).toEqual([renamed]));
-  await waitFor(() => expect(container.querySelector('[slot=center] strong')?.textContent).toBe('Renamed'));
+  await waitFor(() => expect(container.querySelector('.v2-title strong')?.textContent).toBe('Renamed'));
   act(() => sidebar.dispatchEvent(new CustomEvent('project-delete', { detail: { id: project.id } })));
   act(() => dialog.dispatchEvent(new CustomEvent('project-submit')));
   await waitFor(() => expect((sidebar as HTMLElement & { projects: unknown[] }).projects).toEqual([]));
@@ -327,14 +330,13 @@ it('navigates to the selected project and replaces the route after deleting it',
   act(() => dialog.dispatchEvent(new CustomEvent('project-submit')));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/editor'));
 });
-jest.mock('../src/app/editor/project-canvas', () => ({ __esModule: true, default: ({ editable }: { editable: boolean }) => <div aria-label="Project canvas" data-editable={String(editable)} /> }));
 
 it('shows the home workspace and retains the create action', async () => {
   jest.mocked(fetch).mockResolvedValueOnce(json({ projects: [] }));
   const { container, findByText } = render(<Editor />);
   await findByText('Create Project');
   const empty = container.querySelector('uic-empty-state');
-  expect(empty?.getAttribute('heading')).toBe('Your architecture workspace');
+  expect(empty?.getAttribute('heading')).toBe('Your stories');
   expect(empty?.getAttribute('description')).toBe('Create or select a project to get started.');
   expect(container.querySelector('.editor-home-surface')).not.toBeNull();
   expect(container.textContent).toContain('Archloom');

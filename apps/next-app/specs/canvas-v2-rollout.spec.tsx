@@ -23,7 +23,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('../src/app/ui-v2/theme', () => ({ V2Theme: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 jest.mock('../src/app/ui-v2/gallery/gallery', () => ({ __esModule: true, default: () => null }));
-jest.mock('../src/app/editor/editor-route', () => ({ __esModule: true, default: () => <div data-testid="v1-editor" /> }));
+jest.mock('../src/app/editor/editor-route', () => ({ __esModule: true, default: () => <div data-testid="editor-route" /> }));
 
 type Flags = { P: boolean; C: boolean; R: boolean };
 function set({ P, C, R }: Flags) {
@@ -35,7 +35,7 @@ const outcome = async (run: () => Promise<unknown>) => { try { await run(); retu
 const query = Promise.resolve({ tab: 'share', tag: ['a', 'b'] });
 const v1 = async (id?: string) => outcome(() => (id ? ProjectPage({ params: Promise.resolve({ projectId: id }), searchParams: query }) : EditorPage({ searchParams: query })));
 const v2 = async () => [await outcome(() => UiV2Layout({ children: null })), await outcome(() => UiV2EditorPage()), await outcome(() => UiV2ProjectPage())];
-const v1Editor = async () => !!render(await EditorLayout({ children: null })).queryByTestId('v1-editor');
+const editorRoute = async () => !!render(await EditorLayout({ children: null })).queryByTestId('editor-route');
 
 const saved = { ...process.env };
 let warn: jest.SpyInstance;
@@ -49,7 +49,7 @@ describe('truth table (R3.1)', () => {
     set(flags);
     expect(await v1()).toBe('OK');
     expect(await v1('p1')).toBe('OK');
-    expect(await v1Editor()).toBe(true);
+    expect(await editorRoute()).toBe(true);
     expect(await v2()).toEqual(flags.P ? ['OK', 'OK', 'OK'] : ['NOT_FOUND', 'NOT_FOUND', 'NOT_FOUND']);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -58,7 +58,7 @@ describe('truth table (R3.1)', () => {
     set(flags);
     expect(await v1()).toBe('REDIRECT /ui-v2/editor?tab=share&tag=a&tag=b');
     expect(await v1('3f6d1c3e-1111-4222-8333-444455556666')).toBe('REDIRECT /ui-v2/editor/3f6d1c3e-1111-4222-8333-444455556666?tab=share&tag=a&tag=b');
-    expect(await v1Editor()).toBe(false); // React Flow is not rendered on the way
+    expect(await editorRoute()).toBe(false); // the workspace is not rendered on the way (R4: /editor without the switch shows Canvas V2)
     expect(await v2()).toEqual(['OK', 'OK', 'OK']);
     expect(await outcome(() => GalleryPage())).toBe(flags.P ? 'OK' : 'NOT_FOUND'); // the gallery stays behind the preview flag
     expect(warn).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe('truth table (R3.1)', () => {
     set(flags);
     expect(await v1()).toBe('OK');
     expect(await v1('p1')).toBe('OK');
-    expect(await v1Editor()).toBe(true);
+    expect(await editorRoute()).toBe(true);
     expect(await v2()).toEqual(flags.P ? ['OK', 'OK', 'OK'] : ['NOT_FOUND', 'NOT_FOUND', 'NOT_FOUND']);
     expect(warn.mock.calls.length).toBeLessThanOrEqual(1); // once per server process (see below)
   });
@@ -96,7 +96,7 @@ it('rollback: turning the switch off restores V1 with no redirect', async () => 
   expect(await v1('p1')).toBe('REDIRECT /ui-v2/editor/p1?tab=share&tag=a&tag=b');
   set({ P: false, C: true, R: false });
   expect(await v1('p1')).toBe('OK');
-  expect(await v1Editor()).toBe(true);
+  expect(await editorRoute()).toBe(true);
 });
 
 it('keeps an unusual project id in one path segment and drops nothing from the query', async () => {
