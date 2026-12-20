@@ -13,10 +13,14 @@ import { haptic } from "./haptics.ts";
 import { Cover, Flow, Scrim, remeasureZones, resumes, useKeepOut, usePrefs } from "./living.tsx";
 import { C, themed } from "./theme.ts";
 import { Glass, Icon, Tap } from "./ui.tsx";
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import { VOICE, pickDoc, pickPicture, stopSpeaking } from "./platform.ts";
 
 export type Item = ApiProject & { accessRole: AccessRole };
 /** How a project is opened from Home: at a stored story (Continue), or with a question for its chat (the Ask bar). */
-export type Opening = { story?: string; ask?: string };
+// ask: a question from Home's Ask bar; pic, doc or clip (a voice recording's file) go with it to the chat, which shows
+// them in its composer or turns the clip into words with its own paths
+export type Opening = { story?: string; ask?: string; pic?: string; doc?: { name: string; text: string }; clip?: string };
 type Props = { api: ProjectsApi; top: number; bottom: number; userId: string; firstName?: string | null; active?: boolean; onOpen: (project: Item, how?: Opening) => void; onSettings: () => void; onUnauthorized: () => void };
 type Naming = { mode: "create" } | { mode: "rename"; project: Item };
 
@@ -65,6 +69,20 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
   // the Ask bar: the chat lives in a project, so a question goes to the one last opened (else the latest updated)
   const askIn = going ?? list[0];
   const sendAsk = () => { const q = ask.trim(); if (!q || !askIn) return; haptic("chat.send"); setAsk(""); onOpen(askIn, { ask: q }); };
+  // + : a picture or a document opens the chat with it in the composer; the mic: tap to record, tap again to send
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [rec, setRec] = useState(false);
+  const carry = (with_: Opening) => { if (!askIn) return; const q = ask.trim(); setAsk(""); onOpen(askIn, { ...with_, ask: q || undefined }); };
+  const add = () => Alert.alert("Add", undefined, [
+    { text: "Picture", onPress: () => void pickPicture().then((pic) => pic && carry({ pic })).catch(() => Alert.alert("That picture could not be opened.")) },
+    { text: "Document (PDF, TXT, MD)", onPress: () => void pickDoc().then((doc) => doc && carry({ doc })).catch(() => Alert.alert("That document could not be opened. Try a PDF, TXT or MD file.")) },
+    { text: "Cancel", style: "cancel" },
+  ]);
+  const talk = async () => {
+    if (rec) { setRec(false); try { await recorder.stop(); } catch { /* already stopped */ } if (recorder.uri) { haptic("chat.send"); carry({ clip: recorder.uri }); } return; }
+    if (!(await requestRecordingPermissionsAsync()).granted) { Alert.alert("The microphone is not allowed. Allow it in Settings, or type instead."); return; }
+    stopSpeaking(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await recorder.prepareToRecordAsync(); recorder.record(); setRec(true);
+  };
   const cardW = width - 32, cardH = Math.round(cardW * 0.62);
   return (
     <View style={s.page}>
@@ -136,8 +154,12 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
         {/* the home-bar gap sits on the row: KeyboardAvoidingView owns its own paddingBottom and would drop ours */}
         <View style={[s.askRow, { marginBottom: bottom + 8 }]} {...keepAsk}>
           <Glass radius={28} style={{ flex: 1 }}>
-            <TextInput style={s.askInput} value={ask} onChangeText={setAsk} placeholder={askIn ? "Ask anything…" : "Make a project to ask"} placeholderTextColor={C.muted}
-              editable={!!askIn} returnKeyType="send" onSubmitEditing={sendAsk} accessibilityLabel="Ask anything" />
+            <View style={s.askField}>
+              <Tap label="Add a picture or a document" style={s.askBtn} disabled={!askIn || rec} onPress={add}><Icon name="plus" size={22} color={C.text} /></Tap>
+              <TextInput style={s.askInput} value={ask} onChangeText={setAsk} placeholder={rec ? "Listening… tap the mic to send" : askIn ? "Ask anything…" : "Make a project to ask"} placeholderTextColor={C.muted}
+                editable={!!askIn && !rec} returnKeyType="send" onSubmitEditing={sendAsk} accessibilityLabel="Ask anything" />
+              {VOICE && <Tap label={rec ? "Stop and send voice" : "Speak"} selected={rec} style={[s.askBtn, rec && s.recOn]} disabled={!askIn} onPress={() => void talk()}><Icon name="mic" size={22} color={rec ? "#fff" : C.text} /></Tap>}
+            </View>
           </Glass>
           <Tap label="Send" disabled={!ask.trim() || !askIn} style={s.send} onPress={sendAsk}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
         </View>
@@ -277,7 +299,10 @@ const s = themed(() => StyleSheet.create({
   pillText: { color: C.onAction, fontSize: 16, fontWeight: "600" },
   dock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16 },
   askRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  askInput: { minHeight: 54, paddingHorizontal: 20, fontSize: 17, color: C.text },
+  askField: { flexDirection: "row", alignItems: "center", paddingHorizontal: 3 },
+  askInput: { flex: 1, minHeight: 54, paddingHorizontal: 4, fontSize: 17, color: C.text },
+  askBtn: { width: 48, height: 48, minWidth: 48, minHeight: 48, borderRadius: 24 },
+  recOn: { backgroundColor: C.error },
   send: { width: 54, height: 54, borderRadius: 27, backgroundColor: C.accent },
   error: { color: C.error, marginVertical: 8 },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.25)", justifyContent: "center", padding: 24 },

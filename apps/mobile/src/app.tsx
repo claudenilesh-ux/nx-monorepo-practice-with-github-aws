@@ -290,8 +290,9 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
   const choosePaper = (v: Paper) => { setPaper(v); void AsyncStorage.setItem("tutor.paper", v); };
   const system = useColorScheme(), dark = account.look === "dark" || (account.look === "system" && system === "dark"); // applied by the Gate
   // a question from Home is asked once: a reload of this project (a new Main) does not ask it again
-  const [ask] = useState(() => { if (!opening?.ask || asked.has(opening)) return undefined; asked.add(opening); return opening.ask; });
-  const [screen, setScreen] = useState<Screen>(opening?.ask ? "chat" : "board"); // an opened project shows its story first; a question from Home, the chat
+  const fromHome = !!(opening?.ask || opening?.pic || opening?.doc || opening?.clip);
+  const [ask] = useState(() => { if (!fromHome || asked.has(opening!)) return undefined; asked.add(opening!); return opening; });
+  const [screen, setScreen] = useState<Screen>(fromHome ? "chat" : "board"); // an opened project shows its story first; a question from Home, the chat
   const [side, setSide] = useState(false), [settings, setSettings] = useState(false), [history, setHistory] = useState(false), [studio, setStudio] = useState(false), [paging, setPaging] = useState(false);
   const [holding, setHolding] = useState(false); // a finger on the mic: no page swipe
   const [focus, setFocus] = useState<{ key: string; n: number } | undefined>(opening?.story ? { key: opening.story, n: 1 } : undefined); // Continue: the stored story
@@ -361,7 +362,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
 
   // the web's CANVAS_TEXT.chatReadOnly / editLocked: why the member cannot ask now
   const chatOff = !writable ? "View only: you can watch and play stories." : session.editLocked ? "An AI edit preview is open: apply or cancel it first." : undefined;
-  const chat = <Chat session={session} disabled={chatOff} ask={ask} top={wide ? 0 : insets.top} bottom={wide ? 0 : kb || insets.bottom} onMenu={() => showSide(true)} onBoard={() => go("board")} onHold={setHolding} />;
+  const chat = <Chat session={session} disabled={chatOff} ask={ask?.ask} incoming={ask} top={wide ? 0 : insets.top} bottom={wide ? 0 : kb || insets.bottom} onMenu={() => showSide(true)} onBoard={() => go("board")} onHold={setHolding} />;
   const fade = x.interpolate({ inputRange: [0, sideW], outputRange: [1, 0], extrapolate: "clamp" });
   return (
     <View style={s.app} onStartShouldSetResponderCapture={(e) => { if (__DEV__) console.log(`[touch] at ${Math.round(e.nativeEvent.pageX)},${Math.round(e.nativeEvent.pageY)} screen=${screen} side=${side} flipTop=${insets.top + 4} w=${width}`); return false; }}>

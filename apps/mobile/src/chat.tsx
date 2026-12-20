@@ -40,7 +40,8 @@ function stateLabel(state: AiState, status: string, busy: boolean, messages: rea
 // onHold: a finger is on the mic (the app stops the page swipe so a drag on the mic cannot become a swipe)
 // disabled: why the member cannot ask (a Viewer, an AI edit preview open): no composer, the history stays (web Chat)
 // ask: a question typed on Home: sent once the chat opens (or put in the box when the member cannot ask here)
-export default function Chat({ session, top = 0, bottom = 0, disabled, ask, onMenu, onBoard, onHold }: { session: Session; top?: number; bottom?: number; disabled?: string; ask?: string; onMenu: () => void; onBoard: () => void; onHold?: (on: boolean) => void }) {
+// incoming: what came with it from Home: a picture or document is put in the composer, a voice clip is heard and sent
+export default function Chat({ session, top = 0, bottom = 0, disabled, ask, incoming, onMenu, onBoard, onHold }: { session: Session; top?: number; bottom?: number; disabled?: string; ask?: string; incoming?: { pic?: string; doc?: { name: string; text: string }; clip?: string }; onMenu: () => void; onBoard: () => void; onHold?: (on: boolean) => void }) {
   const [story, setStory] = useState<StoryInit>(); // Create visual story, open (C1: a story is made only there)
   const [dock, setDock] = useState(120); // the floating composer's height: the messages scroll under it
   const [text, setText] = useState("");
@@ -79,7 +80,15 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, onMe
     setText(""); setAtt(undefined); setStatus("");
   };
   const asked0 = useRef(false);
-  useEffect(() => { if (!ask || asked0.current) return; asked0.current = true; if (disabled || busy) setText(ask); else send(ask); }, []);
+  useEffect(() => {
+    if (asked0.current) return; asked0.current = true;
+    if (incoming?.pic) { setAtt({ pic: incoming.pic, design: false }); setText(ask ?? ""); setStatus("Pictures can start a visual story: send to open Create visual story."); return; }
+    if (incoming?.doc) { setAtt({ doc: incoming.doc }); setText(ask ?? ""); setStatus("I will answer from this document, in its words. Add a question if you like, then send."); return; }
+    // after the app has set this project's transcribe route (a parent's effect runs after this one)
+    if (incoming?.clip && !disabled) { const uri = incoming.clip; setTimeout(() => void hear(uri), 0); return; }
+    if (!ask) return;
+    if (disabled || busy) setText(ask); else send(ask);
+  }, []);
   const picture = async () => {
     try { const pic = await pickPicture(); if (pic) { setAtt({ pic, design: false }); setStatus("Pictures can start a visual story: send to open Create visual story."); } }
     catch { setStatus("That picture could not be opened."); }
@@ -96,6 +105,14 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, onMe
   // the mic: "ok" allowed already; "asked" the iOS prompt just showed (allowed now, but it took the touch); "no"
   const allowed = async () => (await getRecordingPermissionsAsync()).granted ? "ok" : (await requestRecordingPermissionsAsync()).granted ? "asked" : "no";
   const record = async () => { stopSpeaking(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await recorder.prepareToRecordAsync(); recorder.record(); };
+  const hear = async (uri: string) => { // a recording, turned into words on the server and sent
+    ease(); setTalk("words");
+    try {
+      const words = await transcribe(uri);
+      ease(); setTalk("idle");
+      if (words.trim()) send(words); else setStatus("I did not catch any words. Try again.");
+    } catch (e) { ease(); setTalk("idle"); setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+  };
   const stopRec = async () => { try { await recorder.stop(); } catch { /* already stopped */ } return recorder.uri; };
 
   // hold to talk: down starts, a slide left past CANCEL turns it red (let go there: nothing is sent), up sends
@@ -118,12 +135,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, onMe
     const long = (heard.durationMillis ?? 0) > 500;
     const uri = await stopRec();
     if (hold.current.cancel || !long) { ease(); setTalk("idle"); setCancel(false); return; }
-    ease(); setTalk("words");
-    try {
-      const words = uri ? await transcribe(uri) : "";
-      ease(); setTalk("idle");
-      if (words.trim()) send(words); else setStatus("I did not catch any words. Try again.");
-    } catch (e) { ease(); setTalk("idle"); setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+    if (uri) await hear(uri); else { ease(); setTalk("idle"); }
   };
   // the mic keeps the finger: nothing above it (the page swipe) may take the touch while it is held
   const fns = useRef({ holdStart, holdMove, holdEnd, off: false }); fns.current = { holdStart, holdMove, holdEnd, off: busy || talk === "words" };
