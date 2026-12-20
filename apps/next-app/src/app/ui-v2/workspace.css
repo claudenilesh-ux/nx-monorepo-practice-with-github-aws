@@ -120,7 +120,7 @@
 .v2-workspace .v2-panel-resize { display: none; }
 @media (min-width: 1200px) {
   .v2-workspace.has-sidebar { --canvas-left: calc(var(--sidebar-width) + 2 * var(--shell-gap)); }
-  .v2-workspace.has-panel { --canvas-left: calc(var(--panel-width) + 2 * var(--shell-gap)); }
+  .v2-workspace:is(.has-panel, :has(.v2-canvas-history)) { --canvas-left: calc(var(--panel-width) + 2 * var(--shell-gap)); }
   /* UI-20: the open panel's edge; drag or arrow keys resize it against the canvas */
   .v2-workspace .v2-panel-resize { display: block; position: absolute; z-index: 6; top: var(--shell-gap); bottom: var(--shell-gap); left: calc(var(--panel-width) + var(--shell-gap)); width: var(--shell-gap); cursor: col-resize; touch-action: none; border-radius: 4px; }
   .v2-workspace .v2-panel-resize::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; border-radius: 2px; background: var(--border-default); transform: translate(-50%, -50%); }
@@ -136,10 +136,10 @@
 }
 @media (min-width: 768px) and (max-width: 1199px) {
   /* 13.06: History is not modal, so the canvas stays usable beside it. */
-  .v2-workspace:has(.editor-workspace.has-history) { --canvas-left: calc(var(--overlay-width) + 2 * var(--shell-gap)); }
+  .v2-workspace:has(.editor-workspace.has-history, .v2-canvas-history) { --canvas-left: calc(var(--overlay-width) + 2 * var(--shell-gap)); }
   .v2-workspace .copilot-panel { width: min(var(--overlay-width), calc(100% - 2 * var(--shell-gap))); }
   /* Beside History the canvas is too narrow for labelled actions; the hidden labels remain their accessible names. */
-  .v2-workspace:has(.editor-workspace.has-history) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .v2-workspace:has(.editor-workspace.has-history, .v2-canvas-history) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 767px) {
   .v2-workspace { --inset: var(--space-2); flex-direction: column; }

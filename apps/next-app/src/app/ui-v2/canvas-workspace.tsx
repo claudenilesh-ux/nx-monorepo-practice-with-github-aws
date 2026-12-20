@@ -275,13 +275,13 @@ function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['ca
   return <>
     <CanvasBoard key={phase.generation} {...props} store={store ?? undefined} writable={writable} preview={preview} access={access}
       onSession={(s) => { session.current = s; }} historyOpen={historyOpen} onHistory={() => { if (!historyOpen) announcePanel('studio-history'); setHistoryOpen(!historyOpen); }} notice={notice} line={line} />
-    {historyOpen && store && <CanvasHistory api={canvasApi} projectId={projectId} writer={phase.route.writable && !lost}
+    {historyOpen && store && docked(<CanvasHistory api={canvasApi} projectId={projectId} writer={phase.route.writable && !lost}
       edit={{ api: canvasApi, sync: store.canvas, state, onBusy: setRestoring,
         // The chat goes on from what its sync last confirmed, not the page-load copy (that revision is stale: chat PUT 409).
         onRestored: (loaded) => { if (loaded && phase.kind === 'ready') ready(loaded, chatNow(store), { ...phase.route, state: loaded.authority.state }); else void load(); } }}
       message={historyMessage} onMessage={setHistoryMessage}
       onClose={() => { setHistoryOpen(false); setHistoryMessage(null); }} onPreview={(document) => setPreview(document)}
-      onUnauthorized={() => callbacks.current.onUnauthorized()} onAccessLost={() => { setLost(true); callbacks.current.onAccessLost(); }} />}
+      onUnauthorized={() => callbacks.current.onUnauthorized()} onAccessLost={() => { setLost(true); callbacks.current.onAccessLost(); }} />)}
   </>;
 }
 
@@ -294,6 +294,12 @@ const chatNow = (store: CanvasStore): Loaded => {
 /** Placeholder hook until the Whiteboard takes `unified` (see the U5 report, G4): components and drawing on one canvas. */
 const UNIFIED: Design & { unified?: boolean } = { components: COMPONENTS, id: () => crypto.randomUUID(), unified: true };
 const refuse = (async () => { throw new Error('A preview has no tutor'); }) as unknown as typeof fetch;
+
+// History docks beside the stage like AI Chat (the shell moves the canvas over for it), not over the canvas card.
+function docked(panel: ReactNode) {
+  const host = document.querySelector<HTMLElement>('.v2-workspace .editor-workspace');
+  return host ? createPortal(panel, host) : panel;
+}
 
 function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, access, onSession, historyOpen, onHistory, authoring = false, newStory, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
   store?: CanvasStore; writable: boolean; preview: AnyCanvasDocument | null; access: () => Promise<boolean>; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;

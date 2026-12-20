@@ -19,6 +19,7 @@ import { pruneBoards } from '../ui-v2/tutor-workspace';
 import { BoardApi, CanvasApi, LegacyApi, accessCheck, type LegacyApis } from '@nx-learning/canvas-sync';
 import CanvasWorkspace from '../ui-v2/canvas-workspace';
 import type { BoardState } from '../ui-v2/board-sync';
+import '../ui-v2/canvas-shell.css';
 import './access-state.css';
 import './diagram-persistence.css';
 
