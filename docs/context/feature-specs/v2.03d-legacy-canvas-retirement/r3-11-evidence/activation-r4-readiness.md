@@ -15,7 +15,7 @@ Status 2026-12-19: **preparation only.** Nothing here is authorized to run. No c
 | S4 acceptance pass 2 | `9dd24ee`, `aa397ff`, `8ba88c2` | §5.1 chat order, empty History, phone-web return fixed; iOS Editor, E2b, E2c, faults, revocation PASS |
 | S4 acceptance pass 3 | tests + evidence only | iOS Viewer and Outsider first login PASS; web sign-out, Outsider direct link, EP-3 C2a/C2b, Diagram Service stop/restart, save/version/switch rechecks PASS; 4 legacy E9 unit tests; RK3 per-phase breakdown |
 
-Open before acceptance: **RK3 open-time decision** (content cases 1.3–6.3 s on dev and production-mode JS in the simulator, conversion the largest phase, native Release on a device not measured), Visual DoD sign-off, developer acceptance. Codex review on the final head pending (quota). Evidence: `s4/README.md`.
+Decided 2026-12-20 (spec §10.2a): RK3 accepted above 500 ms with a 3 s warm ceiling and follow-up F-RK3-1 (DR-1); Outsider direct link on iOS N/A, web and API evidence suffices (DR-2). Open before acceptance: Visual DoD captures against the UI-24 mocks after the LI-1 rebase, Codex review on the final head. Evidence: `s4/README.md`.
 
 ## Before R3.8 activation (all required)
 
