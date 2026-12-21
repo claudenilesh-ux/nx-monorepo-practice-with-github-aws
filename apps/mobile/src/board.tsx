@@ -6,9 +6,10 @@ import { Alert, PanResponder, ScrollView, StyleSheet, Text, TextInput, View, typ
 import { Canvas, ClipOp, PaintStyle, Picture, PointMode, Skia, type SkPicture } from "@shopify/react-native-skia";
 import { DEFAULT, ENTER, FILLS, FONTS, STROKES, after, drawEl, drawFlow, enterSeconds, fitPoints, fontWeight, isLine, move, newId, pick, resize, shiftEnds, tieAt, type El, type Font, type Kind, type Pt, type Style } from "@nx-learning/canvas-core";
 import { extent } from "@nx-learning/canvas-sync";
-import { fit as fitCam, seen, viewOf, type Cam, type Rect, type Scene, type Session } from "@nx-learning/canvas-core";
+import { fit as fitCam, seen, viewOf, type Cam, type Rect, type CanvasSession, type Scene, type Session } from "@nx-learning/canvas-core";
 import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
 import { FONT_KEYS, backdrop, measureText, skiaPen, skiaSurface } from "./skia-surface.ts";
+import { shareDrawing } from "./export.ts";
 import { stopSpeaking } from "./platform.ts";
 import { C, isDark, themed, type Paper } from "./theme.ts";
 
@@ -362,6 +363,18 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
   const editingEl = editing && els.find((e) => e.id === editing.id);
   const title = session.scene().pages.at(-1)?.title;
 
+  // V3.03 D1: the whole canvas (top bar) or the selection (its bar) to the share sheet. Viewers may too: nothing is written
+  const exporting = useRef(false);
+  const download = (ids?: string[]) => {
+    const run = (kind: "png" | "pdf") => {
+      if (exporting.current) return;
+      exporting.current = true;
+      shareDrawing((session as CanvasSession).doc, kind, ids).catch((e) => Alert.alert("Download failed", e instanceof Error ? e.message : "The file could not be made.")).finally(() => { exporting.current = false; });
+    };
+    Alert.alert(ids ? "Download selection" : "Download canvas", ids ? `${ids.length} selected shape${ids.length > 1 ? "s" : ""}` : "Everything on the canvas", [
+      { text: "PNG", onPress: () => run("png") }, { text: "PDF", onPress: () => run("pdf") }, { text: "Cancel", style: "cancel" }]);
+  };
+
   const shape = SHAPE_TOOLS.find(([id]) => id === tool);
   const toolIcon = (TOOLS.find(([id]) => id === tool) ?? shape)?.[0] ?? "hand";
   const pick1 = <T,>(v: T, opts: [T, IconName, string][], on: (v: T) => void) => (
@@ -385,6 +398,7 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
             <Tap label="Redo" style={s.icon} onPress={redo}><Icon name="redo" size={21} /></Tap>
           </Glass>
         )}
+        {els.length > 0 && !session.busy && <Glass small style={s.round} radius={27}><Tap label="Download canvas" style={s.roundTap} onPress={() => download()}><Icon name="share" size={22} /></Tap></Glass>}
       </View>
 
       {session.busy ? (
@@ -449,6 +463,7 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
           {lessonSel.length > 0 && <Tap label="Play the picked lessons" style={s.small} onPress={() => void session.replay(lessonSel)}><Icon name="play" size={20} /></Tap>}
           {sel.length > 0 && !lessonSel.length && <Tap label="Style" style={s.small} onPress={() => setPanel("style")}><Icon name="palette" size={20} /></Tap>}
           {sel.length > 0 && !lessonSel.length && <Tap label="Duplicate" style={s.small} onPress={duplicate}><Icon name="copy" size={20} /></Tap>}
+          {sel.length > 0 && !lessonSel.length && <Tap label="Download selection" style={s.small} onPress={() => download(sel)}><Icon name="share" size={20} /></Tap>}
           <Tap label="Delete" style={s.small} onPress={remove}><Icon name="trash" size={20} color={C.error} /></Tap>
         </Glass>
       )}
