@@ -11,9 +11,9 @@ import { useAiState } from "./Living";
 import { readDoc, recordVoice, shrinkImage, stopSpeaking, transcribe, videoFrames } from "./platform";
 
 const Icon = ({ d }: { d: string }) => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
-const CLIP = "M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9";
+const PLUS = "M12 5v14 M5 12h14";
 const MIC = "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M19 11a7 7 0 0 1-14 0 M12 18v3 M8 21h8";
-const SEND = "M5 12h13 M13 6l6 6-6 6";
+const SEND = "M12 19V6 M6 12l6-6 6 6";
 const STOP = "M7 7h10v10H7z";
 const COPY = "M9 9h11v11H9z M5 15H4V4h11v1", EDIT = "M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3", RETRY = "M4 12a8 8 0 1 0 2.4-5.7 M4 4v4h4";
 
@@ -160,12 +160,15 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
         )}
         {status && <p className="tutor-status" role="status">{status}</p>}
         <div className="tutor-compose">
-          <textarea ref={input} aria-label="Message" rows={2} maxLength={12000} value={text} placeholder="Ask anything…" onChange={(e) => setText(e.target.value)}
+          {/* one pill: +, the text and the mic, the send beside it (Home and the phone app use the same order) */}
+          <div className="tutor-field focus-host">
+          <button type="button" onClick={() => file.current?.click()} aria-label="Attach a picture or video" title="Attach a PDF or text file to ask about, a picture to start a story, or a picture or video of a design you like"><Icon d={PLUS} /></button>
+          <textarea ref={input} aria-label="Message" rows={1} maxLength={12000} value={text} placeholder="Ask anything…" onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
             onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); void attach(f); } }} />
           <input ref={file} type="file" accept="image/*,video/*,application/pdf,.pdf,.txt,.md,text/plain,text/markdown" hidden onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
-          <button type="button" onClick={() => file.current?.click()} aria-label="Attach a picture or video" title="Attach a PDF or text file to ask about, a picture to start a story, or a picture or video of a design you like"><Icon d={CLIP} /></button>
           <button type="button" onClick={mic} aria-label={recording ? "Stop and send voice" : "Speak"} aria-pressed={!!recording} className={recording ? "on" : ""} title="Speak"><Icon d={MIC} /></button>
+          </div>
           {busy
             ? <button type="button" onClick={() => { session.stop(); stopSpeaking(); }} aria-label="Stop" className="primary"><Icon d={STOP} /></button>
             : <button type="submit" aria-label="Send" className="primary" disabled={!text.trim() && !att}><Icon d={SEND} /></button>}

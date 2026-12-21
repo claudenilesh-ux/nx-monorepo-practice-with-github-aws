@@ -207,8 +207,8 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 .tutor-attachment { position: relative; display: inline-flex; gap: 4px; }
 .tutor-attachment img { display: block; height: 56px; border-radius: var(--radius-md); border: 1px solid var(--border-default); }
 .tutor-attachment button { position: absolute; top: -8px; right: -8px; min-height: 22px; padding: 0 6px; border-radius: 99px; font-size: 12px; }
-.tutor-compose { display: flex; align-items: flex-end; gap: 6px; }
-.tutor-compose textarea { flex: 1; min-width: 0; resize: none; font: inherit; color: inherit; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: var(--radius-md); }
+.tutor-compose, .tutor-field { display: flex; align-items: flex-end; gap: 6px; } .tutor-field { flex: 1; min-width: 0; }
+.tutor-compose textarea { flex: 1; min-width: 0; field-sizing: content; max-height: 160px; resize: none; font: inherit; color: inherit; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: var(--radius-md); }
 .tutor-compose textarea::placeholder { color: var(--text-muted); }
 .tutor-compose button { width: var(--control-height); padding: 0; flex: none; border-color: transparent; }
 .tutor-compose button.on { background: color-mix(in srgb, var(--state-error) 12%, var(--bg-surface)); color: var(--state-error); }
@@ -279,8 +279,9 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 [data-look="clear-glass"] .tutor .tutor-create { border: 0; background: var(--accent-primary); color: var(--text-on-accent); }
 [data-look="clear-glass"] .tutor .tutor-quick { border: 1px solid var(--glass-rim); background: var(--glass-fill-small); box-shadow: var(--glass-highlight); color: var(--text-primary); }
 [data-look="clear-glass"] .tutor-chat form { border-top: 0; }
-[data-look="clear-glass"] .tutor-compose { align-items: center; gap: 8px; }
-[data-look="clear-glass"] .tutor-compose textarea { min-height: 48px; padding: 13px 18px; border: 1px solid var(--glass-rim); border-radius: 26px; background: var(--glass-fill-small); box-shadow: var(--glass-highlight); font-size: 16px; line-height: 20px; }
+[data-look="clear-glass"] .tutor-compose { align-items: flex-end; gap: 8px; }
+[data-look="clear-glass"] .tutor-field { gap: 2px; padding: 1px 3px; border: 1px solid var(--glass-rim); border-radius: 26px; background: var(--glass-fill-small); box-shadow: var(--glass-highlight); }
+[data-look="clear-glass"] .tutor-compose textarea { min-height: 44px; padding: 12px 6px; border: 0; border-radius: 0; background: none; font-size: 16px; line-height: 20px; }
 [data-look="clear-glass"] .tutor-compose button { width: 44px; height: 44px; border-radius: 50%; }
 [data-look="clear-glass"] .tutor-compose button.primary { width: 48px; height: 48px; }
 [data-look="clear-glass"] .tp-card { border: 1px solid var(--glass-rim); background: var(--glass-fill-small); box-shadow: var(--glass-highlight); }

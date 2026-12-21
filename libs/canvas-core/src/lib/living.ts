@@ -109,6 +109,10 @@ const greyOf = (hex: string, k: number) => {
 
 export type FlowStep = { still: boolean; calm: boolean };
 
+/** The drift clock's speed (shader time per second) at mood energy e. Idle must read as moving within a second or two
+ * (developer, 2026-12-21: the old idle rate, 0.13/s, looked static); streaming runs about half again as fast. */
+export const flowRate = (e: number) => 0.9 * (0.6 + 0.4 * e);
+
 /**
  * The backdrop's state over time. step() advances it and says whether a new frame is needed; shapes() returns the
  * frame. still (reduced motion, Minimal, low power): the mood jumps and nothing moves. calm: ambient drift stops, a
@@ -138,7 +142,7 @@ export class FlowModel {
     this.ay = this.ay === undefined || still ? ty : this.ay + (ty - this.ay) * k;
     if (still || calm) this.sweep = 1;
     else if (!this.resting) {
-      this.t += (dt * (0.25 + this.e * 0.9)) / 3;
+      this.t += dt * flowRate(this.e);
       const s0 = this.sweep; this.sweep = Math.min(1, this.sweep + dt / FLOW_TIME.sweep); this.sp += (this.sweep - s0) * Math.PI * 0.8;
     }
     const settled = Math.abs(this.e - this.eGoal) < 0.01 && Math.abs(this.grey - this.greyGoal) < 0.01 && Math.abs((this.ax ?? 0) - tx) < 0.002 && Math.abs((this.ay ?? 0) - ty) < 0.002;

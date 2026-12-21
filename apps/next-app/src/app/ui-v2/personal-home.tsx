@@ -103,7 +103,7 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
     <form className="ph-ask" onSubmit={ask}>
       <label className="ph-sr" htmlFor="ph-question">Ask anything</label>
       {(file || note) && <p className="ph-note" role="status">{file ? <><span>{file.name}</span><button type="button" className="ph-in" aria-label="Remove attachment" onClick={() => setFile(undefined)}><X /></button></> : note}</p>}
-      <div className="ph-field glass">
+      <div className="ph-field glass focus-host">
         <button type="button" className="ph-in" aria-label="Add a picture or a document" title="Add a picture or a document (PDF, TXT, MD)" disabled={asking || !!recording} onClick={() => picker.current?.click()}><Plus /></button>
         <input ref={picker} type="file" accept={ACCEPT} hidden onChange={(e) => { setFile(e.target.files?.[0]); e.target.value = ''; }} />
         <input id="ph-question" className="ph-input" placeholder={recording ? 'Listening…' : 'Ask anything…'} autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />

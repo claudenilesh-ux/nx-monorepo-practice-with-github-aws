@@ -8,7 +8,7 @@
 // talks to tutor-service through tutor-api with the Clerk token.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Alert, Animated, AppState, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform, Pressable, StatusBar, StyleSheet, Text, View, useColorScheme, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { Alert, Animated, Appearance as DeviceLook, AppState, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform, Pressable, StatusBar, StyleSheet, Text, View, useColorScheme, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Skia } from "@shopify/react-native-skia";
 import { CanvasSession, PAGE_SHAPES, dropsResume, scenesOf, type PageShape } from "@nx-learning/canvas-core";
@@ -79,6 +79,7 @@ function Gate() {
   useEffect(() => { void AsyncStorage.getItem("tutor.appearance").then((v) => v === "light" || v === "dark" ? setLook(v) : undefined); }, []);
   const choose = useCallback((v: Appearance) => { setLook(v); void AsyncStorage.setItem("tutor.appearance", v); }, []);
   applyTheme(look === "dark" || (look === "system" && system === "dark"));
+  useEffect(() => DeviceLook.setColorScheme(look === "system" ? "auto" : look), [look]); // glass blur, keyboard and alerts follow the choice too, not only the phone
   const [open, setOpen] = useState<Item>(), [prefs, setPrefs] = useState(false), [opening, setOpening] = useState<Opening>();
   useEffect(() => { void loadPrefs(isSignedIn ? userId : null); }, [isSignedIn, userId]); // V3.01: Motion, Haptics, greeting, Continue (spec 04 §6)
   const email = user?.primaryEmailAddress?.emailAddress;
@@ -258,7 +259,7 @@ function Project({ project, opening, userId, token, roleNow, access: accessNow, 
         {error ? <>
           <Text style={[s.message, { color: C.error }]} accessibilityRole="alert">{error}</Text>
           <View style={s.row}>
-            <Tap label="All projects" style={s.btn} onPress={onProjects}><Text style={s.btnText}>All projects</Text></Tap>
+            <Tap label="Home" style={s.btn} onPress={onProjects}><Text style={s.btnText}>Home</Text></Tap>
             <Tap label="Retry load" style={[s.btn, s.primary]} onPress={() => void load()}><Text style={[s.btnText, { color: C.onAction }]}>Retry</Text></Tap>
           </View>
         </> : <Text style={s.message} accessibilityRole="progressbar">Loading canvas…</Text>}
@@ -378,7 +379,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
         {/* the sidebar: moved along with the scroll so it stays at the screen's left edge, under the screen */}
         <Animated.View style={{ width: sideW, opacity: fade, transform: [{ translateX: x.interpolate({ inputRange: [0, sideW], outputRange: [0, sideW], extrapolate: "clamp" }) }] }}>
           <Sidebar session={session} project={project.name} onProjects={onProjects} screen={screen} top={insets.top} bottom={insets.bottom}
-            onGo={go} onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => setSettings(true)} onHistory={() => setHistory(true)} onStudio={() => setStudio(true)} onClose={() => showSide(false)} />
+            onGo={go} onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => { showSide(false); setSettings(true); }} onHistory={() => { showSide(false); setHistory(true); }} onStudio={() => { showSide(false); setStudio(true); }} onClose={() => showSide(false)} />
         </Animated.View>
         {/* the screens: rounded like the phone's own corners, so they look the same in place and read as cards when moved */}
         {wide ? (

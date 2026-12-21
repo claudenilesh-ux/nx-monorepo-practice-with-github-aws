@@ -61,6 +61,7 @@ export const ICONS = {
   chevronDown: "M6 9l6 6 6-6",
   chevronRight: "M9 6l6 6-6 6",
   chevronLeft: "M15 6l-6 6 6 6",
+  house: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   menu: "M4 9h16 M4 15h10",
   compose: "M11 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V13 M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8l-3.6.8.8-3.6z",
   more: "M5 12h.01 M12 12h.01 M19 12h.01",
@@ -192,14 +193,16 @@ export function Glass({ style, radius = 22, children, strong, small }: { style?:
 }
 
 // a feathered edge: the page colour, solid at the screen's edge, easing to clear (no blur, so no hard line where it
-// ends). at: "top" under the status bar, "bottom" under the composer
-export function Fade({ at, height }: { at: "top" | "bottom"; height: number }) {
+// ends). at: "top" under the status bar, "bottom" under the composer. solid: points at the edge that hide what scrolls
+// there (the status bar: nothing runs into the clock and battery)
+export function Fade({ at, height, solid = 0 }: { at: "top" | "bottom"; height: number; solid?: number }) {
   const { width } = useWindowDimensions(), c = C.base.slice(0, 7);
-  const colors = [`${c}d9`, `${c}80`, `${c}26`, `${c}00`]; // light at the edge: a feather, not fog
+  const h = solid / height, ease = (p: number) => h + (1 - h) * p;
+  const colors = solid ? [`${c}ff`, `${c}f5`, `${c}b3`, `${c}00`] : [`${c}d9`, `${c}80`, `${c}26`, `${c}00`]; // light at the edge: a feather, not fog
   return (
     <Canvas pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, height, [at]: 0 }}>
       <Rect x={0} y={0} width={width} height={height}>
-        <LinearGradient start={vec(0, at === "top" ? 0 : height)} end={vec(0, at === "top" ? height : 0)} colors={colors} positions={[0, 0.35, 0.7, 1]} />
+        <LinearGradient start={vec(0, at === "top" ? 0 : height)} end={vec(0, at === "top" ? height : 0)} colors={colors} positions={solid ? [0, h, ease(0.6), 1] : [0, 0.35, 0.7, 1]} />
       </Rect>
     </Canvas>
   );

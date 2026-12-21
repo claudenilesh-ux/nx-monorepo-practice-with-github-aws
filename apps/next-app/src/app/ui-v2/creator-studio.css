@@ -58,6 +58,8 @@
 /* Preview */
 .v2-workspace .v2-studio-preview { grid-area: preview; position: relative; display: flex; flex-direction: column; overflow: hidden; }
 .v2-workspace .v2-studio-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--border-default); }
+/* the title and view cards float over the top row, so an empty Studio's bar sits under the stage */
+.v2-workspace .v2-studio-bar.is-foot { order: 1; border-bottom: 0; border-top: var(--border-width) solid var(--border-default); }
 .v2-workspace .v2-studio-stage { flex: 1; min-height: 0; display: grid; place-items: center; background: var(--bg-hover); }
 .v2-workspace .v2-studio-stage canvas { display: block; border-radius: 6px; box-shadow: var(--glass-shadow); }
 .v2-workspace .v2-studio-canvas { position: relative; flex: 1; min-height: 0; }
@@ -72,7 +74,7 @@
 .v2-workspace .v2-studio .v2-board-card { position: absolute; top: calc(var(--control-height) + var(--space-5)); left: var(--space-3); right: var(--space-3); z-index: 3; }
 .v2-workspace .v2-studio-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--space-2); padding: var(--space-5); text-align: center; background: var(--bg-hover); }
 .v2-workspace .v2-studio-empty h2 { margin: 0; font-size: var(--font-size-lg); }
-.v2-workspace .v2-studio-empty p { max-width: 42ch; margin: 0; color: var(--text-muted); }
+.v2-workspace .v2-studio-empty p { max-width: 42ch; margin: 0 0 var(--space-2); color: var(--text-muted); }
 
 /* Timeline */
 .v2-workspace .v2-studio-timeline { grid-area: timeline; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }

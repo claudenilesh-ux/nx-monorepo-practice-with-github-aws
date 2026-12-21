@@ -6,7 +6,7 @@ import { Alert, PanResponder, ScrollView, StyleSheet, Text, TextInput, View, typ
 import { Canvas, ClipOp, PaintStyle, Picture, PointMode, Skia, type SkPicture } from "@shopify/react-native-skia";
 import { DEFAULT, ENTER, FILLS, FONTS, STROKES, after, drawEl, drawFlow, enterSeconds, fitPoints, fontWeight, isLine, move, newId, pick, resize, shiftEnds, tieAt, type El, type Font, type Kind, type Pt, type Style } from "@nx-learning/canvas-core";
 import { extent } from "@nx-learning/canvas-sync";
-import { fit as fitCam, seen, viewOf, type Cam, type Rect, type Scene, type Session } from "@nx-learning/canvas-core";
+import { fit as fitCam, onPage, seen, viewOf, type Cam, type Rect, type Scene, type Session } from "@nx-learning/canvas-core";
 import { APPEAR, STAGGER } from "@nx-learning/canvas-core";
 import { FONT_KEYS, backdrop, measureText, skiaPen, skiaSurface } from "./skia-surface.ts";
 import { stopSpeaking } from "./platform.ts";
@@ -121,10 +121,9 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
         if (t > 0) drawEl(ctx, e, skiaPen, e.enter ? t : 1 - (1 - t) ** 3, now - b);
         if (t >= 1) drawFlow(ctx, e, now);
       };
-      // dark: lessons keep their own design; only the board and the learner's own shapes (black ink) turn dark
-      const keys = scene.pages.map((p) => p.key).filter(Boolean), mine = (e: El) => !keys.some((k) => e.id.startsWith(`${k}p`));
-      for (const e of scene.els) if (!dim || !mine(e)) draw(e);
-      if (dim) { cv.saveLayer(night()); for (const e of scene.els) if (mine(e)) draw(e); cv.restore(); }
+      // dark: what sits on a page keeps its own colours, on that page's paper; only the board and the ink around the pages turn
+      for (const e of scene.els) if (!dim || onPage(e, scene.pages)) draw(e);
+      if (dim) { cv.saveLayer(night()); for (const e of scene.els) if (!onPage(e, scene.pages)) draw(e); cv.restore(); }
       const picked = scene.els.filter((e) => live.current.sel.includes(e.id)), pad = 4 / c.z;
       if (picked.length) {
         const sp = Skia.Paint(); sp.setStyle(PaintStyle.Stroke); sp.setStrokeWidth(1.5 / c.z); sp.setColor(Skia.Color(SELECT)); sp.setAntiAlias(true);
@@ -533,7 +532,7 @@ const s = themed(() => StyleSheet.create({
   dock: { position: "absolute", bottom: 12, alignSelf: "center", flexDirection: "row", alignItems: "center", padding: 5, gap: 1 },
   tool: { width: 44, height: 50, minWidth: 44, borderRadius: 17 },
   toolOn: { backgroundColor: C.inverse },
-  toolOpen: { backgroundColor: "rgba(23,36,84,0.08)" },
+  toolOpen: { backgroundColor: C.tint },
   fold: { width: 30, minWidth: 30, height: 46 },
   fab: { position: "absolute", right: 14, bottom: 14, width: 60, height: 60 },
   fabTap: { width: 60, height: 60, borderRadius: 30 },

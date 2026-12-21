@@ -6,7 +6,7 @@ import { isDark, stageColors, STAGE_BLOBS, STAGE_DOODLES } from "@nx-learning/ca
 import { tokens } from "@nx-learning/design-tokens";
 
 // Camera maths moved to canvas-core (shared with the native board); re-exported so the web imports stay unchanged.
-import { fit, seen, viewOf, type Cam, type View } from "@nx-learning/canvas-core";
+import { fit, onPage, seen, viewOf, type Cam, type View } from "@nx-learning/canvas-core";
 export { fit, seen, viewOf, type Cam, type View };
 
 // dotted paper, the lesson pages, then every shape that has started to appear.
@@ -41,8 +41,8 @@ export function paint(ctx: CanvasRenderingContext2D, pages: (Rect & { paper?: st
     ctx.strokeStyle = world.edge; ctx.lineWidth = 1 / c.z; ctx.stroke();
   });
   // U5 F6: on a dark desk the default dark ink is drawn light, so free drawing stays readable; on a lesson page (its own paper) it is kept
-  const dark = isDark(world.canvas), inside = (e: El) => pages.some((p) => Math.min(e.x, e.x + e.w) >= p.x && Math.max(e.x, e.x + e.w) <= p.x + p.w && Math.min(e.y, e.y + e.h) >= p.y && Math.max(e.y, e.y + e.h) <= p.y + p.h);
-  const ink = (e: El) => (dark && e.stroke === STROKES[0] && e.type !== "node" && !inside(e) ? { ...e, stroke: tokens.color.dark.canvasInk } : e);
+  const dark = isDark(world.canvas);
+  const ink = (e: El) => (dark && e.stroke === STROKES[0] && e.type !== "node" && !onPage(e, pages) ? { ...e, stroke: tokens.color.dark.canvasInk } : e);
   shapes(ctx, els.filter((e) => seen(view, e.x, e.y, e.w, e.h)).map(ink), pen, bornAt, now);
 }
 

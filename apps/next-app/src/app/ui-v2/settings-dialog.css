@@ -1,10 +1,11 @@
 /* V3.01 LI-9 (UI-23 mock 23c): the web Settings dialog. Glass groups come from v2.scss `.glass`. */
-.st-modal { --segmented-height: 40px; --segmented-padding: 4px; --segmented-radius: 999px; --segmented-track: var(--glass-fill, var(--bg-surface)); --segmented-selected: var(--action-primary); }
+.st-modal { --segmented-height: 40px; --segmented-padding: 4px; --segmented-radius: 999px; --segmented-track: var(--bg-hover); --segmented-selected: var(--action-primary); }
 .st-modal .st-label { margin: var(--space-5) 0 var(--space-2); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
 .st-modal .st-seg { display: flex; width: 100%; }
 .st-modal .st-seg > button { flex: 1; border-radius: 999px; }
 .st-modal .st-seg > button[aria-pressed="true"] { color: var(--text-on-action); }
 .st-modal .st-hint { margin: var(--space-2) var(--space-1) 0; font-size: 13px; color: var(--text-muted); }
+.st-modal .st-hint + .st-group { margin-top: var(--space-3); }
 .st-modal .st-group { border-radius: var(--radius-xl, 20px); padding: 0 var(--space-4); }
 .st-modal .st-row { display: flex; align-items: center; gap: var(--space-4); min-height: 64px; padding: var(--space-3) 0; cursor: pointer; }
 .st-modal .st-row + .st-row { border-top: 1px solid var(--border-default); }

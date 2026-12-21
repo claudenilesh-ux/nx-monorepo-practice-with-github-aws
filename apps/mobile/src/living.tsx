@@ -7,7 +7,7 @@ import { AppState, StyleSheet, View, useWindowDimensions, type ViewInstance, typ
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BlurMask, Canvas, Circle, Fill, Group, LinearGradient, Rect, RoundedRect, Shader, Skia, vec } from "@shopify/react-native-skia";
 import {
-  DEFAULT_PREFS, FLOW_PARK, FLOW_SHADER, FLOW_ZONES, FlowModel, RECEIVING_MS, STORY_LABEL, SUCCESS_MS, aiState, aiStatus, backdropMode, coverSeed, flowColors, mergeZones, prefsStore, resumeStore, seeded, subjectOf,
+  DEFAULT_PREFS, FLOW_PARK, FLOW_SHADER, FLOW_ZONES, FlowModel, RECEIVING_MS, STORY_LABEL, SUCCESS_MS, aiState, aiStatus, backdropMode, coverSeed, flowColors, flowRate, mergeZones, prefsStore, resumeStore, seeded, subjectOf,
   type AiSnapshot, type AiState, type FlowScreen, type KV, type Prefs, type Zone,
 } from "@nx-learning/canvas-core";
 import { tokens, rnColor } from "@nx-learning/design-tokens";
@@ -147,7 +147,7 @@ export function Flow({ screen, scope, active = true }: { screen: FlowScreen; sco
       const now = nowMs / 1000, dt = Math.min(0.1, last ? now - last : 0); last = now;
       f.mood(mood);
       const moved = f.step(dt, { still: L.still, calm: false }); // eases the mood's energy and the park; the drift is t
-      if (!L.still) t += dt * ((0.25 + 0.9 * f.e) / 3) * (L.calm ? CALM : 1);
+      if (!L.still) t += dt * flowRate(f.e) * (L.calm ? CALM : 1);
       if (L.still && !dirty && !moved) return; // a still frame sleeps until woken
       if (zonesDirty) {
         const [ox, oy] = origin.current, mine: Zone[] = [];
@@ -201,13 +201,13 @@ export function Cover({ id, title, story, width, height, radius }: { id: string;
   );
 }
 
-/** The r26 title scrim over the top 70 % of a subject card, so white text keeps its contrast where the card is pale. */
+/** The title scrim over a subject card (even to 60 %, then fading out), so white text keeps its contrast where the card is pale. */
 export function Scrim({ width, height, radius }: { width: number; height: number; radius: number }) {
   const [a, b] = tokens.subject.scrim.map(rnColor);
   return (
     <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-      <RoundedRect x={0} y={0} width={width} height={height * 0.7} r={radius}>
-        <LinearGradient start={vec(0, 0)} end={vec(0, height * 0.7)} colors={[a, b, "rgba(10,12,14,0)"]} positions={[0, 0.6, 1]} />
+      <RoundedRect x={0} y={0} width={width} height={height} r={radius}>
+        <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[a, b, "rgba(10,12,14,0)"]} positions={[0, 0.6, 1]} />
       </RoundedRect>
     </Canvas>
   );

@@ -257,7 +257,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
         ))}
       </ScrollView>
       <Fade at="bottom" height={bottom + 26} />
-      <Fade at="top" height={top + 70} />{/* covers the header row, so text scrolls away under the buttons */}
+      <Fade at="top" height={top + 78} solid={top} />{/* covers the header row, so text scrolls away under the buttons */}
       <View style={[s.top, { top }]} pointerEvents="box-none">
         <Glass small style={s.topBtn} radius={27}><Tap label="Open the sidebar" style={s.topTap} onPress={onMenu}><Icon name="menu" size={24} color={C.text} /></Tap></Glass>
         <View style={{ flex: 1 }} />
@@ -301,7 +301,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
               {/* hold to talk: down starts, a slide left cancels, up sends (the finger stays on this button the whole time) */}
               {VOICE && <View {...mic.panHandlers} accessible accessibilityRole="button" accessibilityLabel="Hold to talk" accessibilityHint="Hold, speak, and let go to send" hitSlop={8}
                 style={[s.inBtn, talk === "rec" && (cancel ? s.micOff : s.micOn), (busy || talk === "words") && { opacity: 0.35 }]}>
-                <Icon name={cancel && talk === "rec" ? "trash" : "mic"} size={22} color={talk === "rec" ? "#fff" : C.text} />
+                <Icon name={cancel && talk === "rec" ? "trash" : "mic"} size={22} color={talk === "rec" ? C.onStatus : C.text} />
               </View>}
             </View>
           </Glass>

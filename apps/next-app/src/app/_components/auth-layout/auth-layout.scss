@@ -129,5 +129,6 @@
 // Phones (mock 20a): no card chrome, the content low on the screen, the backdrop's body in the space above it.
 @media (max-width: 767px) {
   .auth-layout { place-items: end stretch; padding: var(--space-4) var(--space-4) max(var(--space-6), env(safe-area-inset-bottom)); }
-  .auth-card.glass { width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  [data-ui="v2"][data-look="clear-glass"] .auth-card.glass { // no card on a phone (20a); the selector outranks the shared .glass look
+    width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }

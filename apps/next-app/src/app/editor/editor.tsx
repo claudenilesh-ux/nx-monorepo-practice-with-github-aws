@@ -264,6 +264,8 @@ export default function Editor({
   /** Like leave, for a navigation away from this workspace; `undo` exists for the traversal guard and has nothing to undo. */
   const depart = (navigate: (undo: () => void) => void) => leave(() => navigate(() => undefined));
   const departRef = useRef(depart); departRef.current = depart;
+  /** UI-23: the rail's mark and house and the Projects panel's wordmark lead Home, through the same unsaved-board guard. */
+  const goHome = () => { if (projectId) depart(() => router.push(home)); };
   /** The one traversal the user confirmed; the guard lets exactly that one through. */
   const confirmedTraversal = useRef<string | null>(null);
   // 13.07 R2/R3: browser Back/Forward between app entries is a same-document traversal that Next.js follows on popstate.
@@ -642,7 +644,7 @@ export default function Editor({
         maxWidth: "none",
       }}
     >
-      {copilotOpen && tutorOn && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel v2-tutor-panel" aria-label="AI Chat" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Chat</strong><span>Ask anything. Create a visual story when you are ready.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></aside></>}
+      {copilotOpen && tutorOn && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel v2-tutor-panel" aria-label="AI Chat" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Chat</strong><span>Turn any answer into a visual story.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></aside></>}
       <Sidebar
         ref={sidebar}
         isOpen={sidebarOpen}
@@ -679,7 +681,7 @@ export default function Editor({
           setActiveTab(event.detail.value)
         }
       >
-        <span slot="brand" className="v2-wordmark">ARCH<b>LOOM</b></span>
+        <a slot="brand" className="v2-wordmark" href={home} aria-label="Home" title="Home" onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); goHome(); }}>ARCH<b>LOOM</b></a>
       </Sidebar>
       <div className="workspace-notices">
         {legacy?.identity === identity &&
@@ -786,6 +788,9 @@ export default function Editor({
   );
   return (
     <WorkspaceShell
+      onHome={goHome}
+      homeHref={home}
+      atHome={!projectId}
       sidebarOpen={sidebarOpen}
       panelOpen={panelOpen}
       sidebarToggle={v2SidebarToggle}

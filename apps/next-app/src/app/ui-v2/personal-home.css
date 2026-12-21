@@ -43,7 +43,7 @@
   &::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border-top: 1px solid rgb(255 255 255 / 18%); mask: linear-gradient(180deg, #000, transparent 35%); }
 }
 .ph-continue-cover { position: absolute; inset: 0; background-size: cover; opacity: 0.92; }
-.ph-continue-scrim { position: absolute; inset: 0 0 30% 0; background: linear-gradient(180deg, rgb(10 12 14 / 40%), rgb(10 12 14 / 22%) 60%, transparent); }
+.ph-continue-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(10 12 14 / 45%), rgb(10 12 14 / 45%) 60%, transparent); }
 .ph-tag {
   position: relative; justify-self: start;
   padding: 3px 10px; border: 1px solid rgb(255 255 255 / 45%); border-radius: 999px;
@@ -93,8 +93,7 @@
 .ph-ask { grid-column: 1 / -1; align-self: end; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: min(100%, 720px); margin-top: 24px; }
 /* the field: + and the mic inside one glass pill, the lime send beside it (same order as the mobile composer) */
 .ph-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 0 4px; border-radius: 999px; color: var(--text-primary); }
-.ph-input { flex: 1; min-width: 0; height: 52px; padding: 0 8px; border: 0; background: none; color: inherit; font: 400 16px var(--font-sans); outline: none; }
-.ph-field:focus-within { outline: 2px solid var(--focus-ring, var(--accent-primary)); outline-offset: 2px; }
+.ph-input { flex: 1; min-width: 0; height: 52px; padding: 0 8px; border: 0; background: none; color: inherit; font: 400 16px var(--font-sans); }
 .ph-in {
   display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%;
   background: none; color: var(--text-secondary, var(--text-primary)); cursor: pointer;

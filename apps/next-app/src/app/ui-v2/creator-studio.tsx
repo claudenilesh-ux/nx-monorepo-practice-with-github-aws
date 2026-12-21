@@ -231,7 +231,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
     </section>
 
     <section className="v2-studio-card v2-studio-preview" aria-label="Preview">
-      {header?.bar ? <>{createPortal(views, header.bar)}{empty && extras && <div className="v2-studio-bar">{extras}</div>}</>
+      {header?.bar ? <>{createPortal(views, header.bar)}{empty && extras && <div className="v2-studio-bar is-foot">{extras}</div>}</>
         : <div className="v2-studio-bar">{views}{!header?.start && <>{boardButton}{history}</>}{empty && extras}</div>}
       {notices}
       {writable && <EditBanner edit={edit} before={doc} narrow={layout === 'narrow'} />}

@@ -3,7 +3,7 @@
 // The Flow backdrop shows only on sign-in and Home (developer decision 2026-12-20): a WebGL smoke shader (canvas-core
 // FLOW_SHADER) drifting slowly and continuously; every other screen keeps the static Clear Glass ground.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { FLOW_PARK, FLOW_SHADER, FLOW_ZONES, FlowModel, SUBJECTS, flowColors, mergeZones, aiState, aiStatus, coverSeed, seeded, subjectOf, RECEIVING_MS, SUCCESS_MS, type AiSnapshot, type AiState, type FlowOp, type FlowPalette, type FlowScreen, type Subject, type Zone } from "@nx-learning/canvas-core";
+import { FLOW_PARK, FLOW_SHADER, FLOW_ZONES, FlowModel, SUBJECTS, flowColors, flowRate, mergeZones, aiState, aiStatus, coverSeed, seeded, subjectOf, RECEIVING_MS, SUCCESS_MS, type AiSnapshot, type AiState, type FlowOp, type FlowPalette, type FlowScreen, type Subject, type Zone } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 
 // ---------------------------------------------------------------- the one backdrop's inputs (any screen may set them)
@@ -152,7 +152,7 @@ function FlowShader({ root, dark, reduced, calm, state, screen }: { root: () => 
       const w = Math.max(1, Math.round(r.width / q)), h = Math.max(1, Math.round(r.height / q));
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; dirty = true; }
       const moved = f.step(dt, { still, calm: false }); // eases the mood's energy and the park; the drift is the clock below
-      if (!still) t += dt * ((0.25 + 0.9 * f.e) / 3) * (calm ? CALM : 1);
+      if (!still) t += dt * flowRate(f.e) * (calm ? CALM : 1);
       if (still && !dirty && !moved) return; // a still frame sleeps until woken
       const el = root(), palette: FlowPalette = dark ? tokens.flow.dark : tokens.flow.light;
       if (el && now - zonesAt > 250) { zones = textZones(el, r, q); zonesAt = now; }

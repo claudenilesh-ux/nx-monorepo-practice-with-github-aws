@@ -341,9 +341,13 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
   const [incoming, setIncoming] = useState<Incoming>();
   useEffect(() => {
     if (!ask || !writable || !baseUrl || session.busy || session.editLocked) return;
-    ask.done();
-    if (ask.file || ask.clip) setIncoming({ text: ask.text, file: ask.file, clip: ask.clip }); // the chat reads or hears it
-    else void session.ask(ask.text);
+    // on the next tick: an unmount in between (Strict Mode's mount check stops the session) must not lose the question
+    const later = setTimeout(() => {
+      ask.done();
+      if (ask.file || ask.clip) setIncoming({ text: ask.text, file: ask.file, clip: ask.clip }); // the chat reads or hears it
+      else void session.ask(ask.text);
+    });
+    return () => clearTimeout(later);
   }, [ask?.text, ask?.file, ask?.clip, writable, baseUrl, session]);
   const board = useRef<WhiteboardApi>(null);
   const disabled = !writable ? CANVAS_TEXT.chatReadOnly : !baseUrl ? DISABLED.offline : session.editLocked ? CANVAS_TEXT.editLocked : undefined;

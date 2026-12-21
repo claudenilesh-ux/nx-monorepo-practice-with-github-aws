@@ -52,7 +52,7 @@ const REJECT = "Choose different nodes without an existing connection."; // V1's
 const SCENE_S = 0.52; // --dur-scene
 export default function Whiteboard({ session, fonts, readOnly = false, design, authoring = true, inspector, onSelection, ref: api }: { session: Session; fonts: Record<Font, string>; readOnly?: boolean; design?: Design; authoring?: boolean; inspector?: HTMLElement | null; onSelection?: (ids: string[]) => void; ref?: React.Ref<BoardApi> }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useRef<{ cam: Cam; follow: boolean; dirty: boolean; tween?: { from: Cam; to: Cam; t0: number } }>({ cam: { x: 450, y: 340, z: 0.8 }, follow: true, dirty: true });
+  const view = useRef<{ cam: Cam; follow: boolean; dirty: boolean; tween?: { from: Cam; to: Cam; t0: number }; framed?: Rect }>({ cam: { x: 450, y: 340, z: 0.8 }, follow: true, dirty: true });
   const ui = useRef<{ sel: string[]; marquee?: [Pt, Pt]; guides?: Guide[]; hidden?: string; ports?: boolean; handles?: boolean }>({ sel: [] }); // what the render loop draws on top
   const [zoom, setZoom] = useState(80);
   const [tool, setTool] = useState<Tool>("select");
@@ -108,7 +108,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
       for (const e of scene.els) if (!born.has(e.id)) { const stagger = session.busy && !calm; born.set(e.id, stagger ? (queued = Math.max(queued, now)) : -1e9); if (stagger) queued += after(e, STAGGER); } // a typed line finishes before the next starts
       const tw = v.tween; // V3.01 LI-7: a scene change is one camera tween over dur-scene (520 ms), ease-standard
       if (tw) { const p = Math.min(1, (now - tw.t0) / SCENE_S), e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2; for (const key of ["x", "y", "z"] as const) v.cam[key] = tw.from[key] + (tw.to[key] - tw.from[key]) * e; v.dirty = true; if (p === 1) v.tween = undefined; }
-      const goal = v.follow && scene.focus ? fit(scene.focus, w, h) : v.cam, c = v.cam, k = calm ? 1 : 1 - Math.exp(-dt * 2.5); // eased glide toward the goal
+      const goal = v.follow && scene.focus ? fit(scene.focus, w, h) : v.framed && !v.tween ? fit(v.framed, w, h) : v.cam, c = v.cam, k = calm ? 1 : 1 - Math.exp(-dt * 2.5); // eased glide toward the goal
       const moving = Math.abs(goal.x - c.x) * c.z > 0.5 || Math.abs(goal.y - c.y) * c.z > 0.5 || Math.abs(goal.z - c.z) > 0.002;
       if (moving) { c.x += (goal.x - c.x) * k; c.y += (goal.y - c.y) * k; c.z += (goal.z - c.z) * k; }
       const view = viewOf(c, w, h), flowing = !calm && scene.els.some((e) => (e.flow || e.type === "anim" || e.move) && seen(view, e.x, e.y, e.w, e.h)), // only what is on screen keeps the canvas repainting
@@ -145,13 +145,13 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
     const v = view.current, c = v.cam, [w, h] = size(), px = sx ?? w / 2, py = sy ?? h / 2, z = Math.max(0.1, Math.min(4, c.z * k));
     const [wx, wy] = toWorld(px, py); // keep the world point under the cursor still
     c.x = wx - (px - w / 2) / z; c.y = wy - (py - h / 2) / z; c.z = z;
-    v.follow = false; v.tween = undefined; v.dirty = true;
+    v.follow = false; v.framed = undefined; v.tween = undefined; v.dirty = true;
   };
-  const pan = (dx: number, dy: number) => { const v = view.current; v.tween = undefined; v.cam.x -= dx / v.cam.z; v.cam.y -= dy / v.cam.z; v.follow = false; v.dirty = true; };
+  const pan = (dx: number, dy: number) => { const v = view.current; v.tween = undefined; v.cam.x -= dx / v.cam.z; v.cam.y -= dy / v.cam.z; v.follow = false; v.framed = undefined; v.dirty = true; };
   const showAll = () => {
     const pages = session.scene().pages, [w, h] = size();
     if (pages.length) Object.assign(view.current.cam, fit(union(pages), w, h));
-    view.current.follow = false; view.current.dirty = true;
+    view.current.framed = pages.length ? union(pages) : undefined; view.current.follow = false; view.current.dirty = true;
   };
   useEffect(() => { // wheel must be non-passive to stop the page from zooming
     const canvas = ref.current!;
@@ -213,7 +213,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
       if (over > 0 && r.left + x1 < panel.right && r.top + y1 < panel.bottom && r.top + y2 > panel.top) pan(-over, 0);
     },
     select: (ids) => setSel(ids),
-    frame: (r) => { const [w, h] = size(); if (!w || !h) return; const v = view.current, to = fit(r, w, h); if (!motionAllowed()) { v.tween = undefined; Object.assign(v.cam, to); } else v.tween = { from: { ...v.cam }, to, t0: performance.now() / 1000 }; v.follow = false; v.dirty = true; },
+    frame: (r) => { const [w, h] = size(); if (!w || !h) return; const v = view.current, to = fit(r, w, h); if (!motionAllowed()) { v.tween = undefined; Object.assign(v.cam, to); } else v.tween = { from: { ...v.cam }, to, t0: performance.now() / 1000 }; v.framed = r; v.follow = false; v.dirty = true; },
   }));
 
   function down(ev: React.PointerEvent) {

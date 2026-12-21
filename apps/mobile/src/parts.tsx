@@ -9,7 +9,7 @@ import { Ground } from "./living.tsx";
 import { C, themed } from "./theme.ts";
 import { Glass, Icon, Tap, useMotion } from "./ui.tsx";
 
-const tint = (t?: Tone) => (t === "green" ? C.mint : t === "amber" ? C.sun : t === "red" ? C.error : t === "violet" ? "#7c4ddb" : C.learning);
+const tint = (t?: Tone) => (t === "green" ? C.mint : t === "amber" ? C.sun : t === "red" ? C.error : t === "violet" ? C.violet : C.learning);
 const Rich = ({ text, style }: { text: string; style?: object }) => (
   <Text style={[s.text, style]}>{inline(text).map((r, i) => <Text key={i} style={r.b ? s.bold : r.c ? s.code : undefined}>{r.t}</Text>)}</Text>
 );
@@ -94,7 +94,7 @@ export function QuickCheck({ quizzes, top = 0, bottom = 0, onClose }: { quizzes:
               <Tap label={`${String.fromCharCode(65 + i)}: ${o}`} selected={picked === i} onPress={() => pick(i)}
                 style={[s.opt, isRight && s.optRight, isWrong && s.optWrong]}>
                 <View style={[s.letter, isRight && { backgroundColor: C.mint, borderColor: C.mint }, isWrong && { borderColor: C.error }]}>
-                  {isRight ? <Icon name="check" size={16} color="#fff" width={2.4} /> : isWrong ? <Icon name="close" size={14} color={C.error} width={2.4} /> : <Text style={s.letterText}>{String.fromCharCode(65 + i)}</Text>}
+                  {isRight ? <Icon name="check" size={16} color={C.onStatus} width={2.4} /> : isWrong ? <Icon name="close" size={14} color={C.error} width={2.4} /> : <Text style={s.letterText}>{String.fromCharCode(65 + i)}</Text>}
                 </View>
                 <Text style={s.optText}>{o}</Text>
               </Tap>
@@ -151,7 +151,7 @@ export default function Parts({ parts }: { parts: Part[] }) {
       case "quiz": return <Quiz key={i} p={p} />;
       case "code": return <ScrollView key={i} horizontal style={s.codeBox}><Text style={s.codeText}>{p.lines.join("\n")}</Text></ScrollView>;
       case "note": return (
-        <View key={i} style={[s.note, { borderLeftColor: p.tone === "example" ? "#7c4ddb" : p.tone === "warn" ? C.sun : p.tone === "key" ? C.mint : C.learning }]}>
+        <View key={i} style={[s.note, { borderLeftColor: p.tone === "example" ? C.violet : p.tone === "warn" ? C.sun : p.tone === "key" ? C.mint : C.learning }]}>
           {!!p.title && <Text style={s.bold}>{p.title}</Text>}<Rich text={p.text} />
         </View>);
     }

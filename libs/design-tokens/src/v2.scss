@@ -245,6 +245,7 @@
   --glass-fill-strong: rgb(255 255 255 / 86%);
   --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 72%), rgb(255 255 255 / 18%) 52%, rgb(255 255 255 / 38%));
   --glass-rim: rgb(255 255 255 / 92%);
+  --glass-rim-solid: rgb(15 15 16 / 14%); // on an opaque panel a white rim has nothing to stand against
   --glass-highlight: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgb(15 15 16 / 4%);
   --glass-shadow: 0 1px 2px rgb(16 18 24 / 5%), 0 14px 36px rgb(16 18 24 / 8%);
   --glass-blur: blur(30px) saturate(1.8);
@@ -294,6 +295,7 @@
   --glass-fill-strong: rgb(22 22 26 / 88%);
   --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 2%) 52%, rgb(255 255 255 / 5%));
   --glass-rim: rgb(255 255 255 / 13%);
+  --glass-rim-solid: rgb(255 255 255 / 13%);
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(255 255 255 / 4%);
   --glass-shadow: 0 18px 40px rgb(0 0 0 / 45%);
   --glass-solid: #1c1c20;
@@ -339,6 +341,17 @@
   outline-width: var(--focus-ring-width) !important;
   outline-offset: var(--focus-ring-offset) !important;
 }
+
+// UI-23 §2, input in a pill (.focus-host: a text field sharing one glass pill with its buttons): the pill shows the
+// one ring while its field has focus, and the field draws none. The pill's buttons keep their own ring on keyboard focus.
+:where([data-ui="v2"]) .focus-host :where(input, textarea):focus-visible { outline: none !important; }
+:where([data-ui="v2"]) .focus-host:has(:where(input, textarea):focus) {
+  outline: var(--focus-ring-width, var(--focus-width)) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+// Glass parts inside an opaque panel (chat, History, Studio, dialogs) take the rim that shows there.
+[data-ui="v2"][data-look="clear-glass"] :is(.copilot-panel, .v2-top, .v2-studio, .st-modal, .tutor-chat) { --glass-rim: var(--glass-rim-solid); }
 
 // V3.01 LI-2: the one Flow backdrop (UI-23 §4, canvas-web Living.tsx) under every Clear Glass screen. The canvas is a
 // quarter of the CSS size, softened by the 30 px blur; screens stack above it and leave their ground transparent.

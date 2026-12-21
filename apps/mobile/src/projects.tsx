@@ -158,7 +158,7 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
               <Tap label="Add a picture or a document" style={s.askBtn} disabled={!askIn || rec} onPress={add}><Icon name="plus" size={22} color={C.text} /></Tap>
               <TextInput style={s.askInput} value={ask} onChangeText={setAsk} placeholder={rec ? "Listening… tap the mic to send" : askIn ? "Ask anything…" : "Make a project to ask"} placeholderTextColor={C.muted}
                 editable={!!askIn && !rec} returnKeyType="send" onSubmitEditing={sendAsk} accessibilityLabel="Ask anything" />
-              {VOICE && <Tap label={rec ? "Stop and send voice" : "Speak"} selected={rec} style={[s.askBtn, rec && s.recOn]} disabled={!askIn} onPress={() => void talk()}><Icon name="mic" size={22} color={rec ? "#fff" : C.text} /></Tap>}
+              {VOICE && <Tap label={rec ? "Stop and send voice" : "Speak"} selected={rec} style={[s.askBtn, rec && s.recOn]} disabled={!askIn} onPress={() => void talk()}><Icon name="mic" size={22} color={rec ? C.onStatus : C.text} /></Tap>}
             </View>
           </Glass>
           <Tap label="Send" disabled={!ask.trim() || !askIn} style={s.send} onPress={sendAsk}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
