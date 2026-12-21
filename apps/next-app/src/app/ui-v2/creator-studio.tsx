@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { canExport, drawFilm, drawPage, motionAllowed, webExporter, type BoardApi } from '@nx-learning/canvas-web';
-import { filmOf, sceneIndexAt, scenesOf, storiesOf, type AnyCanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
+import { MAX_SIDE, canExport, drawFilm, drawPage, motionAllowed, webExporter, type BoardApi } from '@nx-learning/canvas-web';
+import { drawnFilm, filmOf, sceneIndexAt, scenesOf, storiesOf, type AnyCanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
 import { EDIT_TEXT, EditBanner, EditPanel, SceneMenu, useStudioEdit, type PlanEdit } from './studio-edit';
 import { announcePanel, useOtherPanel } from './workspace-shell';
 import { Segmented, Select, type UicChange } from './uic';
@@ -16,6 +16,9 @@ import './creator-studio.css';
  */
 export const STUDIO_TEXT = {
   emptyTitle: 'No story yet',
+  drawingTitle: 'Canvas drawing',
+  drawingNote: 'Everything shown at once, cropped to the drawing.',
+  drawingLarge: 'This drawing is large, so the picture is made smaller to fit 8192 px.',
   emptyWriter: 'Create a visual story from an idea or a chat answer. It appears here as scenes you can play and restyle.',
   emptyViewer: 'No story has been created in this project yet.',
   pickHint: 'Select an object in Canvas view to restyle it.',
@@ -220,7 +223,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       <span className="v2-studio-count">{stories.length ? `${stories.length} ${stories.length === 1 ? 'story' : 'stories'}` : STUDIO_TEXT.emptyTitle}</span>
     </span>, header.title)}
     {header?.start && createPortal(<>{boardButton}{history}</>, header.start)}
-    {header?.end && createPortal(<button type="button" className="new-story-toggle v2-studio-export-toggle" title="Export" ref={exportButton} disabled={!film} onClick={() => story && onExport({ session, storyKey: story.key, title: story.title, fonts, aspect, captions })}>
+    {header?.end && createPortal(<button type="button" className="new-story-toggle v2-studio-export-toggle" title="Export" ref={exportButton} disabled={!film && !doc.elements.length} onClick={() => onExport({ session, storyKey: story?.key, title: story?.title ?? STUDIO_TEXT.drawingTitle, fonts, aspect, captions, selection })}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
       <span className="nav-label">Export</span></button>, header.end)}
 
@@ -362,18 +365,22 @@ type Run = { kind: 'idle' } | { kind: 'running'; share: number } | { kind: 'done
  * made (no voice: silent, reading-pace timing, as the preview).
  */
 /** What the export dialog is opened with: fixed when it opens (the story it was opened for, the preview's aspect and captions). */
-export type ExportJob = { session: CanvasSession; storyKey: string; title: string; fonts: Record<Font, string>; aspect: Aspect; captions: boolean };
+export type ExportJob = { session: CanvasSession; storyKey?: string; title: string; fonts: Record<Font, string>; aspect: Aspect; captions: boolean; selection: string[] };
+/** V3.03 D1: what is exported: the story, or content drawn on the canvas (all of it, or what was selected when the dialog opened). */
+type What = 'story' | 'canvas' | 'selection';
 
 /**
  * NB3 (developer decision 2026-12-13): the dialog is rendered by the workspace, above the canvas loader. A downgrade to
  * Viewer (Viewers may export) or a newer canvas reloads the board but keeps a running export; closing the workspace (access
  * revoked: the editor shows the access card) unmounts it, which aborts the run and releases its file.
  */
-export function ExportDialog({ session, storyKey, title, fonts, aspect: initial, captions: withCaptions, onClose }: ExportJob & { onClose: () => void }) {
+export function ExportDialog({ session, storyKey, title, fonts, aspect: initial, captions: withCaptions, selection, onClose }: ExportJob & { onClose: () => void }) {
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion); // the story can be removed while open
   const ref = useRef<HTMLDialogElement>(null);
   const run = useMemo(() => webExporter(fonts, '', refuse), [fonts]);
-  const [kind, setKind] = useState<'mp4' | 'png' | 'pdf'>('mp4');
+  const [what, setWhat] = useState<What>(selection.length ? 'selection' : storyKey ? 'story' : 'canvas');
+  const drawn = what !== 'story', ids = what === 'selection' ? selection : undefined, name = drawn ? STUDIO_TEXT.drawingTitle : title;
+  const [kind, setKind] = useState<'mp4' | 'png' | 'pdf'>(drawn ? 'png' : 'mp4');
   const [aspect, setAspect] = useState<Aspect>(initial);
   const [captions, setCaptions] = useState(withCaptions);
   const [watermark, setWatermark] = useState(true);
@@ -383,17 +390,17 @@ export function ExportDialog({ session, storyKey, title, fonts, aspect: initial,
   const size = sizeOf(aspect);
   useEffect(() => { const d = ref.current; if (d && !d.open) { if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', ''); } }, []);
   useEffect(() => { let on = true; setMp4(null); void Promise.resolve(canExport(size.width, size.height)).then((ok) => { if (on) setMp4(!!ok); }, () => { if (on) setMp4(false); }); return () => { on = false; }; }, [size.width, size.height]);
-  useEffect(() => { if (mp4 === false && kind === 'mp4') setKind('png'); }, [mp4, kind]);
+  useEffect(() => { if ((mp4 === false || drawn) && kind === 'mp4') setKind('png'); }, [mp4, kind, drawn]); // a drawing has no timeline: no MP4
   const forget = () => { if (url.current) URL.revokeObjectURL(url.current); url.current = null; };
   const finish = () => { abort.current?.abort(); forget(); onClose(); };
   useEffect(() => () => { abort.current?.abort(); forget(); }, []);
   // a finished file belongs to the options it was made with: change one and Export comes back (a PDF asked for never downloads the PNG)
-  useEffect(() => { setState((s) => { if (s.kind !== 'done') return s; forget(); return { kind: 'idle' }; }); }, [kind, aspect, captions, watermark]);
+  useEffect(() => { setState((s) => { if (s.kind !== 'done') return s; forget(); return { kind: 'idle' }; }); }, [kind, aspect, captions, watermark, what]);
 
   const start = async () => {
     forget();
     const doc = session.doc, key = storyKey; // the snapshot: later edits or story switches make new documents, not this one
-    const source: DrawnLesson = { title, film: (speech) => filmOf(doc, key, speech) as Film };
+    const source: DrawnLesson = drawn ? { title: name, film: () => drawnFilm(doc, name, ids) as Film } : { title, film: (speech) => filmOf(doc, key as string, speech) as Film };
     const ask: ExportAsk = { kind, ...size, fps: FPS, quality: 'high', captions: kind === 'mp4' && captions, watermark, ratio: RATIO[aspect], res: RES };
     const controller = (abort.current = new AbortController());
     setState({ kind: 'running', share: 0 });
@@ -410,7 +417,9 @@ export function ExportDialog({ session, storyKey, title, fonts, aspect: initial,
   };
   const cancel = () => { abort.current?.abort(); setState({ kind: 'cancelled' }); };
   const running = state.kind === 'running';
-  const film = useMemo(() => filmOf(session.doc, storyKey), [session.doc, storyKey]); // undefined once the story is removed
+  // undefined once the story, or everything selected, is removed
+  const film = useMemo(() => (drawn ? drawnFilm(session.doc, name, ids) : storyKey ? filmOf(session.doc, storyKey) : undefined), [session.doc, storyKey, drawn, name, ids]);
+  const large = drawn && !!film && Math.max(film.pages[0].w, film.pages[0].h) * 2 > MAX_SIDE;
   const frames = Math.ceil((film?.duration ?? 0) * FPS);
   const seg = <T extends string>(label: string, value: T, options: [T, string][], pick: (v: T) => void) => <div className="v2-studio-field"><span>{label}</span>
     <Segmented className="v2-studio-seg" role="group" aria-label={label}>{options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} disabled={running} onClick={() => pick(v)}>{text}</button>)}</Segmented></div>;
@@ -418,13 +427,15 @@ export function ExportDialog({ session, storyKey, title, fonts, aspect: initial,
     <Segmented className="v2-studio-seg" role="group" aria-label={label}>{([[true, 'On'], [false, 'Off']] as const).map(([v, text]) => <button key={text} type="button" aria-pressed={on === v} disabled={running || disabled} onClick={() => set(v)}>{text}</button>)}</Segmented></div>;
 
   return <dialog ref={ref} className="v2-studio-export" aria-labelledby="studio-export-title" onCancel={(event) => { event.preventDefault(); finish(); }}>
-    <h2 id="studio-export-title">Export story</h2>
-    <p className="v2-studio-note">{title}</p>
-    {seg('Format', kind, [...(mp4 ? [['mp4', 'MP4'] as ['mp4', string]] : []), ['png', 'PNG'], ['pdf', 'PDF']], setKind)}
-    {mp4 === false && <p className="v2-studio-note" role="status">{STUDIO_TEXT.mp4Unavailable}</p>}
-    {seg('Aspect', aspect, ASPECTS.map((a) => [a, a]), setAspect)}
-    <p className="v2-studio-note">{kind === 'mp4' ? `${size.width} × ${size.height}, ${FPS} fps, no voice. ` : 'Each scene as a finished page. '}{STUDIO_TEXT.aspectNote}</p>
-    {onOff('Captions', captions, setCaptions, kind !== 'mp4')}
+    <h2 id="studio-export-title">{drawn ? 'Export drawing' : 'Export story'}</h2>
+    <p className="v2-studio-note">{drawn ? (what === 'selection' ? `${selection.length} selected ${selection.length === 1 ? 'object' : 'objects'}` : 'The whole canvas') : title}</p>
+    {(storyKey || selection.length > 0) && seg('Export', what, [...(storyKey ? [['story', 'Story'] as [What, string]] : []), ['canvas', 'Whole canvas'], ...(selection.length ? [['selection', 'Selection'] as [What, string]] : [])], setWhat)}
+    {seg('Format', kind, [...(mp4 && !drawn ? [['mp4', 'MP4'] as ['mp4', string]] : []), ['png', 'PNG'], ['pdf', 'PDF']], setKind)}
+    {mp4 === false && !drawn && <p className="v2-studio-note" role="status">{STUDIO_TEXT.mp4Unavailable}</p>}
+    {drawn ? <p className="v2-studio-note">{STUDIO_TEXT.drawingNote}{large ? ` ${STUDIO_TEXT.drawingLarge}` : ''}</p> : <>
+      {seg('Aspect', aspect, ASPECTS.map((a) => [a, a]), setAspect)}
+      <p className="v2-studio-note">{kind === 'mp4' ? `${size.width} × ${size.height}, ${FPS} fps, no voice. ` : 'Each scene as a finished page. '}{STUDIO_TEXT.aspectNote}</p>
+      {onOff('Captions', captions, setCaptions, kind !== 'mp4')}</>}
     {onOff('Watermark', watermark, setWatermark)}
     <div className="v2-studio-progress" role="status" aria-live="polite">
       {state.kind === 'running' && <><span>{kind === 'mp4' ? `Exporting · frame ${Math.min(frames, Math.round(state.share * frames))} of ${frames}` : 'Exporting…'}</span><progress max={1} value={state.share} /></>}

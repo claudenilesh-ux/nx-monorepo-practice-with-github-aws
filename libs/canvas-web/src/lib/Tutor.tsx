@@ -228,6 +228,8 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 .tutor-story form { display: grid; gap: 12px; padding: 20px; border-top: 0; }
 .tutor-story h2 { margin: 0; font-size: 18px; line-height: 26px; }
 .tutor-story label, .tutor-story fieldset { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.tutor-story .tutor-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.tutor-story .tutor-field uic-select { --select-width: 100%; display: block; font-weight: 400; }
 .tutor-story fieldset { margin: 0; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); }
 .tutor-story legend { padding: 0 4px; }
 .tutor-story .tutor-switch { font-weight: 400; }
