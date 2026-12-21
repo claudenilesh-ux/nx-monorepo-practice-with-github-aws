@@ -6,6 +6,12 @@
 .history-panel header > div span { color: var(--text-muted); font-size: var(--font-size-sm); }
 .history-body { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-4); overflow: auto; }
 .history-create { display: block; }
+/* V3.03 U1.1: the name on its own line, full width, the actions under it on the right */
+.history-name { display: grid; gap: var(--space-2); }
+.history-name label { display: grid; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-xs); }
+.history-name input { box-sizing: border-box; width: 100%; min-height: var(--control-height); padding: 0 var(--space-3); border: var(--border-width) solid var(--control-border, var(--border-default)); border-radius: var(--radius-md); color: var(--text-primary); background: var(--bg-surface); font: inherit; font-size: var(--font-size-sm); }
+.history-name input:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
+.history-name-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .history-note, .history-empty p { margin: 0; color: var(--text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
 .history-alert { margin: 0; padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--state-error); border-radius: var(--radius-md); color: var(--text-primary); font-size: var(--font-size-sm); }
 .history-alert button { margin-left: var(--space-1); padding: 0; border: 0; color: var(--accent-primary); background: transparent; font: inherit; text-decoration: underline; cursor: pointer; }

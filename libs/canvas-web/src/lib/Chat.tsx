@@ -3,7 +3,7 @@
 // answered here only; nothing is drawn on the shared canvas. A story is made only by Create visual story, a dialog that
 // shows exactly what is sent. A picture can start a story there, or (ticked) be read as a design reference; a video is
 // always a design reference, sent as a few still frames.
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ElementType, type ReactNode } from "react";
 import { STORY_LABEL, STYLES, answerSource, blocks, quizzesOf, type PageShape, type Session, type StoryLength, type StoryRequest } from "@nx-learning/canvas-core";
 import { Steps } from "./Waiting";
 import Parts, { QuickCheck } from "./Parts";
@@ -171,6 +171,10 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
 // Create visual story (C1 S2): the brief, a read-only preview of exactly the source text that is sent, the style, the
 // page shape and an optional picture. Nothing else from the chat or this device's memory goes with it.
 const OWN = ["whiteboard", "creative"];
+// V3.03 U1.2: the UI-25 select (a Lit element the v2 workspace registers), not the native one with its OS menu and focus ring
+type Picked = CustomEvent<{ value: string }>;
+const Select = "uic-select" as unknown as ElementType<{ label: string; value: string; children: ReactNode; "aria-describedby"?: string; "onuic-change": (e: Picked) => void }>;
+
 function StoryDialog({ init, shape, busy, onClose, onCreate }: { init: { brief: string; source?: string; image?: string }; shape: PageShape; busy: boolean; onClose: () => void; onCreate: (r: StoryRequest) => void }) {
   const ref = useRef<HTMLDialogElement>(null), file = useRef<HTMLInputElement>(null);
   const [brief, setBrief] = useState(init.brief), [use, setUse] = useState(!!init.source), [style, setStyle] = useState(""), [aspect, setAspect] = useState<PageShape>(shape), [length, setLength] = useState<StoryLength>("standard");
@@ -189,16 +193,16 @@ function StoryDialog({ init, shape, busy, onClose, onCreate }: { init: { brief: 
           <small className="tutor-muted">Only the brief{use ? ", this text" : ""} and the choices below are sent. Your other messages and preferences stay private.</small>
         </fieldset>}
         <div className="tutor-story-row">
-          <label>Style<select value={style} onChange={(e) => setStyle(e.target.value)}>
+          <div className="tutor-field"><span aria-hidden="true">Style</span><Select label="Style" value={style} onuic-change={(e: Picked) => setStyle(e.detail.value)}>
             <option value="">Best fit</option><option value="whiteboard">Paper</option><option value="creative">Motion graphics</option>
-            <optgroup label="More">{Object.entries(STYLES).filter(([id]) => !OWN.includes(id)).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}</optgroup>
-          </select></label>
-          <label>Aspect<select value={aspect} onChange={(e) => setAspect(e.target.value as PageShape)}>
+            {Object.entries(STYLES).filter(([id]) => !OWN.includes(id)).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}
+          </Select></div>
+          <div className="tutor-field"><span aria-hidden="true">Aspect</span><Select label="Aspect" value={aspect} onuic-change={(e: Picked) => setAspect(e.detail.value as PageShape)}>
             <option value="landscape">16:9</option><option value="portrait">9:16</option><option value="square">1:1</option>
-          </select></label>
-          <label>Length<select value={length} onChange={(e) => setLength(e.target.value as StoryLength)} aria-describedby="tutor-story-length">
+          </Select></div>
+          <div className="tutor-field"><span aria-hidden="true">Length</span><Select label="Length" value={length} aria-describedby="tutor-story-length" onuic-change={(e: Picked) => setLength(e.detail.value as StoryLength)}>
             <option value="short">Short</option><option value="standard">Standard</option>
-          </select></label>
+          </Select></div>
         </div>
         <small id="tutor-story-length" className="tutor-muted">Short is about 4 scenes, Standard about 6. A guide for the story, not an exact video length.</small>
         <div className="tutor-story-pic">

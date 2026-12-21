@@ -17,6 +17,7 @@ jest.mock('@nx-learning/canvas-web', () => ({
   drawPage: (...args: unknown[]) => mockDraw.page(...args),
   canExport: async () => mockMp4,
   webExporter: () => (...args: unknown[]) => mockRun(...args),
+  MAX_SIDE: 8192,
 }));
 
 type Ok = Extract<Compiled, { ok: true }>;
@@ -361,5 +362,44 @@ describe('UI-20 focus layout', () => {
     await act(async () => { fireEvent.keyDown(button, { key: 'Escape' }); });
     expect(view.queryByRole('region', { name: 'Storyboard' })).toBeNull();
     expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+// V3.03 D1: content drawn by hand, in a story or not, downloads as PNG or PDF
+describe('V3.03 D1 drawn content export', () => {
+  const box = (id: string, x: number) => ({ id, type: 'rect', x, y: 0, w: 100, h: 60, seed: 1, stroke: '#1e1e1e', fill: 'transparent', width: 2, dash: 'solid', rough: 1, round: true, opacity: 100 });
+  const drawing = (): CanvasDocument => ({ format: 1, elements: [box('a', 0), box('b', 300)] as never, frames: [], lessons: [] });
+  const exportOpen = async (view: RenderResult) => { await act(async () => { fireEvent.click(view.getByTitle('Export')); }); };
+  it('a board with no story exports the whole canvas as PNG or PDF, never MP4', async () => {
+    const view = await open(drawing());
+    expect((view.getByTitle('Export') as HTMLButtonElement).disabled).toBe(false);
+    await exportOpen(view);
+    expect(view.getByText('Export drawing')).toBeTruthy();
+    expect(view.queryByText('MP4')).toBeNull();
+    expect(view.queryByText('Story')).toBeNull();
+    await act(async () => { fireEvent.click(view.getByText('PDF')); });
+    await act(async () => { fireEvent.click(view.getByText('Export', { selector: 'button.primary' })); });
+    const [source, ask] = mockRun.mock.calls[0];
+    expect(ask).toMatchObject({ kind: 'pdf', captions: false });
+    const film = source.film();
+    expect(film.els.map((e: { id: string }) => e.id)).toEqual(['a', 'b']);
+    expect(film.pages).toHaveLength(1);
+  });
+  it('an empty board has nothing to export', async () => {
+    const view = await open({ format: 1, elements: [], frames: [], lessons: [] });
+    expect((view.getByTitle('Export') as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('a selection exports only what was selected; Story stays one choice away', async () => {
+    const view = await open(docOf(CREATIVE));
+    const id = session.doc.elements[0].id;
+    await act(async () => { report([id]); });
+    await exportOpen(view);
+    expect(view.getByText('1 selected object')).toBeTruthy();
+    await act(async () => { fireEvent.click(view.getByText('Export', { selector: 'button.primary' })); });
+    expect(mockRun.mock.calls[0][1]).toMatchObject({ kind: 'png' });
+    expect(mockRun.mock.calls[0][0].film().els.map((e: { id: string }) => e.id)).toEqual([id]);
+    await act(async () => { fireEvent.click(view.getByText('Story')); });
+    expect(view.getByText('Export story')).toBeTruthy();
+    expect(view.getByText('MP4')).toBeTruthy();
   });
 });

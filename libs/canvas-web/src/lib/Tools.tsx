@@ -64,8 +64,6 @@ export function Properties({ kinds, current, selected, fonts, onStyle, onLayer }
         <Section title="Font family"><FontPicker value={current.font ?? "hand"} fonts={fonts} onPick={(font) => onStyle({ font })} /></Section>
         <Section title="Font size"><div className="tutor-row">
           <Choice value={current.size} onPick={(size) => onStyle({ size })} options={[[16, "Small", "S"], [22, "Medium", "M"], [28, "Large", "L"], [36, "Extra large", "XL"], [56, "Huge", "2XL"]]} />
-          <button className="tutor-choice" title="Smaller" aria-label="Smaller" onClick={() => onStyle({ size: Math.max(8, Math.round(current.size * 0.8)) })}>A−</button>
-          <button className="tutor-choice" title="Bigger" aria-label="Bigger" onClick={() => onStyle({ size: Math.min(200, Math.round(current.size * 1.25)) })}>A+</button>
         </div></Section>
         <Section title="Weight"><Choice value={!!current.bold} onPick={(bold) => onStyle({ bold })} options={[[false, "Regular", "Aa"], [true, "Bold", <b key="b">Aa</b>]]} /></Section>
       </>}
@@ -110,7 +108,8 @@ function Swatches({ colors, value, onPick }: { colors: string[]; value: string; 
     <div className="tutor-row">
       {colors.map((c) => <button key={c} className="tutor-swatch" title={c === "transparent" ? "Transparent" : c} aria-label={c === "transparent" ? "Transparent" : c} aria-pressed={value === c} onClick={() => onPick(c)}
         style={{ background: c === "transparent" ? "repeating-conic-gradient(var(--border-default) 0 25%, var(--bg-surface) 0 50%) 0 0 / 10px 10px" : c }} />)}
-      <label className="tutor-swatch" title="Custom colour" aria-pressed={!colors.includes(value)} style={{ background: value === "transparent" ? "var(--bg-surface)" : value }}>
+      {/* V3.03 U1.4: a colour wheel until a colour outside the palette is picked, so it never looks like a repeated swatch */}
+      <label className="tutor-swatch" title="Custom colour" aria-pressed={!colors.includes(value)} style={{ background: colors.includes(value) ? "conic-gradient(#e03131, #f08c00, #ffec99, #2f9e44, #1971c2, #7c3aed, #e03131)" : value }}>
         <input type="color" aria-label="Custom colour" value={value.startsWith("#") && value.length === 7 ? value : "#000000"} onChange={(e) => onPick(e.target.value)} />
       </label>
     </div>
