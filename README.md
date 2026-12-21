@@ -1,10 +1,105 @@
-# NxLearning
+# Archloom
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+Ask a question, get a clear lesson, and turn it into an animated visual story you can play, edit, share and export. Archloom runs on the web and on iPhone, from one Nx monorepo.
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+![A story about how a Transformer reads, playing in the Studio](docs/screenshots/web-story-playing.webp)
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/getting-started/intro#learn-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
+## Product tour
+
+These are captures of the running app on a local development stack, taken on 21 December 2026 with a test account and sample projects. The AI answers and stories shown are saved sample content, so no model was called for them. Open any image to see it full size.
+
+### 1. Sign in without a password
+
+An emailed six-digit code on web and iPhone, and Google on the web.
+
+| Light | Dark |
+|---|---|
+| ![Sign-in page, light](docs/screenshots/web-sign-in-light.webp) | ![Sign-in page, dark](docs/screenshots/web-sign-in-dark.webp) |
+
+### 2. Start from Home
+
+Your projects and one Ask bar that takes text, a picture, a document or your voice. The smoke in the background is a live shader and can be turned off in Settings.
+
+| Light | Dark |
+|---|---|
+| ![Home, light](docs/screenshots/web-home-light.webp) | ![Home, dark](docs/screenshots/web-home-dark.webp) |
+
+### 3. Learn in chat
+
+Answers are structured lessons with diagrams, comparisons, code and callouts. A quick check then tests what you learned.
+
+| Lesson with a diagram | Quick check |
+|---|---|
+| ![Lesson in chat with an architecture diagram](docs/screenshots/web-chat-light.webp) | ![Quick check with the right answer marked](docs/screenshots/web-quick-check-light.webp) |
+
+### 4. Turn the answer into a story
+
+The Studio plays the story scene by scene with captions, in 16:9, 9:16 or 1:1. You can describe a change and preview it before it is applied.
+
+| Studio, light | Studio, dark |
+|---|---|
+| ![Studio preview, light](docs/screenshots/web-studio-light.webp) | ![Studio preview, dark](docs/screenshots/web-studio-dark.webp) |
+
+### 5. Arrange, draw and go back
+
+The storyboard orders scenes, the canvas edits what is on them, and History keeps named versions you can restore. Stories export as PNG and PDF, and as MP4 where the browser can encode H.264.
+
+| Storyboard | Canvas |
+|---|---|
+| ![Storyboard with two scenes](docs/screenshots/web-storyboard-light.webp) | ![Canvas in the dark theme](docs/screenshots/web-canvas-dark.webp) |
+
+| Version history | Share by role |
+|---|---|
+| ![History with two named versions](docs/screenshots/web-history-light.webp) | ![Share dialog with the Viewer role selected](docs/screenshots/web-share-light.webp) |
+
+### 6. The same product on iPhone
+
+A native Expo app, captured on the iPhone 17 Pro simulator in Expo Go.
+
+| Home | Chat | Studio | Home, dark | Settings |
+|---|---|---|---|---|
+| ![iPhone Home](docs/screenshots/ios-home-light.webp) | ![iPhone chat](docs/screenshots/ios-chat-light.webp) | ![iPhone Studio](docs/screenshots/ios-studio-light.webp) | ![iPhone Home, dark](docs/screenshots/ios-home-dark.webp) | ![iPhone Settings](docs/screenshots/ios-settings-dark.webp) |
+
+### 7. The web app on a phone screen
+
+| Sign in | Home | Chat | Studio |
+|---|---|---|---|
+| ![Phone web sign-in](docs/screenshots/phone-web-sign-in-dark.webp) | ![Phone web Home](docs/screenshots/phone-web-home-light.webp) | ![Phone web chat](docs/screenshots/phone-web-chat-dark.webp) | ![Phone web Studio](docs/screenshots/phone-web-studio-light.webp) |
+
+## How it is built
+
+```mermaid
+flowchart LR
+  web[Next.js web app] --> api[Project Service<br/>Express]
+  web --> diagrams[Diagram Service<br/>Express]
+  web --> tutor[Tutor Service<br/>Express]
+  ios[Expo iPhone app] --> api
+  ios --> diagrams
+  ios --> tutor
+  diagrams -. signed access check .-> api
+  tutor -. signed access check .-> api
+  tutor --> llm[Groq or Gemini]
+  api --> pg[(PostgreSQL)]
+  diagrams --> pgd[(PostgreSQL)]
+  api --> redis[(Redis rate limiter)]
+  api -- transactional outbox --> kafka[[Kafka]]
+  kafka --> notify[Notification Service]
+  notify --> pgn[(PostgreSQL)]
+  notify --> mail[Email]
+```
+
+| Area | What to look at |
+|---|---|
+| Access control | Clerk sessions checked on the server; Owner, Editor and Viewer roles decided from the database on each request ([`apps/express-api`](apps/express-api), [`libs/diagram-access`](libs/diagram-access)) |
+| Service boundaries | Each service owns its own database and restricted database role ([`apps/diagram-service`](apps/diagram-service/README.md), [`apps/notification-service`](apps/notification-service/README.md)) |
+| Reliable email | Transactional outbox, Kafka, deduplicated consumer, and no resend when a delivery's outcome is unknown |
+| Rate limiting | Redis sliding window in one Lua script, shared by every API instance; it fails closed |
+| Shared code | One canvas engine draws on the web and iPhone ([`libs/canvas-core`](libs/canvas-core)); framework-independent Lit components and design tokens ([`libs/shared-ui`](libs/shared-ui), [`libs/design-tokens`](libs/design-tokens)) |
+| Checks | Pull requests run secret scanning and the CI workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) |
+
+Decisions and trade-offs are recorded in [`docs/context/architecture.md`](docs/context/architecture.md), and test evidence in [`docs/context/progress-tracker.md`](docs/context/progress-tracker.md).
+
+**Current state:** Archloom runs locally and is not deployed. The Tutor Service refuses to start in production mode, and the Android app has not been verified.
 
 ## Run Archloom locally
 
