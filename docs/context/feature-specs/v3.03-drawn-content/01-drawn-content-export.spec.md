@@ -47,7 +47,7 @@
 | D1.3 | Story export unchanged (MP4/PNG/PDF) | existing export specs pass |
 | D1.4 | Viewer can export; Outsider cannot reach the board | auth matrix (existing) |
 | D1.5 | 8192 px cap and message | unit test on `drawnFilm` |
-| D1.6 | iOS: same two sources to the share sheet | simulator (needs PR 72 merged) |
+| D1.6 | iOS: same two sources to the share sheet | simulator |
 
 ## 3. Decisions for the developer
 

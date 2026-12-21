@@ -6,8 +6,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
-import { answerSource, blocks, quizzesOf, type AiState, type ExportFile, type Msg, type QuizPart, type Session } from "@nx-learning/canvas-core";
-import * as Sharing from "expo-sharing";
+import { answerSource, blocks, quizzesOf, type AiState, type Msg, type QuizPart, type Session } from "@nx-learning/canvas-core";
+import { shareFile } from "./export.ts";
 import { partsText } from "@nx-learning/canvas-core";
 import Parts, { QuickCheck } from "./parts.tsx";
 import { haptic } from "./haptics.ts";
@@ -398,10 +398,3 @@ const s = themed(() => StyleSheet.create({
   recTime: { color: C.text, fontSize: 15, fontWeight: "600", fontVariant: ["tabular-nums"] },
   wordsText: { flex: 1, color: C.muted, fontSize: 16, fontWeight: "500" },
 }));
-
-const MIME = { png: ["image/png", "public.png"], jpg: ["image/jpeg", "public.jpeg"], pdf: ["application/pdf", "com.adobe.pdf"], mp4: ["video/mp4", "public.mpeg-4"] } as const;
-// the iOS share sheet: Save to Files, AirDrop, Mail, Photos (pictures)
-async function shareFile(f: ExportFile) {
-  const [mimeType, UTI] = MIME[f.kind];
-  await Sharing.shareAsync(f.url, { mimeType, UTI, dialogTitle: f.name });
-}
