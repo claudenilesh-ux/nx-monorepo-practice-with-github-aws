@@ -1,38 +1,48 @@
 // The chat, the React Native twin of libs/ui-web/src/Chat.tsx: type, speak (recorded, then turned into words on the
 // server: hold the mic, a live waveform shows, release sends) or attach a picture (taught from, or read as a design to copy). Replies stream in while the canvas draws.
-// Laid out like the Claude app: a header with the sidebar button and, on the right, the board and New board; the
-// composer floats over the messages as frosted glass, with attach, the mode (Lesson / Creative), mic and send.
+// A header with the sidebar button and, on the right, New board and the board; the composer floats over the messages:
+// a Clear Glass field with add (picture, document, new story) and the mic, and the send button beside it.
 // Not here: PDF/text documents and video (they need a document picker and PDF.js). Exports: PNG, JPG, PDF (export.ts); MP4 in the web app.
 import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
-import { answerSource, blocks, type ExportFile, type Session } from "@nx-learning/canvas-core";
-import * as Sharing from "expo-sharing";
+import { answerSource, blocks, quizzesOf, type AiState, type Msg, type QuizPart, type Session } from "@nx-learning/canvas-core";
+import { shareFile } from "./export.ts";
 import { partsText } from "@nx-learning/canvas-core";
-import Parts from "./parts.tsx";
+import Parts, { QuickCheck } from "./parts.tsx";
+import { haptic } from "./haptics.ts";
+import { useAiState } from "./living.tsx";
 import { VOICE, pickDoc, pickPicture, stopSpeaking, transcribe } from "./platform.ts";
 import { C, themed } from "./theme.ts";
 import { confirmNewBoard } from "./sidebar.tsx";
-import { Fade, Glass, Icon, SHADOW, Tap, Toggle, type IconName } from "./ui.tsx";
+import { Fade, Glass, Icon, SHADOW, Tap, Toggle, useMotion, type IconName } from "./ui.tsx";
 import StorySheet, { type StoryInit } from "./story.tsx";
 import { VoiceMode, Waveform, clock, level, type VoicePhase } from "./voice.tsx";
 
 const IDEAS: [IconName, string, string][] = [["sparkle", "Explain 9 AI Engineering Concepts", C.learning], ["canvas", "How does a CDN work?", C.accent], ["note", "Explain photosynthesis for kids", C.mint], ["follow", "How does a letter travel by post?", C.sun]];
 
-const MODES: [boolean, IconName, string, string][] = [[false, "canvas", "Lesson", "A whiteboard lesson, step by step"], [true, "sparkle", "Creative", "Motion-graphics scenes, like a short video"]];
+const GUTTER = 16; // one left and right edge for the header, the messages and the composer (UI-23 20c)
 
 const NO_MIC = "The microphone is not allowed. Allow it in Settings, or type instead.";
 const CANCEL = 70; // points slid left on the mic that cancel the recording
 const LONG = 500; // characters: a longer message is lesson material
-const STEPS = ["Reading your question", "Choosing the best way to show it", "Sketching the first scene", "Writing the voice-over", "Almost there"];
+
+// V3.01 LI-6: the one state word over the answers (UI-23 20c "Answering", 20g "Done"): while busy the AI state's own
+// text (spec 01 §4.3), after it the last answer's outcome; nothing before the first question
+function stateLabel(state: AiState, status: string, busy: boolean, messages: readonly Msg[]): string {
+  if (busy || state !== "idle") return status;
+  const last = messages.findLast((m) => m.role === "tutor");
+  return last && !last.error && (last.ready || !!last.parts?.length || !!last.text) ? "Done" : "";
+}
 
 // top, bottom: the status bar's and the home bar's (or the keyboard's) height. The messages fill the whole screen and
 // scroll on under the frosted status bar, the transparent header and the floating composer
 // onHold: a finger is on the mic (the app stops the page swipe so a drag on the mic cannot become a swipe)
 // disabled: why the member cannot ask (a Viewer, an AI edit preview open): no composer, the history stays (web Chat)
-export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, onBoard, onHold }: { session: Session; top?: number; bottom?: number; disabled?: string; onMenu: () => void; onBoard: () => void; onHold?: (on: boolean) => void }) {
+// ask: a question typed on Home: sent once the chat opens (or put in the box when the member cannot ask here)
+// incoming: what came with it from Home: a picture or document is put in the composer, a voice clip is heard and sent
+export default function Chat({ session, top = 0, bottom = 0, disabled, ask, incoming, onMenu, onBoard, onHold }: { session: Session; top?: number; bottom?: number; disabled?: string; ask?: string; incoming?: { pic?: string; doc?: { name: string; text: string }; clip?: string }; onMenu: () => void; onBoard: () => void; onHold?: (on: boolean) => void }) {
   const [story, setStory] = useState<StoryInit>(); // Create visual story, open (C1: a story is made only there)
-  const [menu, setMenu] = useState(false); // the mode menu above the composer
   const [dock, setDock] = useState(120); // the floating composer's height: the messages scroll under it
   const [text, setText] = useState("");
   const [att, setAtt] = useState<{ pic: string; design: boolean } | { doc: { name: string; text: string } }>();
@@ -55,6 +65,9 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
   const atEnd = useRef(true);
   const { messages, busy } = session;
   useEffect(() => { atEnd.current = true; }, [messages.length]);
+  const { state, status: aiText } = useAiState(session);
+  const label = stateLabel(state, aiText, busy, messages);
+  const [check, setCheck] = useState<QuizPart[]>(); // the Quick check open on an answer's quiz parts
 
   const send = (words = text) => {
     if (busy || (!words.trim() && !att)) return;
@@ -63,8 +76,19 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
     else if (att?.design) void session.reference([att.pic], words);
     else if (att) { setStory({ brief: words.trim().slice(0, 500), image: att.pic }); setAtt(undefined); setStatus(""); return; } // Q2: a picture starts a story, explicitly
     else void session.ask(pasted ? "" : words, undefined, pasted);
+    haptic("chat.send");
     setText(""); setAtt(undefined); setStatus("");
   };
+  const asked0 = useRef(false);
+  useEffect(() => {
+    if (asked0.current) return; asked0.current = true;
+    if (incoming?.pic) { setAtt({ pic: incoming.pic, design: false }); setText(ask ?? ""); setStatus("Pictures can start a visual story: send to open Create visual story."); return; }
+    if (incoming?.doc) { setAtt({ doc: incoming.doc }); setText(ask ?? ""); setStatus("I will answer from this document, in its words. Add a question if you like, then send."); return; }
+    // after the app has set this project's transcribe route (a parent's effect runs after this one)
+    if (incoming?.clip && !disabled) { const uri = incoming.clip; setTimeout(() => void hear(uri), 0); return; }
+    if (!ask) return;
+    if (disabled || busy) setText(ask); else send(ask);
+  }, []);
   const picture = async () => {
     try { const pic = await pickPicture(); if (pic) { setAtt({ pic, design: false }); setStatus("Pictures can start a visual story: send to open Create visual story."); } }
     catch { setStatus("That picture could not be opened."); }
@@ -77,10 +101,18 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
       else setStatus("That document has no text I can read.");
     } catch { setStatus("That document could not be opened. Try a PDF, TXT or MD file."); }
   };
-  const attach = () => Alert.alert("Attach", undefined, [{ text: "Picture", onPress: () => void picture() }, { text: "Document (PDF, TXT, MD)", onPress: () => void document() }, { text: "Cancel", style: "cancel" }]);
+  const attach = () => Alert.alert("Add", undefined, [{ text: "Picture", onPress: () => void picture() }, { text: "Document (PDF, TXT, MD)", onPress: () => void document() }, ...(busy ? [] : [{ text: "New story", onPress: () => setStory({ brief: "" }) }]), { text: "Cancel", style: "cancel" as const }]);
   // the mic: "ok" allowed already; "asked" the iOS prompt just showed (allowed now, but it took the touch); "no"
   const allowed = async () => (await getRecordingPermissionsAsync()).granted ? "ok" : (await requestRecordingPermissionsAsync()).granted ? "asked" : "no";
   const record = async () => { stopSpeaking(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await recorder.prepareToRecordAsync(); recorder.record(); };
+  const hear = async (uri: string) => { // a recording, turned into words on the server and sent
+    ease(); setTalk("words");
+    try {
+      const words = await transcribe(uri);
+      ease(); setTalk("idle");
+      if (words.trim()) send(words); else setStatus("I did not catch any words. Try again.");
+    } catch (e) { ease(); setTalk("idle"); setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+  };
   const stopRec = async () => { try { await recorder.stop(); } catch { /* already stopped */ } return recorder.uri; };
 
   // hold to talk: down starts, a slide left past CANCEL turns it red (let go there: nothing is sent), up sends
@@ -103,12 +135,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
     const long = (heard.durationMillis ?? 0) > 500;
     const uri = await stopRec();
     if (hold.current.cancel || !long) { ease(); setTalk("idle"); setCancel(false); return; }
-    ease(); setTalk("words");
-    try {
-      const words = uri ? await transcribe(uri) : "";
-      ease(); setTalk("idle");
-      if (words.trim()) send(words); else setStatus("I did not catch any words. Try again.");
-    } catch (e) { ease(); setTalk("idle"); setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+    if (uri) await hear(uri); else { ease(); setTalk("idle"); }
   };
   // the mic keeps the finger: nothing above it (the page swipe) may take the touch while it is held
   const fns = useRef({ holdStart, holdMove, holdEnd, off: false }); fns.current = { holdStart, holdMove, holdEnd, off: busy || talk === "words" };
@@ -142,8 +169,10 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
 
   return (
     <View style={s.chat}>
-      <ScrollView ref={list} style={s.list} keyboardDismissMode="on-drag" alwaysBounceVertical contentContainerStyle={[{ gap: 10, padding: 14, paddingTop: top + 66, paddingBottom: dock + 16 }, !messages.length && { flexGrow: 1 }]} onContentSizeChange={() => messages.length && atEnd.current && list.current?.scrollToEnd({ animated: true })}
-        scrollEventThrottle={100} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; atEnd.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 120; }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={list} style={s.list} keyboardDismissMode="on-drag" alwaysBounceVertical contentContainerStyle={[{ gap: 10, paddingHorizontal: GUTTER, paddingTop: top + 70, paddingBottom: dock + 16 }, !messages.length && { flexGrow: 1 }]} onContentSizeChange={() => messages.length && atEnd.current && list.current?.scrollToEnd({ animated: true })}
+        scrollEventThrottle={100} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; atEnd.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 120; }}
+        keyboardShouldPersistTaps="handled">
+        {!!label && <View style={s.stateBox}><Text style={s.state} accessibilityLiveRegion="polite" accessibilityRole="text">{label}</Text></View>}
         {!messages.length && (
           <View style={s.welcome}>
             <View style={s.badge}><Icon name="draw" size={30} color={C.indicator} width={2} /></View>
@@ -174,14 +203,21 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
             {m.doc && <Text style={s.muted}>📄 {m.doc}</Text>}
             {m.image ? <Image source={{ uri: m.image }} style={s.pic} accessibilityLabel="Picture you sent" /> : m.pic ? <Text style={s.muted}>Picture</Text> : null}
             {m.title && !m.parts?.length && <Text style={s.title}>{m.title}</Text>}
-            {m.parts?.length ? <Parts parts={m.parts} /> : !!m.text && (m.role === "tutor" && !m.error
+            {m.parts?.length ? <Parts parts={m.parts.filter((p) => p.kind !== "quiz")} /> : !!m.text && (m.role === "tutor" && !m.error
               ? <View style={{ gap: 10 }}>{blocks(m.text).map((b, k) => <Text key={k} style={b.head ? s.head : s.text}>{b.text}</Text>)}</View>
               : <Text style={m.role === "user" ? s.userText : m.role === "note" ? s.noteText : s.text}>{m.text}</Text>)}
-            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && <Working done={!!m.text || !!m.parts?.length} />}
-            {!disabled && m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && ( // an answer: make a story of it, explicitly
-              <Tap label="Create visual story" style={[s.drawBtn, SHADOW, { marginTop: 6 }]} onPress={() => setStory({ brief: asked(i).slice(0, 500), source: answerSource(m) })} disabled={busy}>
-                <Icon name="sparkle" size={20} color={C.onAccent} width={1.8} /><Text style={s.drawText}>Create visual story</Text>
-              </Tap>
+            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && <Working label={aiText} />}
+            {m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && (
+              <View style={s.answerActs}>
+                {!disabled && ( // an answer: make a story of it, explicitly
+                  <Tap label="Create visual story" style={s.drawBtn} onPress={() => setStory({ brief: asked(i).slice(0, 500), source: answerSource(m) })} disabled={busy}>
+                    <Text style={s.drawText}>Create visual story</Text>
+                  </Tap>
+                )}
+                {quizzesOf(m.parts).length > 0 && (
+                  <Glass small radius={24}><Tap label="Quick check" style={s.checkBtn} onPress={() => setCheck(quizzesOf(m.parts))}><Text style={s.checkText}>Quick check</Text></Tap></Glass>
+                )}
+              </View>
             )}
             {m.file && (
               <View style={{ gap: 8, marginTop: 6 }}>
@@ -221,77 +257,66 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
         ))}
       </ScrollView>
       <Fade at="bottom" height={bottom + 26} />
-      <Fade at="top" height={top + 22} />
+      <Fade at="top" height={top + 78} solid={top} />{/* covers the header row, so text scrolls away under the buttons */}
       <View style={[s.top, { top }]} pointerEvents="box-none">
         <Glass small style={s.topBtn} radius={27}><Tap label="Open the sidebar" style={s.topTap} onPress={onMenu}><Icon name="menu" size={24} color={C.text} /></Tap></Glass>
         <View style={{ flex: 1 }} />
         <Glass small style={s.topBtn} radius={27}><Tap label="New board" style={s.topTap} onPress={() => confirmNewBoard(session)}><Icon name="compose" size={24} color={C.text} /></Tap></Glass>
       </View>
-      {/* the composer floats over the messages (they scroll on under its glass) */}
-      {disabled && !voice && <View style={[s.dock, { paddingBottom: bottom + 8 }]} onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
+      {/* the composer floats over the messages (they scroll on under it): a glass field with add and the mic, and the
+          send button beside it (UI-23 20c), above the home bar or the keyboard */}
+      {disabled && !voice && <View style={[s.dock, { paddingBottom: bottom + 10 }]} onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
         <Glass radius={22}><Text style={[s.status, { padding: 14, textAlign: "center" }]} accessibilityRole="text">{disabled}</Text></Glass>
       </View>}
-      {!voice && !disabled && <View style={[s.dock, { paddingBottom: bottom + 8 }]} pointerEvents="box-none" onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
-        {menu && (
-          <Glass strong style={s.menu} radius={22}>
-            <View accessibilityRole="radiogroup">
-              {MODES.map(([on, icon, name, hint]) => (
-                <Tap key={name} label={`${name}: ${hint}`} selected={session.creative === on} style={s.menuRow} onPress={() => setMenu(false)}>
-                  <Icon name={icon} size={22} color={C.text} />
-                  <View style={{ flex: 1 }}><Text style={s.menuName}>{name}</Text><Text style={s.menuHint}>{hint}</Text></View>
-                  {session.creative === on && <Icon name="check" size={20} color={C.learning} width={2} />}
-                </Tap>
-              ))}
-            </View>
-          </Glass>
-        )}
+      {!voice && !disabled && <View style={[s.dock, { paddingBottom: bottom + 10 }]} pointerEvents="box-none" onLayout={(e) => setDock(e.nativeEvent.layout.height)}>
         {!!status && <Text style={s.status} accessibilityLiveRegion="polite">{status}</Text>}
-        <Glass radius={28}>
-          {att && "doc" in att && (
+        {att && <Glass small radius={20}>
+          {"doc" in att ? (
             <View style={s.attach}>
-              <View style={[s.thumb, { alignItems: "center", justifyContent: "center", backgroundColor: C.tint }]}><Icon name="clip" size={20} color={C.text} /></View>
+              <View style={[s.thumb, s.docThumb]}><Icon name="clip" size={20} color={C.text} /></View>
               <Text style={[s.muted, { flex: 1 }]} numberOfLines={1}>{att.doc.name}</Text>
-              <Tap label="Remove document" onPress={() => { setAtt(undefined); setStatus(""); }}><Icon name="close" size={18} /></Tap>
+              <Tap label="Remove document" style={s.remove} onPress={() => { setAtt(undefined); setStatus(""); }}><Icon name="close" size={18} /></Tap>
             </View>
-          )}
-          {att && "pic" in att && (
+          ) : (
             <View style={s.attach}>
               <Image source={{ uri: att.pic }} style={s.thumb} accessibilityLabel="Picture to send" />
               <Tap label="Copy this design" selected={att.design} style={s.copyRow} onPress={() => setAtt({ ...att, design: !att.design })}>
                 <Text style={[s.muted, { flex: 1 }]}>Copy this design</Text><Toggle on={att.design} color={C.learning} />
               </Tap>
-              <Tap label="Remove picture" onPress={() => { setAtt(undefined); setStatus(""); }}><Icon name="close" size={18} /></Tap>
+              <Tap label="Remove picture" style={s.remove} onPress={() => { setAtt(undefined); setStatus(""); }}><Icon name="close" size={18} /></Tap>
             </View>
           )}
-          {talk === "idle"
-            ? <TextInput ref={input} style={s.input} multiline maxLength={12000} value={text} onChangeText={setText} placeholder="Ask anything…" placeholderTextColor={C.control} accessibilityLabel="Message" />
-            : <View style={s.recRow} accessibilityLiveRegion="polite">
-                {/* recording: the time and the live waveform; slid to cancel: both turn red, nothing to read */}
-                <Text maxFontSizeMultiplier={1.1} style={[s.recTime, cancel && { color: C.error }]}>{clock(heard.durationMillis ?? 0)}</Text>
-                {talk === "rec" ? <Waveform levels={levels} color={cancel ? C.error : C.text} /> : <Text style={s.wordsText} numberOfLines={1}>Getting your words…</Text>}
+        </Glass>}
+        <View style={s.bar}>
+          <Glass radius={28} style={{ flex: 1 }}>
+            <View style={s.field}>
+              <Tap label="Add a picture, a document or a new story" style={s.inBtn} onPress={attach}><Icon name="plus" size={22} color={C.text} /></Tap>
+              {talk === "idle"
+                ? <TextInput ref={input} style={s.input} multiline maxLength={12000} value={text} onChangeText={setText} placeholder={messages.length ? "Ask a follow-up…" : "Ask anything…"} placeholderTextColor={C.muted} accessibilityLabel="Message" />
+                : <View style={s.recRow} accessibilityLiveRegion="polite">
+                    {/* recording: the time and the live waveform; slid to cancel: both turn red, nothing to read */}
+                    <Text maxFontSizeMultiplier={1.1} style={[s.recTime, cancel && { color: C.error }]}>{clock(heard.durationMillis ?? 0)}</Text>
+                    {talk === "rec" ? <Waveform levels={levels} color={cancel ? C.error : C.text} /> : <Text style={s.wordsText} numberOfLines={1}>Getting your words…</Text>}
+                  </View>}
+              {/* hold to talk: down starts, a slide left cancels, up sends (the finger stays on this button the whole time) */}
+              {VOICE && <View {...mic.panHandlers} accessible accessibilityRole="button" accessibilityLabel="Hold to talk" accessibilityHint="Hold, speak, and let go to send" hitSlop={8}
+                style={[s.inBtn, talk === "rec" && (cancel ? s.micOff : s.micOn), (busy || talk === "words") && { opacity: 0.35 }]}>
+                <Icon name={cancel && talk === "rec" ? "trash" : "mic"} size={22} color={talk === "rec" ? C.onStatus : C.text} />
               </View>}
-          <View style={s.tools}>
-            <Tap label="Attach a picture or document" style={s.round} onPress={attach}><Icon name="plus" size={22} color={C.text} /></Tap>
-            {/* Archloom C1: the chat answers privately and never draws; a story is made with Create visual story */}
-            <Tap label="New story" style={[s.mode, busy && { opacity: 0.4 }]} disabled={busy} onPress={() => setStory({ brief: "" })}>
-              <Icon name="sparkle" size={18} color={C.text} /><Text style={s.modeText}>New story</Text>
-            </Tap>
-            <View style={{ flex: 1 }} />
-            {/* hold to talk: down starts, a slide left cancels, up sends (the finger stays on this button the whole time) */}
-            {VOICE && <View {...mic.panHandlers} accessible accessibilityRole="button" accessibilityLabel="Hold to talk" accessibilityHint="Hold, speak, and let go to send" hitSlop={10}
-              style={[s.round, s.micBtn, talk === "rec" && (cancel ? s.micOff : s.micOn), (busy || talk === "words") && { opacity: 0.35 }]}>
-              <Icon name={cancel && talk === "rec" ? "trash" : "mic"} size={22} color={talk === "rec" ? "#fff" : C.text} />
-            </View>}
-            {busy
-              ? <Tap label="Stop" style={[s.round, s.go]} onPress={() => { session.stop(); stopSpeaking(); }}><Icon name="stop" size={16} color={C.onAccent} fill={C.onAccent} /></Tap>
-              : text.trim() || att || !VOICE
-                ? <Tap label="Send" disabled={!text.trim() && !att} style={[s.round, s.go]} onPress={() => send()}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
-                : <Tap label="Voice mode" style={[s.round, s.voiceBtn]} onPress={() => { setSaid(""); setVoice("ready"); }}><Icon name="voice" size={22} color={C.onInverse} width={2} /></Tap>}
-          </View>
-        </Glass>
+            </View>
+          </Glass>
+          {busy
+            ? <Tap label="Stop" style={[s.go, SHADOW]} onPress={() => { haptic("chat.stop"); session.stop(); stopSpeaking(); }}><Icon name="stop" size={16} color={C.onAccent} fill={C.onAccent} /></Tap>
+            : text.trim() || att || !VOICE
+              ? <Tap label="Send" disabled={!text.trim() && !att} style={[s.go, SHADOW, !text.trim() && !att && { opacity: 0.5 }]} onPress={() => send()}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
+              : <Tap label="Voice mode" style={[s.go, s.voiceBtn, SHADOW]} onPress={() => { setSaid(""); setVoice("ready"); }}><Icon name="voice" size={22} color={C.onInverse} width={2} /></Tap>}
+        </View>
       </View>}
       <Modal visible={!!story && !disabled} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setStory(undefined)}>
-        {story && <StorySheet init={story} shape={session.shape} busy={busy} onClose={() => setStory(undefined)} onCreate={(r) => { setStory(undefined); onBoard(); void session.createStory(r); }} />}
+        {story && <StorySheet init={story} shape={session.shape} busy={busy} onClose={() => setStory(undefined)} onCreate={(r) => { haptic("story.create"); setStory(undefined); onBoard(); void session.createStory(r); }} />}
+      </Modal>
+      <Modal visible={!!check} presentationStyle="fullScreen" animationType="slide" onRequestClose={() => setCheck(undefined)}>
+        {check && <QuickCheck quizzes={check} top={top} bottom={bottom} onClose={() => setCheck(undefined)} />}
       </Modal>
       {voice && <VoiceMode phase={voice === "ready" && busy ? "think" : voice} said={said} level={voiceLevel} mode="Chat" bottom={bottom}
         onOrb={() => void orb()} onMode={() => undefined} onClose={() => void closeVoice()} />}
@@ -299,31 +324,25 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, onMenu, o
   );
 }
 
-// working, like the Claude app: three pulsing dots and one line saying what is happening, its words shimmering.
-// The steps move on every few seconds (the last stays until the lesson arrives); done: the words arrived, drawing now.
-// Tap it to see every step
-function Working({ done }: { done: boolean }) {
-  const [n, setN] = useState(0), [all, setAll] = useState(false);
-  const beat = useRef(new Animated.Value(0)).current;
-  useEffect(() => { const id = setInterval(() => setN((x) => Math.min(x + 1, STEPS.length - 1)), 2600); return () => clearInterval(id); }, []);
-  useEffect(() => { const a = Animated.loop(Animated.timing(beat, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.ease), useNativeDriver: true })); a.start(); return () => a.stop(); }, [beat]);
+// working, like the Claude app: three pulsing dots and the AI state's one true line (spec 01 §4.3: Thinking, Answering,
+// Weaving, N scenes ready). No timer moves the words on (F-04 retired); under Reduce Motion the dots hold still
+function Working({ label }: { label: string }) {
+  const beat = useRef(new Animated.Value(0)).current, { reduceMotion } = useMotion();
+  useEffect(() => {
+    if (reduceMotion) { beat.setValue(0.5); return; }
+    const a = Animated.loop(Animated.timing(beat, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.ease), useNativeDriver: true })); a.start(); return () => a.stop();
+  }, [beat, reduceMotion]);
   const dot = (k: number) => ({ opacity: beat.interpolate({ inputRange: [0, (k + 1) / 4, 1], outputRange: [0.25, 1, 0.25] }) });
-  const shimmer = { opacity: beat.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.45, 1, 0.45] }) };
-  const line = done ? "Preparing the visuals" : STEPS[n];
   return (
-    <Tap label={`${line}. Show the steps`} style={s.working} onPress={() => setAll(!all)}>
-      <View accessibilityRole="progressbar" style={s.workingRow}>
-        <View style={s.dots}>{[0, 1, 2].map((k) => <Animated.View key={k} style={[s.pulse, dot(k)]} />)}</View>
-        <Animated.Text style={[s.workingText, shimmer]} numberOfLines={1}>{line}</Animated.Text>
-        <View style={all ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon name="chevronRight" size={16} color={C.muted} /></View>
-      </View>
-      {all && STEPS.map((t, i) => <Text key={t} style={[s.muted, { marginLeft: 34 }, (done || i < n) && { color: C.text }]}>{done || i < n ? "✓ " : "· "}{t}</Text>)}
-    </Tap>
+    <View accessibilityRole="progressbar" accessibilityLabel={label} style={s.workingRow}>
+      <View style={s.dots}>{[0, 1, 2].map((k) => <Animated.View key={k} style={[s.pulse, dot(k)]} />)}</View>
+      <Text style={s.workingText} numberOfLines={1}>{label}</Text>
+    </View>
   );
 }
 
 const s = themed(() => StyleSheet.create({
-  chat: { flex: 1, backgroundColor: C.base },
+  chat: { flex: 1 }, // V3.01: transparent over the Flow backdrop the app draws behind the chat page
   list: { flex: 1 },
   welcome: { flex: 1, justifyContent: "center", gap: 10, paddingVertical: 20 },
   badge: { width: 60, height: 60, borderRadius: 20, backgroundColor: C.accentSoft, alignItems: "center", justifyContent: "center", marginBottom: 4 },
@@ -334,20 +353,18 @@ const s = themed(() => StyleSheet.create({
   ideaIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   ideaText: { flex: 1, color: C.text, fontSize: 15, fontWeight: "600" },
   msg: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, maxWidth: "88%", gap: 4 },
-  user: { alignSelf: "flex-end", backgroundColor: C.tint, borderRadius: 22, paddingHorizontal: 16 },
-  tutor: { alignSelf: "stretch", maxWidth: "100%", paddingHorizontal: 4 },
+  user: { alignSelf: "flex-end", backgroundColor: C.inverse, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12 },
+  tutor: { alignSelf: "stretch", maxWidth: "100%", paddingHorizontal: 0 },
   note: { alignSelf: "stretch", maxWidth: "100%", backgroundColor: "transparent", paddingVertical: 2 },
-  top: { position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center", paddingLeft: 14, paddingRight: 76, paddingTop: 4 }, // right: room for the app's chat/board button
+  top: { position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center", paddingLeft: GUTTER, paddingRight: GUTTER + 62, paddingTop: 4 }, // right: room for the app's chat/board button
   topBtn: { width: 54, height: 54 },
   topTap: { width: 54, height: 54, borderRadius: 27 },
-  dock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 10, paddingBottom: 8, gap: 6 },
-  menu: { alignSelf: "flex-start", width: 290, padding: 6 },
-  tools: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingBottom: 8 },
-  mode: { flexDirection: "row", gap: 4, height: 46, minHeight: 46, paddingHorizontal: 16, borderRadius: 23, backgroundColor: C.tint },
-  modeText: { color: C.text, fontSize: 15, fontWeight: "600" },
-  menuRow: { flexDirection: "row", justifyContent: "flex-start", gap: 12, padding: 12, borderRadius: 14 },
-  menuName: { color: C.text, fontSize: 16, fontWeight: "700" },
-  menuHint: { color: C.muted, fontSize: 13 },
+  dock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: GUTTER, gap: 8 },
+  bar: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  field: { flexDirection: "row", alignItems: "flex-end", minHeight: 56, paddingHorizontal: 4 },
+  inBtn: { width: 48, height: 48, minWidth: 48, minHeight: 48, margin: 4, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  remove: { width: 44, height: 44, minWidth: 44, minHeight: 44, borderRadius: 22 },
+  docThumb: { alignItems: "center", justifyContent: "center", backgroundColor: C.tint },
   errorCard: { alignSelf: "stretch", gap: 6, padding: 14, borderRadius: 18, backgroundColor: C.errorSoft, borderWidth: 1, borderColor: C.errorLine },
   errorHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   errorTitle: { color: C.error, fontSize: 15, fontWeight: "700" },
@@ -356,8 +373,13 @@ const s = themed(() => StyleSheet.create({
   retryText: { color: C.text, fontSize: 14, fontWeight: "600" },
   title: { fontWeight: "800", fontSize: 20, lineHeight: 26, color: C.text, marginBottom: 4 },
   head: { fontWeight: "700", fontSize: 17, color: C.text, marginTop: 6 },
-  text: { color: C.text, fontSize: 16, lineHeight: 24 },
-  userText: { color: C.text, fontSize: 16, lineHeight: 23 },
+  text: { color: C.text, fontSize: 16, lineHeight: 25.6 }, // UI-23 §3.3 reading text, 16 / 1.6
+  userText: { color: C.onInverse, fontSize: 16, lineHeight: 23 },
+  stateBox: { alignSelf: "flex-start" },
+  state: { overflow: "hidden", color: C.muted, fontSize: 13, fontWeight: "500", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: C.glassSmall },
+  answerActs: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
+  checkBtn: { minHeight: 48, paddingHorizontal: 20, borderRadius: 24 },
+  checkText: { color: C.text, fontSize: 16, fontWeight: "600" },
   noteText: { color: C.control, fontSize: 12, lineHeight: 17 },
   muted: { color: C.muted, fontSize: 13 },
   pic: { width: 200, height: 150, borderRadius: 12, resizeMode: "cover" },
@@ -365,36 +387,26 @@ const s = themed(() => StyleSheet.create({
   turn: { alignItems: "flex-end", gap: 2 },
   qActs: { flexDirection: "row", gap: 2, marginRight: -6 },
   qAct: { width: 40, height: 36, minHeight: 36, borderRadius: 18 },
-  drawBtn: { flexDirection: "row", alignSelf: "flex-start", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: C.accent },
+  drawBtn: { flexDirection: "row", alignSelf: "flex-start", gap: 8, minHeight: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: C.accent },
   drawText: { color: C.onAccent, fontSize: 16, fontWeight: "700" },
   act: { width: 48, height: 48 },
-  working: { alignItems: "flex-start", justifyContent: "flex-start", gap: 4, paddingVertical: 4 },
-  workingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  workingRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   dots: { flexDirection: "row", gap: 3, width: 24 },
   pulse: { width: 5, height: 5, borderRadius: 3, backgroundColor: C.indicator },
   workingText: { flexShrink: 1, color: C.text, fontSize: 16, fontWeight: "500" },
   asks: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   ask: { paddingHorizontal: 14, minHeight: 40, borderRadius: 20, backgroundColor: C.learningSoft },
   askText: { color: C.learning, fontSize: 14, fontWeight: "600" },
-  attach: { flexDirection: "row", alignItems: "center", gap: 10, margin: 8, marginBottom: 0, padding: 6, borderRadius: 16, backgroundColor: C.tint },
+  attach: { flexDirection: "row", alignItems: "center", gap: 10, padding: 6 },
   copyRow: { flex: 1, flexDirection: "row", gap: 10, justifyContent: "flex-start" },
   thumb: { width: 44, height: 44, borderRadius: 10 },
   status: { color: C.muted, fontSize: 13, paddingHorizontal: 12 },
-  input: { minHeight: 48, maxHeight: 140, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 6, fontSize: 17, color: C.text },
-  round: { width: 48, height: 48, minWidth: 48, minHeight: 48, borderRadius: 24, backgroundColor: C.tint },
-  go: { backgroundColor: C.accent, marginLeft: 2 },
+  input: { flex: 1, minHeight: 56, maxHeight: 140, paddingHorizontal: 4, paddingTop: 17, paddingBottom: 15, fontSize: 17, lineHeight: 22, color: C.text },
+  go: { width: 56, height: 56, minWidth: 56, minHeight: 56, borderRadius: 28, backgroundColor: C.accent },
   micOn: { backgroundColor: C.learning, transform: [{ scale: 1.15 }] },
   micOff: { backgroundColor: C.error, transform: [{ scale: 1.15 }] },
-  voiceBtn: { backgroundColor: C.inverse, marginLeft: 2 },
-  recRow: { flexDirection: "row", alignItems: "center", gap: 10, height: 48, paddingLeft: 18, paddingRight: 8, paddingTop: 8 },
-  micBtn: { alignItems: "center", justifyContent: "center" },
+  voiceBtn: { backgroundColor: C.inverse },
+  recRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, height: 56, paddingHorizontal: 4 },
   recTime: { color: C.text, fontSize: 15, fontWeight: "600", fontVariant: ["tabular-nums"] },
   wordsText: { flex: 1, color: C.muted, fontSize: 16, fontWeight: "500" },
 }));
-
-const MIME = { png: ["image/png", "public.png"], jpg: ["image/jpeg", "public.jpeg"], pdf: ["application/pdf", "com.adobe.pdf"], mp4: ["video/mp4", "public.mpeg-4"] } as const;
-// the iOS share sheet: Save to Files, AirDrop, Mail, Photos (pictures)
-async function shareFile(f: ExportFile) {
-  const [mimeType, UTI] = MIME[f.kind];
-  await Sharing.shareAsync(f.url, { mimeType, UTI, dialogTitle: f.name });
-}

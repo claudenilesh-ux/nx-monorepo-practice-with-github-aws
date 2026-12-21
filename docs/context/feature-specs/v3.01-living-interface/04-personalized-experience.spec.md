@@ -67,6 +67,7 @@ They are added to the existing Settings (mobile `settings.tsx`; web theme contro
 | Haptic feedback (mobile) | on / off | on |
 | Greet me by name | on / off | on |
 | Continue where I left off | on / off (off also clears the record) | on |
+| Animated background (20 Dec 2026, developer decision, UI-23 §4.8) | on / off; off: the sign-in and Home backdrop is one still frame. Independent of Motion; system Reduce Motion still forces still. Also remembered on the device, so sign-in follows the last choice | on |
 
 Mock: `UI-23-V01-*-08-settings.png`.
 

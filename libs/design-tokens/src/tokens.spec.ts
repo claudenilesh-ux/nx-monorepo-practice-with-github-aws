@@ -43,6 +43,7 @@ const sizes: Record<string, string> = {
   '--rail-width': px(tokens.size.railWidth),
   '--sidebar-width': px(tokens.size.sidebarWidth),
   '--panel-width': px(tokens.size.panelWidth),
+  '--page-max': px(tokens.size.pageMax),
   '--shell-gap': px(tokens.size.shellGap),
   '--control-height': px(tokens.size.controlHeight),
   '--icon-md': px(tokens.size.iconMd),
@@ -54,7 +55,7 @@ const sizes: Record<string, string> = {
 };
 // V2 variables native and canvas code do not need: aliases of other variables, the shadow-root font shorthand, and
 // the V1 glow layers V2 turns off
-const WEB_ONLY = ['--control-border-hover', '--control-border-error', '--control-placeholder', '--control-font', '--canvas-cyan-glow', '--canvas-purple-glow'];
+const WEB_ONLY = ['--control-border-hover', '--control-border-error', '--control-placeholder', '--control-font', '--canvas-cyan-glow', '--canvas-purple-glow', '--state-warning-surface', '--state-warning-border', '--state-error-surface'];
 
 const roles = Object.keys(cssVar) as ColorRole[];
 
@@ -107,7 +108,7 @@ const clearDarkCss = vars(v2, '[data-ui="v2"][data-look="clear-glass"][data-them
 const reducedCss = vars(v2.slice(v2.indexOf('@media (prefers-reduced-motion: reduce)')), '[data-ui="v2"] {');
 const canvasRoles = roles.filter((r) => r.startsWith('canvas'));
 // Clear Glass variables that are not colour roles: the page gradient, glass, display and reading type, the focus ring
-const CLEAR_ONLY = ['--bg-ground', '--glass-fill', '--glass-fill-small', '--glass-fill-strong', '--glass-sheen', '--glass-rim', '--glass-highlight', '--glass-shadow', '--glass-blur', '--glass-solid',
+const CLEAR_ONLY = ['--bg-ground', '--glass-fill', '--glass-fill-small', '--glass-fill-strong', '--glass-sheen', '--glass-rim', '--glass-rim-solid', '--glass-highlight', '--glass-shadow', '--glass-blur', '--glass-solid',
   '--display-size', '--display-weight', '--display-tracking', '--reading-size', '--reading-line-height', '--reading-measure', '--focus-ring-width', '--focus-ring-offset'];
 
 test('Clear Glass light colours match v2.scss (unset roles keep the classic value)', () => {
@@ -148,7 +149,7 @@ test('Clear Glass blocks set only colour roles and the Clear Glass variables', (
 test('glass and type tokens match v2.scss', () => {
   for (const [theme, css] of [['light', clearCss], ['dark', clearDarkCss]] as const) {
     const g = tokens.glass[theme];
-    expect([css.get('--glass-fill'), css.get('--glass-fill-small'), css.get('--glass-fill-strong'), css.get('--glass-rim'), css.get('--glass-solid')]).toEqual([g.fill, g.fillSmall, g.fillStrong, g.rim, g.solid]);
+    expect([css.get('--glass-fill'), css.get('--glass-fill-small'), css.get('--glass-fill-strong'), css.get('--glass-rim'), css.get('--glass-rim-solid'), css.get('--glass-solid')]).toEqual([g.fill, g.fillSmall, g.fillStrong, g.rim, g.rimSolid, g.solid]);
   }
   const { display, reading } = tokens.type;
   expect([clearCss.get('--display-size'), clearCss.get('--display-weight'), clearCss.get('--display-tracking')]).toEqual([px(display.size), String(display.weight), `${display.tracking}em`]);
@@ -206,4 +207,18 @@ test('Clear Glass amendments: text on copilot and error text reach 4.5:1; classi
   expect(contrast(CL.textOnCopilot, CL.copilot)).toBeGreaterThanOrEqual(4.5);
   for (const bg of [CL.app, CL.surface, '#fdeceb']) expect(contrast(CL.danger, bg)).toBeGreaterThanOrEqual(4.5);
   expect([tokens.color.light.textOnCopilot, tokens.color.dark.textOnCopilot, tokens.color.light.danger]).toEqual(['#ffffff', '#ffffff', '#b91c1c']);
+});
+
+test('mobile Clear Glass: dark text roles, and ink on filled status colours in both themes, reach 4.5:1', () => {
+  const { light, dark } = tokens.mobile.clearGlass;
+  for (const bg of [dark.base, dark.surface, dark.hover]) for (const fg of ['text', 'muted', 'faint', 'display', 'error', 'learning', 'mint', 'sun', 'violet'] as const) expect([fg, bg, contrast(dark[fg], bg) >= 4.5]).toEqual([fg, bg, true]);
+  for (const m of [light, dark]) for (const fill of ['learning', 'mint', 'sun', 'error'] as const) expect([fill, contrast(m.onStatus, m[fill]) >= 4.5]).toEqual([fill, true]);
+});
+
+test('subject cards: a white large title over the scrim reaches 3:1 on every cover colour; the web and iPhone use one scrim', () => {
+  const { scrim, ...subjects } = tokens.subject, a = Number(/(\d+)%/.exec(scrim[1])?.[1]) / 100;
+  const under = (hex: string) => '#' + [1, 3, 5].map((i, n) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - a) + [10, 12, 14][n] * a).toString(16).padStart(2, '0')).join('');
+  for (const s of ['nature', 'systems', 'science', 'neutral'] as const) for (const [k, hex] of Object.entries(subjects[s])) expect([s, k, contrast('#ffffff', under(hex)) >= 3]).toEqual([s, k, true]);
+  const home = readFileSync(join(process.cwd(), '../../apps/next-app/src/app/ui-v2/personal-home.css'), 'utf8');
+  expect(home).toContain(`linear-gradient(180deg, ${scrim[0]}, ${scrim[1]} 60%, transparent)`);
 });

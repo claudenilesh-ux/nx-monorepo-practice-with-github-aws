@@ -13,10 +13,12 @@
   position: relative; display: flex; height: 100dvh; overflow: hidden; background: var(--bg-base); color: var(--text-primary);
 }
 .v2-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: var(--space-2); width: var(--rail-width); margin: var(--shell-gap) 0 var(--shell-gap) var(--shell-gap); }
-.v2-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--action-primary); color: var(--text-on-action); font-weight: 800; }
-.v2-theme-toggle { margin-top: auto; }
+.v2-mark { display: block; flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.v2-mark-link { display: block; flex: none; border-radius: 10px; }
+.v2-settings-toggle { margin-top: auto; }
+.v2-workspace .v2-rail button.v2-settings-in-more { display: none; }
 /* A plain rail button in both states, as drawn; the icon and aria-pressed carry the state. */
-.v2-workspace .v2-theme-toggle { --accent-primary: transparent; --text-on-accent: var(--text-primary); --action-primary: transparent; --text-on-action: var(--text-primary); }
+.v2-workspace .v2-settings-toggle { --accent-primary: transparent; --text-on-accent: var(--text-primary); --action-primary: transparent; --text-on-action: var(--text-primary); }
 @media (min-width: 768px) {
   .v2-workspace .v2-rail { gap: var(--space-3); padding: 5px 0; }
   .v2-workspace .v2-rail uic-icon-button { --control-height: 40px; }
@@ -37,7 +39,10 @@
 .v2-workspace .v2-rail uic-button { display: grid; --border-default: transparent; --space-4: 11px; --space-2: 0px; }
 .v2-workspace .v2-rail .v2-rail-more > .v2-rail-more-toggle { display: none; }
 .v2-workspace .v2-rail uic-button { --bg-surface: transparent; --text-primary: var(--text-muted); }
-.v2-workspace.has-sidebar .v2-sidebar-toggle { border-radius: var(--radius-md); background: var(--bg-hover); box-shadow: -6px 0 0 -3px var(--indicator); }
+/* the one selected rail item (Projects open, or Home): the same tile and left bar as the open History and AI items */
+.v2-workspace .v2-rail :is(.v2-sidebar-toggle, .v2-home-toggle) { position: relative; border-radius: var(--radius-md); }
+.v2-workspace.has-sidebar .v2-sidebar-toggle, .v2-workspace .v2-rail .v2-home-toggle.is-current { background: var(--bg-hover); }
+.v2-workspace.has-sidebar .v2-sidebar-toggle::before, .v2-workspace .v2-rail .v2-home-toggle.is-current::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--indicator); }
 .v2-stage { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
 
 /* Title and actions: cards over the top of the canvas. */
@@ -97,10 +102,7 @@
 .v2-workspace .copilot-close { width: 43px; height: var(--control-height); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); color: var(--text-primary); }
 .v2-workspace #ai-copilot header > uic-icon { display: none; }
 .v2-workspace #ai-copilot header > div { gap: 0; line-height: 17px; }
-.v2-workspace #ai-copilot :is(header span, .copilot-info p, .copilot-future) { font-size: var(--font-size-xs); line-height: 18px; }
-.v2-workspace #ai-copilot :is(.copilot-info, .copilot-future) { margin: var(--space-3) var(--space-3) 0; border-radius: 10px; background: var(--bg-surface); }
-.v2-workspace #ai-copilot .copilot-future strong { color: var(--text-primary); font-weight: 700; text-transform: none; letter-spacing: 0; }
-.v2-workspace #ai-copilot .copilot-icon { color: var(--text-primary); background: var(--bg-hover); }
+.v2-workspace #ai-copilot header span { font-size: var(--font-size-xs); line-height: 18px; }
 
 /* History as drawn: full-width Create version, flat version rows. The date stays beside the revision. */
 .v2-workspace .history-panel header > div { gap: 0; line-height: 17px; }
@@ -155,13 +157,15 @@
   .v2-workspace .v2-studio-count, .v2-workspace .v2-top-tools [aria-label="Aspect ratio"] { display: none; }
   /* UI-20: the rail is a bottom bar; Share, New story, Export and Save sit behind More */
   .v2-rail { order: 2; flex-direction: row; justify-content: space-around; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
-  .v2-mark { display: none; }
+  .v2-mark, .v2-mark-link { display: none; }
   .v2-rail-group { flex-direction: row; }
-  .v2-theme-toggle { margin-top: 0; }
+  .v2-rail-more ~ .v2-settings-toggle { display: none; }
+  .v2-workspace .v2-rail button.v2-settings-in-more { display: grid; }
   .v2-rail-more { position: relative; padding: 0; border: 0; }
   .v2-workspace .v2-rail .v2-rail-more > .v2-rail-more-toggle { display: grid; }
   .v2-rail-more-items { position: absolute; z-index: 9; right: 0; bottom: calc(100% + var(--space-2)); display: none; padding: var(--space-1); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--glass-shadow); }
   .v2-rail-more.is-open .v2-rail-more-items { display: flex; flex-direction: column; }
+  .v2-workspace.has-sidebar .v2-sidebar-toggle::before, .v2-workspace .v2-rail .v2-home-toggle.is-current::before,
   .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { left: 10px; right: 10px; top: auto; bottom: -4px; width: auto; height: 3px; }
   /* Keep the canvas attribution above the full-width zoom bar. */
   .v2-workspace .copilot-close { min-width: var(--control-height); min-height: var(--control-height); }
@@ -206,3 +210,26 @@
 
 /* V1's Connect panel, placed as the V2 component library: under the edit controls, top right (V2.03C, used by the U5 canvas tools) */
 .v2-workspace .project-canvas-wrap .connect-panel { top: calc(var(--edit-top) + var(--card) + var(--shell-gap)); right: var(--inset); bottom: auto; max-height: calc(100% - var(--edit-top) - var(--card) - var(--shell-gap) - var(--inset)); overflow: auto; border-radius: var(--radius-lg); }
+
+/* V3.01 Clear Glass (UI-23 r26): the Flow backdrop shows through the workspace ground; the rail and the title card are
+   glass (the rail is one of the two live-blur panels), the mark is the Archloom ring. Classic keeps the rules above. */
+[data-look="clear-glass"] .v2-workspace, [data-look="clear-glass"] .v2-workspace .editor-workspace { background: transparent !important; }
+[data-look="clear-glass"] .v2-workspace .v2-rail {
+  border: 1px solid var(--glass-rim); border-radius: 26px;
+  background: var(--glass-sheen), var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+[data-look="clear-glass"] .v2-mark { width: 36px; height: 36px; background: none; border-radius: 10px; }
+[data-theme="dark"] .v2-mark { box-shadow: 0 0 0 1px var(--glass-rim); } /* the ink tile keeps an edge on the dark rail */
+[data-look="clear-glass"] .v2-workspace :is(.v2-title, .v2-actions) {
+  border: 1px solid var(--glass-rim); border-radius: 18px;
+  background: var(--glass-fill-small); box-shadow: var(--glass-highlight);
+  /* a text panel over the stage: blurred so nothing under it competes with its text (UI-23 §4.4, r26) */
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+/* Home draws its own greeting where the title card sits */
+[data-look="clear-glass"] .v2-workspace:has(.ph) .v2-top { display: none; }
+@media (max-width: 767px) {
+  [data-look="clear-glass"] .v2-workspace .v2-rail { border-radius: 24px; }
+}

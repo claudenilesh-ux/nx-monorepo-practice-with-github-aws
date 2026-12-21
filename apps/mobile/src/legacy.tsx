@@ -89,7 +89,7 @@ export default function LegacyProject({ project, token, access, account, onCanva
         {error ? <>
           <Text style={[s.message, { color: C.error }]} accessibilityRole="alert">{error}</Text>
           <View style={s.row}>
-            <Tap label="All projects" style={s.btn} onPress={onProjects}><Text style={s.btnText}>All projects</Text></Tap>
+            <Tap label="Home" style={s.btn} onPress={onProjects}><Text style={s.btnText}>Home</Text></Tap>
             {error === TEXT.loadError && <Tap label="Retry load" style={[s.btn, s.primary]} onPress={() => void load()}><Text style={[s.btnText, { color: C.onAction }]}>Retry</Text></Tap>}
           </View>
         </> : <Text style={s.message} accessibilityRole="progressbar">{TEXT.loading}</Text>}

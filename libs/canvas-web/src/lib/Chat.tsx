@@ -3,26 +3,31 @@
 // answered here only; nothing is drawn on the shared canvas. A story is made only by Create visual story, a dialog that
 // shows exactly what is sent. A picture can start a story there, or (ticked) be read as a design reference; a video is
 // always a design reference, sent as a few still frames.
-import { Fragment, useEffect, useRef, useState } from "react";
-import { STORY_LABEL, STYLES, answerSource, blocks, type PageShape, type Session, type StoryLength, type StoryRequest } from "@nx-learning/canvas-core";
+import { Fragment, useEffect, useRef, useState, type ElementType, type ReactNode } from "react";
+import { STORY_LABEL, STYLES, answerSource, blocks, quizzesOf, type PageShape, type Session, type StoryLength, type StoryRequest } from "@nx-learning/canvas-core";
 import { Steps } from "./Waiting";
-import Parts from "./Parts";
+import Parts, { QuickCheck } from "./Parts";
+import { useAiState } from "./Living";
 import { readDoc, recordVoice, shrinkImage, stopSpeaking, transcribe, videoFrames } from "./platform";
 
 const Icon = ({ d }: { d: string }) => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
-const CLIP = "M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9";
+const PLUS = "M12 5v14 M5 12h14";
 const MIC = "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M19 11a7 7 0 0 1-14 0 M12 18v3 M8 21h8";
-const SEND = "M5 12h13 M13 6l6 6-6 6";
+const SEND = "M12 19V6 M6 12l6-6 6 6";
 const STOP = "M7 7h10v10H7z";
 const COPY = "M9 9h11v11H9z M5 15H4V4h11v1", EDIT = "M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3", RETRY = "M4 12a8 8 0 1 0 2.4-5.7 M4 4v4h4";
 
 // exports: offer the export commands in the hint. disabled: why the learner cannot ask (no composer; history stays)
 // newStory: the workspace header owns New story (C1); pending opens the dialog once, done() acknowledges it
-type Props = { session: Session; transcribeUrl: string; fetch?: typeof fetch; exports?: boolean; disabled?: string; newStory?: { pending: boolean; done: () => void } };
+type Props = { session: Session; transcribeUrl: string; fetch?: typeof fetch; exports?: boolean; disabled?: string; newStory?: { pending: boolean; done: () => void };
+  // Home's Ask bar with a file or a voice clip (the question text alone goes straight to session.ask): handled here once,
+  // by the same attach and voice paths as this composer's own buttons
+  incoming?: Incoming };
+export type Incoming = { text: string; file?: File; clip?: Blob };
 
 const LONG = 500; // characters: a longer message is lesson material
 
-export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled, newStory }: Props) {
+export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled, newStory, incoming }: Props) {
   const [text, setText] = useState("");
   // pics: one picture, or frames of a video; design: read it as a design to copy, not a picture to teach
   // doc: the learner's own material (a PDF's or text file's words), built into a lesson in its own words
@@ -34,6 +39,11 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   const [story, setStory] = useState<{ brief: string; source?: string; image?: string }>(); // the create dialog, open
   useEffect(() => { if (newStory?.pending) { if (!disabled && !session.busy) setStory({ brief: "" }); newStory.done(); } }, [newStory?.pending]);
   const { messages, busy } = session;
+  // V3.01 LI-2/LI-6: the true AI state of this chat (no timer steps); it also sets the backdrop's mood
+  const ai = useAiState(session);
+  const last = messages.at(-1);
+  const pill = ai.status || (last?.role === "tutor" && !last.error && !busy ? "Done" : "");
+  const [check, setCheck] = useState<number>(); // the answer whose Quick check is open
 
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [messages.length, messages.at(-1)?.text, messages.at(-1)?.parts?.length]);
 
@@ -68,21 +78,28 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   };
   const mic = async () => {
     if (recording) { // second press: stop, turn the clip into words, and send them
-      setRecording(undefined); setStatus("Listening to your clip…");
-      try {
-        const words = await transcribe(transcribeUrl, await recording(), post);
-        if (words) send(words); else setStatus("I did not catch any words. Try again.");
-      } catch (e) { setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+      setRecording(undefined); await hear(await recording());
       return;
     }
     try { const stop = await recordVoice(); setRecording(() => stop); setStatus("Recording… press the mic again to send."); }
     catch { setStatus("The microphone is not available. Allow it in the browser, or type instead."); }
   };
+  const hear = async (clip: Blob) => {
+    setStatus("Listening to your clip…");
+    try { const words = await transcribe(transcribeUrl, clip, post); if (words) send(words); else setStatus("I did not catch any words. Try again."); }
+    catch (e) { setStatus(e instanceof Error ? e.message : "I could not hear that."); }
+  };
+  useEffect(() => {
+    if (!incoming) return;
+    if (incoming.clip) void hear(incoming.clip);
+    else if (incoming.file) { setText(incoming.text); void attach(incoming.file); } // shown in the composer; the learner sends it
+  }, [incoming]);
   const lastReady = messages.findLastIndex((m) => m.ready);
   const asked = (i: number) => messages.slice(0, i).findLast((m) => m.role === "user")?.text ?? ""; // the question an answer replies to
 
   return (
     <section className="tutor-chat" aria-label="AI Chat">
+      {pill && !disabled && <p className="tutor-state" data-state={ai.state} role="status">{pill}</p>}
       <div className="tutor-messages" ref={list} aria-live="polite">
         {!messages.length && <p className="tutor-hint">Ask anything: &ldquo;How does a CDN cache work?&rdquo; Your chat is private. When an answer is ready, choose Create visual story to turn it into a story on the canvas.{exports && <> Then say &ldquo;export as MP4 4K 60fps&rdquo;, &ldquo;save as PDF&rdquo; or &ldquo;download PNG&rdquo;.</>}</p>}
         {messages.map((m, i) => (
@@ -92,14 +109,15 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             {m.image ? <img src={m.image} alt="Picture you sent" /> : m.pic ? <i>🖼 picture</i> : null}
             {m.title && !m.parts?.length && <b>{m.title}</b>}
             {m.parts?.length ? <Parts parts={m.parts} /> : m.text && (m.role === "tutor" ? blocks(m.text).map((b, k) => b.head ? <h4 key={k} className="tutor-h">{b.text}</h4> : <p key={k}>{b.text}</p>) : <p>{m.text}</p>)}
-            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">Writing<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps creative={session.creative} />)}
+            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">Writing<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps state={ai.state} status={ai.status} />)}
             {m.ready && i === lastReady && ( // a story is on the canvas: play it
               <div className="tutor-ready">
                 <button className="tutor-play" onClick={() => void session.replay([])} disabled={busy}><svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden style={{ marginRight: 7 }}><path d="M3 1.8v8.4L10 6z" /></svg>Play story</button>
               </div>
             )}
             {!disabled && m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && ( // an answer: make a story of it, explicitly
-              <div className="tutor-ready"><button onClick={() => setStory({ brief: asked(i).slice(0, 500), source: answerSource(m) })} disabled={busy}>Create visual story</button></div>
+              <div className="tutor-ready tutor-answer-acts"><button className="tutor-create" onClick={() => setStory({ brief: asked(i).slice(0, 500), source: answerSource(m) })} disabled={busy}>Create visual story</button>
+                {quizzesOf(m.parts).length > 0 && <button type="button" className="tutor-quick" onClick={() => setCheck(i)} disabled={busy}>Quick check</button>}</div>
             )}
             {m.file && ( // an export, ready: a look at it, what it is, and the download
               <div className="tutor-file">
@@ -142,18 +160,22 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
         )}
         {status && <p className="tutor-status" role="status">{status}</p>}
         <div className="tutor-compose">
-          <textarea ref={input} aria-label="Message" rows={2} maxLength={12000} value={text} placeholder="Ask anything…" onChange={(e) => setText(e.target.value)}
+          {/* one pill: +, the text and the mic, the send beside it (Home and the phone app use the same order) */}
+          <div className="tutor-field focus-host">
+          <button type="button" onClick={() => file.current?.click()} aria-label="Attach a picture or video" title="Attach a PDF or text file to ask about, a picture to start a story, or a picture or video of a design you like"><Icon d={PLUS} /></button>
+          <textarea ref={input} aria-label="Message" rows={1} maxLength={12000} value={text} placeholder="Ask anything…" onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
             onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); void attach(f); } }} />
           <input ref={file} type="file" accept="image/*,video/*,application/pdf,.pdf,.txt,.md,text/plain,text/markdown" hidden onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
-          <button type="button" onClick={() => file.current?.click()} aria-label="Attach a picture or video" title="Attach a PDF or text file to ask about, a picture to start a story, or a picture or video of a design you like"><Icon d={CLIP} /></button>
           <button type="button" onClick={mic} aria-label={recording ? "Stop and send voice" : "Speak"} aria-pressed={!!recording} className={recording ? "on" : ""} title="Speak"><Icon d={MIC} /></button>
+          </div>
           {busy
             ? <button type="button" onClick={() => { session.stop(); stopSpeaking(); }} aria-label="Stop" className="primary"><Icon d={STOP} /></button>
             : <button type="submit" aria-label="Send" className="primary" disabled={!text.trim() && !att}><Icon d={SEND} /></button>}
         </div>
         {!newStory && <button type="button" className="tutor-new-story" onClick={() => setStory({ brief: "" })} disabled={busy}>New story</button>}
       </form>}
+      {check !== undefined && quizzesOf(messages[check]?.parts).length > 0 && <QuickCheck quizzes={quizzesOf(messages[check].parts)} onClose={() => setCheck(undefined)} />}
       {story && !disabled && <StoryDialog init={story} shape={session.shape} busy={busy} onClose={() => setStory(undefined)} onCreate={(r) => { setStory(undefined); void session.createStory(r); }} />}
     </section>
   );
@@ -162,6 +184,10 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
 // Create visual story (C1 S2): the brief, a read-only preview of exactly the source text that is sent, the style, the
 // page shape and an optional picture. Nothing else from the chat or this device's memory goes with it.
 const OWN = ["whiteboard", "creative"];
+// V3.03 U1.2: the UI-25 select (a Lit element the v2 workspace registers), not the native one with its OS menu and focus ring
+type Picked = CustomEvent<{ value: string }>;
+const Select = "uic-select" as unknown as ElementType<{ label: string; value: string; children: ReactNode; "aria-describedby"?: string; "onuic-change": (e: Picked) => void }>;
+
 function StoryDialog({ init, shape, busy, onClose, onCreate }: { init: { brief: string; source?: string; image?: string }; shape: PageShape; busy: boolean; onClose: () => void; onCreate: (r: StoryRequest) => void }) {
   const ref = useRef<HTMLDialogElement>(null), file = useRef<HTMLInputElement>(null);
   const [brief, setBrief] = useState(init.brief), [use, setUse] = useState(!!init.source), [style, setStyle] = useState(""), [aspect, setAspect] = useState<PageShape>(shape), [length, setLength] = useState<StoryLength>("standard");
@@ -180,16 +206,16 @@ function StoryDialog({ init, shape, busy, onClose, onCreate }: { init: { brief: 
           <small className="tutor-muted">Only the brief{use ? ", this text" : ""} and the choices below are sent. Your other messages and preferences stay private.</small>
         </fieldset>}
         <div className="tutor-story-row">
-          <label>Style<select value={style} onChange={(e) => setStyle(e.target.value)}>
+          <div className="tutor-field"><span aria-hidden="true">Style</span><Select label="Style" value={style} onuic-change={(e: Picked) => setStyle(e.detail.value)}>
             <option value="">Best fit</option><option value="whiteboard">Paper</option><option value="creative">Motion graphics</option>
-            <optgroup label="More">{Object.entries(STYLES).filter(([id]) => !OWN.includes(id)).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}</optgroup>
-          </select></label>
-          <label>Aspect<select value={aspect} onChange={(e) => setAspect(e.target.value as PageShape)}>
+            {Object.entries(STYLES).filter(([id]) => !OWN.includes(id)).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}
+          </Select></div>
+          <div className="tutor-field"><span aria-hidden="true">Aspect</span><Select label="Aspect" value={aspect} onuic-change={(e: Picked) => setAspect(e.detail.value as PageShape)}>
             <option value="landscape">16:9</option><option value="portrait">9:16</option><option value="square">1:1</option>
-          </select></label>
-          <label>Length<select value={length} onChange={(e) => setLength(e.target.value as StoryLength)} aria-describedby="tutor-story-length">
+          </Select></div>
+          <div className="tutor-field"><span aria-hidden="true">Length</span><Select label="Length" value={length} aria-describedby="tutor-story-length" onuic-change={(e: Picked) => setLength(e.detail.value as StoryLength)}>
             <option value="short">Short</option><option value="standard">Standard</option>
-          </select></label>
+          </Select></div>
         </div>
         <small id="tutor-story-length" className="tutor-muted">Short is about 4 scenes, Standard about 6. A guide for the story, not an exact video length.</small>
         <div className="tutor-story-pic">

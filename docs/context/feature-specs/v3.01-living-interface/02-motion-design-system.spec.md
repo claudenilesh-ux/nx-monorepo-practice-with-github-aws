@@ -61,8 +61,11 @@ The final approved values live in one place: [UI-23](../../ui-design/contracts/U
 | screen-change sweep | 2.4 s, sine-shaped energy bump |
 | mood easing | time constant 1.2 s |
 | drift | (0.25 + 0.9 × energy) ÷ 3 per second |
-| idle rest | holds still after 10 s idle |
-| reading pause | holds still for 6 s after scroll, text selection, typing or a board or Studio-stage touch (r26) |
+| idle rest | holds still after 10 s idle (**superseded 20 Dec 2026**: the sign-in and Home shader drifts continuously, UI-23 §4.8) |
+| reading pause | holds still for 6 s after scroll, text selection, typing or a board or Studio-stage touch (r26) (**superseded 20 Dec 2026**: no backdrop remains on the reading screens, UI-23 §4.8) |
+| where | **20 Dec 2026, developer decision:** sign-in / sign-up and Home only; every other screen the static ground (UI-23 §4.8) |
+| Calm | **20 Dec 2026:** the drift at 35 % speed (was: still) |
+| Animated background off | **20 Dec 2026:** one still frame, no loop, whatever the Motion setting |
 | screen entrance | fade + 16 px rise from `blur(10px)` over `dur-scene`; exit into `blur(8px)` over `dur-standard`; blur only for the length of the transition |
 | reduced motion | 120 ms crossfades, no blur, no movement; backdrop a still picture |
 
@@ -101,7 +104,7 @@ The final approved values live in one place: [UI-23](../../ui-design/contracts/U
 |---|---|---|
 | System Reduce Motion | web `prefers-reduced-motion: reduce`; iOS `AccessibilityInfo.isReduceMotionEnabled()` plus its change event (new on mobile, F-06) | Movement distances become 0. Durations ≤ 120 ms as crossfades. Springs become timing. The backdrop draws its mood as a still picture and updates only when the state changes. No camera glide (cut). No shared-element move (crossfade). Theme is an instant swap. |
 | App Motion: Full | default | everything in this spec |
-| App Motion: Calm | Settings (04 §6) | Ambient motion off (the backdrop is still). Feedback and transitions are kept. |
+| App Motion: Calm | Settings (04 §6) | The backdrop drifts at 35 % speed (20 Dec 2026; was: still). Feedback and transitions are kept. |
 | App Motion: Minimal | Settings | Same as system Reduce Motion, even when the system setting is off |
 
 The stricter of the system setting and the app setting wins. The recording `UI-23-V01-a-porcelain-22-reduced-motion-journey.webm` shows the reduced-motion journey.
@@ -115,7 +118,7 @@ The stricter of the system setting and the app setting wins. The recording `UI-2
 | Mobile: `@shopify/react-native-skia` 2.14.0 (installed) | **Use** for the backdrop and covers, following the board's pattern: record one `SkPicture` per changed frame in a `requestAnimationFrame` loop (`board.tsx:70-154`). No Reanimated is needed for this pattern. |
 | `react-native-reanimated` 4 + `react-native-worklets` | **Not now.** It requires the New Architecture and a Babel plugin, and it changes the build. It is a candidate only if LI-2 measurements show JS-thread jank above budget (05 §2) that the native driver cannot fix. It would be a separate dependency approval. |
 | Rive, Lottie | **No.** They need authored assets and a runtime for effects drawn procedurally. Reconsider only for an illustrated onboarding, if one is ever requested. |
-| WebGL or shaders (web), Skia `RuntimeEffect` shaders (mobile) | **Not in V1.** Canvas 2D and Skia paths meet the visual. A shader backdrop could be a later enhancement behind the performance gate. |
+| WebGL or shaders (web), Skia `RuntimeEffect` shaders (mobile) | **Use (developer decision 20 Dec 2026, UI-23 §4.8)** for the sign-in and Home backdrop: one shared fragment shader, WebGL on the web, SkSL on iOS. Was "Not in V1". No new dependency. |
 | three.js or any 3D renderer | **Rejected.** Disproportionate for this feature. |
 
 **Shared code:** a pure `aiState(session)` adapter (spec 01 §4) and the backdrop mood model live in `libs/canvas-core` (platform-free, unit-tested). Renderers live in `libs/canvas-web` (canvas 2D) and `apps/mobile/src` (Skia). Motion tokens live in `libs/design-tokens` and are mirrored in `theme.ts`.

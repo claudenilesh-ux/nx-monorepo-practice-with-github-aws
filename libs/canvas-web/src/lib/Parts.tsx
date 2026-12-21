@@ -1,8 +1,8 @@
 "use client";
 // A chat answer as rich parts (core/answer.ts): headings, lists, tables, a flow diagram, number bars, cards, a simulator
 // and a quiz. The parts arrive one by one while the answer streams; the simulator and quiz are played right in the chat.
-import { useEffect, useState } from "react";
-import { inline, type Node, type AnswerPart as Part } from "@nx-learning/canvas-core";
+import { useEffect, useRef, useState } from "react";
+import { emphasisWord, inline, type Node, type AnswerPart as Part, type QuizPart } from "@nx-learning/canvas-core";
 
 const Text = ({ text }: { text: string }) => <>{inline(text).map((r, i) => r.b ? <strong key={i}>{r.t}</strong> : r.c ? <code key={i}>{r.t}</code> : r.t)}</>;
 const Box = ({ n, lit }: { n: Node; lit?: boolean }) => (
@@ -37,15 +37,45 @@ function Sim({ p }: { p: Extract<Part, { kind: "sim" }> }) {
   );
 }
 
-function Quiz({ p }: { p: Extract<Part, { kind: "quiz" }> }) {
+/** A Quick check question (AC.01 behaviour: one answer, then right or not quite with the reason). V3.01 LI-6 look:
+ * lettered options, the right one ticked, no shake; the explanation is revealed under the options (UI-23 20d). */
+export function QuizCard({ p, eyebrow = "Quick check", big = false, onAnswer }: { p: QuizPart; eyebrow?: string; big?: boolean; onAnswer?: (right: boolean) => void }) {
   const [picked, setPicked] = useState(-1);
+  const strong = big ? emphasisWord(p) : undefined;
+  const q = strong ? p.q.split(new RegExp(`(\\b${strong}\\b)`)) : [p.q];
   return (
-    <div className="tp-card tp-quiz">
-      <div className="tp-title">Quick check</div>
-      <p><Text text={p.q} /></p>
-      {p.options.map((o, i) => <button key={i} disabled={picked >= 0} onClick={() => setPicked(i)} className={picked < 0 ? "" : i === p.answer ? "right" : i === picked ? "wrong" : ""}>{o}</button>)}
-      {picked >= 0 && <p className={picked === p.answer ? "tone-green" : "tone-red"}>{picked === p.answer ? "Correct! " : "Not quite. "}{p.why}</p>}
+    <div className={`tp-card tp-quiz${big ? " big" : ""}`}>
+      <div className="tp-title">{eyebrow}</div>
+      <p className="tp-quiz-q">{strong ? q.map((t, k) => t === strong ? <b key={k}>{t}</b> : <Text key={k} text={t} />) : <Text text={p.q} />}</p>
+      <div className="tp-quiz-options" role="group" aria-label="Answers">
+        {p.options.map((o, i) => {
+          const state = picked < 0 ? "" : i === p.answer ? "right" : i === picked ? "wrong" : "";
+          return <button key={i} disabled={picked >= 0} aria-pressed={picked === i} onClick={() => { setPicked(i); onAnswer?.(i === p.answer); }} className={state}>
+            <span className="tp-letter" aria-hidden>{state === "right" ? "✓" : String.fromCharCode(65 + i)}</span>{o}</button>;
+        })}
+      </div>
+      {picked >= 0 && <p className={`tp-quiz-why ${picked === p.answer ? "tone-green" : "tone-red"}`} role="status"><b>{picked === p.answer ? "Right." : "Not quite."}</b> {p.why}</p>}
     </div>
+  );
+}
+const Quiz = ({ p }: { p: QuizPart }) => <QuizCard p={p} />;
+
+/** LI-6: the answer's own quiz questions one at a time, in a focused view over the chat (UI-23 20d). */
+export function QuickCheck({ quizzes, onClose }: { quizzes: QuizPart[]; onClose: () => void }) {
+  const [n, setN] = useState(0), [answered, setAnswered] = useState(false);
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => { back.current?.focus(); }, []);
+  const q = quizzes[n];
+  if (!q) return null;
+  return (
+    <section className="tutor-check" aria-label="Quick check" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
+      <header>
+        <button ref={back} type="button" className="tutor-check-back" aria-label="Back to the answer" onClick={onClose}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5m6-6-6 6 6 6" /></svg></button>
+        <ol className="tutor-check-dots" aria-label={`Question ${n + 1} of ${quizzes.length}`}>{quizzes.map((_, i) => <li key={i} className={i <= n ? "on" : ""} />)}</ol>
+      </header>
+      <QuizCard key={n} p={q} big eyebrow={`Quick check · ${n + 1} of ${quizzes.length}`} onAnswer={() => setAnswered(true)} />
+      {answered && <button type="button" className="tutor-check-next" onClick={() => { if (n + 1 < quizzes.length) { setN(n + 1); setAnswered(false); } else onClose(); }}>{n + 1 < quizzes.length ? "Next question" : "Done"}</button>}
+    </section>
   );
 }
 

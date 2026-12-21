@@ -151,6 +151,7 @@
   --rail-width: 46px;
   --sidebar-width: 242px;
   --panel-width: 380px;
+  --page-max: 1180px;
   --shell-gap: 10px;
   --control-height: 36px;
   --icon-md: 19px;
@@ -244,6 +245,7 @@
   --glass-fill-strong: rgb(255 255 255 / 86%);
   --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 72%), rgb(255 255 255 / 18%) 52%, rgb(255 255 255 / 38%));
   --glass-rim: rgb(255 255 255 / 92%);
+  --glass-rim-solid: rgb(15 15 16 / 14%); // on an opaque panel a white rim has nothing to stand against
   --glass-highlight: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgb(15 15 16 / 4%);
   --glass-shadow: 0 1px 2px rgb(16 18 24 / 5%), 0 14px 36px rgb(16 18 24 / 8%);
   --glass-blur: blur(30px) saturate(1.8);
@@ -293,6 +295,7 @@
   --glass-fill-strong: rgb(22 22 26 / 88%);
   --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 2%) 52%, rgb(255 255 255 / 5%));
   --glass-rim: rgb(255 255 255 / 13%);
+  --glass-rim-solid: rgb(255 255 255 / 13%);
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(255 255 255 / 4%);
   --glass-shadow: 0 18px 40px rgb(0 0 0 / 45%);
   --glass-solid: #1c1c20;
@@ -339,6 +342,63 @@
   outline-offset: var(--focus-ring-offset) !important;
 }
 
+// UI-23 §2, input in a pill (.focus-host: a text field sharing one glass pill with its buttons): the pill shows the
+// one ring while its field has focus, and the field draws none. The pill's buttons keep their own ring on keyboard focus.
+:where([data-ui="v2"]) .focus-host :where(input, textarea):focus-visible { outline: none !important; }
+:where([data-ui="v2"]) .focus-host:has(:where(input, textarea):focus) {
+  outline: var(--focus-ring-width, var(--focus-width)) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
+// Glass parts inside an opaque panel (chat, History, Studio, dialogs) take the rim that shows there.
+[data-ui="v2"][data-look="clear-glass"] :is(.copilot-panel, .v2-top, .v2-studio, .st-modal, .tutor-chat) { --glass-rim: var(--glass-rim-solid); }
+
+// V3.01 LI-2: the one Flow backdrop (UI-23 §4, canvas-web Living.tsx) under every Clear Glass screen. The canvas is a
+// quarter of the CSS size, softened by the 30 px blur; screens stack above it and leave their ground transparent.
+[data-ui="v2"][data-look="clear-glass"] {
+  position: relative;
+  isolation: isolate;
+  > .flow-backdrop { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+  > .flow-backdrop[data-flow-gl="0"] { filter: blur(30px); } // the no-WebGL still frame: quarter-size canvas 2D, softened here
+}
+
+// V3.01 LI-6 to LI-9 (spec 02 §3–§4): the Clear Glass motion patterns, written only in the motion tokens, so reduce
+// motion and the person's Motion "Minimal" (below) turn every one into a 120 ms crossfade with no travel and no blur.
+@keyframes li-enter { from { opacity: 0; transform: translateY(var(--move-md)); filter: blur(var(--li-blur, 10px)); } }
+@keyframes li-rise { from { opacity: 0; transform: translateY(var(--move-sm)) scale(var(--li-scale, 0.985)); filter: blur(var(--li-blur-sm, 6px)); } }
+@keyframes li-panel { from { opacity: 0; transform: translateX(calc(-1 * var(--move-lg))); } }
+@keyframes li-frame { from { opacity: 0; transform: scale(var(--li-frame-scale, 0.94)); } }
+@keyframes li-part { from { opacity: 0; filter: blur(var(--li-blur-part, 2px)); } }
+// Two identical sweeps, so changing between them restarts the animation (Before ↔ After)
+@keyframes li-sweep-a { from { clip-path: inset(0 100% 0 0); } }
+@keyframes li-sweep-b { from { clip-path: inset(0 100% 0 0); } }
+[data-ui="v2"][data-look="clear-glass"] {
+  // screens: fade + rise from a blur over dur-scene; lists stagger once on the screen's first appearance
+  .ph, .v2-studio { animation: li-enter var(--dur-scene) var(--ease-enter) backwards; }
+  :is(.ph-list > li, .ph-subjects > li) { animation: li-rise var(--dur-gentle) var(--ease-enter) backwards; }
+  @for $i from 1 through 8 { :is(.ph-list, .ph-subjects) > li:nth-child(#{$i}) { animation-delay: calc(#{$i - 1} * var(--stagger)); } }
+  // rail panels slide move-lg and fade over dur-standard
+  .copilot-panel { animation: li-panel var(--dur-standard) var(--ease-enter) backwards; }
+  // chat: each arrived part fades in from a 2 px blur; the quiz explanation rises
+  .tutor-msg { animation: li-part var(--dur-gentle) var(--ease-standard) backwards; }
+  .tp-quiz-why { animation: li-rise var(--dur-gentle) var(--ease-enter) backwards; }
+  .tp-quiz-options button { transition: border-color var(--dur-quick) var(--ease-standard), background-color var(--dur-quick) var(--ease-standard); }
+  // story generation: each scene frame fades and scales in from 0.94 over dur-scene
+  .v2-studio-scene { animation: li-frame var(--dur-scene) var(--ease-standard) backwards; }
+  // Studio before/after: a left-to-right clip sweep with a thin seam
+  .v2-studio-stage canvas[data-view="before"] { animation: li-sweep-a var(--dur-scene) var(--ease-standard); }
+  .v2-studio-stage canvas[data-view="after"] { animation: li-sweep-b var(--dur-scene) var(--ease-standard); }
+  // press: scale to 0.97 over dur-instant
+  :is(button, [role="button"]):not(:disabled):active { transform: scale(0.97); transition: transform var(--dur-instant) var(--ease-standard); }
+}
+// theme change: the new theme is revealed in a circle growing from the control (theme.tsx sets the origin)
+@keyframes li-reveal { from { clip-path: circle(0 at var(--li-reveal-x, 50%) var(--li-reveal-y, 50%)); } to { clip-path: circle(150vmax at var(--li-reveal-x, 50%) var(--li-reveal-y, 50%)); } }
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: li-reveal var(--dur-scene, 520ms) var(--ease-emphasized, ease); mix-blend-mode: normal; }
+// The person's Motion "Minimal" is reduced motion for the app (spec 02 §5); Calm only stills the backdrop (Living.tsx).
+@mixin still-motion { --dur-quick: 120ms; --dur-standard: 120ms; --dur-gentle: 120ms; --dur-scene: 120ms; --move-xs: 0px; --move-sm: 0px; --move-md: 0px; --move-lg: 0px; --stagger: 0ms; --li-blur: 0px; --li-blur-sm: 0px; --li-blur-part: 0px; --li-scale: 1; --li-frame-scale: 1; }
+[data-ui="v2"][data-motion="minimal"] { @include still-motion; }
+
 @media (max-width: 767px) {
   [data-ui="v2"] {
     --control-height: 44px;
@@ -370,6 +430,7 @@
     --move-md: 0px;
     --move-lg: 0px;
     --stagger: 0ms;
+    --li-blur: 0px; --li-blur-sm: 0px; --li-blur-part: 0px; --li-scale: 1; --li-frame-scale: 1;
   }
 }
 

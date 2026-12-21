@@ -17,6 +17,7 @@ import { uicSelect } from './uic-select';
 // planner is the deterministic grammar (no provider, D-12); drawing is a stand-in (jsdom has no canvas).
 const mockDraw = { film: jest.fn(), page: jest.fn() };
 jest.mock('@nx-learning/canvas-web', () => ({
+  motionAllowed: () => false,
   drawFilm: (...args: unknown[]) => mockDraw.film(...args),
   drawPage: (...args: unknown[]) => mockDraw.page(...args),
   canExport: async () => true,

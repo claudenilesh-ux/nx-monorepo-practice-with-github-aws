@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type FunctionComponent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
-import { useV2Theme } from './theme';
+import { createElement, useEffect, useRef, useState, type CSSProperties, type FunctionComponent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { ArchloomMark } from './archloom-mark';
+import SettingsDialog from './settings-dialog';
 import './workspace.css';
 
+const settingsIcon = createElement('uic-icon', { name: 'settings', 'aria-hidden': true });
 const IconButton = 'uic-icon-button' as unknown as FunctionComponent<Record<string, unknown>>;
 
 /**
@@ -12,6 +14,10 @@ const IconButton = 'uic-icon-button' as unknown as FunctionComponent<Record<stri
 export const ACCOUNT_APPEARANCE = { variables: { colorNeutral: 'var(--text-primary)' }, elements: { userButtonAvatarBox: { width: '32px', height: '32px' }, userButtonTrigger: { justifyContent: 'center', minWidth: 'var(--control-height)', minHeight: 'var(--control-height)' }, userButtonPopoverActionButton: { color: 'var(--text-primary)' } } };
 
 interface Props {
+  /** Leads Home: the rail's mark and house button. atHome marks the house as the current page. */
+  onHome?: () => void;
+  homeHref?: string;
+  atHome?: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   /** The editor returns focus here when the sidebar closes itself. */
@@ -73,8 +79,10 @@ function PanelResize({ width, onWidth, stage }: { width: number | null; onWidth:
 }
 
 /** V2 chrome around the existing editor: presentation only, no project, diagram or access logic. */
-export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, title, tools, actions, more, account, children }: Props) {
-  const { theme, toggle } = useV2Theme();
+export default function WorkspaceShell({ onHome, homeHref = '/', atHome = false, sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, title, tools, actions, more, account, children }: Props) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // one selected rail item at a time: Home only while no panel is open over it (developer, 2026-12-21)
+  const homeCurrent = atHome && !sidebarOpen && !panelOpen;
   const sidebarLabel = sidebarOpen ? 'Close projects sidebar' : 'Open projects sidebar';
   const [moreOpen, setMoreOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
@@ -85,7 +93,9 @@ export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarTo
   return <div ref={root} className={`v2-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-panel' : ''}`} style={width ? { '--panel-width': `${width}px` } as CSSProperties : undefined}>
     {/* UI-20: the rail holds every panel and action; panels open one at a time beside it */}
     <nav className="v2-rail" aria-label="Workspace">
-      <span className="v2-mark" aria-hidden="true">A</span>
+      {/* the mark and the house both lead Home ("/"); the mark is hidden on phones, the house stays */}
+      {onHome ? <a className="v2-mark-link" href={homeHref} aria-label="Home" title="Home" onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onHome(); }}><ArchloomMark className="v2-mark" size={36} /></a> : <ArchloomMark className="v2-mark" size={36} />}
+      {onHome && <IconButton className={`v2-home-toggle${homeCurrent ? ' is-current' : ''}`} icon="house" label={homeCurrent ? 'Home, current page' : 'Home'} title="Home" onClick={onHome} />}
       <IconButton className="v2-sidebar-toggle" ref={sidebarToggle} icon="folder" label={sidebarLabel} title="Projects" expanded={String(sidebarOpen)} onClick={onToggleSidebar} />
       <div className="v2-rail-group">{actions}</div>
       {more && <div className={`v2-rail-more${moreOpen ? ' is-open' : ''}`}>
@@ -93,9 +103,11 @@ export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarTo
         <button type="button" className="v2-rail-more-toggle" aria-label="More actions" title="More" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
         </button>
-        <div className="v2-rail-group v2-rail-more-items" onClick={() => setMoreOpen(false)}>{more}</div>
+        <div className="v2-rail-group v2-rail-more-items" onClick={() => setMoreOpen(false)}>{more}
+          {/* phones: Settings sits here, so the bottom bar keeps full-size targets at 360 px */}
+          <button type="button" className="v2-rail-btn v2-settings-in-more" title="Settings" onClick={() => setSettingsOpen(true)}>{settingsIcon}<span className="nav-label">Settings</span></button></div>
       </div>}
-      <IconButton className="v2-theme-toggle" icon={theme === 'dark' ? 'sun' : 'moon'} label="Dark theme" title="Dark theme" pressed={String(theme === 'dark')} onClick={toggle} />
+      <IconButton className="v2-settings-toggle" icon="settings" label="Settings" title="Settings" expanded={String(settingsOpen)} onClick={() => setSettingsOpen(true)} />
       {account}
     </nav>
     <div ref={stage} className="v2-stage">
@@ -106,5 +118,6 @@ export default function WorkspaceShell({ sidebarOpen, onToggleSidebar, sidebarTo
       {children}
       {panelOpen && <PanelResize width={width} onWidth={setWidth} stage={() => stage.current} />}
     </div>
+    <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
   </div>;
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { UserButton, useAuth, useClerk } from "@clerk/nextjs";
+import { UserButton, useAuth, useClerk, useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
 import {
@@ -18,6 +18,9 @@ import WorkspaceShell, { ACCOUNT_APPEARANCE, announcePanel, useOtherPanel } from
 import { pruneBoards } from '../ui-v2/tutor-workspace';
 import { BoardApi, CanvasApi, LegacyApi, accessCheck, type LegacyApis } from '@nx-learning/canvas-sync';
 import CanvasWorkspace from '../ui-v2/canvas-workspace';
+import PersonalHome, { projectNameFor } from '../ui-v2/personal-home';
+import { clearResume, loadPrefs, openedProject, readResume } from '../ui-v2/personal';
+import { LOOK } from '../ui-v2/theme';
 import type { BoardState } from '../ui-v2/board-sync';
 import '../ui-v2/canvas-shell.css';
 import './access-state.css';
@@ -108,6 +111,9 @@ export default function Editor({
   const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
   const router = useRouter();
   const { signOut } = useClerk();
+  const { user } = useUser();
+  // V3.01 LI-5: the Clear Glass workspace greets the person on a personal Home at / (spec 04 §2)
+  const glass = !!ui && LOOK === 'clear-glass';
   const identity =
     isLoaded && isSignedIn && userId && sessionId
       ? `${userId}:${sessionId}`
@@ -123,6 +129,8 @@ export default function Editor({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [storyPending, setStoryPending] = useState(false); // C1: header New story, opened in the AI Chat panel
+  const [pendingAsk, setPendingAsk] = useState<{ projectId: string; text: string; file?: File; clip?: Blob } | null>(null); // LI-5: Home's Ask bar
+  const [asking, setAsking] = useState(false);
   // V2: the open AI panel's body, where the tutor chat is placed
   const [tutorPanel, setTutorPanel] = useState<HTMLDivElement | null>(null);
   // C2b: where the Creator Studio puts its story selector (title), History (first action) and Export (before AI)
@@ -161,7 +169,7 @@ export default function Editor({
   useEffect(() => {
     import("@nx-learning/shared-sections").then(() => {
       // V2: with a project open every panel starts closed so the canvas has the room (UI-13, UI-20).
-      setSidebarOpen(!projectId && window.innerWidth >= 768);
+      setSidebarOpen(!projectId && !glass && window.innerWidth >= 768); // Clear Glass: Home lists the projects itself
       setReady(true);
     }).catch(() => setComponentsFailed(true));
   }, []);
@@ -180,6 +188,14 @@ export default function Editor({
   // The V2 mobile panel view hides the actions until it has closed, so V2 focuses them on the next frame.
   // W3: signing out removes the temporary boards kept in this browser
   useEffect(() => { if (isLoaded && !isSignedIn) pruneBoards(); }, [isLoaded, isSignedIn]);
+  // LI-5/LI-9: this person's preferences; sign-out clears their "last opened" record (04 §1)
+  const lastUser = useRef('');
+  useEffect(() => {
+    if (!isLoaded) return;
+    if (isSignedIn && userId) { lastUser.current = userId; void loadPrefs(userId); return; }
+    if (lastUser.current) void clearResume(lastUser.current);
+    lastUser.current = ''; void loadPrefs('');
+  }, [isLoaded, isSignedIn, userId]);
   const closeCopilot = () => { setCopilotOpen(false); requestAnimationFrame(() => copilotToggle.current?.focus()); };
   const clearProtected = () => {
     setStore(null);
@@ -213,6 +229,12 @@ export default function Editor({
   const access = useProjectAccess(ready && rejectedIdentity !== identity ? identity : '', projectId,
     (id, signal) => client().detail(id, signal), () => rejectSession(identity));
   const selected = access.project;
+  // LI-5: the open project becomes this person's "last opened" record (when allowed); a 403/404 drops it (04 §2.2)
+  useEffect(() => { if (userId) openedProject(userId, selected ? { id: selected.id, name: selected.name } : null); }, [userId, selected?.id, selected?.name]);
+  useEffect(() => {
+    if (!userId || !projectId || access.status !== 'unavailable') return;
+    void readResume(userId).then((r) => { if (r?.projectId === projectId) void clearResume(userId); });
+  }, [userId, projectId, access.status]);
   const canvasOn = !!canvas && !!diagramOrigin();
   // V2.03 unit 05 (B8): the board is saved to the project where diagram persistence is on, on the same service.
   const boardOrigin = diagramOrigin();
@@ -242,6 +264,8 @@ export default function Editor({
   /** Like leave, for a navigation away from this workspace; `undo` exists for the traversal guard and has nothing to undo. */
   const depart = (navigate: (undo: () => void) => void) => leave(() => navigate(() => undefined));
   const departRef = useRef(depart); departRef.current = depart;
+  /** UI-23: the rail's mark and house and the Projects panel's wordmark lead Home, through the same unsaved-board guard. */
+  const goHome = () => { if (projectId) depart(() => router.push(home)); };
   /** The one traversal the user confirmed; the guard lets exactly that one through. */
   const confirmedTraversal = useRef<string | null>(null);
   // 13.07 R2/R3: browser Back/Forward between app entries is a same-document traversal that Next.js follows on popstate.
@@ -354,7 +378,7 @@ export default function Editor({
     // Identity determines the lifetime of all requests and protected state.
   }, [ready, identity, userId]);
   useEffect(() => {
-    if (!ready || !identity || activeTab !== 'shared' || rejectedIdentity === identity) return;
+    if (!ready || !identity || (activeTab !== 'shared' && !(glass && !projectId)) || rejectedIdentity === identity) return;
     const controller = new AbortController();
     let pending = false;
     const refresh = async () => {
@@ -374,7 +398,7 @@ export default function Editor({
     void refresh();
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', visibility);
     return () => { controller.abort(); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', visibility); };
-  }, [ready, identity, activeTab, rejectedIdentity, sharedRetry]);
+  }, [ready, identity, activeTab, rejectedIdentity, sharedRetry, glass, projectId]);
   const openDialog = (
     mode: DialogState["mode"],
     project: ApiProject | null = null,
@@ -408,6 +432,32 @@ export default function Editor({
       },
       { once: true },
     );
+  };
+  // LI-5: Home's Ask bar starts a project named after the question and asks it in that project's AI Chat.
+  // with: a file or a voice clip from the Ask bar, handed to the new project's chat (it reads or hears it there)
+  const askFromHome = async (question: string, with_: { file?: File; clip?: Blob } = {}) => {
+    if (!visible || visible.status !== "loaded" || submitting.current) return;
+    const title = question || with_.file?.name.replace(/\.[^.]+$/, "") || (with_.clip ? "Voice question" : "");
+    const name = projectNameFor(title, (candidate) => !!validateProjectName(candidate, projects).error);
+    if (!name) { openDialog("create"); return; }
+    const id = identity, controller = new AbortController();
+    requests.current.add(controller);
+    submitting.current = true; setAsking(true); setMessage("");
+    try {
+      const result = await client().create(name, controller.signal);
+      if (currentIdentity.current !== id || controller.signal.aborted) return;
+      setStore((previous) => previous?.identity === id ? { ...previous, projects: [result, ...previous.projects] } : previous);
+      setPendingAsk({ projectId: result.id, text: question, ...with_ });
+      setCopilotOpen(true);
+      router.push(projectPath(result.id));
+    } catch (error) {
+      if (currentIdentity.current !== id || controller.signal.aborted) return;
+      if (error instanceof ProjectsApiError && error.code === "UNAUTHORIZED") rejectSession(id);
+      else { setMessage("Unable to start a project for that question. Try again."); await load(id, true); }
+    } finally {
+      requests.current.delete(controller);
+      if (currentIdentity.current === id) { submitting.current = false; setAsking(false); }
+    }
   };
   const submit = async (event: CustomEvent<{ name: string; slug: string }>) => {
     if (
@@ -562,9 +612,9 @@ export default function Editor({
     </section></main>;
   }
   const navLabel = (text: string) => <span className="nav-label">{text}</span>;
-  const panelOpen = copilotOpen;
-  const newStory = { pending: storyPending, done: () => setStoryPending(false) }; // not a hook: this follows early returns
   const tutorOn = !!projectId && !!selected;
+  const panelOpen = copilotOpen && tutorOn;
+  const newStory = { pending: storyPending, done: () => setStoryPending(false) }; // not a hook: this follows early returns
   // UI-20: one panel at a time at every width (projects, AI Chat, and the Studio's storyboard, inspector and History)
   const toggleSidebar = () => { setCopilotOpen(false); if (!sidebarOpen) announcePanel('projects'); setSidebarOpen((value) => !value); };
   const openCopilot = () => { setSidebarOpen(false); announcePanel('chat'); setCopilotOpen(true); };
@@ -578,7 +628,8 @@ export default function Editor({
   const shareAction = access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title="Share" variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>;
   // R3.11 UI-24 rule 2: shown but off on the read-only legacy view
   const newStoryAction = tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" aria-disabled={legacyView || undefined} onClick={legacyView ? undefined : startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
-  const copilotButton = <button ref={copilotToggle} type="button" title={tutorOn ? "AI Chat" : "AI"} className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>;
+  // AI Chat for the open project; with no project there is no AI panel (the V2 "AI Copilot, coming soon" placeholder was removed 2026-12-20)
+  const copilotButton = tutorOn && <button ref={copilotToggle} type="button" title="AI Chat" className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>;
   const workspace = (
     <main
       className={`editor-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-copilot' : ''}`}
@@ -593,7 +644,7 @@ export default function Editor({
         maxWidth: "none",
       }}
     >
-      {copilotOpen && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className={`copilot-panel${tutorOn ? ' v2-tutor-panel' : ''}`} aria-label={tutorOn ? 'AI Chat' : 'AI Copilot'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}>{tutorOn ? <><header><div><strong>AI Chat</strong><span>Ask anything. Create a visual story when you are ready.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></> : <><header><div><strong>AI Copilot</strong><span>Coming soon</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Copilot" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="copilot-info"><span className="copilot-icon"><Icon name="sparkles" aria-hidden="true" /></span><div><strong>Architecture assistant</strong><p>Guidance and generation will be available in a future release.</p></div></div><div className="copilot-future"><strong>Future capabilities</strong><p>Prompt composer, run status and architecture guidance.</p></div></>}</aside></>}
+      {copilotOpen && tutorOn && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel v2-tutor-panel" aria-label="AI Chat" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Chat</strong><span>Turn any answer into a visual story.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></aside></>}
       <Sidebar
         ref={sidebar}
         isOpen={sidebarOpen}
@@ -630,7 +681,7 @@ export default function Editor({
           setActiveTab(event.detail.value)
         }
       >
-        <span slot="brand" className="v2-wordmark">ARCH<b>LOOM</b></span>
+        <a slot="brand" className="v2-wordmark" href={home} aria-label="Home" title="Home" onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); goHome(); }}>ARCH<b>LOOM</b></a>
       </Sidebar>
       <div className="workspace-notices">
         {legacy?.identity === identity &&
@@ -671,6 +722,7 @@ export default function Editor({
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03D R3.11: flag off or a legacy project: the read-only legacy view, never the legacy board writer */}
                 <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
+                  ask={pendingAsk?.projectId === selected.id ? { text: pendingAsk.text, file: pendingAsk.file, clip: pendingAsk.clip, done: () => setPendingAsk(null) } : undefined}
                   header={{ title: studioTitle, start: studioStart, end: studioEnd, bar: studioBar }} onNewStory={startStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState} onLegacy={setLegacyView}
                   legacyApis={legacyApis} />
@@ -681,6 +733,13 @@ export default function Editor({
             )
           ) : projectId && access.status === 'loading' ? (
             <p role="status">Checking project access…</p>
+          ) : !projectId && glass && userId ? (
+            <PersonalHome userId={userId} firstName={user?.firstName} status={visible?.status ?? "loading"} asking={asking}
+              projects={[...projects.map((p) => ({ id: p.id, name: p.name, role: "OWNER" as const, updatedAt: p.updatedAt })),
+                ...(shared?.identity === identity ? shared.projects.filter((p) => p.accessRole !== "OWNER").map((p) => ({ id: p.id, name: p.name, role: p.accessRole, updatedAt: p.updatedAt })) : [])]
+                .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))}
+              onOpen={(id) => router.push(projectPath(id))} onAsk={(q, with_) => void askFromHome(q, with_)} onCreate={() => openDialog("create")}
+              onRetry={() => { setMessage(""); void load(identity, true); }} />
           ) : !projectId ? (
             <div className="project-canvas-wrap editor-home-surface">
               <div className="editor-home-copy">
@@ -729,6 +788,9 @@ export default function Editor({
   );
   return (
     <WorkspaceShell
+      onHome={goHome}
+      homeHref={home}
+      atHome={!projectId}
       sidebarOpen={sidebarOpen}
       panelOpen={panelOpen}
       sidebarToggle={v2SidebarToggle}

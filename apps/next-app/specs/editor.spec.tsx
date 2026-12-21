@@ -5,7 +5,7 @@ let mockSessionId = 'session';
 let mockIsLoaded = true;
 const mockGetToken = jest.fn(async () => 'token');
 const mockSignOut = jest.fn(async (_options: { sessionId: string; redirectUrl: string }) => undefined);
-jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: mockIsLoaded, isSignedIn: true, userId: mockUserId, sessionId: mockSessionId, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), UserButton: () => null }));
+jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: mockIsLoaded, isSignedIn: true, userId: mockUserId, sessionId: mockSessionId, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), useUser: () => ({ user: null }), UserButton: () => null }));
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }) }));
@@ -38,16 +38,13 @@ it('toggles the AI Chat without remounting the project canvas', async () => {
   fireEvent.click(toggle);
   expect(queryByLabelText('AI Chat')).toBeNull();
 });
-it('dismisses the coming-soon copilot (no project open) with Escape and restores focus to its toggle', async () => {
+it('offers no AI panel without an open project (the coming-soon placeholder was removed)', async () => {
   jest.mocked(fetch).mockImplementation(async () => json({ projects: [project] }));
-  const { findByText, findByLabelText, queryByLabelText } = render(<Editor />);
-  const toggle = await findByText('AI');
-  fireEvent.click(toggle);
-  expect(await findByText('Architecture assistant')).toBeTruthy();
-  expect(await findByText('Future capabilities')).toBeTruthy();
-  fireEvent.keyDown(await findByLabelText('Close AI Copilot'), { key: 'Escape' });
+  const { queryByText, queryByLabelText } = render(<Editor />);
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(queryByText('AI')).toBeNull();
   expect(queryByLabelText('AI Copilot')).toBeNull();
-  await waitFor(() => expect(document.activeElement).toBe(toggle.closest('button')));
+  expect(queryByText('Architecture assistant')).toBeNull();
 });
 it('loads shared projects on tab entry without placing them in owned projects', async () => {
   const shared = { ...project, accessRole: 'VIEWER' };

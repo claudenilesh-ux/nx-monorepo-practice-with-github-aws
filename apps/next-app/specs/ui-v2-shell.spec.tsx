@@ -13,7 +13,9 @@ it('keeps the workspace mounted across theme, sidebar and panel changes, and onl
   const view = render(shell(true, false));
   const part = (selector: string) => view.container.querySelector(selector) as Element;
 
-  fireEvent.click(part('.v2-theme-toggle'));
+  fireEvent.click(part('.v2-settings-toggle'));
+  expect(part('uic-modal.st-modal').hasAttribute('open')).toBe(true);
+  fireEvent.click(view.getByText('Dark'));
   expect(part('[data-ui="v2"]').getAttribute('data-theme')).toBe('dark');
   fireEvent.click(part('.v2-sidebar-toggle'));
   expect(handlers.onToggleSidebar).toHaveBeenCalledTimes(1);
@@ -75,4 +77,32 @@ it('UI-20: the open panel resizes from its edge with the keyboard, keeps the wid
   fireEvent.doubleClick(again.getByRole('separator'));
   expect((again.container.querySelector('.v2-workspace') as HTMLElement).style.getPropertyValue('--panel-width')).toBe('');
   expect(localStorage.getItem('archloom:panel-width')).toBeNull();
+});
+
+it('UI-23: the rail mark and the house lead Home; the house shows Home as the current page there', () => {
+  const onHome = jest.fn();
+  const shell = (atHome: boolean, sidebarOpen = false, panelOpen = false) => <V2Theme initial="light"><WorkspaceShell onHome={onHome} atHome={atHome} onToggleSidebar={jest.fn()} sidebarOpen={sidebarOpen} panelOpen={panelOpen} title="Title"
+    actions={<button type="button">History</button>} account="account"><main /></WorkspaceShell></V2Theme>;
+  const view = render(shell(false));
+  const mark = view.getByRole('link', { name: 'Home' });
+  expect(mark.getAttribute('href')).toBe('/');
+  fireEvent.click(mark);
+  const house = view.container.querySelector('uic-icon-button.v2-home-toggle')!;
+  expect(house.getAttribute('label')).toBe('Home');
+  fireEvent.click(house);
+  expect(onHome).toHaveBeenCalledTimes(2);
+  view.rerender(shell(true));
+  expect(house.classList.contains('is-current')).toBe(true);
+  expect(house.getAttribute('label')).toBe('Home, current page');
+  // exactly one selected rail item: Home on "/" with nothing open, else the open panel's item
+  const selected = () => [house.classList.contains('is-current') && 'home', view.container.querySelector('.v2-workspace.has-sidebar .v2-sidebar-toggle') && 'projects', view.container.querySelector('.v2-workspace.has-panel') && 'panel'].filter(Boolean);
+  expect(selected()).toEqual(['home']);
+  view.rerender(shell(true, true));
+  expect(selected()).toEqual(['projects']);
+  view.rerender(shell(true, false, true));
+  expect(selected()).toEqual(['panel']);
+  view.rerender(shell(false, true));
+  expect(selected()).toEqual(['projects']);
+  view.rerender(shell(false));
+  expect(selected()).toEqual([]);
 });

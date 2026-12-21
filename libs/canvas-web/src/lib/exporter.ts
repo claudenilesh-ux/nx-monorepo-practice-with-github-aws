@@ -8,6 +8,7 @@ import { canExport, exportVideo, soundtrack, speakAll } from "./video";
 
 export const WATERMARK = "Made with Archloom";
 const STILL = 2; // pixels per world unit in a picture (a 900-wide page becomes 1800 px)
+export const MAX_SIDE = 8192; // V3.03 D1: the longest side a browser canvas reliably makes; a larger page is drawn smaller
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "archloom-story";
 const stamp = () => { const d = new Date(), p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }; // a new name each time: never over an earlier file
 const mb = (b: Blob) => `${(b.size / 1e6).toFixed(1)} MB`;
@@ -29,11 +30,12 @@ export function webExporter(fonts: Record<Font, string>, speechUrl: string, send
     const watermark = ask.watermark ? WATERMARK : (false as const), base = `${slug(source.title)}-`;
     if (ask.kind !== "mp4") { // the finished lesson: PNG or JPG (pages one under another) or PDF (a page each). No captions: nothing is said
       const poster = drawn ? drawn.film() : makeFilm(source as FilmSource);
-      const pages = poster.pages.map((_, p) => { const c = document.createElement("canvas"), sz = pageSize(poster, p, STILL, ask.watermark); c.width = sz.w; c.height = sz.h; drawPage(c.getContext("2d")!, poster, p, STILL, { pen, watermark }); return c; });
+      const k = Math.min(STILL, MAX_SIDE / Math.max(...poster.pages.map((r) => Math.max(r.w, r.h + 36)))); // 36: the watermark strip
+      const pages = poster.pages.map((_, p) => { const c = document.createElement("canvas"), sz = pageSize(poster, p, k, ask.watermark); c.width = sz.w; c.height = sz.h; drawPage(c.getContext("2d")!, poster, p, k, { pen, watermark }); return c; });
       let blob: Blob;
       if (ask.kind === "pdf") {
         const jpegs = await Promise.all(pages.map(async (c) => new Uint8Array(await (await blobOf(c, "image/jpeg")).arrayBuffer())));
-        blob = new Blob([pdf(pages.map((c, i) => ({ jpeg: jpegs[i], px: c.width, py: c.height, w: c.width / STILL, h: c.height / STILL })))], { type: "application/pdf" });
+        blob = new Blob([pdf(pages.map((c, i) => ({ jpeg: jpegs[i], px: c.width, py: c.height, w: c.width / k, h: c.height / k })))], { type: "application/pdf" });
       } else {
         const all = document.createElement("canvas"), ctx = all.getContext("2d")!;
         all.width = Math.max(...pages.map((c) => c.width)); all.height = pages.reduce((n, c) => n + c.height, 0);

@@ -39,13 +39,7 @@ sic-editor-navbar { --nav-height: calc(var(--space-8) - var(--space-1)); }
 .copilot-panel header > uic-icon { color: var(--accent-copilot); }
 .copilot-close { display: grid; place-items: center; padding: var(--space-1); border: 0; border-radius: var(--radius-sm); color: var(--text-muted); background: transparent; cursor: pointer; }
 .copilot-close:focus-visible { outline: var(--focus-width) solid var(--focus-ring); }
-.copilot-panel header span, .copilot-info p, .copilot-future { color: var(--text-muted); font-size: var(--font-size-sm); }
-.copilot-info, .copilot-future { margin: var(--space-4); padding: var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-hover) 35%, var(--bg-surface)); }
-.copilot-info { display: flex; gap: var(--space-3); }
-.copilot-icon { display: grid; place-items: center; flex: none; width: var(--control-height); height: var(--control-height); border-radius: var(--radius-full); color: var(--accent-copilot); background: color-mix(in srgb, var(--accent-copilot) 20%, var(--bg-surface)); }
-.copilot-info p, .copilot-future p { margin: var(--space-1) 0 0; }
-.copilot-future { margin-top: auto; }
-.copilot-future strong { text-transform: uppercase; letter-spacing: .06em; font-size: var(--font-size-xs); font-weight: var(--font-weight-normal); }
+.copilot-panel header span { color: var(--text-muted); font-size: var(--font-size-sm); }
 @media (max-width: 1199px) { .copilot-backdrop { display: block; position: absolute; inset: 0; z-index: 4; background: var(--bg-overlay); } .copilot-panel { width: min(calc(5 * var(--space-8)), calc(100% - 2 * var(--space-3))); } }
 @media (max-width: 767px) { .copilot-panel { width: calc(100% - 2 * var(--space-3)); } }
 .save-feedback { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-sm); white-space: nowrap; pointer-events: none; }

@@ -94,7 +94,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
         <Animated.View style={[s.cardWrap, up(card, 50)]}>
           <Glass strong radius={30} style={s.card}>
             <View style={s.cardTop}>
-              <View style={[s.cardIcon, { backgroundColor: slide[3] }]}><Icon name={slide[0]} size={26} color={slide[3] === C.accent ? C.onAccent : "#fff"} width={2} /></View>
+              <View style={[s.cardIcon, { backgroundColor: slide[3] }]}><Icon name={slide[0]} size={26} color={slide[3] === C.accent ? C.onAccent : C.onStatus} width={2} /></View>
               {intro! < SLIDES.length - 1 && <Tap label="Skip the intro" onPress={finish}><Text style={s.skip}>Skip</Text></Tap>}
             </View>
             <Text style={s.cardTitle} maxFontSizeMultiplier={1.2}>{slide[1]}</Text>
@@ -124,7 +124,7 @@ const s = themed(() => StyleSheet.create({
   cardText: { fontSize: 16, lineHeight: 23, color: C.muted },
   cardFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
   dots: { flexDirection: "row", gap: 6 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "rgba(23,36,84,0.18)" },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.line },
   next: { paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: C.action },
   nextText: { color: C.onAction, fontSize: 16, fontWeight: "700" },
   skip: { color: C.muted, fontWeight: "700", fontSize: 15, paddingHorizontal: 6 },

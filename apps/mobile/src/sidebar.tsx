@@ -31,7 +31,7 @@ export default function Sidebar({ session, project, onProjects, screen, top, bot
     <View style={[s.side, { paddingTop: top + 10 }]}>
       <Text maxFontSizeMultiplier={1.2} style={s.name} numberOfLines={1}>{project}</Text>
       <ScrollView contentContainerStyle={{ paddingBottom: bottom + 110 }} showsVerticalScrollIndicator={false}>
-        <Item icon="chevronLeft" label="All projects" onPress={onProjects} />
+        <Item icon="house" label="Home" onPress={onProjects} />
         <Item icon="chat" label="Chat" on={screen === "chat"} onPress={() => onGo("chat")} />
         <Item icon="canvas" label="Board" on={screen === "board"} onPress={() => onGo("board")} />
         {onStudio && <Item icon="play" label="Studio" onPress={onStudio} />}

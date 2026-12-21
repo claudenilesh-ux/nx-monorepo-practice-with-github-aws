@@ -18,7 +18,7 @@ const LIGHT = {
   inverse: "#172454", tint: "rgba(23,36,84,0.06)", glass: "rgba(255,255,255,0.05)", glassStrong: "rgba(255,255,255,0.12)", rim: "rgba(255,255,255,0.7)",
   // V3.01 roles; the classic values are what these places showed before V3
   faint: "#5d6b82", display: "#172454", warning: "#f08c00", onAccent: "#fff", onInverse: "#fff", action: "#fc575b", onAction: "#fff", indicator: "#fc575b",
-  glassSmall: "rgba(255,255,255,0.12)", glassSolid: "#ffffff",
+  glassSmall: "rgba(255,255,255,0.12)", glassSolid: "#ffffff", violet: "#7c4ddb", onStatus: "#fff",
 };
 const DARK: typeof LIGHT = {
   base: "#0f1320", surface: "#1a2030", hover: "#232a3d", accent: "#fc575b", accentSoft: "#3a1f25", text: "#e8ecf6", muted: "#a3adc2",
@@ -26,7 +26,7 @@ const DARK: typeof LIGHT = {
   learning: "#5b8cff", learningSoft: "#1d2a4d", paper: "#1a2030", mint: "#3fb85a", mintSoft: "#183324", sun: "#f5a524",
   inverse: "#4b5fa6", tint: "rgba(255,255,255,0.08)", glass: "rgba(26,32,48,0.1)", glassStrong: "rgba(26,32,48,0.2)", rim: "rgba(255,255,255,0.18)",
   faint: "#a3adc2", display: "#e8ecf6", warning: "#f5a524", onAccent: "#fff", onInverse: "#fff", action: "#fc575b", onAction: "#fff", indicator: "#fc575b",
-  glassSmall: "rgba(26,32,48,0.2)", glassSolid: "#1a2030",
+  glassSmall: "rgba(26,32,48,0.2)", glassSolid: "#1a2030", violet: "#a88bfa", onStatus: "#0f1320",
 };
 // Clear Glass: the shared values from @nx-learning/design-tokens (UI-23 r26), over the classic set for the keys a look
 // does not change (board paper, soft tints of learning and mint)
@@ -36,6 +36,8 @@ const SETS = LOOK === "clear-glass" ? { light: CLEAR_LIGHT, dark: CLEAR_DARK } :
 
 // motion (spec 02 §2.1-2.4) and glass (UI-23 §3.1), the same values the web uses
 export const M = tokens.motion;
+// the page ground under the Flow backdrop (UI-23 §2, v2.scss --bg-ground): a vertical gradient, stops at 0, mid, 1
+export const GROUND = { light: { colors: ["#f7f8f9", "#e6e8eb", "#d6d9dd"], mid: 0.55 }, dark: { colors: ["#17181a", "#0b0b0c", "#050506"], mid: 0.6 } } as const;
 export const G = { blurIntensity: tokens.glass.blurIntensity, live: LOOK === "clear-glass" };
 
 export const C = { ...SETS.light };

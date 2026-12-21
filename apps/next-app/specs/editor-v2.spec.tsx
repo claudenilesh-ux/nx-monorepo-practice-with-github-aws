@@ -15,7 +15,7 @@ const mockGetToken = jest.fn(async () => 'token');
 const mockSignOut = jest.fn(async () => undefined);
 let mockSignedIn = true;
 let mockNoUserId = false;
-jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: mockSignedIn, userId: mockSignedIn && !mockNoUserId ? 'user' : null, sessionId: mockSignedIn ? 'session' : null, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), UserButton: () => null }));
+jest.mock('@clerk/nextjs', () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: mockSignedIn, userId: mockSignedIn && !mockNoUserId ? 'user' : null, sessionId: mockSignedIn ? 'session' : null, getToken: mockGetToken }), useClerk: () => ({ signOut: mockSignOut }), useUser: () => ({ user: null }), UserButton: () => null }));
 const mockPush = jest.fn(); const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }) }));
 jest.mock('@nx-learning/shared-sections', () => {
@@ -178,7 +178,8 @@ it('keeps the board mounted across theme, sidebar, panel and view changes', asyn
   expect(view.container.querySelector('.editor-workspace')?.classList.contains('has-sidebar')).toBe(true);
   await act(async () => { fireEvent.click(view.getByText('AI')); });
   expect(view.container.querySelector('.editor-workspace')?.classList.contains('has-sidebar')).toBe(false);
-  await act(async () => { fireEvent.click(view.container.querySelector('.v2-theme-toggle') as Element); });
+  await act(async () => { fireEvent.click(view.container.querySelector('.v2-settings-toggle') as Element); });
+  await act(async () => { fireEvent.click(view.getByText('Dark')); });
   await act(async () => { fireEvent.click(view.container.querySelector('.v2-sidebar-toggle') as Element); });
   expect(mockBoardMounts).toBe(mounts);
 });

@@ -1,19 +1,35 @@
 // The member's projects: their own and those shared with them (express-api, the same ProjectsApi as the web). The Owner
 // creates, renames, deletes and shares, with the web's rules and texts (editor.tsx, share-dialog.tsx).
+// V3.01 LI-5: the personal Home (spec 04 §2, UI-23 mock 20b): day line and greeting by first name, the Continue card from
+// the local "last opened" record, up to 3 subject chips, the projects as one typographic glass list with procedural
+// covers, and the Ask bar, over the Flow backdrop. Access is unchanged: the list is exactly what the server returns.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, SectionList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { ProjectsApi, ProjectsApiError, type AccessRole, type ApiProject, type Collaborator, type CollaboratorRole } from "@nx-learning/canvas-sync";
+import { greeting, relativeDay, roleLabel, subjectCounts, subjectOf, type Resume, type Subject } from "@nx-learning/canvas-core";
 import { validateProjectName } from "@nx-learning/project-data";
+import { tokens } from "@nx-learning/design-tokens";
+import { haptic } from "./haptics.ts";
+import { Cover, Flow, Scrim, remeasureZones, resumes, useKeepOut, usePrefs } from "./living.tsx";
 import { C, themed } from "./theme.ts";
-import { Icon, Tap } from "./ui.tsx";
+import { Glass, Icon, Tap } from "./ui.tsx";
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import { VOICE, pickDoc, pickPicture, stopSpeaking } from "./platform.ts";
 
 export type Item = ApiProject & { accessRole: AccessRole };
-type Props = { api: ProjectsApi; top: number; onOpen: (project: Item) => void; onSettings: () => void; onUnauthorized: () => void };
+/** How a project is opened from Home: at a stored story (Continue), or with a question for its chat (the Ask bar). */
+// ask: a question from Home's Ask bar; pic, doc or clip (a voice recording's file) go with it to the chat, which shows
+// them in its composer or turns the clip into words with its own paths
+export type Opening = { story?: string; ask?: string; pic?: string; doc?: { name: string; text: string }; clip?: string };
+type Props = { api: ProjectsApi; top: number; bottom: number; userId: string; firstName?: string | null; active?: boolean; onOpen: (project: Item, how?: Opening) => void; onSettings: () => void; onUnauthorized: () => void };
 type Naming = { mode: "create" } | { mode: "rename"; project: Item };
 
-export default function Projects({ api, top, onOpen, onSettings, onUnauthorized }: Props) {
+export default function Projects({ api, top, bottom, userId, firstName, active = true, onOpen, onSettings, onUnauthorized }: Props) {
   const [items, setItems] = useState<Item[]>(), [error, setError] = useState<string>(), [loading, setLoading] = useState(false);
   const [naming, setNaming] = useState<Naming>(), [sharing, setSharing] = useState<Item>();
+  const [resume, setResume] = useState<Resume | null>(null), [only, setOnly] = useState<Subject>(), [ask, setAsk] = useState("");
+  const prefs = usePrefs(), { width } = useWindowDimensions();
+  const keepHead = useKeepOut("home"), keepChips = useKeepOut("home"), keepList = useKeepOut("home"), keepAsk = useKeepOut("home");
   const load = useCallback(async () => {
     setLoading(true); setError(undefined);
     try {
@@ -25,6 +41,9 @@ export default function Projects({ api, top, onOpen, onSettings, onUnauthorized 
     } finally { setLoading(false); }
   }, [api, onUnauthorized]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (prefs.resume) void resumes.read(userId).then(setResume); else setResume(null); }, [userId, prefs.resume]);
+  // the record points at a project the server no longer lists for this member (removed, or access lost): dropped silently
+  useEffect(() => { if (items && resume && !items.some((p) => p.id === resume.projectId)) { setResume(null); void resumes.clear(userId); } }, [items, resume, userId]);
 
   const fail = (e: unknown, fallback: string) => {
     if (e instanceof ProjectsApiError && e.code === "UNAUTHORIZED") return onUnauthorized();
@@ -43,34 +62,108 @@ export default function Projects({ api, top, onOpen, onSettings, onUnauthorized 
     { text: "Cancel", style: "cancel" },
   ]);
 
-  // the web's two lists: the member's own projects, then those shared with them
-  const own = items?.filter((p) => p.accessRole === "OWNER") ?? [], shared = items?.filter((p) => p.accessRole !== "OWNER") ?? [];
-  const sections = [{ title: "My projects", data: own }, ...(shared.length ? [{ title: "Shared with me", data: shared }] : [])];
+  const hello = greeting(new Date(), firstName, prefs.greetByName);
+  const list = items ?? [], shown = only ? list.filter((p) => subjectOf(p.name) === only) : list;
+  const chips = subjectCounts(list.map((p) => p.name));
+  const going = resume && list.find((p) => p.id === resume.projectId);
+  // the Ask bar: the chat lives in a project, so a question goes to the one last opened (else the latest updated)
+  const askIn = going ?? list[0];
+  const sendAsk = () => { const q = ask.trim(); if (!q || !askIn) return; haptic("chat.send"); setAsk(""); onOpen(askIn, { ask: q }); };
+  // + : a picture or a document opens the chat with it in the composer; the mic: tap to record, tap again to send
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [rec, setRec] = useState(false);
+  const carry = (with_: Opening) => { if (!askIn) return; const q = ask.trim(); setAsk(""); onOpen(askIn, { ...with_, ask: q || undefined }); };
+  const add = () => Alert.alert("Add", undefined, [
+    { text: "Picture", onPress: () => void pickPicture().then((pic) => pic && carry({ pic })).catch(() => Alert.alert("That picture could not be opened.")) },
+    { text: "Document (PDF, TXT, MD)", onPress: () => void pickDoc().then((doc) => doc && carry({ doc })).catch(() => Alert.alert("That document could not be opened. Try a PDF, TXT or MD file.")) },
+    { text: "Cancel", style: "cancel" },
+  ]);
+  const talk = async () => {
+    if (rec) { setRec(false); try { await recorder.stop(); } catch { /* already stopped */ } if (recorder.uri) { haptic("chat.send"); carry({ clip: recorder.uri }); } return; }
+    if (!(await requestRecordingPermissionsAsync()).granted) { Alert.alert("The microphone is not allowed. Allow it in Settings, or type instead."); return; }
+    stopSpeaking(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await recorder.prepareToRecordAsync(); recorder.record(); setRec(true);
+  };
+  const cardW = width - 32, cardH = Math.round(cardW * 0.62);
   return (
-    <View style={[s.page, { paddingTop: top + 8 }]}>
-      <View style={s.head}>
-        <Text style={s.title} accessibilityRole="header">Projects</Text>
-        <Tap label="Settings" style={s.round} onPress={onSettings}><Icon name="gear" size={22} color={C.text} /></Tap>
-        <Tap label="New project" style={[s.round, s.add]} onPress={() => setNaming({ mode: "create" })}><Icon name="plus" size={22} color={C.onAction} width={2.2} /></Tap>
-      </View>
-      {error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
-      <SectionList sections={items ? sections : []} keyExtractor={(p) => p.id} stickySectionHeadersEnabled={false} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-        contentContainerStyle={{ paddingBottom: 40 }}
-        renderSectionHeader={({ section }) => <Text style={s.section}>{section.title}{section.data.length ? ` · ${section.data.length}` : ""}</Text>}
-        renderSectionFooter={({ section }) => section.title === "My projects" && !section.data.length && !error ? <Text style={s.empty}>No projects yet. Tap + to create one.</Text> : null}
-        renderItem={({ item }) => (
-          // the ⋯ button sits beside the row's Tap, not in it: a Tap inside a Tap fired both (the menu and Open)
-          <View style={s.row}>
-            <Tap label={`Open ${item.name}`} style={s.open} onPress={() => onOpen(item)} onLongPress={() => menu(item)}>
-              <View style={s.tile}><Text style={s.tileText}>{item.name.trim().charAt(0).toUpperCase()}</Text></View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.name} numberOfLines={1}>{item.name}</Text>
-                <Text style={s.meta}>{item.accessRole === "OWNER" ? "" : item.accessRole === "EDITOR" ? "Editor · " : "Viewer · "}Edited {new Date(item.updatedAt).toLocaleDateString()}</Text>
-              </View>
-            </Tap>
-            {item.accessRole === "OWNER" && <Tap label={`Actions for ${item.name}`} style={s.more} onPress={() => menu(item)}><Icon name="more" size={22} color={C.muted} width={3} /></Tap>}
+    <View style={s.page}>
+      <Flow screen="home" scope="home" active={active} />
+      <ScrollView contentContainerStyle={{ paddingTop: top + 8, paddingHorizontal: 16, paddingBottom: bottom + 110, gap: 18, width: "100%", maxWidth: tokens.size.pageMax, alignSelf: "center" }} keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { haptic("projects.refreshThreshold"); void load(); }} />}
+        onMomentumScrollEnd={remeasureZones} onScrollEndDrag={remeasureZones}>
+        <View style={s.bar}>
+          <Tap label="Settings" style={s.round} onPress={onSettings}><Icon name="gear" size={22} color={C.text} /></Tap>
+          <Tap label="New project" style={[s.round, s.add]} onPress={() => setNaming({ mode: "create" })}><Icon name="plus" size={22} color={C.onAction} width={2.2} /></Tap>
+        </View>
+        <View {...keepHead}>
+          <Text style={s.eyebrow}>{hello.day.toUpperCase()}</Text>
+          <Text style={s.display} accessibilityRole="header">{hello.lead}{hello.name ? <>{"\n"}<Text style={s.strong}>{hello.name}</Text></> : null}</Text>
+        </View>
+        {error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
+        {going && (
+          <Tap label={`Resume ${resume.title}${resume.scenes ? `, scene ${resume.scene} of ${resume.scenes}` : ""}`} style={[s.continue, { width: cardW, height: cardH }]} onPress={() => onOpen(going, { story: resume.story })}>
+            <View style={StyleSheet.absoluteFill}><Cover id={going.id} title={going.name} story={resume.title} width={cardW} height={cardH} radius={28} /><Scrim width={cardW} height={cardH} radius={28} /></View>
+            <View style={s.cardBody}>
+              {!!resume.scenes && <Text style={s.tag}>Scene {resume.scene} of {resume.scenes}</Text>}
+              <Text style={s.coverTitle} numberOfLines={3}>{resume.title}</Text>
+              <View style={{ flex: 1 }} />
+              <View style={s.resume}><Text style={s.resumeText}>Resume</Text></View>
+            </View>
+          </Tap>
+        )}
+        {chips.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }} style={{ marginHorizontal: -16, flexGrow: 0 }}>
+            <View style={{ flexDirection: "row", gap: 8 }} {...keepChips}>
+              {chips.map((c) => (
+                <Tap key={c.subject} label={`${c.label}, ${c.count} project${c.count === 1 ? "" : "s"}`} selected={only === c.subject} style={[s.chip, only === c.subject && s.chipOn]} onPress={() => setOnly(only === c.subject ? undefined : c.subject)}>
+                  <View style={s.chipDot}><Cover id={c.subject} title={c.label} width={24} height={24} radius={12} /></View>
+                  <Text style={[s.chipText, only === c.subject && { color: C.onInverse }]}>{c.label} · {c.count}</Text>
+                </Tap>
+              ))}
+            </View>
+          </ScrollView>
+        )}
+        {items && !list.length && !error ? (
+          <View style={s.empty} {...keepList}>
+            <Text style={s.emptyTitle}>Your loom is waiting.</Text>
+            <Text style={s.sub}>Make a project, ask anything in its chat, and turn the answer into a visual story.</Text>
+            <Tap label="New project" style={s.pill} onPress={() => setNaming({ mode: "create" })}><Text style={s.pillText}>New project</Text></Tap>
           </View>
-        )} />
+        ) : !!shown.length && <>
+          <Text style={s.eyebrow}>PROJECTS</Text>
+          <View {...keepList}>
+            <Glass radius={28}>
+              {shown.map((item, i) => (
+                // the ⋯ button sits beside the row's Tap, not in it: a Tap inside a Tap fired both (the menu and Open)
+                <View key={item.id} style={[s.row, i < shown.length - 1 && s.line]}>
+                  <Tap label={`Open ${item.name}`} style={s.open} onPress={() => onOpen(item)} onLongPress={() => menu(item)}>
+                    <Cover id={item.id} title={item.name} width={46} height={46} radius={14} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.name} numberOfLines={1}>{item.name}</Text>
+                      <Text style={s.meta} numberOfLines={1}>{roleLabel(item.accessRole)} · {relativeDay(item.updatedAt, new Date())}</Text>
+                    </View>
+                  </Tap>
+                  {item.accessRole === "OWNER" ? <Tap label={`Actions for ${item.name}`} style={s.more} onPress={() => menu(item)}><Icon name="more" size={22} color={C.muted} width={3} /></Tap>
+                    : <View style={s.more}><Icon name="chevronRight" size={18} color={C.muted} /></View>}
+                </View>
+              ))}
+            </Glass>
+          </View>
+        </>}
+      </ScrollView>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.dock} pointerEvents="box-none">
+        {/* the home-bar gap sits on the row: KeyboardAvoidingView owns its own paddingBottom and would drop ours */}
+        <View style={[s.askRow, { marginBottom: bottom + 8 }]} {...keepAsk}>
+          <Glass radius={28} style={{ flex: 1 }}>
+            <View style={s.askField}>
+              <Tap label="Add a picture or a document" style={s.askBtn} disabled={!askIn || rec} onPress={add}><Icon name="plus" size={22} color={C.text} /></Tap>
+              <TextInput style={s.askInput} value={ask} onChangeText={setAsk} placeholder={rec ? "Listening… tap the mic to send" : askIn ? "Ask anything…" : "Make a project to ask"} placeholderTextColor={C.muted}
+                editable={!!askIn && !rec} returnKeyType="send" onSubmitEditing={sendAsk} accessibilityLabel="Ask anything" />
+              {VOICE && <Tap label={rec ? "Stop and send voice" : "Speak"} selected={rec} style={[s.askBtn, rec && s.recOn]} disabled={!askIn} onPress={() => void talk()}><Icon name="mic" size={22} color={rec ? C.onStatus : C.text} /></Tap>}
+            </View>
+          </Glass>
+          <Tap label="Send" disabled={!ask.trim() || !askIn} style={s.send} onPress={sendAsk}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
+        </View>
+      </KeyboardAvoidingView>
       {naming && <NameSheet naming={naming} projects={items ?? []} onClose={() => setNaming(undefined)}
         onSave={async (name) => {
           try {
@@ -174,20 +267,43 @@ function ShareSheet({ api, project, onClose, onUnauthorized, onAccessLost }: { a
   );
 }
 
+const D = tokens.type.display;
 const s = themed(() => StyleSheet.create({
-  page: { flex: 1, backgroundColor: C.base, paddingHorizontal: 16 },
-  head: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 },
-  title: { flex: 1, fontSize: 32, fontWeight: "700", color: C.text },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border, alignItems: "center", justifyContent: "center" },
+  page: { flex: 1, backgroundColor: C.base },
+  bar: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.glassSmall, borderWidth: StyleSheet.hairlineWidth, borderColor: C.rim, alignItems: "center", justifyContent: "center" },
   add: { backgroundColor: C.action, borderColor: C.action },
-  row: { flexDirection: "row", alignItems: "center", backgroundColor: C.surface, borderRadius: 18, paddingVertical: 12, paddingLeft: 12, paddingRight: 4, marginBottom: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
-  more: { padding: 10 },
-  open: { flex: 1, flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: 12 },
-  tile: { width: 44, height: 44, borderRadius: 12, backgroundColor: C.hover, alignItems: "center", justifyContent: "center" },
-  tileText: { fontSize: 18, fontWeight: "700", color: C.text },
+  eyebrow: { color: C.faint, fontSize: 13, fontWeight: "600", letterSpacing: 1.2, marginBottom: 6 },
+  display: { color: C.display, fontSize: D.size, lineHeight: D.size * 1.05, fontWeight: "300", letterSpacing: D.tracking * D.size },
+  strong: { color: C.text, fontWeight: "700" },
+  continue: { borderRadius: 28, overflow: "hidden", alignItems: "stretch", justifyContent: "flex-start", shadowColor: "#101218", shadowOpacity: 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 18 } },
+  cardBody: { flex: 1, padding: 18, gap: 10 },
+  tag: { alignSelf: "flex-start", overflow: "hidden", color: "#fff", fontSize: 12, fontWeight: "600", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.2)", borderWidth: 1, borderColor: "rgba(255,255,255,0.45)" },
+  coverTitle: { color: "#fff", fontSize: 30, fontWeight: "400", letterSpacing: -0.6, textShadowColor: "rgba(0,0,0,0.28)", textShadowRadius: 14, textShadowOffset: { width: 0, height: 1 } },
+  resume: { alignSelf: "flex-end", minHeight: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: "#fff", justifyContent: "center" },
+  resumeText: { color: "#0f0f10", fontSize: 16, fontWeight: "600" },
+  chip: { flexDirection: "row", gap: 8, minHeight: 44, paddingLeft: 8, paddingRight: 14, borderRadius: 22, backgroundColor: C.glassSmall, borderWidth: StyleSheet.hairlineWidth, borderColor: C.rim },
+  chipOn: { backgroundColor: C.inverse, borderColor: C.inverse },
+  chipDot: { width: 24, height: 24, borderRadius: 12, overflow: "hidden" },
+  chipText: { color: C.text, fontSize: 15, fontWeight: "500" },
+  row: { flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingLeft: 12, paddingRight: 4 },
+  line: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  more: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  open: { flex: 1, flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: 14 },
   name: { fontSize: 17, fontWeight: "600", color: C.text },
-  meta: { fontSize: 13, color: C.muted, marginTop: 3 },
-  empty: { color: C.muted, textAlign: "center", marginTop: 24 },
+  meta: { fontSize: 14, color: C.muted, marginTop: 3 },
+  empty: { gap: 10, paddingVertical: 12 },
+  emptyTitle: { color: C.text, fontSize: 24, fontWeight: "600" },
+  sub: { color: C.muted, fontSize: 16, lineHeight: 23 },
+  pill: { alignSelf: "flex-start", minHeight: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: C.action },
+  pillText: { color: C.onAction, fontSize: 16, fontWeight: "600" },
+  dock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16 },
+  askRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  askField: { flexDirection: "row", alignItems: "center", paddingHorizontal: 3 },
+  askInput: { flex: 1, minHeight: 54, paddingHorizontal: 4, fontSize: 17, color: C.text },
+  askBtn: { width: 48, height: 48, minWidth: 48, minHeight: 48, borderRadius: 24 },
+  recOn: { backgroundColor: C.error },
+  send: { width: 54, height: 54, borderRadius: 27, backgroundColor: C.accent },
   error: { color: C.error, marginVertical: 8 },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.25)", justifyContent: "center", padding: 24 },
   card: { backgroundColor: C.surface, borderRadius: 20, padding: 20, gap: 12 },

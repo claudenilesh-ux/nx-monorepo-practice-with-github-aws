@@ -86,6 +86,8 @@ function startApps(env, httpsOrigin) {
     else start('nx', notifications ? ['dev', 'next-app', '--hostname=localhost'] : ['dev', 'next-app'], frontend);
   }
   start('nx', ['serve', 'express-api'], notifications ? { ...env, HOST:'::1' } : env.ARCHLOOM_DATABASE_PROFILE === 'cloud' ? { ...env, NX_LOAD_DOT_ENV_FILES: 'false' } : env);
+  // opt-in Wi-Fi mode for a physical phone: off unless ARCHLOOM_LAN=1; the services themselves stay on loopback
+  if (process.env.ARCHLOOM_LAN === '1') require('./lan-bridge.cjs').startBridges(process.env).catch(error => { console.error(`LAN mode: ${error.message}`); stop(1); });
 }
 
 function runOnce(command, args, env) {

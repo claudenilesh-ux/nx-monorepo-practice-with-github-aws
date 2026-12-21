@@ -12,6 +12,7 @@ import { APPEAR, FILLS, colourName, STROKES, drawEl, drawFlow, enterSeconds, fil
 import { EDIT_TEXT, LOSS_TEXT, changeCount, holdNotes, lossLabel, lossProperty, objectName, two, useStudioEdit, type PlanEdit, type ScopeChoice, type StudioEditState } from "@nx-learning/canvas-react";
 import type { BoardState } from "@nx-learning/canvas-sync";
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
+import { haptic } from "./haptics.ts";
 import { C, themed } from "./theme.ts";
 import { Icon, Tap, Toggle } from "./ui.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -81,6 +82,10 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
   // a new preview: show the first scene it changes
   const digest = edit.staged?.lossDigest;
   useEffect(() => { const sc = edit.staged?.authorised.scope; const id = sc && !("story" in sc) ? sc.scenes[0] : edit.staged?.report.changed.scenes[0]; goTo(scenes.find((x) => x.id === id)); }, [digest]);
+  // V3.01 LI-3 (spec 03 §3): one haptic per result: a preview ready (a warning when it would lose a change), Apply saved or not
+  useEffect(() => { if (edit.staged) haptic(mustConfirm(edit.staged.report.losses) ? "studio.previewLosses" : "studio.preview"); }, [digest]);
+  const applied = edit.busy.kind === "done" ? (edit.busy.saved ? "saved" : "failed") : "";
+  useEffect(() => { if (applied) haptic(applied === "saved" ? "studio.applySaved" : "studio.applyFailed"); }, [applied]);
   useEffect(() => {
     if (!playing || !film) return;
     let raf = 0; const t0 = performance.now() - tNow.current * 1000;

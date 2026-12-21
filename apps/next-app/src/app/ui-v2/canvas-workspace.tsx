@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CanvasSession, COMPONENTS, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
-import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design } from '@nx-learning/canvas-web';
+import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design, type Incoming } from '@nx-learning/canvas-web';
 import { editStory, tutorClient, type EditStoryRequest } from '@nx-learning/tutor-api';
 import { BoardApiError, type BoardApi, type CanvasApi, type LegacyApis, type LoadedCanvas } from '@nx-learning/canvas-sync';
 import type { BoardState, Loaded } from './board-sync';
@@ -67,6 +67,8 @@ interface Props {
   panel: HTMLElement | null;
   /** C1: New story from the workspace header; pending opens the story dialog once. */
   newStory?: { pending: boolean; done: () => void };
+  /** LI-5: a question asked on Home for this new project; asked once in the AI Chat, then done() acknowledges it. */
+  ask?: { text: string; file?: File; clip?: Blob; done: () => void };
   /** C2b: the header places where the Studio puts its story selector (title), History (start) and Export (end). */
   header?: { title: HTMLElement | null; start: HTMLElement | null; end: HTMLElement | null; bar?: HTMLElement | null };
   /** C2b: the Studio's empty state starts a story the way the header New story does. */
@@ -301,7 +303,7 @@ function docked(panel: ReactNode) {
   return host ? createPortal(panel, host) : panel;
 }
 
-function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, access, onSession, historyOpen, onHistory, authoring = false, newStory, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
+function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, access, onSession, historyOpen, onHistory, authoring = false, newStory, ask, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
   store?: CanvasStore; writable: boolean; preview: AnyCanvasDocument | null; access: () => Promise<boolean>; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
@@ -335,6 +337,18 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     session.attachEdits({ sync: store.canvas, identity: () => ({ projectId, user: userId }), writable: () => canWrite.current, draftPending: () => false, access });
     return () => { session.cancelStaged(); session.attachEdits(undefined); };
   }, [session, store, projectId, userId, access]);
+  // LI-5: Home's question, asked once on a writable board with the tutor running
+  const [incoming, setIncoming] = useState<Incoming>();
+  useEffect(() => {
+    if (!ask || !writable || !baseUrl || session.busy || session.editLocked) return;
+    // on the next tick: an unmount in between (Strict Mode's mount check stops the session) must not lose the question
+    const later = setTimeout(() => {
+      ask.done();
+      if (ask.file || ask.clip) setIncoming({ text: ask.text, file: ask.file, clip: ask.clip }); // the chat reads or hears it
+      else void session.ask(ask.text);
+    });
+    return () => clearTimeout(later);
+  }, [ask?.text, ask?.file, ask?.clip, writable, baseUrl, session]);
   const board = useRef<WhiteboardApi>(null);
   const disabled = !writable ? CANVAS_TEXT.chatReadOnly : !baseUrl ? DISABLED.offline : session.editLocked ? CANVAS_TEXT.editLocked : undefined;
 
@@ -358,7 +372,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     </div>
     {preview && <PreviewBoard document={preview} fonts={fonts} />}
     {panel && createPortal(<TutorFrame fonts={fonts} className="v2-tutor-chat">
-      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} newStory={newStory} />
+      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} newStory={newStory} incoming={incoming} />
     </TutorFrame>, panel)}
   </>;
 }

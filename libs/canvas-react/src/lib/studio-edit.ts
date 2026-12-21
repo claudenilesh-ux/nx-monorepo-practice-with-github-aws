@@ -13,7 +13,7 @@ import {
  */
 export const EDIT_TEXT = {
   title: 'Edit with AI',
-  placeholder: 'Describe one change, for example “make this card orange”',
+  placeholder: 'Describe one change: “make this orange”',
   note: 'Edits this story only: text, colours, fonts, backgrounds, durations and scenes. Separate from AI Chat. Nothing is applied until you choose Apply.',
   storyWarn: 'Whole story: every scene of this story may change. Other stories never do.',
   settling: 'Saving your last change first…',
