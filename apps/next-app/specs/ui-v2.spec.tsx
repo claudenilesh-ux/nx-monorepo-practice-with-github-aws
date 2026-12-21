@@ -78,9 +78,8 @@ it('shows unavailable features only as disabled, labelled demos', async () => {
 });
 
 it.each([
-  ['layout', () => require('../src/app/ui-v2/editor/layout').default({ children: null })],
-  ['home page', () => require('../src/app/ui-v2/editor/page').default()],
-  ['project page', () => require('../src/app/ui-v2/editor/[projectId]/page').default()],
+  ['home page', () => require('../src/app/ui-v2/editor/page').default({ searchParams: Promise.resolve({}) })],
+  ['project page', () => require('../src/app/ui-v2/editor/[projectId]/page').default({ params: Promise.resolve({ projectId: 'p1' }), searchParams: Promise.resolve({}) })],
 ])('gates the V2 editor %s', async (_, render) => {
   delete process.env.ARCHLOOM_UI_V2_PREVIEW;
   await expect(render()).rejects.toThrow('NOT_FOUND');

@@ -6,7 +6,7 @@ import { TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi } from '@n
 import type { CanvasApi, VersionMeta } from '@nx-learning/canvas-sync';
 import CanvasHistory, { historyIcon } from '../../canvas-history';
 import type { DocumentSync } from '../../board-sync';
-import '../../canvas-shell.css'; // the shared shell (R1.1); the editor gets it through project-canvas.tsx
+import '../../canvas-shell.css'; // the shared shell (R1.1); the editor imports it in editor.tsx
 import '../../../editor/diagram-persistence.css'; // the real V2 editor loads it too (editor.tsx); same cascade as the workspace
 import '../../canvas-workspace.css';
 import WorkspaceShell, { ACCOUNT_APPEARANCE } from '../../workspace-shell';

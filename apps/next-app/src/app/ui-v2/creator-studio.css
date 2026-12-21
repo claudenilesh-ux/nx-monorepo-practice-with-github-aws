@@ -22,13 +22,8 @@
 
 /* Header: the story selector beside the project name, Export among the actions */
 .v2-workspace .v2-studio-story { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
-/* UI-20: the story picker reads as the title, not a form field: no box until hover, a ring inside the card on focus */
-.v2-workspace .v2-studio-story select { appearance: none; min-height: 28px; min-width: 0; max-width: 220px; padding: 0 22px 0 var(--space-2); border: var(--border-width) solid transparent; border-radius: 6px; font: inherit; font-weight: 700; color: var(--text-primary); text-overflow: ellipsis; cursor: pointer;
-  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center; }
-.v2-workspace .v2-studio-story select:hover:not(:disabled) { background-color: var(--bg-hover); border-color: var(--border-default); }
-.v2-workspace .v2-studio-story select:focus { outline: none; }
-.v2-workspace .v2-studio-story select:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-ring, var(--accent-primary)); outline-offset: -2px; }
-.v2-workspace .v2-studio-story select option { color: var(--text-primary); background: var(--bg-surface); }
+/* UI-20, UI-25: the story picker reads as the title, not a form field: no box until hover */
+.v2-workspace .v2-studio-story uic-select { --select-border: transparent; --select-background: transparent; --select-font-weight: 700; --focus-ring-offset: -2px; min-width: 0; max-width: 260px; }
 .v2-workspace .v2-studio-count { flex-shrink: 100; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
 /* a narrow title row (sidebar and AI Chat open): the count gives way first, the selector truncates, the save status clips; nothing overlaps */
 .v2-workspace .v2-subtitle:has(.v2-studio-story) .save-feedback { min-width: 0; overflow: hidden; }
@@ -63,16 +58,17 @@
 /* Preview */
 .v2-workspace .v2-studio-preview { grid-area: preview; position: relative; display: flex; flex-direction: column; overflow: hidden; }
 .v2-workspace .v2-studio-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--border-default); }
-.v2-workspace .v2-studio-seg { display: inline-flex; padding: 2px; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-base); }
-.v2-workspace .v2-studio-seg button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.v2-workspace .v2-studio-seg button[aria-pressed="true"] { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
-.v2-workspace .v2-studio-seg button:disabled { opacity: .45; cursor: default; }
 .v2-workspace .v2-studio-stage { flex: 1; min-height: 0; display: grid; place-items: center; background: var(--bg-hover); }
-.v2-workspace .v2-studio-stage canvas { display: block; border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / 14%); }
+.v2-workspace .v2-studio-stage canvas { display: block; border-radius: 6px; box-shadow: var(--glass-shadow); }
 .v2-workspace .v2-studio-canvas { position: relative; flex: 1; min-height: 0; }
 .v2-workspace .v2-studio-canvas[hidden] { display: none; }
 .v2-workspace .v2-studio-canvas > .v2-canvas-board { position: absolute; inset: 0; padding: 0; background: transparent; }
-.v2-workspace .v2-studio .tutor-dock { top: 12px; }
+.v2-workspace .v2-studio .tutor-dock { top: calc(var(--card) + var(--shell-gap)); }
+/* No empty band under the title row: the preview card runs to the top and the title and view cards float over it.
+   What sits inside keeps clear of those cards; the storyboard and inspector start below them. */
+.v2-workspace .v2-studio-in { padding-top: var(--inset); }
+.v2-workspace .v2-studio-stage { padding-top: calc(var(--card) + var(--shell-gap)); }
+.v2-workspace :is(.v2-studio-scenes, .v2-studio-inspector) { margin-top: calc(var(--card) + var(--shell-gap)); }
 .v2-workspace .v2-studio .v2-board-card { position: absolute; top: calc(var(--control-height) + var(--space-5)); left: var(--space-3); right: var(--space-3); z-index: 3; }
 .v2-workspace .v2-studio-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--space-2); padding: var(--space-5); text-align: center; background: var(--bg-hover); }
 .v2-workspace .v2-studio-empty h2 { margin: 0; font-size: var(--font-size-lg); }
@@ -110,7 +106,7 @@
 .v2-workspace .v2-studio-drawers { grid-area: drawers; display: none; gap: var(--shell-gap); }
 .v2-workspace .v2-studio-drawers button { flex: 1; min-height: var(--touch-target, 44px); }
 .v2-workspace .v2-studio-sheet { position: absolute; z-index: 6; inset: auto var(--inset) var(--inset); width: auto; max-width: none; max-height: 70%; margin: 0; padding: var(--space-3); overflow: auto; color: var(--text-primary);
-  background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: 0 -8px 32px rgb(0 0 0 / 18%); }
+  background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--glass-shadow); }
 .v2-workspace .v2-studio-sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
 /* the sheet always lists scenes in a column, whatever the width (a dialog sizes to its content) */
 .v2-workspace .v2-studio-in .v2-studio-sheet .v2-studio-scene-list { flex-direction: column; overflow-x: hidden; padding: 0; }
@@ -119,7 +115,6 @@
 .v2-workspace .v2-studio-export::backdrop { background: var(--bg-overlay); }
 .v2-workspace .v2-studio-export h2 { margin: 0; font-size: var(--font-size-lg); }
 .v2-workspace .v2-studio-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-3) 0; }
-.v2-workspace .v2-studio-field select { min-width: 88px; padding: 0 var(--space-2); font: inherit; }
 .v2-workspace .v2-studio-progress { display: grid; gap: var(--space-2); min-height: 24px; margin: var(--space-3) 0; color: var(--text-muted); font-size: var(--font-size-xs); }
 .v2-workspace .v2-studio-progress progress { width: 100%; height: 6px; accent-color: var(--indicator); }
 .v2-workspace .v2-studio-export .v2-board-actions { justify-content: flex-end; }
@@ -140,7 +135,7 @@
   .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
   .v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { display: none; }
-  .v2-workspace .v2-studio-bar .v2-studio-seg button { min-height: var(--touch-target, 44px); }
+  .v2-workspace :is(.v2-studio-bar, .v2-top-tools) .v2-studio-seg { --segmented-height: var(--touch-target, 44px); }
 }
 /* Short screens (a phone held sideways): stacked rows would leave the preview no height, so the preview takes the left
    column and the compact timeline and the Scenes/Inspector sheet buttons sit beside it. */
@@ -160,17 +155,9 @@
 @media (prefers-reduced-motion: reduce) {
   .v2-workspace .v2-studio * { transition: none !important; scroll-behavior: auto !important; }
 }
-/* Phones: the header story selector and every segment button keep a 44 px touch target. */
-@media (max-width: 767px) {
-  .v2-workspace .v2-studio-story select { min-height: var(--touch-target, 44px); }
-  .v2-workspace .v2-studio-seg button { min-width: var(--touch-target, 44px); }
-  .v2-workspace .v2-studio-export .v2-studio-seg button, .v2-workspace .v2-studio-export select { min-height: var(--touch-target, 44px); }
-}
 
 /* C3.5 AI scene editing (UI-19 V01 r2). The AI accent (--accent-copilot) is limited to the panel, the PREVIEW badge and
    Preview edit. Warning and danger colours are local to the Studio (no new global tokens). */
-.v2-workspace .v2-studio { --studio-warn-bg: #fff4e5; --studio-warn-ink: #8a4b00; --studio-warn-line: #f5c27a; --studio-danger: #b42318; --studio-danger-bg: #fdecea; }
-[data-theme="dark"] .v2-workspace .v2-studio, [data-theme="dark"].v2-workspace .v2-studio { --studio-warn-bg: #3a2a12; --studio-warn-ink: #f8c77a; --studio-warn-line: #7a5520; --studio-danger: #ff8a80; --studio-danger-bg: #3b1715; }
 
 .v2-workspace .v2-studio-ai { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3); border: var(--border-width) solid color-mix(in srgb, var(--accent-copilot) 40%, var(--border-default)); border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--accent-copilot) 8%, var(--bg-surface)); }
@@ -186,26 +173,26 @@
 .v2-workspace .v2-studio-cmd:focus-visible, .v2-workspace .v2-studio-chip:focus-visible, .v2-workspace .v2-studio textarea:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .v2-workspace .v2-studio-ai-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .v2-workspace .v2-studio-ai-foot .v2-studio-note { margin: 0; font-size: 11px; }
-.v2-workspace .v2-studio-ai .v2-studio-warn { margin: 0; padding: 6px 8px; border: var(--border-width) solid var(--studio-warn-line); border-radius: var(--radius-md); background: var(--studio-warn-bg); color: var(--studio-warn-ink); }
+.v2-workspace .v2-studio-ai .v2-studio-warn { margin: 0; padding: 6px 8px; border: var(--border-width) solid var(--state-warning-border); border-radius: var(--radius-md); background: var(--state-warning-surface); color: var(--state-warning); }
 .v2-workspace .v2-board-action.v2-studio-ai-go { flex: none; border-color: var(--accent-copilot); background: var(--accent-copilot); color: var(--text-on-copilot); font-weight: 700; }
 .v2-workspace .v2-studio-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: 12px; }
 .v2-workspace .v2-studio-status .v2-board-action { min-height: 28px; }
 .v2-workspace .v2-studio-status.is-saved { color: var(--state-success); font-weight: 700; }
-.v2-workspace .v2-studio-status.is-unsaved { color: var(--studio-danger); font-weight: 700; }
+.v2-workspace .v2-studio-status.is-unsaved { color: var(--state-error); font-weight: 700; }
 .v2-workspace .v2-studio-spin { flex: none; width: 14px; height: 14px; border: 2px solid var(--border-default); border-top-color: var(--accent-copilot); border-radius: 50%; animation: v2-studio-spin 1s linear infinite; }
 @keyframes v2-studio-spin { to { transform: rotate(360deg); } }
-.v2-workspace .v2-studio-refusal { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--studio-danger-bg); color: var(--studio-danger); font-size: 12px; }
+.v2-workspace .v2-studio-refusal { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--state-error-surface); color: var(--state-error); font-size: 12px; }
 .v2-workspace .v2-studio-refusal b { display: block; }
-.v2-workspace .v2-studio-refusal.is-warn { border: var(--border-width) solid var(--studio-warn-line); background: var(--studio-warn-bg); color: var(--studio-warn-ink); }
+.v2-workspace .v2-studio-refusal.is-warn { border: var(--border-width) solid var(--state-warning-border); background: var(--state-warning-surface); color: var(--state-warning); }
 .v2-workspace .v2-studio-lock { padding: 6px 8px; border-radius: var(--radius-md); background: var(--bg-hover); }
 .v2-workspace .v2-studio-props.is-locked { opacity: .45; pointer-events: none; }
 .v2-workspace .v2-studio-cmdbar { padding: var(--space-2) var(--space-3); border-top: var(--border-width) solid var(--border-default); }
 
 /* the preview banner above the stage */
 .v2-workspace .v2-studio-banner { display: grid; gap: var(--space-2); max-height: 60%; margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-3); overflow: auto; border: var(--border-width) solid var(--accent-copilot); border-radius: var(--radius-md);
-  background: var(--bg-surface); box-shadow: 0 8px 24px rgb(0 0 0 / 16%); }
+  background: var(--bg-surface); box-shadow: var(--glass-shadow); }
 .v2-workspace .v2-studio-banner.is-saved { border-color: var(--state-success); }
-.v2-workspace .v2-studio-banner.is-unsaved { border-color: var(--studio-danger); }
+.v2-workspace .v2-studio-banner.is-unsaved { border-color: var(--state-error); }
 .v2-workspace .v2-studio-banner.is-applying { border-color: var(--border-default); }
 .v2-workspace .v2-studio-banner:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .v2-workspace .v2-studio-banner-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
@@ -213,15 +200,15 @@
 .v2-workspace .v2-studio-tag { padding: 2px 8px; border-radius: 999px; background: var(--accent-copilot); color: var(--text-on-copilot); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .v2-workspace .v2-studio-tag.is-applying { background: var(--text-muted); }
 .v2-workspace .v2-studio-tag.is-saved { background: var(--state-success); }
-.v2-workspace .v2-studio-tag.is-unsaved { background: var(--studio-danger); }
+.v2-workspace .v2-studio-tag.is-unsaved { background: var(--state-error); }
 .v2-workspace .v2-studio-what { flex: 1; min-width: 160px; font-size: 13px; }
 .v2-workspace .v2-studio-what small { display: block; color: var(--text-muted); font-size: 12px; }
 .v2-workspace .v2-studio-unsaved { color: var(--accent-copilot); }
 .v2-workspace .v2-studio-acts { display: flex; gap: 6px; margin-left: auto; }
 .v2-workspace .v2-studio-acts kbd { margin-left: 4px; color: var(--text-muted); font: inherit; font-size: 11px; }
-.v2-workspace .v2-studio-stale { margin: 0; padding: 6px 8px; border: var(--border-width) solid var(--studio-warn-line); border-radius: var(--radius-md); background: var(--studio-warn-bg); color: var(--studio-warn-ink); font-size: 12px; }
+.v2-workspace .v2-studio-stale { margin: 0; padding: 6px 8px; border: var(--border-width) solid var(--state-warning-border); border-radius: var(--radius-md); background: var(--state-warning-surface); color: var(--state-warning); font-size: 12px; }
 .v2-workspace .v2-studio-losses { display: grid; gap: 6px; padding-top: var(--space-2); border-top: var(--border-width) solid var(--border-default); }
-.v2-workspace .v2-studio-losses summary { display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--studio-warn-ink); font-size: 12px; font-weight: 700; list-style: none; cursor: pointer; }
+.v2-workspace .v2-studio-losses summary { display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--state-warning); font-size: 12px; font-weight: 700; list-style: none; cursor: pointer; }
 .v2-workspace .v2-studio-losses summary::-webkit-details-marker { display: none; }
 .v2-workspace .v2-studio-losses summary:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .v2-workspace .v2-studio-toggle { margin-left: auto; font-weight: 600; text-decoration: underline; }
@@ -231,8 +218,8 @@
 .v2-workspace .v2-studio-losses th { padding: 3px 6px; color: var(--text-muted); font-weight: 600; text-align: left; }
 .v2-workspace .v2-studio-losses td { padding: 3px 6px; overflow-wrap: anywhere; vertical-align: middle; border-top: var(--border-width) solid var(--border-default); }
 .v2-workspace .v2-studio-dot { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border: var(--border-width) solid var(--border-default); border-radius: 50%; }
-.v2-workspace .v2-studio-confirm { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 8px; border: var(--border-width) solid var(--studio-warn-line); border-radius: var(--radius-md); background: var(--studio-warn-bg); color: var(--studio-warn-ink); font-size: 12px; cursor: pointer; }
-.v2-workspace .v2-studio-confirm input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--studio-warn-ink); }
+.v2-workspace .v2-studio-confirm { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 8px; border: var(--border-width) solid var(--state-warning-border); border-radius: var(--radius-md); background: var(--state-warning-surface); color: var(--state-warning); font-size: 12px; cursor: pointer; }
+.v2-workspace .v2-studio-confirm input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--state-warning); }
 .v2-workspace .v2-studio-confirm:focus-within { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .v2-workspace .v2-studio-also { margin: 0; color: var(--text-muted); font-size: 12px; }
 
@@ -243,16 +230,10 @@
   background: var(--bg-surface); color: var(--text-muted); font: inherit; font-weight: 800; line-height: 1; cursor: pointer; }
 .v2-workspace .v2-studio-more[aria-expanded="true"] { color: var(--text-primary); border-color: var(--control-border); }
 .v2-workspace .v2-studio-more:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
-.v2-workspace .v2-studio-menu { position: absolute; z-index: 5; top: calc(100% - 4px); right: 0; width: 236px; padding: 6px; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md);
-  background: var(--bg-surface); box-shadow: 0 12px 32px rgb(0 0 0 / 18%); }
-.v2-workspace .v2-studio-mi { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.v2-workspace button.v2-studio-mi:hover, .v2-workspace button.v2-studio-mi:focus-visible { background: var(--bg-hover); outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.v2-workspace button.v2-studio-mi:disabled { opacity: .45; cursor: default; }
-.v2-workspace .v2-studio-mi.is-danger { color: var(--studio-danger); }
-.v2-workspace form.v2-studio-mi { cursor: default; }
-.v2-workspace form.v2-studio-mi label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.v2-workspace form.v2-studio-mi input { width: 64px; min-height: 28px; padding: 0 6px; font: inherit; }
-.v2-workspace .v2-studio-menu hr { margin: 4px 0; border: 0; border-top: var(--border-width) solid var(--border-default); }
+.v2-workspace .v2-studio-menu { position: absolute; z-index: 5; top: calc(100% - 4px); right: 0; --menu-width: 236px; }
+.v2-workspace .v2-studio-menu-form { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 var(--space-3); }
+.v2-workspace .v2-studio-menu-form label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.v2-workspace .v2-studio-menu-form input { width: 64px; min-height: 28px; padding: 0 6px; font: inherit; }
 .v2-workspace .v2-studio-menu .v2-studio-note { margin: 2px 8px 6px; font-size: 11px; }
 .v2-workspace .v2-studio-scene-list li.is-menu { z-index: 5; }
 
@@ -266,8 +247,8 @@
   .v2-workspace .v2-studio-losses th:nth-child(2), .v2-workspace .v2-studio-losses td:nth-child(2) { display: none; }
 }
 @media (max-width: 767px) {
-  .v2-workspace .v2-studio-chip, .v2-workspace .v2-studio-mi, .v2-workspace .v2-studio-losses summary, .v2-workspace .v2-studio-acts .v2-board-action, .v2-workspace .v2-studio-ai-go,
-  .v2-workspace .v2-studio-banner .v2-studio-seg button, .v2-workspace .v2-studio-more { min-height: var(--touch-target, 44px); }
+  .v2-workspace .v2-studio-chip, .v2-workspace .v2-studio-menu-form, .v2-workspace .v2-studio-losses summary, .v2-workspace .v2-studio-acts .v2-board-action, .v2-workspace .v2-studio-ai-go,
+  .v2-workspace .v2-studio-more { min-height: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-more { min-width: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-scene-list li:has(.v2-studio-more) .v2-studio-scene > span { padding-right: calc(var(--touch-target, 44px) + 4px); }
   .v2-workspace .v2-studio-menu { position: fixed; z-index: 8; inset: auto var(--inset) var(--inset); width: auto; }

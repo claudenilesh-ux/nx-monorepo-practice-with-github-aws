@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ShareDialog from '../src/app/editor/share-dialog';
 import { ProjectsApiError } from '../src/app/editor/projects-api';
+import { uicSelect, valueOf } from './uic-select';
 
 it('shows a retry message without reporting success when lookup is limited', async () => {
   const api = { collaborators: jest.fn().mockResolvedValue([]), grant: jest.fn().mockRejectedValue(new ProjectsApiError('LOOKUP_RATE_LIMITED')), changeRole: jest.fn(), revoke: jest.fn() };
@@ -17,7 +18,7 @@ it('defaults to viewer and grants only on explicit submission', async () => {
   render(<ShareDialog projectId="project" projectName="Project" api={api} onClose={() => undefined} onUnauthorized={() => undefined} onAccessLost={() => undefined} />);
   await waitFor(() => expect(api.collaborators).toHaveBeenCalled());
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } });
-  expect((screen.getByLabelText('Role') as HTMLSelectElement).value).toBe('VIEWER');
+  expect(valueOf(uicSelect('Role'))).toBe('VIEWER');
   expect(api.grant).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Grant access'));
   await waitFor(() => expect(api.grant).toHaveBeenCalledWith('project', 'person@example.com', 'VIEWER', expect.any(AbortSignal)));
@@ -66,7 +67,7 @@ it('copies the project URL without granting access and reports success or failur
   render(<ShareDialog projectId="project" projectName="Project" api={api} onClose={() => undefined} onUnauthorized={() => undefined} onAccessLost={() => undefined} />);
   fireEvent.click(screen.getByText('Copy link'));
   expect(await screen.findByText('Link copied.')).toBeTruthy();
-  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/editor/project`);
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/p/project`);
   expect(api.grant).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Copy link'));
   expect(await screen.findByText('Unable to copy link.')).toBeTruthy();

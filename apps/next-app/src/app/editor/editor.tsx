@@ -19,6 +19,7 @@ import { pruneBoards } from '../ui-v2/tutor-workspace';
 import { BoardApi, CanvasApi, LegacyApi, accessCheck, type LegacyApis } from '@nx-learning/canvas-sync';
 import CanvasWorkspace from '../ui-v2/canvas-workspace';
 import type { BoardState } from '../ui-v2/board-sync';
+import '../ui-v2/canvas-shell.css';
 import './access-state.css';
 import './diagram-persistence.css';
 
@@ -93,7 +94,7 @@ export default function Editor({
 }: {
   projectId?: string | null;
   /**
-   * The route the workspace lives under: "v2" for /ui-v2/editor, absent for /editor. V2.03D R4: both show the same
+   * The route the workspace lives under: "v2" for / and /p/<id>, absent for /editor. V2.03D R4: both show the same
    * Canvas V2 workspace (React Flow is gone); /editor only renders while the rollout switch is off (R4.4).
    */
   ui?: "v2";
@@ -102,7 +103,8 @@ export default function Editor({
   /** C1 Q4 (`ARCHLOOM_AUTHORING_TOOLS`): the internal authoring tools on the V2 canvas; off: the creator Studio set. */
   authoring?: boolean;
 }) {
-  const base = ui ? "/ui-v2/editor" : "/editor";
+  const home = ui ? "/" : "/editor";
+  const projectPath = (id: string) => ui ? `/p/${encodeURIComponent(id)}` : `/editor/${encodeURIComponent(id)}`;
   const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
   const router = useRouter();
   const { signOut } = useClerk();
@@ -127,6 +129,7 @@ export default function Editor({
   const [studioTitle, setStudioTitle] = useState<HTMLSpanElement | null>(null);
   const [studioStart, setStudioStart] = useState<HTMLSpanElement | null>(null);
   const [studioEnd, setStudioEnd] = useState<HTMLSpanElement | null>(null);
+  const [studioBar, setStudioBar] = useState<HTMLDivElement | null>(null);
   const copilotToggle = useRef<HTMLButtonElement>(null);
   const [activeTab, setActiveTab] = useState<SidebarTab>("mine");
   const [shared, setShared] = useState<{ identity: string; projects: AccessibleProject[]; status: 'loading' | 'loaded' | 'error' } | null>(null);
@@ -457,7 +460,7 @@ export default function Editor({
               }
             : previous,
         );
-        if (selectedId === dialog.project.id) router.replace(base);
+        if (selectedId === dialog.project.id) router.replace(home);
       } else if (result) {
         setStore((previous) =>
           previous?.identity === id
@@ -478,7 +481,7 @@ export default function Editor({
         );
         if (dialog.mode === "create") {
           depart(() => {
-            router.push(`${base}/${result.id}`);
+            router.push(projectPath(result.id));
             setActiveTab("mine");
           });
         }
@@ -555,7 +558,7 @@ export default function Editor({
       <span className="access-icon" aria-hidden="true">{denied ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg> : warningIcon}</span>
       <h1 id="access-title">{denied ? "You don't have access to this workspace." : 'Unable to verify project access.'}</h1>
       <p>{denied ? 'Head back to your editor home to open a project you can access.' : 'Check your connection and try again.'}</p>
-      <Button onClick={denied ? () => router.replace(base) : access.revalidate}>{denied ? 'Back to Editor' : 'Retry'}</Button>
+      <Button onClick={denied ? () => router.replace(home) : access.revalidate}>{denied ? 'Back to Editor' : 'Retry'}</Button>
     </section></main>;
   }
   const navLabel = (text: string) => <span className="nav-label">{text}</span>;
@@ -605,7 +608,7 @@ export default function Editor({
         onshared-retry={() => setSharedRetry(value => value + 1)}
         onproject-create={() => openDialog("create")}
         onproject-select={(event: CustomEvent<{ id: string }>) => {
-          const open = () => router.push(`${base}/${event.detail.id}`);
+          const open = () => router.push(projectPath(event.detail.id));
           if (event.detail.id === selectedId) open();
           else depart(open);
         }}
@@ -668,7 +671,7 @@ export default function Editor({
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03D R3.11: flag off or a legacy project: the read-only legacy view, never the legacy board writer */}
                 <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
-                  header={{ title: studioTitle, start: studioStart, end: studioEnd }} onNewStory={startStory}
+                  header={{ title: studioTitle, start: studioStart, end: studioEnd, bar: studioBar }} onNewStory={startStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState} onLegacy={setLegacyView}
                   legacyApis={legacyApis} />
               </div>
@@ -731,6 +734,7 @@ export default function Editor({
       sidebarToggle={v2SidebarToggle}
       onToggleSidebar={toggleSidebar}
       title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle"><span ref={setStudioTitle} className="v2-studio-slot" /><span className="v2-workspace-label">Workspace</span>{saveStatus}</span></>}
+      tools={<div ref={setStudioBar} className="v2-top-tools" />}
       actions={<><span ref={setStudioStart} className="v2-studio-slot" />{copilotButton}</>}
       more={<>{shareAction}{newStoryAction}<span ref={setStudioEnd} className="v2-studio-slot" /></>}
       account={<UserButton appearance={ACCOUNT_APPEARANCE} />}

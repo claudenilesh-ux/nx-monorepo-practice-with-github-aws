@@ -4,6 +4,7 @@ import { CanvasSession, KAFKA, SAMPLES, compileLesson, filmOf, scenesOf, seriali
 import type { BoardApi } from '@nx-learning/canvas-web';
 import { announcePanel } from '../src/app/ui-v2/workspace-shell';
 import CreatorStudio, { ExportDialog, selectionOf, sizeOf, STUDIO_TEXT, type ExportJob } from '../src/app/ui-v2/creator-studio';
+import { choose, uicSelect, valueOf } from './uic-select';
 
 // C2b Creator Studio (c2b-studio-ui.spec.md §6): the real CanvasSession and scenesOf; the 2D drawing and the encoder are
 // stand-ins (jsdom has no canvas), recording what the Studio asks them to draw and export.
@@ -74,7 +75,7 @@ afterEach(() => jest.useRealTimers());
 describe('S1 storyboard and story selection', () => {
   it('lists the latest story\'s scenes in film order with derived times; a click seeks to the scene start', async () => {
     const doc = docOf(STREAM, CREATIVE), view = await open(doc), expected = scenesOf(doc, 'creative');
-    expect((view.getByLabelText('Story') as HTMLSelectElement).value).toBe('creative');
+    expect(valueOf(uicSelect('Story'))).toBe('creative');
     expect(scenes(view).map((b) => b.getAttribute('aria-label'))).toEqual(expected.map((s, i) => expect.stringContaining(`Scene 0${i + 1}: ${s.title}`)));
     expect(mockDraw.page).toHaveBeenCalledTimes(expected.length); // one real thumbnail per scene
     await act(async () => { fireEvent.click(scenes(view)[2]); });
@@ -85,7 +86,7 @@ describe('S1 storyboard and story selection', () => {
   });
   it('switching story shows its scenes from 0 and clears an object selection of the other story', async () => {
     const view = await open(docOf(STREAM, CREATIVE));
-    await act(async () => { fireEvent.change(view.getByLabelText('Story'), { target: { value: 'kafka' } }); });
+    await choose(uicSelect('Story'), 'kafka');
     expect(scenes(view)).toHaveLength(scenesOf(session.doc, 'kafka').length);
     expect(api.select).toHaveBeenCalledWith([]);
     expect(time(view)).toMatch(/^0:00 /);
@@ -93,15 +94,15 @@ describe('S1 storyboard and story selection', () => {
   it('selecting an object of another story on the canvas shows that story', async () => {
     const view = await open(docOf(STREAM, CREATIVE)), id = STREAM.elements.find((e) => e.type === 'text')!.id;
     await act(async () => { report([id]); });
-    expect((view.getByLabelText('Story') as HTMLSelectElement).value).toBe('kafka');
+    expect(valueOf(uicSelect('Story'))).toBe('kafka');
   });
   it('a new story landing is shown; a removed story falls back to the latest, never a stale scene list', async () => {
     const view = await open(docOf(STREAM));
     await act(async () => { session.recover(docOf(STREAM, CREATIVE)); });
-    expect((view.getByLabelText('Story') as HTMLSelectElement).value).toBe('creative');
-    await act(async () => { fireEvent.change(view.getByLabelText('Story'), { target: { value: 'kafka' } }); });
+    expect(valueOf(uicSelect('Story'))).toBe('creative');
+    await choose(uicSelect('Story'), 'kafka');
     await act(async () => { session.recover(docOf(CREATIVE)); });
-    expect((view.getByLabelText('Story') as HTMLSelectElement).value).toBe('creative');
+    expect(valueOf(uicSelect('Story'))).toBe('creative');
     expect(scenes(view)).toHaveLength(scenesOf(session.doc, 'creative').length);
   });
   it('empty state: New story for writers, a plain line for viewers; no timeline or aspect ratio (UI-20)', async () => {
@@ -151,7 +152,7 @@ describe('S2/S8 preview, playback and immutability', () => {
     const view = await open(docOf(STREAM, CREATIVE)), before = session.doc, text = serializeAnyCanvasDocument(before), versions = session.getVersion();
     await act(async () => { fireEvent.click(view.getByLabelText('Play')); jest.advanceTimersByTime(1500); });
     await act(async () => { fireEvent.change(view.getByLabelText('Playhead'), { target: { value: '7' } }); fireEvent.click(scenes(view)[1]); });
-    await act(async () => { fireEvent.change(view.getByLabelText('Story'), { target: { value: 'kafka' } }); fireEvent.click(view.getByText('1:1')); });
+    await choose(uicSelect('Story'), 'kafka'); await act(async () => { fireEvent.click(view.getByText('1:1')); });
     expect(session.doc).toBe(before);
     expect(serializeAnyCanvasDocument(session.doc)).toBe(text);
     expect(session.getVersion()).toBe(versions);

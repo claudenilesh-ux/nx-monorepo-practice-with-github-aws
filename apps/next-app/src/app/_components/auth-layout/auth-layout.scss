@@ -1,20 +1,23 @@
+// UI-23 Clear Glass sign-in and sign-up. Tokens come from the V2 root (data-ui="v2", data-look).
+
 .auth-layout {
   box-sizing: border-box;
+  background: var(--bg-ground, var(--bg-base));
+  color: var(--text-primary);
+  font-family: var(--font-sans);
   display: grid;
   place-items: center;
   min-height: 100dvh;
   max-width: none;
   margin: 0;
   padding: var(--space-4);
-  background: var(--bg-base);
 }
 
 .auth-card {
   box-sizing: border-box;
-  width: min(100%, calc(6 * var(--space-8) + var(--space-6) + var(--space-1)));
+  width: min(100%, 440px);
   padding: var(--space-6) var(--space-5);
-  border: var(--border-width) solid var(--border-default);
-  border-radius: var(--radius-xl);
+  border-radius: 28px;
   background: var(--bg-surface);
 }
 
@@ -22,33 +25,64 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: var(--accent-primary);
-  font-size: var(--font-size-lg);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
 }
 
 .auth-brand-mark {
   box-sizing: border-box;
-  width: var(--icon-md);
-  height: var(--icon-md);
-  border: var(--focus-width) solid currentColor;
-  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--bg-surface);
+  &::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--text-primary); }
 }
 
-.auth-tagline {
-  margin: var(--space-4) 0 0;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-}
+.auth-tagline { margin: var(--space-3) 0 0; color: var(--text-muted); font-size: var(--font-size-sm); }
 
 .auth-card .archloom-cl-root, .auth-card .archloom-cl-card-box { width: 100%; }
-.auth-card .archloom-cl-card-box { box-shadow: none; background: transparent; }
-.auth-card .archloom-cl-card { padding: var(--space-4) 0 0; box-shadow: none; background: transparent; }
+.auth-card .archloom-cl-card-box { box-shadow: none; border: 0; background: transparent; }
+.auth-card .archloom-cl-card { padding: var(--space-5) 0 0; box-shadow: none; border: 0; background: transparent; }
 .auth-card .archloom-cl-header { align-items: flex-start; text-align: left; }
-.auth-card .archloom-cl-title { font-size: var(--font-size-xl); }
+.auth-card .archloom-cl-title {
+  color: var(--text-primary);
+  font-size: 36px;
+  font-weight: var(--display-weight, 300);
+  letter-spacing: var(--display-tracking, -0.02em);
+  line-height: 1.05;
+}
+.auth-card .archloom-cl-subtitle { color: var(--text-muted); }
 .auth-card .archloom-cl-footer { background: transparent; }
-.auth-card .archloom-cl-social { border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); }
+.auth-card :is(.archloom-cl-social, .archloom-cl-input) {
+  min-height: 48px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 16%, transparent);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  box-shadow: var(--glass-highlight, none), 0 1px 2px rgb(16 18 24 / 6%);
+}
+.auth-card .archloom-cl-input { padding-inline: var(--space-4); }
+// One clean focus ring. The provider adds its own focus shadow and the Clear Glass ring sits outside the pill, so the
+// two stacked into a double ring that the card clipped. Keep the Clear Glass ring (accessibility), drawn on the pill edge.
+.auth-card .archloom-cl-input:is(:focus, :focus-visible) {
+  outline-offset: calc(-1 * var(--focus-ring-width, 2px)) !important;
+  border-color: transparent;
+  box-shadow: none;
+}
+.auth-card .archloom-cl-primary {
+  min-height: 52px;
+  border-radius: 999px;
+  background: var(--action-primary);
+  color: var(--text-on-action);
+  box-shadow: none;
+  &:hover { background: var(--action-hover); }
+}
 
 @media (max-width: 767px) {
-  .auth-card { padding: var(--space-5) var(--space-4); }
+  .auth-card { padding: var(--space-5) var(--space-4); border-radius: 24px; }
 }

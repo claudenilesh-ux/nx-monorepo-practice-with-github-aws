@@ -7,6 +7,7 @@ import { EDIT_TEXT, LOSS_TEXT, holdNotes, lossLabel, lossProperty as prop, objec
 // phone Studio's); this file draws the web panel, banner and scene menu, and adds Escape.
 export { changeCount, EDIT_TEXT, holdNotes, scopeOf, type PlanEdit, type ScopeChoice } from '@nx-learning/canvas-react';
 import { changeCount } from '@nx-learning/canvas-react';
+import { Menu, Segmented } from './uic';
 
 /** The Studio's AI edit state, with Escape cancelling a staged preview without collapsing AI Chat. */
 export function useStudioEdit(args: Parameters<typeof useSharedStudioEdit>[0]) {
@@ -85,10 +86,10 @@ export function EditBanner({ edit, before, narrow }: { edit: StudioEdit; before:
         {holdNotes(s).map((t) => <small key={t} role="note">{t}</small>)}</span>}
       {done && busy.kind === 'done' && <span className="v2-studio-what"><b>{busy.summary}</b></span>}
       {s && stage !== 'applying' && <>
-        <div className="v2-studio-seg" role="group" aria-label="Compare">
+        <Segmented className="v2-studio-seg" role="group" aria-label="Compare">
           <button type="button" aria-pressed={edit.view === 'before'} onClick={() => edit.setView('before')}>Before</button>
           <button type="button" aria-pressed={edit.view === 'after'} onClick={() => edit.setView('after')}>After</button>
-        </div>
+        </Segmented>
         <span className="v2-studio-acts">
           <button type="button" className="v2-board-action" onClick={edit.cancel}>Cancel <kbd>Esc</kbd></button>
           {stale ? <button type="button" className="v2-board-action" onClick={() => void edit.revalidate()}>Revalidate</button>
@@ -126,25 +127,20 @@ export function SceneMenu({ edit, scene, count, onClose, onInsert }: { edit: Stu
   const s = Number(seconds), valid = Number.isFinite(s) && s >= 1 && s <= 120;
   const go = (op: Op, scope: Scope, summary: string) => { onClose(); void edit.local(op, scope, summary); };
   const at = two(scene.index), next = edit.scenes[scene.index + 1], prev = edit.scenes[scene.index - 1];
-  const items = () => [...(document.querySelectorAll<HTMLElement>('.v2-studio-menu [role="menuitem"]'))];
-  return <div className="v2-studio-menu" role="menu" aria-label={`Scene ${at} actions`}
-    onKeyDown={(event) => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { const list = items(), i = list.indexOf(document.activeElement as HTMLElement); if (i >= 0) { event.preventDefault(); list[(i + (event.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]?.focus(); } }
-    }}>
-    <form className="v2-studio-mi" onSubmit={(event) => { event.preventDefault(); if (valid) go({ op: 'setDuration', scene: scene.id, durationMs: Math.round(s * 1000) }, { scenes: [scene.id] }, `Hold scene ${at} for ${s} s`); }}>
+  return <Menu className="v2-studio-menu" role="menu" aria-label={`Scene ${at} actions`} onuic-close={onClose}>
+    <form className="v2-studio-menu-form" onSubmit={(event) => { event.preventDefault(); if (valid) go({ op: 'setDuration', scene: scene.id, durationMs: Math.round(s * 1000) }, { scenes: [scene.id] }, `Hold scene ${at} for ${s} s`); }}>
       <label>{EDIT_TEXT.duration} <input ref={first} type="number" inputMode="decimal" min={1} max={120} step={0.5} value={seconds} aria-invalid={seconds !== '' && !valid} onChange={(event) => setSeconds(event.target.value)} /></label>
       <button type="submit" className="v2-board-action" disabled={!valid}>Set</button>
     </form>
-    {scene.requestedMs !== undefined && <button type="button" role="menuitem" className="v2-studio-mi" onClick={() => go({ op: 'setDuration', scene: scene.id, durationMs: null }, { scenes: [scene.id] }, `Automatic duration for scene ${at}`)}>Automatic duration</button>}
+    {scene.requestedMs !== undefined && <button type="button" role="menuitem" onClick={() => go({ op: 'setDuration', scene: scene.id, durationMs: null }, { scenes: [scene.id] }, `Automatic duration for scene ${at}`)}>Automatic duration</button>}
     <hr />
-    <button type="button" role="menuitem" className="v2-studio-mi" onClick={() => { onClose(); onInsert(); }}>Insert scene after…</button>
-    <button type="button" role="menuitem" className="v2-studio-mi" disabled={!prev} onClick={() => prev && go({ op: 'moveScene', scene: scene.id, before: prev.id }, { story: true }, `Move scene ${at} up`)}>Move up</button>
-    <button type="button" role="menuitem" className="v2-studio-mi" disabled={!next} onClick={() => next && go({ op: 'moveScene', scene: scene.id, before: edit.scenes[scene.index + 2]?.id ?? null }, { story: true }, `Move scene ${at} down`)}>Move down</button>
+    <button type="button" role="menuitem" onClick={() => { onClose(); onInsert(); }}>Insert scene after…</button>
+    <button type="button" role="menuitem" disabled={!prev} onClick={() => prev && go({ op: 'moveScene', scene: scene.id, before: prev.id }, { story: true }, `Move scene ${at} up`)}>Move up</button>
+    <button type="button" role="menuitem" disabled={!next} onClick={() => next && go({ op: 'moveScene', scene: scene.id, before: edit.scenes[scene.index + 2]?.id ?? null }, { story: true }, `Move scene ${at} down`)}>Move down</button>
     <hr />
-    <button type="button" role="menuitem" className="v2-studio-mi is-danger" disabled={count <= 1} onClick={() => go({ op: 'removeScene', scene: scene.id }, { story: true }, `Remove scene ${at}`)}>Remove scene…</button>
+    <button type="button" role="menuitem" data-variant="danger" disabled={count <= 1} onClick={() => go({ op: 'removeScene', scene: scene.id }, { story: true }, `Remove scene ${at}`)}>Remove scene…</button>
     <p className="v2-studio-note">{EDIT_TEXT.menuNote}</p>
-  </div>;
+  </Menu>;
 }
 
 const Spark = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /></svg>;

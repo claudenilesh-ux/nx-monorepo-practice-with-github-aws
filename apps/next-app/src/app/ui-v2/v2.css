@@ -1,6 +1,6 @@
 .v2-root { min-height: 100dvh; }
-.v2-root button:where(:not([class])), .v2-root .v2-swatch { min-height: var(--control-height); }
-.v2-root button:where(:not([class])) { padding: 0 var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); }
+.v2-root button:where(:not([class], :is(uic-segmented, uic-menu) > *)), .v2-root .v2-swatch { min-height: var(--control-height); }
+.v2-root button:where(:not([class], :is(uic-segmented, uic-menu) > *)) { padding: 0 var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); }
 .v2-root button:disabled, .v2-root :where(input, textarea, select):disabled { opacity: .5; }
 .v2-root button:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .v2-root ::placeholder { color: var(--control-placeholder); }
@@ -48,7 +48,7 @@
 .v2-field { display: grid; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-xs); }
 .v2-sidebar-frame { position: relative; height: 380px; }
 .v2-demo { border-style: dashed; border-color: var(--control-border); }
-.v2-demo .v2-demo-label { justify-self: start; margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: #fff0d6; color: #794b10; font-size: 11px; font-weight: 700; }
+.v2-demo .v2-demo-label { justify-self: start; margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--state-warning-surface); color: var(--state-warning); font-size: 11px; font-weight: 700; }
 .v2-props { display: grid; gap: var(--space-3); width: 200px; margin: 0; padding: var(--space-3); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
 .v2-root .v2-swatch { width: var(--control-height); border: var(--border-width) solid var(--control-border); border-radius: var(--radius-md); }
 .v2-root .v2-props [aria-pressed="true"] { background: var(--bg-hover); }
