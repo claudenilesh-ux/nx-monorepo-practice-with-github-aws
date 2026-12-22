@@ -1,7 +1,7 @@
 "use client";
 // V3.01 LI-5 / LI-9 on the web: the signed-in person's local preferences (Motion, Greet me by name, Continue where I
 // left off) and the "last opened" record, both kept in this browser per Clerk user id (spec 04 §1, §6). A small
-// module store so the V2 root (the backdrop) and the workspace read the same values without a provider above Clerk.
+// module store so the V2 root and the workspace read the same values without a provider above Clerk.
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_PREFS, prefsStore, resumeStore, type KV, type Prefs, type Resume } from '@nx-learning/canvas-core';
 
@@ -23,11 +23,9 @@ export const usePrefs = () => useSyncExternalStore(subscribe, () => state.prefs,
 /** Loads the signed-in person's preferences; '' (signed out) goes back to the defaults. */
 export async function loadPrefs(userId: string) {
   if (userId === state.userId) return;
-  state = { userId, prefs: userId ? await prefsKv.read(userId) : await prefsKv.device() };
+  state = { userId, prefs: userId ? await prefsKv.read(userId) : DEFAULT_PREFS };
   emit();
 }
-// signed out (sign-in, sign-up): this browser's last "Animated background" choice
-if (typeof window !== 'undefined') void prefsKv.device().then((prefs) => { if (!state.userId) { state = { userId: '', prefs }; emit(); } });
 
 /** Saves a preference change. Turning "Continue where I left off" off also clears the record (04 §6). */
 export async function setPrefs(next: Partial<Prefs>) {

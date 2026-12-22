@@ -1,5 +1,10 @@
 # UI-23 Clear Glass implementation: evidence (20 December 2026)
 
+> **22 December 2026:** the animated backdrop was removed (UI-23 §4.0). Captures and checks below that show or mention
+> the backdrop, Motion "Calm" or the iOS Motion setting record the 20 December build and are history. Current captures
+> of sign-in, Home and iOS Settings are in `docs/screenshots/`. Removal checks: web sign-in and Home mount no canvas and
+> run no animation (`still-ground.spec.tsx` and the browser); two iOS Home frames 4 s apart are byte-identical.
+
 Branch `feature/v3.02-clear-glass-screens`. Visual contract: UI-23 r25 + r26 (`docs/context/ui-design/contracts/UI-23.md`).
 Captured in the desktop app's browser on the local stack (web on :3000 against the local-development API, diagram and
 tutor services), signed in as the Clerk development Owner test account (`archloom-owner+clerk_test@example.com`, code

@@ -36,7 +36,7 @@ const SETS = LOOK === "clear-glass" ? { light: CLEAR_LIGHT, dark: CLEAR_DARK } :
 
 // motion (spec 02 §2.1-2.4) and glass (UI-23 §3.1), the same values the web uses
 export const M = tokens.motion;
-// the page ground under the Flow backdrop (UI-23 §2, v2.scss --bg-ground): a vertical gradient, stops at 0, mid, 1
+// the still page ground (UI-23 §2, v2.scss --bg-ground): a vertical gradient, stops at 0, mid, 1
 export const GROUND = { light: { colors: ["#f7f8f9", "#e6e8eb", "#d6d9dd"], mid: 0.55 }, dark: { colors: ["#17181a", "#0b0b0c", "#050506"], mid: 0.6 } } as const;
 export const G = { blurIntensity: tokens.glass.blurIntensity, live: LOOK === "clear-glass" };
 

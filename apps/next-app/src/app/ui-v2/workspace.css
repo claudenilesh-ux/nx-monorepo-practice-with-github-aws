@@ -211,7 +211,7 @@
 /* V1's Connect panel, placed as the V2 component library: under the edit controls, top right (V2.03C, used by the U5 canvas tools) */
 .v2-workspace .project-canvas-wrap .connect-panel { top: calc(var(--edit-top) + var(--card) + var(--shell-gap)); right: var(--inset); bottom: auto; max-height: calc(100% - var(--edit-top) - var(--card) - var(--shell-gap) - var(--inset)); overflow: auto; border-radius: var(--radius-lg); }
 
-/* V3.01 Clear Glass (UI-23 r26): the Flow backdrop shows through the workspace ground; the rail and the title card are
+/* V3.01 Clear Glass (UI-23 r26): the still page ground shows through the workspace; the rail and the title card are
    glass (the rail is one of the two live-blur panels), the mark is the Archloom ring. Classic keeps the rules above. */
 [data-look="clear-glass"] .v2-workspace, [data-look="clear-glass"] .v2-workspace .editor-workspace { background: transparent !important; }
 [data-look="clear-glass"] .v2-workspace .v2-rail {

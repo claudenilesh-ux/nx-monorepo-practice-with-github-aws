@@ -106,7 +106,7 @@ function Gate() {
   if (!isLoaded) return <View style={{ flex: 1, backgroundColor: C.base }} />;
   if (!isSignedIn) return <SignIn />;
   if (!open) return <>
-    <Projects api={projects} top={insets.top} bottom={insets.bottom} userId={userId!} firstName={user?.firstName} active={!prefs} onOpen={openProject} onSettings={() => setPrefs(true)} onUnauthorized={out} />
+    <Projects api={projects} top={insets.top} bottom={insets.bottom} userId={userId!} firstName={user?.firstName} onOpen={openProject} onSettings={() => setPrefs(true)} onUnauthorized={out} />
     <Modal visible={prefs} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setPrefs(false)}>
       <Settings look={look} onLook={choose} email={email} onSignOut={out} onClose={() => setPrefs(false)} />
     </Modal>

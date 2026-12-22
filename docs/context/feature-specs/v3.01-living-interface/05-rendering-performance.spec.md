@@ -37,6 +37,8 @@ A unit that fails a budget is not accepted. The fix is in scope; a new dependenc
 
 ## 3. Pausing rules
 
+**22 Dec 2026, developer decision (UI-23 §4.0): the Flow backdrop is removed; every screen stands on the still ground.** The backdrop parts of the rules below, and the backdrop lines in §4, have no subject any more. Rule 4 and the rules for other motion still apply.
+
 1. The Flow backdrop (and any state graphic) renders only when its screen is shown **and** its element is on screen. Web: `IntersectionObserver` plus `document.visibilityState`. Mobile: screen focus plus `AppState` `active` (the existing listeners in `app.tsx:89, 211` are the pattern).
 2. Background or hidden: the rAF loop stops completely (not just the drawing). It resumes on return with no catch-up.
 3. Idle for 10 s with no state change: the backdrop holds still and stops redrawing (UI-23 §4.6). A state change or screen change wakes it.

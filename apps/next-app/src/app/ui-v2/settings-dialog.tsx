@@ -9,7 +9,7 @@ import { Segmented } from './uic';
 import './settings-dialog.css';
 
 const Modal = 'uic-modal' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { heading: string; open: boolean; 'onuic-close'?: () => void }>;
-const MOTION: [MotionPref, string][] = [['full', 'Full'], ['calm', 'Calm'], ['minimal', 'Minimal']];
+const MOTION: [MotionPref, string][] = [['full', 'Full'], ['minimal', 'Minimal']];
 
 function Toggle({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
   return <label className="st-row" htmlFor={id}>
@@ -30,10 +30,7 @@ export default function SettingsDialog({ open, onClose }: { open: boolean; onClo
     <Segmented className="st-seg" aria-labelledby="st-motion" aria-describedby="st-motion-hint">
       {MOTION.map(([value, name]) => <button key={value} type="button" aria-pressed={prefs.motion === value} onClick={() => void setPrefs({ motion: value })}>{name}</button>)}
     </Segmented>
-    <p id="st-motion-hint" className="st-hint">Follows your device&apos;s Reduce Motion setting. Calm slows the background drift and keeps feedback.</p>
-    <div className="st-group glass">
-      <Toggle id="st-background" label="Animated background" hint="The moving smoke on sign-in and Home. Off shows a still picture." checked={prefs.animatedBackground} onChange={(on) => void setPrefs({ animatedBackground: on })} />
-    </div>
+    <p id="st-motion-hint" className="st-hint">Follows your device&apos;s Reduce Motion setting. Minimal removes movement and keeps feedback.</p>
     <h3 className="st-label">Personal</h3>
     <div className="st-group glass">
       <Toggle id="st-greet" label="Greet me by name" hint="Uses the first name on your account." checked={prefs.greetByName} onChange={(on) => void setPrefs({ greetByName: on })} />

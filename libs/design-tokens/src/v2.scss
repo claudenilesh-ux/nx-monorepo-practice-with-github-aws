@@ -353,14 +353,8 @@
 // Glass parts inside an opaque panel (chat, History, Studio, dialogs) take the rim that shows there.
 [data-ui="v2"][data-look="clear-glass"] :is(.copilot-panel, .v2-top, .v2-studio, .st-modal, .tutor-chat) { --glass-rim: var(--glass-rim-solid); }
 
-// V3.01 LI-2: the one Flow backdrop (UI-23 §4, canvas-web Living.tsx) under every Clear Glass screen. The canvas is a
-// quarter of the CSS size, softened by the 30 px blur; screens stack above it and leave their ground transparent.
-[data-ui="v2"][data-look="clear-glass"] {
-  position: relative;
-  isolation: isolate;
-  > .flow-backdrop { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
-  > .flow-backdrop[data-flow-gl="0"] { filter: blur(30px); } // the no-WebGL still frame: quarter-size canvas 2D, softened here
-}
+// The V2 root is its own stacking context: screens leave their ground transparent and show the root's still --bg-ground.
+[data-ui="v2"][data-look="clear-glass"] { position: relative; isolation: isolate; }
 
 // V3.01 LI-6 to LI-9 (spec 02 §3–§4): the Clear Glass motion patterns, written only in the motion tokens, so reduce
 // motion and the person's Motion "Minimal" (below) turn every one into a 120 ms crossfade with no travel and no blur.
@@ -395,7 +389,7 @@
 @keyframes li-reveal { from { clip-path: circle(0 at var(--li-reveal-x, 50%) var(--li-reveal-y, 50%)); } to { clip-path: circle(150vmax at var(--li-reveal-x, 50%) var(--li-reveal-y, 50%)); } }
 ::view-transition-old(root) { animation: none; }
 ::view-transition-new(root) { animation: li-reveal var(--dur-scene, 520ms) var(--ease-emphasized, ease); mix-blend-mode: normal; }
-// The person's Motion "Minimal" is reduced motion for the app (spec 02 §5); Calm only stills the backdrop (Living.tsx).
+// The person's Motion "Minimal" is reduced motion for the app (spec 02 §5).
 @mixin still-motion { --dur-quick: 120ms; --dur-standard: 120ms; --dur-gentle: 120ms; --dur-scene: 120ms; --move-xs: 0px; --move-sm: 0px; --move-md: 0px; --move-lg: 0px; --stagger: 0ms; --li-blur: 0px; --li-blur-sm: 0px; --li-blur-part: 0px; --li-scale: 1; --li-frame-scale: 1; }
 [data-ui="v2"][data-motion="minimal"] { @include still-motion; }
 

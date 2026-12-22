@@ -63,11 +63,11 @@ They are added to the existing Settings (mobile `settings.tsx`; web theme contro
 
 | Setting | Values | Default |
 |---|---|---|
-| Motion | Full / Calm / Minimal (02 §5) | Full (system Reduce Motion still wins) |
+| Motion (web only since 22 Dec 2026) | Full / Minimal (02 §5); Calm removed with the backdrop (UI-23 §4.0) | Full (system Reduce Motion still wins) |
 | Haptic feedback (mobile) | on / off | on |
 | Greet me by name | on / off | on |
 | Continue where I left off | on / off (off also clears the record) | on |
-| Animated background (20 Dec 2026, developer decision, UI-23 §4.8) | on / off; off: the sign-in and Home backdrop is one still frame. Independent of Motion; system Reduce Motion still forces still. Also remembered on the device, so sign-in follows the last choice | on |
+| Animated background | **removed 22 Dec 2026** (developer decision, UI-23 §4.0); the stored value is ignored and its device key deleted | — |
 
 Mock: `UI-23-V01-*-08-settings.png`.
 

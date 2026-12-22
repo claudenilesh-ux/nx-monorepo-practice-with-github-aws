@@ -1,5 +1,4 @@
-// UI-23 Clear Glass sign-in (mock 20a) on the UI-22 layout. Tokens come from the V2 root (data-ui="v2", data-look);
-// the Flow backdrop sits behind (ui-v2/theme.tsx), parked upper right.
+// UI-23 Clear Glass sign-in (mock 20a) on the UI-22 layout. Tokens come from the V2 root (data-ui="v2", data-look).
 
 .auth-layout {
   box-sizing: border-box;
@@ -126,7 +125,7 @@
 }
 .pl-change { justify-self: start; }
 
-// Phones (mock 20a): no card chrome, the content low on the screen, the backdrop's body in the space above it.
+// Phones (mock 20a): no card chrome, the content low on the screen.
 @media (max-width: 767px) {
   .auth-layout { place-items: end stretch; padding: var(--space-4) var(--space-4) max(var(--space-6), env(safe-area-inset-bottom)); }
   [data-ui="v2"][data-look="clear-glass"] .auth-card.glass { // no card on a phone (20a); the selector outranks the shared .glass look

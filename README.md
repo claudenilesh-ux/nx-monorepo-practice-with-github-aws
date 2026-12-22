@@ -6,7 +6,7 @@ Ask a question, get a clear lesson, and turn it into an animated visual story yo
 
 ## Product tour
 
-These are captures of the running app on a local development stack, taken on 21 December 2026 with a test account and sample projects. The AI answers and stories shown are saved sample content, so no model was called for them. Open any image to see it full size.
+These are captures of the running app on a local development stack, taken on 21 and 22 December 2026 with a test account and sample projects. The AI answers and stories shown are saved sample content, so no model was called for them. Open any image to see it full size.
 
 ### 1. Sign in without a password
 
@@ -18,7 +18,7 @@ An emailed six-digit code on web and iPhone, and Google on the web.
 
 ### 2. Start from Home
 
-Your projects and one Ask bar that takes text, a picture, a document or your voice. The smoke in the background is a live shader and can be turned off in Settings.
+Your projects and one Ask bar that takes text, a picture, a document or your voice.
 
 | Light | Dark |
 |---|---|

@@ -1,8 +1,7 @@
 "use client";
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { backdropMode, type FlowScreen } from '@nx-learning/canvas-core';
-import { FlowBackdrop, motionAllowed, useFlowScreen } from '@nx-learning/canvas-web';
+import { motionAllowed } from '@nx-learning/canvas-web';
 import { usePrefs } from './personal';
 import { THEME_COOKIE, type Theme } from './theme-cookie';
 
@@ -13,19 +12,13 @@ export const LOOK = 'clear-glass' as 'classic' | 'clear-glass';
 const ThemeContext = createContext<{ theme: Theme; toggle: () => void; set: (theme: Theme, from?: Element) => void }>({ theme: 'light', toggle: () => undefined, set: () => undefined });
 export const useV2Theme = () => useContext(ThemeContext);
 
-/** The V2 token scope. The server renders the initial theme, so there is no flash or hydration difference. */
-/** Parks the Flow backdrop's body for the screen on show (UI-23 §4.5). */
-function FlowScreenOf({ screen }: { screen: FlowScreen }) { useFlowScreen(screen); return null; }
-
 /**
- * The V2 token scope. The server renders the initial theme, so there is no flash or hydration difference. With the
- * Clear Glass look it also holds the one Flow backdrop (UI-23 §4) behind every V2 screen, under the person's Motion.
+ * The V2 token scope. The server renders the initial theme, so there is no flash or hydration difference. The page
+ * ground is the still --bg-ground gradient on this root (UI-23 §4).
  */
-export function V2Theme({ initial, screen, children }: { initial: Theme; screen?: FlowScreen; children: React.ReactNode }) {
+export function V2Theme({ initial, children }: { initial: Theme; children: React.ReactNode }) {
   const [theme, setTheme] = useState(initial);
-  const root = useRef<HTMLDivElement>(null);
-  const { motion, animatedBackground } = usePrefs();
-  const mode = backdropMode({ motion, animatedBackground }, false); // the backdrop reads the system's reduced motion itself
+  const { motion } = usePrefs();
   // Popovers that portal to <body> (Clerk account menu) sit outside the wrapper below. Removed on leaving V2.
   useEffect(() => {
     const { dataset } = document.body;
@@ -46,9 +39,7 @@ export function V2Theme({ initial, screen, children }: { initial: Theme; screen?
     try { document.cookie = `${THEME_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`; } catch { /* not persisted */ }
   };
   const toggle = () => set(theme === 'light' ? 'dark' : 'light');
-  return <ThemeContext.Provider value={{ theme, toggle, set }}><div ref={root} data-ui="v2" data-theme={theme} data-look={LOOK} data-motion={motion} className="v2-root">
-    {LOOK === 'clear-glass' && <FlowBackdrop root={() => root.current} dark={theme === 'dark'} reduced={mode.still} calm={mode.calm} />}
-    {screen && <FlowScreenOf screen={screen} />}
+  return <ThemeContext.Provider value={{ theme, toggle, set }}><div data-ui="v2" data-theme={theme} data-look={LOOK} data-motion={motion} className="v2-root">
     {children}
   </div></ThemeContext.Provider>;
 }

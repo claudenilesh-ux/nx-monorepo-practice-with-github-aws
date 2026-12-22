@@ -13,7 +13,7 @@ The developer's assessment on 17 December 2026: ARCHLOOM "feels like just anothe
 
 Turn ARCHLOOM from a functional AI tool into a calm, premium and personal learning studio, without changing what the product does:
 
-1. **One signature identity:** the Clear Glass look with the Flow backdrop, whose mood shows what the AI is actually doing (the Loom state machine of 01 §4.2: states driven by real application events, never by timers). The original thread graphic is history.
+1. **One signature identity:** the Clear Glass look on a still ground (the Flow backdrop was removed 22 Dec 2026, UI-23 §4.0), with a short status text that shows what the AI is actually doing (the Loom state machine of 01 §4.2: states driven by real application events, never by timers). The original thread graphic is history.
 2. **One colour and motion language:** the Clear Glass colour, glass and type tokens of UI-23 §2–§3 and shared tokens for duration, easing, springs, distance, opacity, stagger and reduced motion (02 §2), with reduced-motion and reduced-transparency support. Delivered first as LI-1 (02 §8).
 3. **Touch that answers back:** a small semantic haptic service on iOS (Android BLOCKED), one haptic per meaningful user action from a closed event map (03 §3), with a user setting. Deferred to LI-3.
 4. **A space that feels like the person's own:** greeting, continue-learning from their own history, subject-aware covers derived from existing project data, kind empty states, user-controlled preferences.
@@ -58,7 +58,7 @@ Turn ARCHLOOM from a functional AI tool into a calm, premium and personal learni
 
 ## 7. Roadmap summary
 
-LI-0 spec and direction approval (this document) → LI-1 the shared design foundation: colour, glass, type and motion tokens, reduced motion and reduced transparency, reversible rollout (02 §8) → LI-2 the state adapter and the Flow backdrop, replacing timer steps → LI-3 haptics service → LI-4 sign-in motion (after 03A U1/U3) → LI-5 Home and Projects → LI-6 chat and quiz → LI-7 story generation and board navigation → LI-8 Studio transitions → LI-9 Settings and theme transition → LI-10 integrated acceptance. Details, gates and evidence in [06 §3](06-accessibility-and-acceptance.spec.md#3-phased-roadmap).
+LI-0 spec and direction approval (this document) → LI-1 the shared design foundation: colour, glass, type and motion tokens, reduced motion and reduced transparency, reversible rollout (02 §8) → LI-2 the state adapter (and the Flow backdrop, removed 22 Dec 2026), replacing timer steps → LI-3 haptics service → LI-4 sign-in motion (after 03A U1/U3) → LI-5 Home and Projects → LI-6 chat and quiz → LI-7 story generation and board navigation → LI-8 Studio transitions → LI-9 Settings and theme transition → LI-10 integrated acceptance. Details, gates and evidence in [06 §3](06-accessibility-and-acceptance.spec.md#3-phased-roadmap).
 
 ## 8. Status record
 
