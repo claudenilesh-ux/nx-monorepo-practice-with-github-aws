@@ -1,0 +1,240 @@
+<!doctype html>
+<!-- UI-26 V01 Interactive demos in the chat (DRAFT mock, not product code; no network, no AI call).
+     One engine runs every demo below. A demo is DATA only (boxes, lines, controls, rules in a tiny expression language);
+     nothing the AI writes is ever executed as code. Query: ?q=0..4  ?theme=dark -->
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive demos in the chat (draft mock)</title>
+<style>
+:root { --bg:#f9f9f8; --card:#fff; --base:#f4f4f3; --ink:#0f0f10; --muted:#53565c; --line:rgb(15 15 16/12%); --ctl:rgb(15 15 16/45%); --blue:#2463eb; --green:#1f7a4a; --amber:#a85a14; --red:#c23434; --violet:#6d3fd0; color-scheme:light; }
+[data-theme=dark] { --bg:#0c0d0f; --card:#17181b; --base:#0f1012; --ink:#f1f1ef; --muted:#a9adb5; --line:rgb(255 255 255/14%); --ctl:rgb(255 255 255/45%); --blue:#7aa5ff; --green:#5cc98d; --amber:#eea35c; --red:#ff8585; --violet:#b297ff; color-scheme:dark; }
+* { box-sizing:border-box; } [hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:760px; margin:0 auto; padding:20px 16px 48px; display:flex; flex-direction:column; gap:14px; }
+.top { display:flex; justify-content:space-between; gap:12px; align-items:center; color:var(--muted); font-size:13px; }
+.picks { display:flex; gap:8px; flex-wrap:wrap; }
+button { font:inherit; color:inherit; cursor:pointer; min-height:44px; padding:0 16px; border:1px solid var(--ctl); border-radius:99px; background:var(--card); }
+button:disabled { opacity:.45; cursor:default; } :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+.picks button { font-size:13px; } .picks [aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+.ask { align-self:flex-end; max-width:85%; padding:10px 14px; border-radius:18px 18px 4px 18px; background:var(--ink); color:var(--bg); }
+.say { margin:0; } .say b { font-weight:700; }
+.demo { border:1px solid var(--line); border-radius:18px; background:var(--card); padding:16px; display:flex; flex-direction:column; gap:14px; min-width:0; }
+.demo h2 { margin:0; font-size:17px; } .hint { margin:2px 0 0; color:var(--muted); font-size:13px; }
+.stage { position:relative; display:grid; row-gap:34px; column-gap:14px; }
+.stage svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; z-index:1; }
+.edge { fill:none; stroke:var(--ctl); stroke-width:1.5; } .edge.lit { stroke:var(--blue); stroke-width:3; }
+.stage text { font-size:12px; font-weight:600; fill:var(--muted); paint-order:stroke; stroke:var(--card); stroke-width:6px; }
+.group { display:grid; place-content:end center; border:1.5px solid var(--ctl); border-radius:16px; padding:8px 12px; font-size:12px; font-weight:700; color:var(--muted); }
+.box { position:relative; z-index:2; align-self:center; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:62px; padding:8px 6px; border:1.5px solid var(--ctl); border-radius:12px; background:var(--base); transition:box-shadow .2s,border-color .2s; min-width:0; overflow-wrap:anywhere; }
+.box strong { font-size:13.5px; line-height:1.25; } .box small { font-size:12px; line-height:1.3; color:var(--muted); } .box em { font-style:normal; font-size:12px; font-weight:700; }
+.box.q { border-style:dashed; border-radius:26px; } .box.lit { border-color:var(--blue); box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 28%,transparent); }
+.t-blue{border-color:var(--blue)}.t-green{border-color:var(--green)}.t-amber{border-color:var(--amber)}.t-red{border-color:var(--red)}.t-violet{border-color:var(--violet)}
+.c-green{color:var(--green)}.c-amber{color:var(--amber)}.c-red{color:var(--red)}.c-blue{color:var(--blue)}.c-violet{color:var(--violet)}
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; }
+.stat { background:var(--base); border-radius:12px; padding:10px 12px; } .stat b { display:block; font-size:21px; line-height:1.25; font-variant-numeric:tabular-nums; } .stat span { font-size:12px; color:var(--muted); }
+.ctl { display:flex; flex-direction:column; gap:4px; } .ctl>div:first-child { display:flex; justify-content:space-between; gap:12px; font-size:14px; } .ctl output { font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+input[type=range] { width:100%; height:32px; margin:0; accent-color:var(--blue); }
+.seg { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; padding:4px; border-radius:14px; background:var(--base); } .seg button { border:0; background:none; border-radius:10px; padding:4px 6px; font-size:13px; line-height:1.25; } .seg [aria-checked=true] { background:var(--card); font-weight:700; box-shadow:0 0 0 1.5px var(--ctl); }
+.acts { display:flex; gap:8px; flex-wrap:wrap; } .acts button { flex:1 1 150px; } .acts .main { background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600; }
+.meter { height:12px; border-radius:6px; background:color-mix(in srgb,var(--red) 28%,var(--base)); overflow:hidden; } .meter i { display:block; height:100%; background:var(--green); transition:width .25s; }
+.verdict { margin:0; padding:10px 14px; border-radius:12px; background:var(--base); border-left:4px solid var(--blue); } .verdict.c-green{border-color:var(--green)}.verdict.c-amber{border-color:var(--amber)}.verdict.c-red{border-color:var(--red)} .verdict { color:var(--ink) !important; }
+.log { margin:0; padding:10px 14px; list-style:none; max-height:168px; overflow:auto; border-radius:12px; background:var(--base); font-size:13px; } .log li { padding:3px 0; } .log li+li { border-top:1px solid var(--line); } .log li:not(:first-child) { color:var(--muted); }
+.foot { margin:0; color:var(--muted); font-size:12px; } details { font-size:13px; color:var(--muted); } pre { overflow:auto; max-height:300px; font-size:11.5px; }
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+@media (max-width:480px) { .stage { column-gap:8px; } .box strong { font-size:12.5px; } .demo { padding:12px; } }
+</style>
+</head>
+<body><main id="app"></main>
+<script>
+"use strict";
+/* ---- 1. The expression language: numbers, 'text', variables, + - * / %, comparisons, && || !, a ? b : c, and six functions. No eval. ---- */
+const FN = { min: Math.min, max: Math.max, round: Math.round, floor: Math.floor, ceil: Math.ceil, pow: Math.pow };
+const LEVELS = [["||"], ["&&"], ["==", "!="], ["<=", ">=", "<", ">"], ["+", "-"], ["*", "/", "%"]];
+const cache = new Map();
+function compile(src) {
+  if (cache.has(src)) return cache.get(src);
+  const tk = src.match(/\d+\.?\d*|'[^']*'|[A-Za-z_]\w*|\|\||&&|[=!<>]=|[-+*\/%<>!?:(),]|\S/g) || []; let i = 0;
+  const eat = (t) => { if (tk[i] !== t) throw Error(`expected ${t} in "${src}"`); i++; };
+  const tern = () => { const c = bin(0); if (tk[i] !== "?") return c; i++; const a = tern(); eat(":"); const b = tern(); return (v) => (c(v) ? a(v) : b(v)); };
+  const bin = (l) => { if (l === LEVELS.length) return un(); let a = bin(l + 1); while (LEVELS[l].includes(tk[i])) { const op = tk[i++], x = a, y = bin(l + 1); a = OPS[op](x, y); } return a; };
+  const un = () => { if (tk[i] === "-") { i++; const a = un(); return (v) => -a(v); } if (tk[i] === "!") { i++; const a = un(); return (v) => !a(v); } return atom(); };
+  const atom = () => {
+    const t = tk[i++]; if (t === undefined) throw Error(`"${src}" ends early`);
+    if (t === "(") { const a = tern(); eat(")"); return a; }
+    if (/^\d/.test(t)) return () => Number(t); if (t[0] === "'") return () => t.slice(1, -1);
+    if (!/^[A-Za-z_]/.test(t)) throw Error(`unexpected ${t} in "${src}"`);
+    if (tk[i] === "(") { if (!Object.hasOwn(FN, t)) throw Error(`unknown function ${t}`); i++; const args = [tern()]; while (tk[i] === ",") { i++; args.push(tern()); } eat(")"); return (v) => FN[t](...args.map((a) => a(v))); }
+    return (v) => { if (!Object.hasOwn(v, t)) throw Error(`unknown value ${t}`); return v[t]; };
+  };
+  const f = tern(); if (i < tk.length) throw Error(`unexpected ${tk[i]} in "${src}"`); cache.set(src, f); return f;
+}
+const OPS = { "||": (a, b) => (v) => a(v) || b(v), "&&": (a, b) => (v) => a(v) && b(v), "==": (a, b) => (v) => a(v) === b(v), "!=": (a, b) => (v) => a(v) !== b(v), "<=": (a, b) => (v) => a(v) <= b(v), ">=": (a, b) => (v) => a(v) >= b(v), "<": (a, b) => (v) => a(v) < b(v), ">": (a, b) => (v) => a(v) > b(v), "+": (a, b) => (v) => a(v) + b(v), "-": (a, b) => (v) => a(v) - b(v), "*": (a, b) => (v) => a(v) * b(v), "/": (a, b) => (v) => a(v) / b(v), "%": (a, b) => (v) => a(v) % b(v) };
+/* ---- 2. The engine: values, calculated values, the first matching rule of an action ---- */
+const all = (d, v) => { const o = { ...v }; for (const [k, e] of Object.entries(d.calc || {})) o[k] = compile(e)(o); return o; };
+const show = (x) => (typeof x === "number" ? x.toLocaleString("en-US", { maximumFractionDigits: 1 }) : String(x));
+const fill = (text, v) => text.replace(/\{([^}]+)\}/g, (_, e) => show(compile(e)(v)));
+const pick = (list, v) => (list || []).find((r) => !r.if || compile(r.if)(v));
+function act(d, vars, name) {
+  const r = pick(d.actions[name], all(d, vars)); if (!r) return { vars };
+  const next = { ...vars }; for (const [k, e] of Object.entries(r.set || {})) next[k] = compile(String(e))(all(d, next));
+  return { vars: next, log: r.log && fill(r.log, all(d, next)), tone: r.tone, path: r.path };
+}
+/* ---- 3. The check every demo must pass before a learner sees it ---- */
+function check(d) {
+  const ids = new Set(d.boxes.map((b) => b.id)), bad = [];
+  for (const l of d.lines) for (const x of [l.from, l.to]) if (!ids.has(x)) bad.push(`line to missing box ${x}`);
+  const acts = Object.keys(d.actions || {}), moved = new Set();
+  const settle = (v) => { const o = all(d, v); for (const [k, x] of Object.entries(o)) if (typeof x === "number" && !Number.isFinite(x)) throw Error(`${k} is not a number`); d.boxes.forEach((b) => { pick(b.status, o); fill(b.s || "", o); (b.status || []).forEach((s) => fill(s.text, o)); }); (d.stats || []).forEach((s) => compile(s.value)(o)); (d.controls || []).forEach((c) => c.when && compile(c.when)(o)); (d.verdict || []).forEach((x) => fill(x.text, o)); if (d.meter) compile(d.meter.value)(o); };
+  try {
+    settle(d.vars || {});
+    for (const t of d.tests || []) { let v = { ...d.vars, ...(t.with || {}) }; for (const a of t.do || []) { if (!d.actions[a]) throw Error(`missing action ${a}`); v = act(d, v, a).vars; } if (!compile(t.expect)(all(d, v))) bad.push(`test failed: ${t.name}`); }
+    let seed = 7; const rnd = (n) => (seed = (seed * 16807) % 2147483647) % n; // the same presses every time
+    let v = { ...d.vars };
+    for (let n = 0; n < 600 && (d.controls || []).length; n++) {
+      const c = d.controls[rnd(d.controls.length)]; if (c.when && !compile(c.when)(all(d, v))) continue;
+      if (c.kind === "slider") v = { ...v, [c.var]: c.min + rnd((c.max - c.min) / c.step + 1) * c.step };
+      else if (c.kind === "choice") v = { ...v, [c.var]: c.options[rnd(c.options.length)][1] };
+      else { const r = act(d, v, c.do); for (const id of r.path || []) if (!ids.has(id)) throw Error(`path to missing box ${id}`); if (JSON.stringify(r.vars) !== JSON.stringify(v)) moved.add(c.do); v = r.vars; }
+      settle(v); if (rnd(60) === 0) v = { ...d.vars };
+    }
+    for (const a of acts) if (!moved.has(a)) bad.push(`button ${a} never changes anything`);
+  } catch (e) { bad.push(e.message); }
+  return bad;
+}
+/* ---- 4. Five answers. Everything in "demo" is what the AI would write. ---- */
+const backoff = (n) => `min(60, pow(2, ${n} - 1))`;
+const ANSWERS = [
+{ tab: "Kafka notifications", q: "How does a notification service work with Kafka? Show me start to end and let me break it.",
+  say: "Sharing a project <b>saves an event first and sends the email later</b>. Because the event is stored at every stage, a broken part delays the email or gets reported as a failure. It is never silently lost. Press the main button to move the event along, then stop Kafka or the email provider and watch what changes.",
+  demo: { title: "One share, from click to email", hint: "Share the project, then keep pressing “Next step”. Break something at any point.",
+    cols: 3, vars: { stage: 0, kafka: 1, mail: 1, ktry: 0, tries: 0, wait: 0, clock: 0 },
+    groups: [{ t: "Kafka broker", at: [1, 3, 3, 3], status: [{ if: "kafka == 0", tone: "red" }, { tone: "amber" }] }],
+    boxes: [
+      { id: "api", t: "Projects API", s: "You share a project", at: [2, 1], tone: "blue" },
+      { id: "out", t: "Outbox table", s: "Same transaction as the share", at: [2, 2], tone: "blue", status: [{ if: "stage == 1", text: "1 waiting", tone: "amber" }, { if: "stage > 1", text: "Published", tone: "green" }] },
+      { id: "top", t: "Access topic", s: "Shared-project events", at: [1, 3], status: [{ if: "kafka == 0", text: "Kafka stopped", tone: "red" }, { if: "stage == 2", text: "1 new event", tone: "amber" }, { if: "stage > 2", text: "Read", tone: "green" }] },
+      { id: "dlt", t: "Dead letter topic", s: "Failures for people to inspect", at: [3, 3], status: [{ if: "kafka == 0", text: "Kafka stopped", tone: "red" }, { if: "stage == 7", text: "1 failure", tone: "red" }] },
+      { id: "job", t: "Email job", s: "Saved in the database", at: [1, 4], tone: "blue", status: [{ if: "stage == 3", text: "Ready to send", tone: "amber" }, { if: "stage == 4", text: "Waiting to retry", tone: "amber" }, { if: "stage == 5", text: "Sent", tone: "green" }, { if: "stage > 5", text: "Failed", tone: "red" }] },
+      { id: "fail", t: "Failure outbox", s: "Saved with the failed job", at: [3, 4], tone: "blue", status: [{ if: "stage == 6", text: "Waiting", tone: "amber" }, { if: "stage == 7", text: "Published", tone: "green" }] },
+      { id: "mail", t: "Email provider", s: "Sends the message", at: [1, 5], status: [{ if: "mail == 0", text: "Down", tone: "red" }, { if: "mail == 2", text: "Rejects this address", tone: "red" }, { if: "stage == 5", text: "Accepted", tone: "green" }] } ],
+    lines: [{ from: "api", to: "out" }, { from: "out", to: "top", label: "publish" }, { from: "top", to: "job", label: "read" }, { from: "job", to: "mail", label: "try to send" }, { from: "job", to: "fail", label: "gives up" }, { from: "fail", to: "dlt", label: "publish" }],
+    stats: [{ label: "Email attempts (of 3)", value: "tries" }, { label: "Failed Kafka tries", value: "ktry" }, { label: "Next retry in, seconds", value: "wait" }, { label: "Time waited, seconds", value: "clock" }],
+    controls: [
+      { kind: "choice", var: "kafka", label: "Kafka", options: [["Running", 1], ["Stopped", 0]] },
+      { kind: "choice", var: "mail", label: "Email provider", options: [["Working", 1], ["Down", 0], ["Rejects address", 2]] },
+      { kind: "button", label: "Share the project", do: "share", when: "stage == 0", main: true },
+      { kind: "button", label: "Next step", do: "next", when: "stage > 0 && stage != 5 && stage != 7", main: true } ],
+    actions: {
+      share: [{ if: "stage == 0", set: { stage: "1" }, path: ["api", "out"], log: "The share and its event are saved together. Either both exist or neither does." }],
+      next: [
+        { if: "(stage == 1 || stage == 6) && kafka == 0", set: { ktry: "ktry + 1", wait: backoff("ktry"), clock: "clock + wait" }, tone: "amber", log: "Kafka did not answer. The event stays in the database. Next try in {wait} s." },
+        { if: "stage == 1", set: { stage: "2", ktry: "0", wait: "0" }, path: ["out", "top"], log: "Kafka confirmed the event, so the outbox row is marked published." },
+        { if: "stage == 2 && kafka == 0", set: { clock: "clock + 5" }, tone: "amber", log: "The event is already on Kafka's disk, but the reader cannot reach it. It waits for Kafka to return." },
+        { if: "stage == 2", set: { stage: "3" }, path: ["top", "job"], log: "The event became an email job. If Kafka delivers it twice, the second copy is ignored." },
+        { if: "mail == 2 && stage < 5", set: { stage: "6", clock: "clock + wait", tries: "tries + 1", wait: "0" }, tone: "red", path: ["job", "mail", "job", "fail"], log: "The provider rejected the address. Trying again cannot help, so the job fails at once." },
+        { if: "mail == 0 && stage < 5 && tries < 2", set: { stage: "4", clock: "clock + wait", tries: "tries + 1", wait: "tries == 1 ? 60 : 300" }, tone: "amber", path: ["job", "mail"], log: "Attempt {tries} failed because the provider is down. Next try in {wait} s." },
+        { if: "mail == 0 && stage < 5", set: { stage: "6", clock: "clock + wait", tries: "tries + 1", wait: "0" }, tone: "red", path: ["job", "mail", "job", "fail"], log: "Attempt 3 failed. The job has failed, and a failure record is saved with it." },
+        { if: "stage < 5", set: { stage: "5", clock: "clock + wait", tries: "tries + 1", wait: "0" }, tone: "green", path: ["job", "mail"], log: "The provider accepted the email on attempt {tries}." },
+        { if: "stage == 6", set: { stage: "7", ktry: "0", wait: "0" }, tone: "red", path: ["fail", "dlt"], log: "The failure is in the dead letter topic. A person can now inspect it." } ] },
+    verdict: [
+      { if: "stage == 5 && clock > 0", tone: "green", text: "Delivered after waiting {clock} s. The failure caused a delay, not a lost email." }, { if: "stage == 5", tone: "green", text: "Delivered. Reset, then stop Kafka before the first “Next step”." },
+      { if: "stage == 7", tone: "red", text: "The email was not sent, but the failure is recorded where someone will find it." }, { if: "stage == 0", text: "Nothing has happened yet." }, { if: "stage == 6 && kafka == 1", tone: "red", text: "The system has stopped trying to send this email. The next step reports the failure." },
+      { if: "kafka == 0", tone: "amber", text: "Kafka is stopped. Press “Next step” to see how the system waits, then start Kafka again." }, { if: "stage == 4", tone: "amber", text: "The job is waiting to try again. Fix the provider now, or leave it down and see what happens." }, { if: "mail != 1", tone: "amber", text: "The email provider has a problem. The event can still move until it reaches the provider." }, { text: "The event is moving normally." } ],
+    note: "Based on ARCHLOOM's own rules: up to 3 email attempts, with waits of 60 s and 300 s between them. Real Kafka retries add a little randomness. Some cases are left out, such as a lost reply from the provider.",
+    tests: [
+      { name: "all well: sent on attempt 1", do: ["share", "next", "next", "next"], expect: "stage == 5 && tries == 1 && clock == 0" },
+      { name: "provider down: 3 attempts, 360 s, dead letter", with: { mail: 0 }, do: ["share", "next", "next", "next", "next", "next", "next"], expect: "stage == 7 && tries == 3 && clock == 360" },
+      { name: "Kafka down: waits 1, 2, 4 s and stays saved", with: { kafka: 0 }, do: ["share", "next", "next", "next"], expect: "stage == 1 && ktry == 3 && clock == 7" },
+      { name: "bad address: fails without a retry", with: { mail: 2 }, do: ["share", "next", "next", "next"], expect: "stage == 6 && tries == 1" } ] } },
+{ tab: "Traffic overload", q: "What happens to my app if one server dies while traffic is high?",
+  say: "The remaining servers must share the same traffic. <b>If they cannot carry it, some requests fail or wait</b>, even though those servers are healthy. Change the traffic and break servers to find your own limit.",
+  demo: { title: "Can the servers left carry the traffic?", hint: "Move the sliders, then break or repair a server.", cols: 4,
+    vars: { traffic: 3000, servers: 3, down: 1 }, calc: { up: "servers - down", cap: "up * 1000", ok: "min(traffic, cap)", lost: "traffic - ok", need: "ceil(traffic / 1000) - up", each: "up > 0 ? ok / up : 0" },
+    boxes: [ { id: "u", t: "Incoming requests", s: "{traffic} a minute", at: [2, 1, 3], tone: "blue" }, { id: "lb", t: "Load balancer", s: "Skips broken servers", at: [2, 2, 3], tone: "violet" },
+      ...[1, 2, 3, 4].map((n) => ({ id: "s" + n, t: "Server " + n, at: [n, 3], status: [{ if: `servers < ${n}`, text: "Not added" }, { if: `down >= ${n}`, text: "Offline", tone: "red" }, { if: "lost > 0", text: "Full: {each}", tone: "amber" }, { text: "{each} a min", tone: "green" }] })) ],
+    lines: [{ from: "u", to: "lb" }, ...[1, 2, 3, 4].map((n) => ({ from: "lb", to: "s" + n }))],
+    stats: [{ label: "Requests a minute", value: "traffic" }, { label: "Capacity a minute", value: "cap" }, { label: "Not served", value: "lost" }],
+    controls: [ { kind: "slider", var: "traffic", label: "Incoming traffic", unit: " / min", min: 500, max: 5000, step: 250 }, { kind: "slider", var: "servers", label: "Servers", unit: "", min: 1, max: 4, step: 1 },
+      { kind: "button", label: "Break a server", do: "break", when: "down < servers" }, { kind: "button", label: "Repair a server", do: "fix", when: "down > 0", main: true } ],
+    actions: { break: [{ if: "down < servers", set: { down: "down + 1" }, tone: "red", log: "A server stopped. {up} left to carry {traffic} requests a minute." }], fix: [{ if: "down > 0", set: { down: "down - 1" }, tone: "green", path: ["lb"], log: "A server is back. Capacity is now {cap} a minute." }] },
+    clamp: { down: "min(down, servers)" },
+    meter: { label: "Requests served", value: "ok / traffic * 100" },
+    verdict: [{ if: "lost > 0", tone: "red", text: "Overloaded by {lost} requests a minute. You need {need} more healthy server(s), or each server must handle more." }, { if: "traffic > cap - 1000", tone: "amber", text: "Everything is served, but you cannot lose another server at this traffic." }, { tone: "green", text: "Everything is served, and you could lose one more server safely." }],
+    note: "Assumes each server handles 1,000 requests a minute. Measure your own app with a load test.",
+    tests: [ { name: "3,000 on 2 healthy servers: 1,000 lost", expect: "lost == 1000 && need == 1" }, { name: "repair fixes it", do: ["fix"], expect: "lost == 0" }, { name: "all servers down", with: { down: 3 }, expect: "cap == 0 && ok == 0" } ] } },
+{ tab: "Vaccines (biology)", q: "How do vaccines protect people who are not vaccinated? Let me experiment.",
+  say: "A sick person can only pass a disease to someone who is not protected. When enough people are protected, <b>each sick person infects fewer than one other</b>, so the outbreak fades before it reaches many unvaccinated people.",
+  demo: { title: "Stop the outbreak", hint: "Run a few waves, reset, then raise vaccination and try again.", cols: 3,
+    vars: { r0: 4, vax: 30, wave: 0, cases: 10, total: 10 }, calc: { shield: "vax * 0.9", open: "max(0, 1 - shield / 100 - total / 100000)", re: "r0 * open", goal: "ceil((1 - 1 / r0) / 0.9 * 100)" },
+    boxes: [ { id: "sick", t: "Sick now", s: "{cases} people", at: [2, 1], tone: "red" }, { id: "safe", t: "Protected", s: "{shield}% by vaccine", at: [1, 2], tone: "green" }, { id: "open", t: "Not protected", s: "{open * 100}% of people", at: [3, 2], tone: "amber" }, { id: "next", t: "Each sick person infects", s: "{re} others", at: [2, 3], status: [{ if: "re < 1", text: "Shrinking", tone: "green" }, { text: "Growing", tone: "red" }] } ],
+    lines: [{ from: "sick", to: "safe", label: "blocked" }, { from: "sick", to: "open", label: "can spread" }, { from: "open", to: "next" }],
+    stats: [{ label: "Wave", value: "wave" }, { label: "Sick in this wave", value: "cases" }, { label: "Infected so far", value: "total" }],
+    controls: [ { kind: "slider", var: "vax", label: "Vaccinated", unit: "%", min: 0, max: 100, step: 5 }, { kind: "slider", var: "r0", label: "People infected by one person, with no protection", unit: "", min: 2, max: 15, step: 1 }, { kind: "button", label: "Next wave", do: "wave", when: "cases > 0", main: true } ],
+    actions: { wave: [{ set: { wave: "wave + 1", cases: "min(floor(cases * re), floor(open * 100000))", total: "total + cases" }, path: ["sick", "open", "next"], log: "Wave {wave}: {cases} new infections." }] },
+    verdict: [{ if: "cases == 0", tone: "green", text: "The outbreak is over. {total} of 100,000 people were infected." }, { if: "re < 1", tone: "green", text: "Each wave is smaller than the last." }, { if: "goal > 100", tone: "red", text: "This disease spreads too easily for a 90% effective vaccine to stop it alone." }, { tone: "red", text: "Each wave is growing. About {goal}% would need the vaccine to stop it from the start." }],
+    note: "A simple model: 100,000 people who mix evenly, 10 sick at the start, and a vaccine that fully protects 90% of those who get it. Real outbreaks are less even.",
+    tests: [ { name: "30% vaccinated: grows", do: ["wave"], expect: "cases > 10" }, { name: "90% vaccinated: shrinks", with: { vax: 90 }, do: ["wave"], expect: "cases < 10" }, { name: "90% vaccinated: ends", with: { vax: 90 }, do: ["wave", "wave", "wave", "wave", "wave", "wave", "wave", "wave"], expect: "cases == 0" }, { name: "never more infected than people", with: { r0: 15, vax: 0 }, do: ["wave", "wave", "wave", "wave", "wave", "wave"], expect: "total <= 100000" } ] } },
+{ tab: "Diagram with loops", q: "What if Kafka is still down when the retry timer ends? A diagram is enough.",
+  say: "The publisher tries again, fails again and sets a longer timer. <b>The event stays in the database the whole time</b>, so nothing is lost.",
+  demo: { title: "The retry loop", cols: 3, vars: {},
+    boxes: [ { id: "a", t: "Look for events that are due", at: [2, 1], tone: "blue" }, { id: "b", t: "Found one?", at: [2, 2], q: true }, { id: "w", t: "Wait for the next check", at: [1, 2] }, { id: "c", t: "Send it to Kafka", at: [2, 3], tone: "blue" }, { id: "d", t: "Did Kafka confirm?", at: [2, 4], q: true }, { id: "e", t: "Mark as published", at: [1, 4], tone: "green" }, { id: "f", t: "Keep it, set a longer timer", at: [3, 4], tone: "amber" } ],
+    lines: [ { from: "a", to: "b" }, { from: "b", to: "w", label: "No" }, { from: "w", to: "a" }, { from: "b", to: "c", label: "Yes" }, { from: "c", to: "d" }, { from: "d", to: "e", label: "Yes" }, { from: "d", to: "f", label: "No" }, { from: "f", to: "a", label: "try again" } ] } },
+{ tab: "When the check fails", q: "Show me how a library lends books, with a simulation.",
+  say: "A book has one copy record. Borrowing marks it as out, and returning marks it as in, so <b>two people can never hold the same copy</b>.",
+  demo: { title: "Lending one book", cols: 3, vars: { out: 0 }, boxes: [ { id: "s", t: "Shelf", at: [1, 1], tone: "green" }, { id: "d", t: "Desk", s: "Records the loan", at: [2, 1], tone: "blue" }, { id: "r", t: "Reader", at: [3, 1], tone: "violet" } ],
+    lines: [{ from: "s", to: "d", label: "borrow" }, { from: "d", to: "r" }],
+    controls: [{ kind: "button", label: "Borrow", do: "borrow" }], actions: { borrow: [{ set: { out: "out + copies" }, log: "Borrowed" }] } } } ];
+/* ---- 5. Drawing ---- */
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+const NS = "http://www.w3.org/2000/svg", svgEl = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; return e; };
+const place = (e, [c, r, c2 = c, r2 = r]) => { e.style.gridColumn = `${c} / ${c2 + 1}`; e.style.gridRow = `${r} / ${r2 + 1}`; };
+function mount(d, root) {
+  const bad = check(d), broken = bad.length > 0; if (broken) d = { ...d, vars: {}, calc: {}, controls: [], actions: {}, stats: [], meter: null, verdict: [], boxes: d.boxes.map((b) => ({ ...b, status: [] })), groups: [] };
+  let vars = { ...d.vars }, log = [], playing = 0; const card = el("section", { className: "demo" }); card.setAttribute("aria-label", d.title); root.append(card);
+  const stage = el("div", { className: "stage" }), svg = svgEl("svg", { "aria-hidden": "true" }), boxes = {}, live = [];
+  stage.style.gridTemplateColumns = `repeat(${d.cols}, minmax(0, 1fr))`; stage.append(svg);
+  for (const g of d.groups || []) { const e = el("div", { className: "group", textContent: g.t }); place(e, g.at); e.style.margin = "-26px -8px -12px"; stage.append(e); live.push((v) => { e.className = `group t-${pick(g.status, v)?.tone || ""}`; }); }
+  for (const b of d.boxes) { const sub = el("small"), st = el("em"), e = el("div", {}, el("strong", { textContent: b.t }), sub, st); place(e, b.at.length === 3 ? [b.at[0], b.at[1], b.at[2]] : b.at); stage.append(e); boxes[b.id] = e;
+    live.push((v) => { const s = pick(b.status, v); sub.textContent = b.s ? fill(b.s, v) : ""; sub.hidden = !b.s; st.textContent = s ? fill(s.text, v) : ""; st.hidden = !s; st.className = `c-${s?.tone || ""}`; e.className = `box ${b.q ? "q" : ""} t-${s?.tone || b.tone || ""}${e.dataset.lit ? " lit" : ""}`; }); }
+  card.append(el("div", {}, el("h2", { textContent: d.title }), d.hint && !broken ? el("p", { className: "hint", textContent: d.hint }) : null), stage);
+  if (d.stats?.length) card.append(el("div", { className: "stats" }, ...d.stats.map((s) => { const b = el("b"); live.push((v) => { b.textContent = show(compile(s.value)(v)); }); return el("div", { className: "stat" }, b, el("span", { textContent: s.label })); })));
+  if (d.meter) { const i = el("i"), o = el("output"); live.push((v) => { const x = compile(d.meter.value)(v); i.style.width = `${x}%`; o.textContent = `${x < 100 ? Math.min(99, Math.round(x)) : 100}%`; }); card.append(el("div", { className: "ctl" }, el("div", {}, el("span", { textContent: d.meter.label }), o), el("div", { className: "meter" }, i))); }
+  const acts = el("div", { className: "acts" });
+  for (const c of d.controls || []) {
+    if (c.kind === "slider") { const o = el("output"), i = el("input", { type: "range", min: c.min, max: c.max, step: c.step, oninput: () => { vars = { ...vars, [c.var]: Number(i.value) }; for (const [k, e] of Object.entries(d.clamp || {})) vars[k] = compile(e)(vars); draw(); } }); i.setAttribute("aria-label", c.label); live.push((v) => { i.value = v[c.var]; o.textContent = show(v[c.var]) + c.unit; i.setAttribute("aria-valuetext", o.textContent); }); card.append(el("div", { className: "ctl" }, el("div", {}, el("span", { textContent: c.label }), o), i)); }
+    else if (c.kind === "choice") { const seg = el("div", { className: "seg" }); seg.setAttribute("role", "radiogroup"); seg.setAttribute("aria-label", c.label);
+      const bs = c.options.map(([label, val], n) => { const b = el("button", { type: "button", textContent: label, onclick: () => { vars = { ...vars, [c.var]: val }; draw(); }, onkeydown: (e) => { const s = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (s) { e.preventDefault(); const x = bs[(n + s + bs.length) % bs.length]; x.click(); x.focus(); } } }); b.setAttribute("role", "radio"); live.push((v) => { b.setAttribute("aria-checked", v[c.var] === val); b.tabIndex = v[c.var] === val ? 0 : -1; }); return b; }); seg.append(...bs); card.append(el("div", { className: "ctl" }, el("div", {}, el("span", { textContent: c.label })), seg)); }
+    else { const b = el("button", { type: "button", textContent: c.label, className: c.main ? "main" : "", onclick: () => { const r = act(d, vars, c.do); vars = r.vars; if (r.log) log = [r, ...log].slice(0, 30); draw(); play(r.path); } }); live.push((v) => { const ok = !c.when || !!compile(c.when)(v); if (c.main) b.hidden = !ok && d.controls.some((x) => x !== c && x.main); b.disabled = !ok; }); acts.append(b); }
+  }
+  if (d.controls?.length) { acts.append(el("button", { type: "button", textContent: "Reset", onclick: () => { vars = { ...d.vars }; log = []; play(); draw(); } })); card.append(acts); }
+  if (d.verdict?.length) { const p = el("p", { className: "verdict" }); p.setAttribute("aria-live", "polite"); live.push((v) => { const r = pick(d.verdict, v); p.textContent = fill(r.text, v); p.className = `verdict c-${r.tone || ""}`; }); card.append(p); }
+  if (Object.keys(d.actions || {}).length) { const ul = el("ol", { className: "log", tabIndex: 0 }); ul.setAttribute("aria-label", "What happened, newest first"); live.push(() => { ul.hidden = !log.length; ul.replaceChildren(...log.map((x) => el("li", { className: x.tone ? `c-${x.tone}` : "", textContent: x.log }))); }); card.append(ul); }
+  if (broken) card.append(el("p", { className: "foot", textContent: "I drew this as a diagram because the interactive version did not pass its checks." }));
+  if (d.note) card.append(el("p", { className: "foot", textContent: d.note }));
+  const draw = () => { const v = all(d, vars); live.forEach((f) => f(v)); requestAnimationFrame(lines); };
+  const play = (path = []) => { clearInterval(playing); const lit = (id) => { for (const k in boxes) { delete boxes[k].dataset.lit; boxes[k].classList.remove("lit"); } if (id) { boxes[id].dataset.lit = 1; boxes[id].classList.add("lit"); } }; let n = 0; lit(path[0]); if (path.length) playing = setInterval(() => { n++; lit(path[n]); if (n >= path.length) clearInterval(playing); }, 450); };
+  const lines = () => {
+    const o = stage.getBoundingClientRect(), R = (id) => { const r = boxes[id].getBoundingClientRect(); return { l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top, x: (r.left + r.right) / 2 - o.left, y: (r.top + r.bottom) / 2 - o.top }; };
+    const id = "arrow" + d.title.replace(/\W/g, ""); svg.replaceChildren(); const m = svgEl("marker", { id, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto" }); m.append(svgEl("path", { d: "M0 0L8 4L0 8z", fill: "var(--ctl)" })); svg.append(m); const labels = [];
+    for (const l of d.lines) { const a = R(l.from), b = R(l.to); let p, tx, ty;
+      if (Math.abs(a.y - b.y) < 12) { const s = b.x > a.x; p = `M${s ? a.r : a.l} ${a.y}H${s ? b.l : b.r}`; tx = ((s ? a.r : a.l) + (s ? b.l : b.r)) / 2; ty = a.y - 9; if (Math.abs((s ? b.l - a.r : a.l - b.r)) < 60) ty = Math.max(a.b, b.b) + 13; }
+      else if (b.t > a.b) { const y = (b.t + a.b) / 2; p = `M${a.x} ${a.b}V${y}H${b.x}V${b.t - 1}`; tx = b.x; ty = Math.abs(a.x - b.x) < 4 ? y + 4 : y + 4; if (Math.abs(a.x - b.x) > 4) tx = (a.x + b.x) / 2; }
+      else if (Math.abs(a.x - b.x) < 4) { p = `M${a.x} ${a.t}V${b.b + 1}`; tx = a.x; ty = (a.t + b.b) / 2 + 4; }
+      else { const s = b.x < a.x; p = `M${a.x} ${a.t}V${b.y}H${s ? b.r + 1 : b.l - 1}`; tx = a.x; ty = (a.t + b.y) / 2; }
+      svg.append(svgEl("path", { class: "edge", d: p, "marker-end": `url(#${id})` })); if (l.label) labels.push(svgEl("text", { x: tx, y: ty, "text-anchor": "middle" }, l.label)); }
+    svg.append(...labels); };
+  new ResizeObserver(lines).observe(stage); draw(); return bad;
+}
+/* ---- 6. The page ---- */
+const P = new URLSearchParams(location.search), app = document.getElementById("app"); let theme = P.get("theme") || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
+function page(n) {
+  document.documentElement.dataset.theme = theme; const a = ANSWERS[n]; app.replaceChildren(
+    el("div", { className: "top" }, el("span", { textContent: "Draft mock. Pick a question a learner might ask." }), el("button", { type: "button", textContent: theme === "dark" ? "Light" : "Dark", onclick: () => { theme = theme === "dark" ? "light" : "dark"; page(n); } })),
+    el("div", { className: "picks" }, ...ANSWERS.map((x, i) => { const b = el("button", { type: "button", textContent: x.tab, onclick: () => page(i) }); b.setAttribute("aria-pressed", i === n); return b; })),
+    el("div", { className: "ask", textContent: a.q }), el("p", { className: "say", innerHTML: a.say }));
+  const bad = mount(a.demo, app); app.append(el("details", {}, el("summary", { textContent: "For the developer: what the AI writes, and its checks" }), el("p", { textContent: bad.length ? `Check failed: ${bad.join("; ")}` : `Passed: ${(a.demo.tests || []).map((t) => t.name).join("; ") || "all lines and boxes are valid"}.` }), el("pre", { textContent: JSON.stringify(a.demo, null, 1) })));
+}
+page(Math.min(ANSWERS.length - 1, Math.max(0, Number(P.get("q")) || 0)));
+window.demo = { ANSWERS, check, act, all, compile };
+</script></body></html>

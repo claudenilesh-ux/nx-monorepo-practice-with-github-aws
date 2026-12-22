@@ -8,6 +8,8 @@ export * from './lib/catalog';
 export * from './lib/catalog-icons';
 export * from './lib/compile';
 export * from './lib/compose';
+export * from './lib/demo';
+export * from './lib/demo-samples';
 export * from './lib/design';
 export * from './lib/edit-plan';
 export * from './lib/ops';
