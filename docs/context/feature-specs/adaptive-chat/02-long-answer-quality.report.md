@@ -25,7 +25,7 @@
 | ID | Status | Evidence |
 |---|---|---|
 | D1 Depth | PASS, developer review open | [Live answers](transcripts/ac02-live.md), questions 1 to 3 |
-| D2 Verdict first | **PARTIAL** | Microservices: PASS. Python or JavaScript: round 1 recommended Python; round 2 opened with advice for both and no default. The prompt now asks for one default option. The live check of that sentence got a provider 503, so it is **not verified live**. |
+| D2 Verdict first | PASS | Microservices and, since the comparison run below, Python or JavaScript: both open with one recommendation in bold ([answers](transcripts/ac02-model-comparison.md), questions 2 and 4). |
 | D3 Short questions keep their form | PASS | Questions 5 and 6 in both rounds |
 | D4 Web view | PASS | Chrome at 1440x900 and 390x844: the long answer's question rests 8 px from the top; short answers end fully in view |
 | D5 Mobile view | PASS | iPhone 17 Simulator, [long](evidence/ac02/ios-long-answer-starts-at-top.png) and [short](evidence/ac02/ios-short-answer-fully-visible.png) |
@@ -42,5 +42,14 @@
 - The web and iOS view checks used the real chat components and shared `Session` with recorded real answers, in a local page and Expo Go. The signed-in web workspace and the full mobile app were not run on this branch.
 - The scroll during an answer was a script on web and a real drag on iOS. Android was not run.
 - The prompt's own illustration ("a $50 order, one page address") is close to test questions 1 and 3, so those two results may flatter it. No unseen question was tried.
-- The last prompt sentence (one default option) was added after the live answers above.
-- These detailed answers contain no diagram. The payment answer had one before.
+- The round 1 and 2 detailed answers contain no diagram; the comparison run below has one in each.
+
+## Comparison with a stronger model (2026-12-22, 16 more approved calls)
+
+The prompt first gained: a two-sentence opening, a flow diagram when three or more parties are involved, what an expert would not leave out, and hedged typical numbers. Then Gemini 3.5 Flash-Lite and Gemini Helium got the same questions: [side by side](transcripts/ac02-model-comparison.md).
+
+- **Fixed by the prompt on Flash-Lite:** opening summary, diagram, and no repeated verdict in the three detailed answers.
+- **Not fixed by the prompt:** Flash-Lite still leaves out refunds, chargebacks, the amount the shop keeps, and the modular monolith. Helium covers all four.
+- **New flaw:** Flash-Lite sometimes puts "roughly" on exact facts (an IP address).
+- **Calls:** Flash-Lite 6 answers and 1 provider 503; Helium 4 answers and 4 provider 503; Gemini Carbon, the first choice, refused with 429. Helium has no answer for questions 5 and 6.
+- One answer per question and model, judged by reading, not by a blind test. No Claude or OpenAI model was run.

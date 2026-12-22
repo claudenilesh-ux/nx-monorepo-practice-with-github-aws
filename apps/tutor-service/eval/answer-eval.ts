@@ -15,6 +15,7 @@ import { operation } from "../src/ai/usage";
 const env: Record<string, string> = {};
 config({ path: process.env.ANSWER_EVAL_ENV_FILE ?? resolve(process.cwd(), "apps/tutor-service/.env.local"), processEnv: env, quiet: true });
 for (const k of Object.keys(env)) if (k.startsWith("LLM_")) process.env[k] = env[k]; // the provider settings only
+if (process.env.ANSWER_EVAL_MODEL) process.env.LLM_MODEL = process.env.ANSWER_EVAL_MODEL; // compare another model of the same provider
 if (process.env.ANSWER_EVAL_LIVE !== "approved") throw new Error("Live provider calls need ANSWER_EVAL_LIVE=approved (developer approval).");
 
 const [label = "run", out = "answer-eval-out", which = "set,conversation,separate"] = process.argv.slice(2);
