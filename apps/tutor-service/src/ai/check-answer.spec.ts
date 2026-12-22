@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { cleanPart, inline, partsText } from "../../../../libs/canvas-core/src";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { Session } from "../../../../libs/canvas-core/src";
-import { handleAnswer, quizGate } from "./answer";
+import { handleAnswer, quizGate, wantsDepth } from "./answer";
 import { demoWish } from "./demo";
 import { resetSpent } from "./usage";
 
@@ -213,4 +213,10 @@ test('answer checks', async () => {
     assert.equal(sent.length, 1, "an invalid limit fails closed");
   } finally { globalThis.fetch = realFetch; delete process.env.LLM_API_KEY; delete process.env.AI_PROVIDER_CALL_LIMIT; resetSpent(); }
   console.log("answer parts: ok");
+});
+
+// AC.02: only a question that asks for depth, and sets no limit of its own, gets the full-answer reminder
+test('depth reminder', () => {
+  for (const q of ["Explain in detail how an online payment works", "Explain in more detail", "Should I move? Explain everything I need to know to decide.", "Walk me through what happens when I open a website.", "Give me a complete guide to DNS"]) assert.ok(wantsDepth(q), q);
+  for (const q of ["What is an API? One sentence.", "Briefly walk me through DNS", "Explain DNS in detail in 3 sentences", "Write the complete function. Only code.", "Compare SQL and NoSQL in a table.", "Which should I learn first, Python or JavaScript?", "What is DNS?"]) assert.ok(!wantsDepth(q), q);
 });

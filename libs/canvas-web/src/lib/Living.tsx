@@ -25,8 +25,8 @@ export function useAiState(session: AiSnapshot & { getVersion?: () => number }):
 }
 
 const reducedQuery = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** V3.01 02 §5: false under the system's Reduce Motion or the person's Motion "Minimal" (the V2 root's data-motion). */
-export const motionAllowed = () => !reducedQuery() && !document.querySelector('[data-motion="minimal"]');
+/** V3.01 02 §5: false under the system's Reduce Motion (the in-app Motion setting was removed 2026-12-22). */
+export const motionAllowed = () => !reducedQuery();
 
 // ---------------------------------------------------------------- subject covers (UI-23 §3.2, spec 04 §4)
 

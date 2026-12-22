@@ -43,7 +43,16 @@
   &::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border-top: 1px solid rgb(255 255 255 / 18%); mask: linear-gradient(180deg, #000, transparent 35%); }
 }
 .ph-continue-cover { position: absolute; inset: 0; background-size: cover; opacity: 0.92; }
-.ph-continue-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(10 12 14 / 45%), rgb(10 12 14 / 45%) 60%, transparent); }
+/* the title scrim (tokens.subject.scrim): the subject's own deep colour, not black, eased out so no band shows */
+.ph-continue-scrim {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--subject-deep) 85%, transparent) 0%,
+    color-mix(in srgb, var(--subject-deep) 85%, transparent) 60%,
+    color-mix(in srgb, var(--subject-deep) 61%, transparent) 72%,
+    color-mix(in srgb, var(--subject-deep) 27%, transparent) 86%,
+    color-mix(in srgb, var(--subject-deep) 0%, transparent) 100%);
+}
 .ph-tag {
   position: relative; justify-self: start;
   padding: 3px 10px; border: 1px solid rgb(255 255 255 / 45%); border-radius: 999px;

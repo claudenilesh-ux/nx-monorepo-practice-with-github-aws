@@ -249,14 +249,16 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 .tutor-story form { display: grid; gap: 12px; padding: 20px; border-top: 0; }
 .tutor-story h2 { margin: 0; font-size: 18px; line-height: 26px; }
 .tutor-story label, .tutor-story fieldset { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
-.tutor-story .tutor-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
-.tutor-story .tutor-field uic-select { --select-width: 100%; display: block; font-weight: 400; }
+/* its own class, not .tutor-field: that one is the Ask bar and takes the glass pill under Clear Glass */
+.tutor-story-field { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
+.tutor-story-field uic-select { --select-width: 100%; display: block; font-weight: 400; }
 .tutor-story fieldset { margin: 0; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); }
 .tutor-story legend { padding: 0 4px; }
 .tutor-story .tutor-switch { font-weight: 400; }
 .tutor-story textarea, .tutor-story select { width: 100%; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: 400 14px/20px var(--font-sans), system-ui, sans-serif; resize: vertical; }
 .tutor-story textarea[readonly] { background: var(--bg-base); color: var(--text-muted); }
 .tutor-story-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tutor-story-row > :first-child { grid-column: 1 / -1; } /* Style (the longest names) on its own row, Aspect and Length side by side */
 .tutor-story-pic { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tutor-story-pic img { width: 64px; height: 64px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border-default); }
 .tutor-story footer { display: flex; justify-content: flex-end; gap: 8px; }

@@ -340,5 +340,175 @@
     "demo": "panel"
    }
   }
+ ],
+ "long": [
+  {
+   "q": "Explain in detail how an online payment works, from the moment I tap Pay until the shop gets the money.",
+   "check": {
+    "minWords": 250,
+    "mentions": "settle|payout|deposit"
+   }
+  },
+  {
+   "q": "Should I move my online shop from one big application to microservices? Explain everything I need to know to decide.",
+   "check": {
+    "minWords": 250,
+    "first": "p"
+   }
+  },
+  {
+   "q": "Walk me through what happens when I open a website.",
+   "check": {
+    "minWords": 250,
+    "mentions": "render|paint"
+   }
+  },
+  {
+   "q": "Which should I learn first, Python or JavaScript?",
+   "check": {
+    "first": "p",
+    "maxWords": 250
+   }
+  },
+  {
+   "q": "What is an API? One sentence.",
+   "check": {
+    "only": [
+     "p"
+    ],
+    "maxSentences": 1
+   }
+  },
+  {
+   "q": "Compare SQL and NoSQL in a table.",
+   "check": {
+    "must": [
+     "table"
+    ],
+    "maxWords": 200
+   }
+  }
+ ],
+ "demosFresh": [
+  {
+   "q": "How does a load balancer keep a site up when one server dies? Let me kill a server and bring it back.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "How does a vending machine decide what to do with each coin? Let me operate one.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Let me play with how a mortgage payment changes with the interest rate and the number of years.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does a disease outbreak slow down when people get immunity? Let me simulate it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Draw how a hospital decides whether a blood donor can give blood, as a flowchart.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a kidney dialysis machine clean blood? Let me see what happens when it stops.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Who painted the Mona Lisa?",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does the length of a pendulum change its swing time? Let me try it.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Show the life cycle of a customer support ticket, including reopening, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a dam control a flood? Let me cause a flood and then handle it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Compare solar and wind power in a table.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "Let me experiment with how a discount and sales tax change the final price.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does cruise control hold a car's speed uphill? I want to make it fail.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Draw the path of a court case from filing to appeal, with the possible outcomes, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "What does the word 'ephemeral' mean? One sentence.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does the concentration of a drug in the blood fall over time? Let me change the dose and half-life.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Write a SQL query that counts orders per customer. Only code.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does a traffic light change the queue at a junction? Let me adjust it and cause a jam.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Draw a flowchart for deciding what to do when a phone won't charge.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does the resistance in a circuit change the current and the power? Let me test it.",
+   "check": {
+    "demo": "panel"
+   }
+  }
  ]
 }

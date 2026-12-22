@@ -102,18 +102,19 @@ describe("personal Home data (spec 04 §8)", () => {
     const m = new Map<string, string>(); const kv: KV = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v), remove: (k) => void m.delete(k) };
     const p = prefsStore(kv);
     assert.deepEqual(await p.read("u1"), DEFAULT_PREFS);
-    await p.write("u1", { ...DEFAULT_PREFS, motion: "minimal" });
-    assert.equal((await p.read("u1")).motion, "minimal");
+    await p.write("u1", { ...DEFAULT_PREFS, greetByName: false });
+    assert.equal((await p.read("u1")).greetByName, false);
   });
-  test("values left by the removed animated backdrop are ignored and cleaned", async () => {
+  test("values left by the removed animated backdrop and Motion setting are ignored and cleaned", async () => {
     const m = new Map<string, string>(); const kv: KV = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v), remove: (k) => void m.delete(k) };
     m.set("archloom:animated-background", "false");
-    m.set("archloom:prefs:u1", JSON.stringify({ motion: "calm", haptics: false, greetByName: false, resume: true, animatedBackground: false }));
+    m.set("archloom:prefs:u1", JSON.stringify({ motion: "minimal", haptics: false, greetByName: false, resume: true, animatedBackground: false }));
     const p = prefsStore(kv), read = await p.read("u1");
-    assert.deepEqual(read, { motion: "full", haptics: false, greetByName: false, resume: true }, "the other choices are kept");
+    assert.deepEqual(read, { haptics: false, greetByName: false, resume: true }, "the other choices are kept");
     assert.equal(m.has("archloom:animated-background"), false);
     await p.write("u1", read);
     assert.equal(m.get("archloom:prefs:u1")!.includes("animatedBackground"), false);
+    assert.equal(m.get("archloom:prefs:u1")!.includes("motion"), false);
   });
   test("relative day and quiz parts", () => {
     const now = new Date(2026, 11, 18, 10);

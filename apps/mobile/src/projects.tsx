@@ -99,7 +99,7 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
         {error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
         {going && (
           <Tap label={`Resume ${resume.title}${resume.scenes ? `, scene ${resume.scene} of ${resume.scenes}` : ""}`} style={[s.continue, { width: cardW, height: cardH }]} onPress={() => onOpen(going, { story: resume.story })}>
-            <View style={StyleSheet.absoluteFill}><Cover id={going.id} title={going.name} story={resume.title} width={cardW} height={cardH} radius={28} /><Scrim width={cardW} height={cardH} radius={28} /></View>
+            <View style={StyleSheet.absoluteFill}><Cover id={going.id} title={going.name} story={resume.title} width={cardW} height={cardH} radius={28} /><Scrim title={going.name} story={resume.title} width={cardW} height={cardH} radius={28} /></View>
             <View style={s.cardBody}>
               {!!resume.scenes && <Text style={s.tag}>Scene {resume.scene} of {resume.scenes}</Text>}
               <Text style={s.coverTitle} numberOfLines={3}>{resume.title}</Text>

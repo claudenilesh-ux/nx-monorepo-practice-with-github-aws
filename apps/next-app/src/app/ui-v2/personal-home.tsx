@@ -2,9 +2,10 @@
 // V3.01 LI-5 (spec 04 §2, §5; UI-23 home mocks 20b, 21a, 23a/d): the personal Home at /. Day line and greeting, the
 // Continue card from this browser's "last opened" record, up to three subject chips, the project list with procedural
 // covers, and the Ask bar. Only data the workspace already has; nothing new is sent anywhere.
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { SUBJECTS, greeting, relativeDay, roleLabel, subjectCounts, type Resume } from '@nx-learning/canvas-core';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { SUBJECTS, greeting, relativeDay, roleLabel, subjectCounts, subjectOf, type Resume } from '@nx-learning/canvas-core';
 import { coverUrl, recordVoice } from '@nx-learning/canvas-web';
+import { tokens } from '@nx-learning/design-tokens';
 import { clearResume, readResume, resumeAt, usePrefs } from './personal';
 import './personal-home.css';
 
@@ -68,7 +69,7 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
       </header>
       {resumable && resume && <article className="ph-continue">
         <Cover id={resume.projectId} title={resumable.name} story={resume.story} w={560} h={220} className="ph-continue-cover" />
-        <div className="ph-continue-scrim" aria-hidden="true" />
+        <div className="ph-continue-scrim" style={{ '--subject-deep': tokens.subject[subjectOf(resumable.name, resume.story) ?? 'neutral'].deep } as CSSProperties} aria-hidden="true" />
         {resume.scenes > 0 && <span className="ph-tag">Scene {resume.scene + 1} of {resume.scenes}</span>}
         <h2 className="ph-continue-title">{resume.story ?? resumable.name}</h2>
         <button type="button" className="ph-resume" aria-label={`Resume ${resume.story ?? resumable.name}`} onClick={() => { resumeAt(resume.projectId, resume.scene); onOpen(resume.projectId); }}>Resume</button>
