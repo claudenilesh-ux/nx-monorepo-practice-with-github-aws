@@ -247,6 +247,12 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
                   <Tap label="Show on the board" style={s.act} onPress={() => { session.draw(m.lesson); onBoard(); }}><Icon name="canvas" size={21} color={C.muted} width={1.6} /></Tap>
                   <Tap label="Ask again" style={s.act} onPress={() => retry(i)} disabled={busy}><Icon name="replay" size={21} color={C.muted} width={1.6} /></Tap>
                 </View>
+                {!disabled && session.designed(m.lesson) && ( // a design made for this story: keep its look, or draw it another way (web: the same two)
+                  <View style={s.asks}>
+                    <Tap label="New design" style={s.ask} onPress={() => void session.redesign(m.lesson)} disabled={busy || session.designing}><Text style={s.askText}>{session.designing ? "Designing…" : "New design"}</Text></Tap>
+                    <Tap label={session.kept(m.lesson) ? "Design kept" : "Keep design"} style={s.ask} onPress={() => session.keepDesign(m.lesson)} disabled={busy || session.designing || session.kept(m.lesson)}><Text style={s.askText}>{session.kept(m.lesson) ? "Design kept" : "Keep design"}</Text></Tap>
+                  </View>
+                )}
                 <View style={s.asks}>{m.asks?.map((a) => <Tap key={a} label={a} style={s.ask} onPress={() => send(a)} disabled={busy}><Text style={s.askText}>{a}</Text></Tap>)}</View>
               </View>
             )}

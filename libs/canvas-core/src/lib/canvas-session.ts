@@ -8,6 +8,7 @@ import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesso
 import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, SURFACE_KEYS, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
 import { RESET_KEYS, sceneOf, type Base as EditBase, type EditPlan } from "./edit-plan";
 import { scopeGuard, type Authorised } from "./guard";
+import { cleanMade, designFor, feedback } from "./designer";
 import { applyOps, mustConfirm, type OpsReport } from "./ops";
 import { detachEnds, fromShot, move, type El } from "./elements";
 import { History } from "./history";
@@ -218,6 +219,7 @@ export class CanvasSession extends Session {
     if (!l) return undefined;
     return { key: l.key, items: this.lessonItems(l.key), style: this.styleOf(l), held: l.held, row: 0, y: this.framesOf(l.key)[0]?.y, ...(l.theme && { theme: l.theme }), ...(l.shape && { shape: l.shape }) };
   }
+  protected headers() { return this.doc.lessons.map((l) => l.header); }
   protected nextRow() { return 0; }
   protected pickedStyle() { const l = this.lesson(this.chosenKeys().at(-1)); return l && this.styleOf(l); }
   protected stage(draft: Diagram, latest: Base | undefined) {
@@ -299,6 +301,34 @@ export class CanvasSession extends Session {
     }
     if (skipped.length) { this.messages.push({ role: "note", text: `You changed ${skipped.join(", ")} while its picture was being drawn, so it keeps your version.` }); this.changed(false); }
     if (this.script === script) this.script = undefined; // G3: the run is over
+  }
+
+  // ---- the story's own design (V3.04) ----
+  private keptDesign = "";
+  designed(key = this.doc.lessons.at(-1)?.key) { const l = this.lesson(key); return l && !l.theme && !l.held ? cleanMade(obj(obj(l.header).board).made) : undefined; }
+  kept(key?: string) { const made = this.designed(key); return !!made && json(made) === this.keptDesign; }
+  // Keep: the design stays as it is, and what it is made of becomes likelier in the next stories
+  keepDesign(key?: string) {
+    const made = this.designed(key); if (!made || this.kept(key)) return;
+    this.memory = { ...this.memory, taste: feedback(this.memory.taste ?? {}, made, 1) }; this.keptDesign = json(made); this.save(); this.changed(false);
+  }
+  // New design: the same words, pictures and links drawn another way. One undo step; false when nothing changed
+  async redesign(key = this.doc.lessons.at(-1)?.key): Promise<boolean> {
+    const l = this.lesson(key), made = this.designed(key), src = key !== undefined && made && scriptOf(this.doc, key);
+    if (!l || !made || !src || key === undefined || this.busy || this.editLocked || this.designing || this.script?.key === key) return false; // script: its pictures are still being drawn, in the old design
+    this.designing = true; this.changed(false);
+    const say = (text: string, error = false) => { this.messages.push({ role: "note", text, ...(error && { error }) }); };
+    try {
+      this.memory = { ...this.memory, taste: feedback(this.memory.taste ?? {}, made, -1) };
+      const header = obj(src.header), board = obj(header.board), next = await designFor({ header, steps: src.steps as Obj[], ...(src.shape && { shape: src.shape }), seed: Date.now(), recent: [...this.recentDesigns(), made], ...this.tasted() });
+      if (this.busy || this.editLocked || this.lesson(key) !== l) { say("The board changed while I was designing, so I left it as it was. Try again."); return false; }
+      if (!next) { say("I could not find another good design for this story, so I kept this one."); return false; }
+      const { key: _, ...rest } = src, to = { ...rest, header: { ...header, board: { ...board, made: next } } }, doc = this.doc;
+      const r = doc.format === 2 ? recompileLesson2(doc, key, to, undefined, { scenes: sameScenes(doc, key), named: doc.elements.filter((e) => e.of?.[0] === key).map((e) => e.id) }) : recompileLesson(doc, key, to);
+      if (!r.ok) { say(`I could not redraw this story (${(r as { reason: string }).reason}). Nothing on the board changed.`, true); return false; }
+      if (r.replaced.length) say(`The new design replaced your changes to ${r.replaced.length} shape${r.replaced.length > 1 ? "s" : ""} of this story. Undo brings them back.`);
+      this.commit(share(doc, r.document)); return true;
+    } finally { this.designing = false; this.save(); this.changed(false); }
   }
 
   // ---- lessons on the board ----

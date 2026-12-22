@@ -120,7 +120,9 @@ export function hit(e: El, p: Pt, tol = 6): boolean {
   return p[0] >= x1 - tol && p[0] <= x2 + tol && p[1] >= y1 - tol && p[1] <= y2 + tol;
 }
 // topmost element under the point (later elements are drawn on top)
-export const pick = (els: El[], p: Pt, tol?: number) => [...els].reverse().find((e) => hit(e, p, tol));
+// a designed page's own background (its pattern, side and panels) is paper, not a thing to grab
+export const isGround = (e: El) => e.type === "path" && e.w * e.h > 40_000 && /^(page\d+$|scene:)/.test((e as { of?: [string, string] }).of?.[1] ?? "");
+export const pick = (els: El[], p: Pt, tol?: number) => [...els].reverse().find((e) => !isGround(e) && hit(e, p, tol));
 
 // ---- path points (lesson shapes are SVG path strings) ----
 // endpoints of every command, per subpath (curve controls skipped; arcs add their extremes)
@@ -155,23 +157,23 @@ export function fromShot(shot: Shot, idp?: string, from?: Icon[]): El[] {
   const icons: Icon[] = [...shot.icons, ...shot.lines.flatMap((l) => l.draw ?? [])];
   icons.forEach((icon, n) => {
     const put = ([px, py]: Pt): Pt => [icon.x + px * icon.s, icon.y + py * icon.s];
-    const shapes = icon.parts.filter((p) => p.text === undefined), group = shapes.length > 1 ? `g${n}` : undefined;
+    const shapes = icon.parts.filter((p) => p.text === undefined), group = icon.tie ?? (shapes.length > 1 ? `g${n}` : undefined), tied = icon.tie !== undefined && { group: icon.tie };
     for (const p of icon.parts) {
       const seed = out.length + 1, stroke = p.color ?? STROKES[0], id = idp ? `${idp}${out.length}` : newId();
       if (p.anim) {
         const pts = pathRuns(p.d).flat().map(put), x = Math.min(...pts.map((q) => q[0])), y = Math.min(...pts.map((q) => q[1]));
-        out.push({ ...base, id, seed, type: "anim", anim: p.anim, x, y, w: Math.max(...pts.map((q) => q[0])) - x, h: Math.max(...pts.map((q) => q[1])) - y });
+        out.push({ ...base, id, seed, type: "anim", anim: p.anim, ...tied, x, y, w: Math.max(...pts.map((q) => q[0])) - x, h: Math.max(...pts.map((q) => q[1])) - y });
       } else if (p.text !== undefined) {
         const em = p.face ? FACE_EM[p.face] : p.mono ? MONO_EM : p.serif ? SERIF_EM : p.heavy ? HEAVY_EM : textEm;
         const [[a, b]] = pathRuns(p.d).map((r) => r.map(put)), size = (p.size ?? 28) * icon.s, w = Math.max(b[0] - a[0], (p.face || p.mono ? 0 : p.serif ? advance(p.text, ITALIC_W) : p.heavy ? advance(p.text, BOLD_W) : 0) * size || p.text.length * size * em); // bold sans and serif italic by their measured letters
-        out.push({ ...base, id, seed, type: "text", text: p.text, size, font: p.face ?? (p.mono ? (p.bold ? "codebold" : "code") : p.serif ? "italic" : p.heavy ? "sans" : font), ...(p.face && p.bold && { bold: true }), stroke, center: !p.left, x: p.left ? a[0] : (a[0] + b[0]) / 2 - w / 2, y: a[1] - size * 0.8, w, h: size * 1.15 });
+        out.push({ ...base, id, seed, type: "text", text: p.text, size, font: p.face ?? (p.mono ? (p.bold ? "codebold" : "code") : p.serif ? "italic" : p.heavy ? "sans" : font), ...(p.face && p.bold && { bold: true }), stroke, center: !p.left, x: p.left ? a[0] : (a[0] + b[0]) / 2 - w / 2, y: a[1] - size * 0.8, w, h: size * 1.15, ...tied });
       } else if (p.flow) { // body of the arrow is the first subpath; the head is redrawn by the renderer
-        out.push(fitPoints({ ...base, id, seed, type: "arrow", stroke, x: 0, y: 0, w: 0, h: 0, points: pathRuns(p.d)[0].map(put), flow: crisp }));
+        out.push(fitPoints({ ...base, id, seed, type: "arrow", stroke, x: 0, y: 0, w: 0, h: 0, points: pathRuns(p.d)[0].map(put), flow: crisp, ...p.pen }));
       } else {
         const pts = pathRuns(p.d).flat().map(put), x = Math.min(...pts.map((q) => q[0])), y = Math.min(...pts.map((q) => q[1]));
         const w = Math.max(...pts.map((q) => q[0])) - x, h = Math.max(...pts.map((q) => q[1])) - y;
-        if (shapes.length === 1 && p.fill) out.push({ ...base, id, seed, type: w < 40 && h < 40 ? "ellipse" : "rect", stroke, fill: p.fill, x, y, w, h, width: 1.5 });
-        else out.push({ ...base, id, seed, type: "path", stroke, fill: p.fill ?? "transparent", d: p.d, tx: icon.x, ty: icon.y, s: icon.s, x, y, w, h, group, width: 2, ...(p.move && { move: p.move }) });
+        if (shapes.length === 1 && p.fill && !p.raw) out.push({ ...base, id, seed, type: w < 40 && h < 40 ? "ellipse" : "rect", stroke, fill: p.fill, x, y, w, h, width: 1.5, ...tied, ...p.pen });
+        else out.push({ ...base, id, seed, type: "path", stroke, fill: p.fill ?? "transparent", d: p.d, tx: icon.x, ty: icon.y, s: icon.s, x, y, w, h, ...(group && { group }), width: 2, ...p.pen, ...(p.move && { move: p.move }) });
       }
       from?.push(icon); // every part above made exactly one element
     }

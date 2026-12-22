@@ -8,6 +8,7 @@ import { PINS, VERBS, compose, type Move } from "./compose";
 import { MORE_ICONS, STUDIO_ICONS } from "./icons";
 import { BACKGROUNDS, REEL, cleanScene, drawScene, type Scene } from "./reel"; // a cycle (elements reads board constants), safe: both only use each other inside functions
 import type { Theme } from "./design";
+import { cleanMade, drawer, fitPage } from "./designer"; // a cycle, safe like reel's: both only use each other inside functions
 
 const NAVY = "#1f2a52", BLUE = "#3b6fd8", BROWN = "#b0652b", RED = "#e05a5a", SLATE = "#6b7690", GREEN = "#3f8f4f";
 const TONES = {
@@ -337,10 +338,12 @@ const fitted = (paths: PicPart[], cx: number, cy: number, size: number): Icon =>
   return at(paths, cx - (bx + bw / 2) * k, cy - (by + bh / 2) * k, k);
 };
 // a card's picture: the one the brain drew for it, else the named icon
+export const drawnPicture = (item: { icon?: IconName; pic?: PicPart[] }, x: number, y: number, ph: number): Icon => drawn(item, x, y, ph);
 const drawn = (item: { icon?: IconName; pic?: PicPart[] }, x: number, y: number, ph: number): Icon => item.pic ? { ...fitted(item.pic, x, y, ph * 0.92), pic: true } : picture(item.icon!, x, y, ph); // pic: the card's own picture (document.ts reads it back)
 
 // a card with neither a picture nor a motion of its own gets one made from its own words, a different recipe by title so a row of
 // plain steps does not repeat itself (the AI is told to pick its own; this is the safety net)
+export const spareAnim = (title: string, sub?: string) => autoAnim(title, sub);
 const autoAnim = (title: string, sub = ""): Anim | undefined => {
   const words = sub.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2).slice(0, 3), n = [...title].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 5;
   const base = words.length >= 3 ? words : [...words, "in", "out", "next"].slice(0, 3);
@@ -878,6 +881,10 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
   const base: Style = few ? { ...styled, ...few.base } : more ? { ...styled, ...more.base } : styled;
   const style: Style = layout === "portrait" ? { ...base, ...tall({ ...base, ...(few ? few.portrait : base.portrait) }) } : { ...base, ...(layout === "landscape" && ((few ? few.landscape : base.landscape) ?? wide(base))) };
   if (shaped && !style.motion) Object.assign(style, tall(style, Math.round((style.w ?? W) * RATIO[shaped]))); // motion styles keep their video frame
+  // a design made for this story (designer.ts) replaces the style's page: its slots, page, words, cards and arrows (a lane's and a mind map's own arrows stay)
+  const made = h.made && !style.motion && !style.bare ? cleanMade(h.made) : undefined, mw = layout === "landscape" ? 1900 : W, mh = shaped ? Math.round(mw * RATIO[shaped]) : layout === "portrait" ? TALL : layout === "landscape" ? 1000 : 900;
+  const fitted = made && fitPage(made, mw, mh), pencil = made && fitted && drawer(made, fitted);
+  if (fitted) { for (const k of ["rows", "frames", "glow", "numbered"] as const) delete style[k]; Object.assign(style, { w: mw, h: mh, fill: true, slots: fitted.slots.map((q) => R(q.x, q.y, q.w, q.h)) }); }
   const pw = style.w ?? W;
   const title = clip(h.title, 40) || style.name, subtitle = clip(h.subtitle, 70), labels = many(h.labels, 3, 44), accent = clip(h.accent, 30);
   const kept = hd.keep ?? h.keep, keep = new Set(Array.isArray(kept) ? kept.map(idOf) : []); // models sometimes nest keep inside board
@@ -889,6 +896,11 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
   const open = (): Page => {
     pages++; useLook(look, theme); sk = SKINS[id]; if (sk) { crisp = true; if (sk.face) P = { ...P, em: FACE_EM[sk.face] }; }
     const name = pages > 1 ? `${title} (${pages})` : title;
+    if (pencil) {
+      const shot: Shot = { chapter: pages, title, angle: style.name, tilt: 0, close: 0, board: true, look: "build", lines: [], h: mh, w: mw, paper: theme?.paper ?? pencil.palette.paper, icons: [...pencil.ground(), ...pencil.panels(labels), ...pencil.head(name, subtitle)] };
+      shots.push(shot); ctx.used = new Set(); ctx.here = new Set();
+      return { shot, placed: new Map(), used: ctx.used, num: 1, bySlot: new Map(), first: (pages - 1) * style.slots.length, marks: [], atOf: new Map(), wires: new Map() };
+    }
     const head = style.bare ? [] : style.rows ? heading(name, accent, subtitle, pw) : [...(style.glow || sk?.head === "editorial" ? headline(name, 40, 66, sk ? 54 : 56, pw - 80) : [sk?.title ? ttl(name, 40, 66, 52, P.ink, pw - 80, true) : text(name, 40, 66, 52, P.ink, pw - 80, true)]), style.glow || sk?.head === "editorial" ? text(subtitle, 40, 110, sk ? 33 : 36, sk ? P.muted : P.ink, pw - 80, true, false, true) : text(subtitle, 40, 106, 29, P.ink, pw - 80, true), underline(40, 430, 138, P.accent)];
     const shot: Shot = { chapter: pages, title, angle: style.name, tilt: 0, close: 0, board: true, look, lines: [], ...(style.h && { h: style.h }), ...(style.w && { w: style.w }), ...(paper && { paper }), ...(style.glow && { glow: P.accent }), ...(sk && !style.glow && { wash: theme?.accent ?? style.accent ?? P.accent }), icons: [
       ...head,
@@ -900,12 +912,21 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
     return { shot, placed: new Map(), used: ctx.used, num: 1, bySlot: new Map(), first: (pages - 1) * style.slots.length, marks, atOf: new Map(), wires: new Map() };
   };
   let page = open();
+  const sketchOf = (item: Item): Icon[] => {
+    if (item.type === "footer") return pencil!.foot(item.text);
+    if (item.type === "link") {
+      const a = page.placed.get(item.from), b = page.placed.get(item.to), ends = [page.atOf.get(item.from), page.atOf.get(item.to)]; if (!a || !b) return [];
+      const l = pencil!.link(a, b, style.slots.filter((_, i) => !ends.includes(i)), page.marks, item.label); if (l?.label) page.marks.push(l.label); return l?.icons ?? [];
+    }
+    const own = pencil!.tile(item, page.first + item.at); if (!own) return draw(item, page, style, false);
+    page.placed.set(item.id, style.slots[item.at]); page.atOf.set(item.id, item.at); return own.map((i) => ({ ...i, tie: `t${pages}-${item.at}` }));
+  };
   const put = (raw: unknown): Icon[] => {
     useLook(look, theme); sk = SKINS[id]; if (sk) { crisp = true; if (sk.face) P = { ...P, em: FACE_EM[sk.face] }; }
     const item = cleanItem(raw, ctx);
     if (!item) return [];
     if (item.type !== "footer") items.push(item);
-    const owner = ownerOf(item), icons = draw(item, page, style, id !== "whiteboard").map((i): Icon => ({ ...i, of: owner })); // which item drew it (document.ts)
+    const owner = ownerOf(item), icons = (pencil ? sketchOf(item) : draw(item, page, style, id !== "whiteboard")).map((i): Icon => ({ ...i, of: owner })); // which item drew it (document.ts)
     if ("at" in item) {
       page.bySlot.set(item.at, item.id);
       const lane = style.lanes?.find((l) => l.includes(item.at)), before = lane && page.bySlot.get(lane[lane.indexOf(item.at) - 1]);
