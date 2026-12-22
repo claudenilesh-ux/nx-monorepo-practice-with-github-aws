@@ -201,8 +201,8 @@ const subject = {
   systems: { deep: '#2b7f9a', luminous: '#6cc7dc', edge: '#2a5f7e', pale: '#a9dff0', highlight: '#eef2f6' },
   science: { deep: '#b8582e', luminous: '#f0a45a', edge: '#8a3a2a', pale: '#f7c99a', highlight: '#fbefe2' },
   neutral: { deep: '#5c6068', luminous: '#a3a8b0', edge: '#3f4248', pale: '#d4d7db', highlight: '#eef0f2' },
-  scrim: ['rgb(10 12 14 / 45%)', 'rgb(10 12 14 / 45%)'], // title scrim: even behind the tag and title only, then fading (r26's 40/22 % left white titles under 3:1 on pale covers)
-  scrimFade: 36, // px / pt below the title over which the scrim fades out, so the rest of the card keeps its full colour (2026-12-22)
+  // title scrim: the subject's own deep colour (not black) as [position, opacity], even to 60 % of the card, then eased out so no band shows
+  scrim: [[0, 0.85], [0.6, 0.85], [0.72, 0.61], [0.86, 0.27], [1, 0]],
   titleShadow: 'rgb(0 0 0 / 28%)',
   shadow: 'rgb(16 18 24 / 16%)',
 } as const;

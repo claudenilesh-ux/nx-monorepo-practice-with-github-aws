@@ -83,7 +83,6 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
     stopSpeaking(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await recorder.prepareToRecordAsync(); recorder.record(); setRec(true);
   };
   const cardW = width - 32, cardH = Math.round(cardW * 0.62);
-  const [head, setHead] = useState(0); // bottom of the tag and title on the Resume card: the scrim holds to here, then fades
   return (
     <View style={s.page}>
       <Ground />
@@ -100,12 +99,10 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
         {error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
         {going && (
           <Tap label={`Resume ${resume.title}${resume.scenes ? `, scene ${resume.scene} of ${resume.scenes}` : ""}`} style={[s.continue, { width: cardW, height: cardH }]} onPress={() => onOpen(going, { story: resume.story })}>
-            <View style={StyleSheet.absoluteFill}><Cover id={going.id} title={going.name} story={resume.title} width={cardW} height={cardH} radius={28} /><Scrim width={cardW} height={cardH} radius={28} hold={head} /></View>
+            <View style={StyleSheet.absoluteFill}><Cover id={going.id} title={going.name} story={resume.title} width={cardW} height={cardH} radius={28} /><Scrim title={going.name} story={resume.title} width={cardW} height={cardH} radius={28} /></View>
             <View style={s.cardBody}>
-              <View style={s.cardHead} onLayout={(e) => setHead(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
-                {!!resume.scenes && <Text style={s.tag}>Scene {resume.scene} of {resume.scenes}</Text>}
-                <Text style={s.coverTitle} numberOfLines={3}>{resume.title}</Text>
-              </View>
+              {!!resume.scenes && <Text style={s.tag}>Scene {resume.scene} of {resume.scenes}</Text>}
+              <Text style={s.coverTitle} numberOfLines={3}>{resume.title}</Text>
               <View style={{ flex: 1 }} />
               <View style={s.resume}><Text style={s.resumeText}>Resume</Text></View>
             </View>
@@ -279,7 +276,6 @@ const s = themed(() => StyleSheet.create({
   strong: { color: C.text, fontWeight: "700" },
   continue: { borderRadius: 28, overflow: "hidden", alignItems: "stretch", justifyContent: "flex-start", shadowColor: "#101218", shadowOpacity: 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 18 } },
   cardBody: { flex: 1, padding: 18, gap: 10 },
-  cardHead: { gap: 10 },
   tag: { alignSelf: "flex-start", overflow: "hidden", color: "#fff", fontSize: 12, fontWeight: "600", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.2)", borderWidth: 1, borderColor: "rgba(255,255,255,0.45)" },
   coverTitle: { color: "#fff", fontSize: 30, fontWeight: "400", letterSpacing: -0.6, textShadowColor: "rgba(0,0,0,0.28)", textShadowRadius: 14, textShadowOffset: { width: 0, height: 1 } },
   resume: { alignSelf: "flex-end", minHeight: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: "#fff", justifyContent: "center" },
