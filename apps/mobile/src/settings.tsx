@@ -34,14 +34,7 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
         <Segmented label="Appearance" value={look} onPick={onLook} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} />
       </Group>
 
-      {/* V3.01 LI-9 (spec 04 §6): kept per member on this phone */}
-      <Group title="Motion">
-        <Segmented label="Motion" value={prefs.motion} onPick={(motion) => void setPrefs({ motion })} options={[["full", "Full"], ["calm", "Calm"], ["minimal", "Minimal"]]} />
-        <View style={s.line} />
-        <Row label="Animated background" hint="The moving smoke on sign-in and Home. Off shows a still picture." value={prefs.animatedBackground} onToggle={(animatedBackground) => void setPrefs({ animatedBackground })} last />
-      </Group>
-      <Text maxFontSizeMultiplier={1.3} style={s.note}>Follows your device's Reduce Motion setting. Calm slows the background drift and keeps feedback.</Text>
-
+      {/* V3.01 LI-9 (spec 04 §6): kept per member on this phone. Motion follows the phone's Reduce Motion setting */}
       {Platform.OS === "ios" && <Group title="Feel">
         <Row label="Haptic feedback" hint="Light taps for selections and results. Off when the device has haptics off." value={prefs.haptics} onToggle={(haptics) => void setPrefs({ haptics })} last />
       </Group>}
@@ -151,7 +144,6 @@ const s = themed(() => StyleSheet.create({
   big: { fontSize: 19, fontWeight: "600", color: C.text },
   h: { fontSize: 14, fontWeight: "600", letterSpacing: 1.2, color: C.faint, marginLeft: 4, marginBottom: 10 },
   group: { borderRadius: 26, overflow: "hidden", borderCurve: "continuous" },
-  note: { color: C.muted, fontSize: 15, lineHeight: 21, marginTop: 10, marginHorizontal: 6 },
   seg: { flexDirection: "row", padding: 6, gap: 4 },
   segItem: { flex: 1, minHeight: 44, borderRadius: 22 },
   segOn: { backgroundColor: C.inverse },

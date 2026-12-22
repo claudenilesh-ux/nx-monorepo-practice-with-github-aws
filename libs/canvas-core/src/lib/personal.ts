@@ -90,46 +90,27 @@ export const dropsResume = (status: number) => status === 403 || status === 404;
 
 // ---------------------------------------------------------------- preferences (04 §6)
 
-export type MotionPref = "full" | "calm" | "minimal";
-// animatedBackground: the sign-in and Home backdrop moves (developer decision 2026-12-20); off: one still frame
-export type Prefs = { motion: MotionPref; haptics: boolean; greetByName: boolean; resume: boolean; animatedBackground: boolean };
-export const DEFAULT_PREFS: Prefs = { motion: "full", haptics: true, greetByName: true, resume: true, animatedBackground: true };
+export type MotionPref = "full" | "minimal";
+export type Prefs = { motion: MotionPref; haptics: boolean; greetByName: boolean; resume: boolean };
+export const DEFAULT_PREFS: Prefs = { motion: "full", haptics: true, greetByName: true, resume: true };
 const PREFS_KEY = (userId: string) => `archloom:prefs:${userId}`;
-/** The last "Animated background" choice on this device: the sign-in screen has no account to read it from. */
-const DEVICE_BG_KEY = "archloom:animated-background";
+/** Left by the removed "Animated background" switch (UI-23 §4, 2026-12-22): deleted when preferences are next read. */
+const OLD_BG_KEY = "archloom:animated-background";
 export const prefsStore = (kv: KV) => ({
   async read(userId: string): Promise<Prefs> {
+    try { await kv.remove(OLD_BG_KEY); } catch { /* nothing to clean */ }
     try {
-      const v = JSON.parse((await kv.get(PREFS_KEY(userId))) ?? "{}");
+      const v = JSON.parse((await kv.get(PREFS_KEY(userId))) ?? "{}"); // an older record's "calm" and animatedBackground are ignored
       return {
-        motion: ["full", "calm", "minimal"].includes(v.motion) ? v.motion : DEFAULT_PREFS.motion,
+        motion: ["full", "minimal"].includes(v.motion) ? v.motion : DEFAULT_PREFS.motion,
         haptics: typeof v.haptics === "boolean" ? v.haptics : DEFAULT_PREFS.haptics,
         greetByName: typeof v.greetByName === "boolean" ? v.greetByName : DEFAULT_PREFS.greetByName,
         resume: typeof v.resume === "boolean" ? v.resume : DEFAULT_PREFS.resume,
-        animatedBackground: typeof v.animatedBackground === "boolean" ? v.animatedBackground : (await this.device()).animatedBackground,
       };
     } catch { return { ...DEFAULT_PREFS }; }
   },
-  async write(userId: string, p: Prefs) { try { await kv.set(PREFS_KEY(userId), JSON.stringify(p)); await kv.set(DEVICE_BG_KEY, String(p.animatedBackground)); } catch { /* this visit only */ } },
-  /** Signed out (sign-in, sign-up): the defaults with this device's last background choice. */
-  async device(): Promise<Prefs> {
-    try { return { ...DEFAULT_PREFS, animatedBackground: (await kv.get(DEVICE_BG_KEY)) !== "false" }; } catch { return { ...DEFAULT_PREFS }; }
-  },
+  async write(userId: string, p: Prefs) { try { await kv.set(PREFS_KEY(userId), JSON.stringify(p)); } catch { /* this visit only */ } },
 });
-/** The stricter of the system setting and the app setting wins (spec 02 §5). */
-export function motionMode(pref: MotionPref, systemReduced: boolean): { reduced: boolean; calm: boolean } {
-  const reduced = systemReduced || pref === "minimal";
-  return { reduced, calm: reduced || pref === "calm" };
-}
-
-/**
- * The sign-in and Home backdrop: still (one frame, no loop) under the system's Reduce Motion, Motion "Minimal" or
- * "Animated background" off; slower under Calm. The background switch is independent of the Motion setting.
- */
-export function backdropMode(p: Pick<Prefs, "motion" | "animatedBackground">, systemReduced: boolean): { still: boolean; calm: boolean } {
-  const { reduced, calm } = motionMode(p.motion, systemReduced);
-  return { still: reduced || !p.animatedBackground, calm };
-}
 
 // ---------------------------------------------------------------- Quick check (LI-6): the answer's own quiz parts
 

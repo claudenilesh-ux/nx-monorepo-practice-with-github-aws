@@ -2,7 +2,7 @@
 // creates, renames, deletes and shares, with the web's rules and texts (editor.tsx, share-dialog.tsx).
 // V3.01 LI-5: the personal Home (spec 04 §2, UI-23 mock 20b): day line and greeting by first name, the Continue card from
 // the local "last opened" record, up to 3 subject chips, the projects as one typographic glass list with procedural
-// covers, and the Ask bar, over the Flow backdrop. Access is unchanged: the list is exactly what the server returns.
+// covers, and the Ask bar, on the still ground. Access is unchanged: the list is exactly what the server returns.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { ProjectsApi, ProjectsApiError, type AccessRole, type ApiProject, type Collaborator, type CollaboratorRole } from "@nx-learning/canvas-sync";
@@ -10,7 +10,7 @@ import { greeting, relativeDay, roleLabel, subjectCounts, subjectOf, type Resume
 import { validateProjectName } from "@nx-learning/project-data";
 import { tokens } from "@nx-learning/design-tokens";
 import { haptic } from "./haptics.ts";
-import { Cover, Flow, Scrim, remeasureZones, resumes, useKeepOut, usePrefs } from "./living.tsx";
+import { Cover, Ground, Scrim, resumes, usePrefs } from "./living.tsx";
 import { C, themed } from "./theme.ts";
 import { Glass, Icon, Tap } from "./ui.tsx";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
@@ -21,15 +21,14 @@ export type Item = ApiProject & { accessRole: AccessRole };
 // ask: a question from Home's Ask bar; pic, doc or clip (a voice recording's file) go with it to the chat, which shows
 // them in its composer or turns the clip into words with its own paths
 export type Opening = { story?: string; ask?: string; pic?: string; doc?: { name: string; text: string }; clip?: string };
-type Props = { api: ProjectsApi; top: number; bottom: number; userId: string; firstName?: string | null; active?: boolean; onOpen: (project: Item, how?: Opening) => void; onSettings: () => void; onUnauthorized: () => void };
+type Props = { api: ProjectsApi; top: number; bottom: number; userId: string; firstName?: string | null; onOpen: (project: Item, how?: Opening) => void; onSettings: () => void; onUnauthorized: () => void };
 type Naming = { mode: "create" } | { mode: "rename"; project: Item };
 
-export default function Projects({ api, top, bottom, userId, firstName, active = true, onOpen, onSettings, onUnauthorized }: Props) {
+export default function Projects({ api, top, bottom, userId, firstName, onOpen, onSettings, onUnauthorized }: Props) {
   const [items, setItems] = useState<Item[]>(), [error, setError] = useState<string>(), [loading, setLoading] = useState(false);
   const [naming, setNaming] = useState<Naming>(), [sharing, setSharing] = useState<Item>();
   const [resume, setResume] = useState<Resume | null>(null), [only, setOnly] = useState<Subject>(), [ask, setAsk] = useState("");
   const prefs = usePrefs(), { width } = useWindowDimensions();
-  const keepHead = useKeepOut("home"), keepChips = useKeepOut("home"), keepList = useKeepOut("home"), keepAsk = useKeepOut("home");
   const load = useCallback(async () => {
     setLoading(true); setError(undefined);
     try {
@@ -86,15 +85,14 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
   const cardW = width - 32, cardH = Math.round(cardW * 0.62);
   return (
     <View style={s.page}>
-      <Flow screen="home" scope="home" active={active} />
+      <Ground />
       <ScrollView contentContainerStyle={{ paddingTop: top + 8, paddingHorizontal: 16, paddingBottom: bottom + 110, gap: 18, width: "100%", maxWidth: tokens.size.pageMax, alignSelf: "center" }} keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { haptic("projects.refreshThreshold"); void load(); }} />}
-        onMomentumScrollEnd={remeasureZones} onScrollEndDrag={remeasureZones}>
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { haptic("projects.refreshThreshold"); void load(); }} />}>
         <View style={s.bar}>
           <Tap label="Settings" style={s.round} onPress={onSettings}><Icon name="gear" size={22} color={C.text} /></Tap>
           <Tap label="New project" style={[s.round, s.add]} onPress={() => setNaming({ mode: "create" })}><Icon name="plus" size={22} color={C.onAction} width={2.2} /></Tap>
         </View>
-        <View {...keepHead}>
+        <View>
           <Text style={s.eyebrow}>{hello.day.toUpperCase()}</Text>
           <Text style={s.display} accessibilityRole="header">{hello.lead}{hello.name ? <>{"\n"}<Text style={s.strong}>{hello.name}</Text></> : null}</Text>
         </View>
@@ -112,7 +110,7 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
         )}
         {chips.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }} style={{ marginHorizontal: -16, flexGrow: 0 }}>
-            <View style={{ flexDirection: "row", gap: 8 }} {...keepChips}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
               {chips.map((c) => (
                 <Tap key={c.subject} label={`${c.label}, ${c.count} project${c.count === 1 ? "" : "s"}`} selected={only === c.subject} style={[s.chip, only === c.subject && s.chipOn]} onPress={() => setOnly(only === c.subject ? undefined : c.subject)}>
                   <View style={s.chipDot}><Cover id={c.subject} title={c.label} width={24} height={24} radius={12} /></View>
@@ -123,14 +121,14 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
           </ScrollView>
         )}
         {items && !list.length && !error ? (
-          <View style={s.empty} {...keepList}>
+          <View style={s.empty}>
             <Text style={s.emptyTitle}>Your loom is waiting.</Text>
             <Text style={s.sub}>Make a project, ask anything in its chat, and turn the answer into a visual story.</Text>
             <Tap label="New project" style={s.pill} onPress={() => setNaming({ mode: "create" })}><Text style={s.pillText}>New project</Text></Tap>
           </View>
         ) : !!shown.length && <>
           <Text style={s.eyebrow}>PROJECTS</Text>
-          <View {...keepList}>
+          <View>
             <Glass radius={28}>
               {shown.map((item, i) => (
                 // the ⋯ button sits beside the row's Tap, not in it: a Tap inside a Tap fired both (the menu and Open)
@@ -152,7 +150,7 @@ export default function Projects({ api, top, bottom, userId, firstName, active =
       </ScrollView>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.dock} pointerEvents="box-none">
         {/* the home-bar gap sits on the row: KeyboardAvoidingView owns its own paddingBottom and would drop ours */}
-        <View style={[s.askRow, { marginBottom: bottom + 8 }]} {...keepAsk}>
+        <View style={[s.askRow, { marginBottom: bottom + 8 }]}>
           <Glass radius={28} style={{ flex: 1 }}>
             <View style={s.askField}>
               <Tap label="Add a picture or a document" style={s.askBtn} disabled={!askIn || rec} onPress={add}><Icon name="plus" size={22} color={C.text} /></Tap>

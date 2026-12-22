@@ -4,7 +4,7 @@
 // covers, and the Ask bar. Only data the workspace already has; nothing new is sent anywhere.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { SUBJECTS, greeting, relativeDay, roleLabel, subjectCounts, type Resume } from '@nx-learning/canvas-core';
-import { coverUrl, recordVoice, useFlowScreen } from '@nx-learning/canvas-web';
+import { coverUrl, recordVoice } from '@nx-learning/canvas-web';
 import { clearResume, readResume, resumeAt, usePrefs } from './personal';
 import './personal-home.css';
 
@@ -36,7 +36,6 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
   userId: string; firstName?: string | null; projects: HomeProject[]; status: 'loading' | 'loaded' | 'error';
   onOpen: (id: string) => void; onAsk: (question: string, with_?: { file?: File; clip?: Blob }) => void; onCreate: () => void; onRetry: () => void; asking: boolean;
 }) {
-  useFlowScreen('home');
   const prefs = usePrefs();
   const [now] = useState(() => new Date());
   const hello = greeting(now, firstName, prefs.greetByName);
@@ -67,7 +66,7 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
         <p className="ph-day">{hello.day}</p>
         <h1 id="ph-greeting" className="ph-greeting">{hello.lead}{hello.name && <> <b>{hello.name}</b></>}</h1>
       </header>
-      {resumable && resume && <article className="ph-continue" data-flow-exempt="">
+      {resumable && resume && <article className="ph-continue">
         <Cover id={resume.projectId} title={resumable.name} story={resume.story} w={560} h={220} className="ph-continue-cover" />
         <div className="ph-continue-scrim" aria-hidden="true" />
         {resume.scenes > 0 && <span className="ph-tag">Scene {resume.scene + 1} of {resume.scenes}</span>}

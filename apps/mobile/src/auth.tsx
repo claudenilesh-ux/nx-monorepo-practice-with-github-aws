@@ -1,7 +1,7 @@
 // Clerk sign-in with an email code (spec 07 A6: custom flow, no OAuth or navigation packages). Development test
 // identities (+clerk_test) take Clerk's documented test code; real addresses get a real code from Clerk.
 // V3.01 LI-4: the UI-23 Clear Glass sign-in (mock 20a) on the UI-22 layout: brand, display title, one-line subtitle,
-// email field and a black Continue pill over the Flow backdrop; the code is six cells over one real input and is
+// email field and a black Continue pill on the still ground; the code is six cells over one real input and is
 // checked on the sixth digit (no Verify button). Google is not offered here: this flow has no OAuth (UI-22 row 10,
 // email only: no divider). The Clerk calls and their order are unchanged.
 import { useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, Te
 import { useSignIn } from "@clerk/expo";
 import { tokens } from "@nx-learning/design-tokens";
 import { haptic } from "./haptics.ts";
-import { Flow, useKeepOut } from "./living.tsx";
+import { Ground } from "./living.tsx";
 import { C, themed } from "./theme.ts";
 import { Glass, Icon, Mark, Tap } from "./ui.tsx";
 
@@ -20,7 +20,6 @@ export default function SignIn() {
   const [email, setEmail] = useState(""), [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email"), [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const cells = useRef<TextInputInstance>(null);
-  const keep = useKeepOut("signin");
   const run = async (work: () => Promise<{ error: unknown } | void>) => {
     setBusy(true); setError(undefined);
     let failed = false;
@@ -38,8 +37,8 @@ export default function SignIn() {
   const type = (v: string) => { const d = v.replace(/\D/g, "").slice(0, 6); setCode(d); if (error) setError(undefined); if (d.length === 6 && !busy) verify(d); };
   return (
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Flow screen="signin" scope="signin" />
-      <View style={s.column} {...keep}>
+      <Ground />
+      <View style={s.column}>
         <View style={s.brand}><Mark size={28} /><Text style={s.brandText}>ARCHLOOM</Text></View>
         {step === "email" ? <>
           <Text style={s.display} accessibilityRole="header">Pick up{"\n"}<Text style={s.strong}>the thread.</Text></Text>

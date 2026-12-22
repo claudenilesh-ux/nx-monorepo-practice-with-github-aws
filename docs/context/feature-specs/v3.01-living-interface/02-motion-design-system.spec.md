@@ -6,7 +6,7 @@
 
 1. **Motion explains.** It shows where something came from, what changed, or what the system is doing. Decoration alone is not a reason to move.
 2. **Short and interruptible.** Micro-interactions take 90–240 ms, and nothing blocks input. A newer gesture or event always cancels an older animation.
-3. **Few moving things at once.** At most one ambient element per screen (the Flow backdrop), and at most one choreographed group at a time.
+3. **Few moving things at once.** No ambient element behind a screen (the Flow backdrop was removed 22 Dec 2026, UI-23 §4.0), and at most one choreographed group at a time.
 4. **The same on both platforms.** Web and mobile use the same token names and values, so the product feels like one.
 5. **Respect the person.** Reduced motion and the app's Motion setting are honoured everywhere (§5).
 
@@ -52,12 +52,13 @@ These replace today's ad hoc spring (16/160 in `splash.tsx:79`).
 
 ### 2.5 Colour, glass, cards and backdrop (canonical: UI-23 revision 25)
 
-The final approved values live in one place: [UI-23](../../ui-design/contracts/UI-23.md) §2 (colour tokens), §3 (glass, subject cards, type, controls) and §4 (the Flow backdrop). This spec does not repeat them, so there is one source of truth. The design history r2 to r25 that led there (Rose Porcelain, white orbs, the silk Loom, the Aura, coloured Flow, studio light, teal) is kept in Appendix A, marked superseded.
+The final approved values live in one place: [UI-23](../../ui-design/contracts/UI-23.md) §2 (colour tokens), §3 (glass, subject cards, type, controls) and §4 (the still page ground). This spec does not repeat them, so there is one source of truth. The design history r2 to r25 that led there (Rose Porcelain, white orbs, the silk Loom, the Aura, coloured Flow, studio light, teal) is kept in Appendix A, marked superseded.
 
 ### 2.6 Motion values used by the backdrop
 
 | Value | Final |
 |---|---|
+| *all backdrop rows below, down to "Animated background off"* | **superseded 22 Dec 2026:** the backdrop, Motion "Calm" and the switch are removed (UI-23 §4.0) |
 | screen-change sweep | 2.4 s, sine-shaped energy bump |
 | mood easing | time constant 1.2 s |
 | drift | (0.25 + 0.9 × energy) ÷ 3 per second |
@@ -67,7 +68,7 @@ The final approved values live in one place: [UI-23](../../ui-design/contracts/U
 | Calm | **20 Dec 2026:** the drift at 35 % speed (was: still) |
 | Animated background off | **20 Dec 2026:** one still frame, no loop, whatever the Motion setting |
 | screen entrance | fade + 16 px rise from `blur(10px)` over `dur-scene`; exit into `blur(8px)` over `dur-standard`; blur only for the length of the transition |
-| reduced motion | 120 ms crossfades, no blur, no movement; backdrop a still picture |
+| reduced motion | 120 ms crossfades, no blur, no movement |
 
 ## 3. Patterns
 

@@ -69,7 +69,7 @@ Mocks: `UI-23-V01-c-night-01…09`, desktop `10`. Recording: `UI-23-V01-c-night-
 
 ## 4. The Loom
 
-> **Rendering is superseded, states are not (r25).** The state machine in §4.2 (D-2, approved in principle) is what the product implements. Its picture is the Flow backdrop's mood (UI-23 §4.5) plus one short status text. The thread band described in §4.1 and in the "Visual" column of §4.2 is design history (UI-23 §6) and is **not** a requirement.
+> **Rendering is superseded, states are not (r25).** The state machine in §4.2 (D-2, approved in principle) is what the product implements. Its picture is one short status text; the Flow backdrop's mood that used to accompany it was removed on 22 December 2026 (UI-23 §4.0). The thread band described in §4.1 and in the "Visual" column of §4.2 is design history (UI-23 §6) and is **not** a requirement.
 
 ### 4.1 Form (SUPERSEDED rendering, history)
 

@@ -1,9 +1,9 @@
-// V3.01 LI-2/LI-3/LI-5 (spec 01 §4.2, 03 §3, 04 §8): the AI state adapter, the Flow mood model, the haptic map and
+// V3.01 LI-2/LI-3/LI-5 (spec 01 §4.2, 03 §3, 04 §8): the AI state adapter, the haptic map and
 // the personal Home's data.
 import assert from "node:assert/strict";
-import { FlowModel, MOOD_ENERGY, mergeZones, RECEIVING_MS, SUCCESS_MS, aiState, aiStatus, scenesReady, type AiSnapshot } from "./living";
+import { RECEIVING_MS, SUCCESS_MS, aiState, aiStatus, scenesReady, type AiSnapshot } from "./living";
 import { HAPTIC_MAP, createHaptics, type HapticEvent } from "./haptics";
-import { DEFAULT_PREFS, coverSeed, dropsResume, emphasisWord, backdropMode, greeting, motionMode, prefsStore, quizzesOf, relativeDay, resumeStore, subjectCounts, subjectOf, type KV } from "./personal";
+import { DEFAULT_PREFS, coverSeed, dropsResume, emphasisWord, greeting, prefsStore, quizzesOf, relativeDay, resumeStore, subjectCounts, subjectOf, type KV } from "./personal";
 import { STORY_LABEL, type Msg } from "./session";
 
 const snap = (busy: boolean, ...messages: Msg[]): AiSnapshot => ({ busy, messages });
@@ -40,43 +40,6 @@ describe("aiState (spec 01 §4.2): every row from real session state", () => {
     const s = snap(true, story, { role: "tutor", text: "First\n\n## Edge\n\nSecond", lesson: "k" });
     assert.equal(scenesReady(s), 2);
     assert.equal(aiStatus("generating", s), "2 scenes ready");
-  });
-});
-
-describe("FlowModel (UI-23 §4)", () => {
-  const palette = { washA: "#b4b8bd", body: "#08090b", washB: "#c3c6ca", fold: "#ffffff", glow: "#c9ea45", bodyAlpha: 0.96, foldAlpha: 0.1, glowAlpha: 0.85 };
-  test("moods follow the state energies; failed desaturates", () => {
-    const f = new FlowModel();
-    f.mood("waiting"); f.step(0.016, { still: true, calm: false });
-    assert.equal(f.e, MOOD_ENERGY.waiting);
-    f.mood("failed"); f.step(0.016, { still: true, calm: false });
-    assert.equal(f.grey, 1);
-    const blob = f.shapes(100, 200, palette).find((o) => o.kind === "blob")!;
-    assert.ok(blob.kind === "blob" && /^#([0-9a-f]{2})\1\1$/.test(blob.color), "grey body under failed");
-  });
-  test("reduced motion: still picture, redrawn only when the state changes", () => {
-    const f = new FlowModel();
-    assert.equal(f.step(0.016, { still: true, calm: false }), true);
-    assert.equal(f.step(0.016, { still: true, calm: false }), false);
-    f.mood("streaming");
-    assert.equal(f.step(0.016, { still: true, calm: false }), true);
-    const t = f.t; f.step(1, { still: true, calm: false }); assert.equal(f.t, t, "time does not move");
-  });
-  test("rests after 10 s idle and stops asking for frames; work wakes it", () => {
-    const f = new FlowModel();
-    let frames = 0; for (let i = 0; i < 900; i++) if (f.step(1 / 60, { still: false, calm: false })) frames++;
-    assert.ok(f.resting);
-    assert.equal(f.step(1 / 60, { still: false, calm: false }), false);
-    f.mood("receiving");
-    assert.equal(f.step(1 / 60, { still: false, calm: false }), true);
-  });
-  test("lime never shares space with the body: an erase ring comes before it, then a text keep-out", () => {
-    const f = new FlowModel(); f.step(0.016, { still: true, calm: false });
-    const ops = f.shapes(390 / 4, 844 / 4, palette, [[10, 10, 50, 8]]);
-    const kinds = ops.map((o) => o.kind);
-    assert.ok(kinds.indexOf("erase") > kinds.indexOf("blob") && kinds.indexOf("erase") < kinds.lastIndexOf("blob"));
-    assert.equal(kinds.at(-1), "keepout");
-    const kp = ops.at(-1)!; assert.ok(kp.kind === "keepout" && kp.margin * 4 === 56, "56 px keep-out at quarter resolution");
   });
 });
 
@@ -139,28 +102,18 @@ describe("personal Home data (spec 04 §8)", () => {
     const m = new Map<string, string>(); const kv: KV = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v), remove: (k) => void m.delete(k) };
     const p = prefsStore(kv);
     assert.deepEqual(await p.read("u1"), DEFAULT_PREFS);
-    await p.write("u1", { ...DEFAULT_PREFS, motion: "calm" });
-    assert.equal((await p.read("u1")).motion, "calm");
-    assert.deepEqual(motionMode("full", true), { reduced: true, calm: true });
-    assert.deepEqual(motionMode("calm", false), { reduced: false, calm: true });
-    assert.deepEqual(motionMode("minimal", false), { reduced: true, calm: true });
+    await p.write("u1", { ...DEFAULT_PREFS, motion: "minimal" });
+    assert.equal((await p.read("u1")).motion, "minimal");
   });
-  test("Animated background: persisted per user, remembered on the device for sign-in, off means a still backdrop", async () => {
+  test("values left by the removed animated backdrop are ignored and cleaned", async () => {
     const m = new Map<string, string>(); const kv: KV = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v), remove: (k) => void m.delete(k) };
-    const p = prefsStore(kv);
-    assert.equal((await p.device()).animatedBackground, true, "on by default, also signed out");
-    await p.write("u1", { ...DEFAULT_PREFS, animatedBackground: false });
-    assert.equal((await p.read("u1")).animatedBackground, false);
-    assert.equal((await p.device()).animatedBackground, false, "the sign-in screen follows the last choice on this device");
-    assert.equal((await p.read("u2")).animatedBackground, false, "a person with no choice yet takes the device's");
-    await p.write("u2", { ...DEFAULT_PREFS, animatedBackground: true });
-    assert.equal((await p.read("u1")).animatedBackground, false, "one person's choice never changes another's");
-    assert.equal((await p.device()).animatedBackground, true);
-    // the off path: still whatever the Motion setting; on: Motion and the system decide
-    assert.deepEqual(backdropMode({ motion: "full", animatedBackground: false }, false), { still: true, calm: false });
-    assert.deepEqual(backdropMode({ motion: "calm", animatedBackground: true }, false), { still: false, calm: true });
-    assert.deepEqual(backdropMode({ motion: "full", animatedBackground: true }, true), { still: true, calm: true });
-    assert.deepEqual(backdropMode({ motion: "full", animatedBackground: true }, false), { still: false, calm: false });
+    m.set("archloom:animated-background", "false");
+    m.set("archloom:prefs:u1", JSON.stringify({ motion: "calm", haptics: false, greetByName: false, resume: true, animatedBackground: false }));
+    const p = prefsStore(kv), read = await p.read("u1");
+    assert.deepEqual(read, { motion: "full", haptics: false, greetByName: false, resume: true }, "the other choices are kept");
+    assert.equal(m.has("archloom:animated-background"), false);
+    await p.write("u1", read);
+    assert.equal(m.get("archloom:prefs:u1")!.includes("animatedBackground"), false);
   });
   test("relative day and quiz parts", () => {
     const now = new Date(2026, 11, 18, 10);
@@ -169,16 +122,5 @@ describe("personal Home data (spec 04 §8)", () => {
     const q = { kind: "quiz", q: "Where does a CDN usually answer a repeat request from?", options: ["The origin server, every time", "The edge server closest to you", "Your browser's DNS resolver"], answer: 1 } as const;
     assert.equal(quizzesOf([part, q as never]).length, 1);
     assert.equal(emphasisWord(q as never), "request");
-  });
-});
-
-describe("mergeZones (shader keep-outs)", () => {
-  it("joins near boxes, caps the count, and never uncovers text", () => {
-    const lines: [number, number, number, number][] = Array.from({ length: 40 }, (_, i) => [10 + (i % 5) * 300, 20 + Math.floor(i / 5) * 200 + (i % 2) * 30, 120, 18]);
-    const out = mergeZones(lines, 24, 16);
-    expect(out.length).toBeLessThanOrEqual(16);
-    for (const [x, y, w, h] of lines) expect(out.some(([zx, zy, zw, zh]) => zx <= x && zy <= y && zx + zw >= x + w && zy + zh >= y + h)).toBe(true);
-    expect(mergeZones([[0, 0, 10, 10], [12, 0, 10, 10]], 5)).toEqual([[0, 0, 22, 10]]);
-    expect(mergeZones([[0, 0, 10, 10], [100, 0, 10, 10]], 5)).toHaveLength(2);
   });
 });

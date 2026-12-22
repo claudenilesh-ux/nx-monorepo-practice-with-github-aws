@@ -194,15 +194,6 @@ const motion = {
   disabledOpacity: 0.4,
 } as const;
 
-// The Flow backdrop (UI-23 §4.1): decorative colours, never text or chrome roles. blur in px/pt; quarter: the web canvas
-// draws at a quarter of the CSS size and the CSS blur softens it.
-const flow = {
-  light: { washA: '#b4b8bd', body: '#08090b', washB: '#c3c6ca', fold: '#ffffff', glow: '#c9ea45', bodyAlpha: 0.96, foldAlpha: 0.1, glowAlpha: 0.85 },
-  dark: { washA: '#5a5d63', body: '#e4e6e9', washB: '#4a4d52', fold: '#ffffff', glow: '#d4f55a', bodyAlpha: 0.5, foldAlpha: 0.3, glowAlpha: 0.85 },
-  blur: 30,
-  quarter: 4,
-} as const;
-
 // Subject cards (UI-23 §3.2): the only colour in the chrome, drawn as a luminous field inside see-through glass.
 // neutral: a project whose title matches no subject (spec 04 §3 "woven field in neutral tones").
 const subject = {
@@ -272,7 +263,6 @@ export const tokens = {
     reading: { size: 16, lineHeight: 1.6, measureEm: 36 }, // --reading-*
   },
   motion,
-  flow,
   subject,
   font: {
     application: '"Plus Jakarta Sans", sans-serif', // --font-sans (V2)

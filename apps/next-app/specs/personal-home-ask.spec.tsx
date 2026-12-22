@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import PersonalHome from '../src/app/ui-v2/personal-home';
 
-jest.mock('@nx-learning/canvas-web', () => ({ coverUrl: () => '', useFlowScreen: () => undefined, recordVoice: jest.fn() }));
+jest.mock('@nx-learning/canvas-web', () => ({ coverUrl: () => '', recordVoice: jest.fn() }));
 
 const home = (onAsk = jest.fn()) => {
   render(<PersonalHome userId="u1" projects={[]} status="loaded" asking={false} onOpen={jest.fn()} onAsk={onAsk} onCreate={jest.fn()} onRetry={jest.fn()} />);
