@@ -42,6 +42,7 @@ export default function ShareDialog({ projectId, projectName, api, onClose, onUn
     else if (cause instanceof ProjectsApiError && cause.code === 'RECIPIENT_UNAVAILABLE') setError('No eligible account found. The recipient must register with a verified primary email.');
     else if (cause instanceof ProjectsApiError && cause.code === 'MEMBERSHIP_CONFLICT') setError('Access already exists.');
     else if (cause instanceof ProjectsApiError && cause.code === 'LOOKUP_RATE_LIMITED') setError('Too many lookup attempts. Please wait a minute and try again.');
+    else if (cause instanceof ProjectsApiError && cause.code === 'RATE_LIMIT_UNAVAILABLE') setError('Sharing is temporarily unavailable. Please wait a minute and try again.');
     else setError('Unable to load or update access. Retry to refresh the list.');
   };
   const refresh = async (signal: AbortSignal) => {

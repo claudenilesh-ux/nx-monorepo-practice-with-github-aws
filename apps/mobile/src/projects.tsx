@@ -210,6 +210,7 @@ function ShareSheet({ api, project, onClose, onUnauthorized, onAccessLost }: { a
     else if (code === "FORBIDDEN" || code === "PROJECT_NOT_FOUND") onAccessLost();
     else setError(code === "RECIPIENT_UNAVAILABLE" ? "No eligible account found. The recipient must register with a verified primary email."
       : code === "MEMBERSHIP_CONFLICT" ? "Access already exists." : code === "LOOKUP_RATE_LIMITED" ? "Too many lookup attempts. Please wait a minute and try again."
+      : code === "RATE_LIMIT_UNAVAILABLE" ? "Sharing is temporarily unavailable. Please wait a minute and try again."
       : "Unable to load or update access. Retry to refresh the list.");
   };
   const refresh = useCallback(async () => { try { const m = await api.collaborators(project.id); if (live.current) setMembers(m); } catch (e) { if (live.current) fail(e); } }, [api, project.id]);
