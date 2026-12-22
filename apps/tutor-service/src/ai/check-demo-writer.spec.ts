@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { Session, cleanDemo, readDemo } from "../../../../libs/canvas-core/src";
 import { handleAnswer } from "./answer";
-import { DIAGRAM_EXAMPLE, PANEL_EXAMPLE, demoWish } from "./demo";
+import { DIAGRAM_EXAMPLE, PANEL_EXAMPLE, demoWish, playedDemo } from "./demo";
 import { resetSpent } from "./usage";
 
 type Sent = { stream?: boolean; response_format?: unknown; messages: { role: string; content: string }[] };
 const realFetch = globalThis.fetch;
-let sent: Sent[] = [];
-beforeEach(() => { sent = []; process.env.LLM_API_KEY = "gsk_test"; resetSpent(); jest.spyOn(console, "error").mockImplementation(() => undefined); jest.spyOn(console, "log").mockImplementation(() => undefined); });
+let sent: Sent[] = [], reviews: Sent[] = [], verdicts: (string[] | number)[] = []; // sent: every call but the reviews
+beforeEach(() => { sent = []; reviews = []; verdicts = []; process.env.LLM_API_KEY = "gsk_test"; resetSpent(); jest.spyOn(console, "error").mockImplementation(() => undefined); jest.spyOn(console, "log").mockImplementation(() => undefined); });
 afterEach(() => { globalThis.fetch = realFetch; delete process.env.LLM_API_KEY; resetSpent(); jest.restoreAllMocks(); });
 
 const wish = (kind: string) => JSON.stringify({ demo: { kind, teach: "How a tank overflows" } });
@@ -17,6 +17,7 @@ const wish = (kind: string) => JSON.stringify({ demo: { kind, teach: "How a tank
 const model = (answer: string, ...demos: unknown[]) => { globalThis.fetch = (async (_url: string, init: RequestInit) => {
   const body = JSON.parse(String(init.body)) as Sent; sent.push(body);
   if (body.stream) return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: answer } }] })}\n\ndata: [DONE]\n`);
+  if (body.messages[0].content.startsWith("You are a strict")) { reviews.push(body); sent.pop(); const wrong = verdicts.shift() ?? []; return typeof wrong === "number" ? Response.json({}, { status: wrong }) : Response.json({ choices: [{ message: { content: JSON.stringify({ wrong }) } }] }); }
   const next = demos.shift();
   return typeof next === "number" ? Response.json({ error: { message: "busy" } }, { status: next }) : Response.json({ choices: [{ message: { content: typeof next === "string" ? next : JSON.stringify(next) } }] });
 }) as unknown as typeof fetch; };
@@ -72,6 +73,23 @@ test("one repair with the exact mistakes, then the diagram, then an honest note"
   assert.match((await ask()).at(-1).note.title, /No interactive demo/); assert.equal(sent.length, 3);
   sent = []; model(wish("both"), panelOnly, broken);
   assert.ok((await ask()).at(-1).demo.controls, "a working panel is not given up for a diagram alone");
+});
+
+test("a panel is reviewed as it plays: a mistake gets one repair, and a panel known to be wrong is never shown", async () => {
+  const played = playedDemo(cleanDemo(PANEL_EXAMPLE)!);
+  assert.match(played, /START default/); assert.match(played, /Pump = 0/); assert.match(played, /then "Pump" back to 1/); assert.match(played, /The tank overflowed/);
+  model(wish("both"), PANEL_EXAMPLE); await ask();
+  assert.equal(reviews.length, 1); assert.match(reviews[0].messages[1].content, /What happens when it is played:\nSTART/);
+  const fixed = { ...PANEL_EXAMPLE, title: "Fixed" };
+  verdicts = [["rain is ignored"]]; sent = []; model(wish("both"), PANEL_EXAMPLE, fixed);
+  assert.equal((await ask()).at(-1).demo.title, "Fixed"); assert.match(sent.at(-1)!.messages.at(-1)!.content, /subject expert.*\n- rain is ignored/); assert.equal(reviews.length, 2, "reviewed once per demo");
+  verdicts = [["rain is ignored"]]; model(wish("both"), PANEL_EXAMPLE, broken);
+  let demo = (await ask()).at(-1).demo; assert.equal(demo.controls, undefined); assert.equal(demo.diagramOnly, true);
+  verdicts = [["rain is ignored"]]; model(wish("panel"), PANEL_EXAMPLE, 429);
+  assert.ok((await ask()).at(-1).note, "no diagram to fall back to");
+  verdicts = [429]; model(wish("both"), PANEL_EXAMPLE);
+  demo = (await ask()).at(-1).demo; assert.ok(demo.controls, "no review to be had: the checked demo is shown");
+  reviews = []; model(wish("diagram"), DIAGRAM_EXAMPLE); await ask(); assert.equal(reviews.length, 0, "a diagram has nothing to play");
 });
 
 test("a busy AI is not called again, and the call limit counts demo calls", async () => {

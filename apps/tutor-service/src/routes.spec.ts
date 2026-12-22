@@ -235,7 +235,7 @@ describe('C1: provider deadlines, usage records and the story contract', () => {
   });
 
   it('Q5: every route has its approved deadline', () => {
-    expect(Object.fromEntries(Object.entries(ROUTES).map(([op, r]) => [op, r[3]]))).toEqual({ lesson: 90000, answer: 90000, icons: 60000, reference: 20000, speech: 15000, transcribe: 30000, edit: 30000 });
+    expect(Object.fromEntries(Object.entries(ROUTES).map(([op, r]) => [op, r[3]]))).toEqual({ lesson: 90000, answer: 120000, icons: 60000, reference: 20000, speech: 15000, transcribe: 30000, edit: 30000 });
   });
 });
 
