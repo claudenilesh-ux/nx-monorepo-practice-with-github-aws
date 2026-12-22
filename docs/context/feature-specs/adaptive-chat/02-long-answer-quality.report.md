@@ -53,3 +53,9 @@ The prompt first gained: a two-sentence opening, a flow diagram when three or mo
 - **New flaw:** Flash-Lite sometimes puts "roughly" on exact facts (an IP address).
 - **Calls:** Flash-Lite 6 answers and 1 provider 503; Helium 4 answers and 4 provider 503; Gemini Carbon, the first choice, refused with 429. Helium has no answer for questions 5 and 6.
 - One answer per question and model, judged by reading, not by a blind test. No Claude or OpenAI model was run.
+
+## Benchmark against Claude's own answers (2026-12-22, no live calls)
+
+Claude wrote its own answers to the three detailed questions and compared them with Flash-Lite's: [answers and gaps](transcripts/ac02-claude-benchmark.md). It had already read the other answers, so this is not a blind test.
+
+The prompt now asks for the four things that were missing: the reason for each step, what comes after the happy ending, the example's numbers worked through, and for a decision the middle option with a check the learner can run. It also bans praise words and "roughly" on exact facts. Tutor answer tests, typecheck and eslint pass. **The effect on live answers is NOT RUN:** it needs new approved calls, including questions the prompt was not tuned on.
