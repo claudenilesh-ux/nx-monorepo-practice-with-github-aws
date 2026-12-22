@@ -1,3 +1,5 @@
+import { TextDecoder } from 'node:util';
+import { useSyncExternalStore } from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 import { Session } from '@nx-learning/canvas-core';
 import { Chat, Whiteboard } from '@nx-learning/canvas-web';
@@ -6,6 +8,7 @@ import { Chat, Whiteboard } from '@nx-learning/canvas-web';
 // drawing calls go to a context that accepts everything; what is checked is which edits reach the session.
 const anything: unknown = new Proxy(function () { /* any canvas call */ }, { get: (_t, key) => (key === 'width' ? 0 : key === Symbol.toPrimitive ? () => 0 : anything), apply: () => anything });
 beforeAll(() => {
+  Object.assign(globalThis, { TextDecoder }); // jsdom has none; the Session reads a streamed answer with it
   HTMLCanvasElement.prototype.getContext = (() => anything) as unknown as typeof HTMLCanvasElement.prototype.getContext;
   HTMLElement.prototype.setPointerCapture = () => undefined;
   HTMLElement.prototype.scrollTo = () => undefined;
@@ -42,4 +45,26 @@ it('chat: a disabled reason replaces the composer and keeps the history; no expo
   const empty = render(<Chat session={session()} transcribeUrl="/api/transcribe" fetch={noFetch} exports={false} />);
   expect(empty.getByLabelText('Message')).toBeTruthy();
   expect(empty.container.textContent).not.toMatch(/export as MP4/);
+});
+
+// AC.02: the list follows a new answer to its question, and stays where the reader put it until the next question
+it('chat: a new answer is followed until the reader scrolls, and followed again on the next question', async () => {
+  const answer = (async () => ({ ok: true, status: 200, headers: { get: () => 'application/x-ndjson' }, body: { getReader: () => {
+    const lines = ['{"h":"One"}', '{"p":"Two."}', '{"p":"Three."}'];
+    return { read: async () => { await new Promise((r) => setTimeout(r, 5)); const line = lines.shift(); return line ? { done: false, value: Buffer.from(`${line}\n`) } : { done: true, value: undefined }; }, cancel: async () => undefined, releaseLock: () => undefined };
+  } } })) as unknown as typeof fetch;
+  const s = new Session({ endpoint: '/lesson', answer: '/answer', fetch: answer, speak: () => undefined });
+  const Live = () => { useSyncExternalStore(s.subscribe, s.getVersion, s.getVersion); return <Chat session={s} transcribeUrl="/t" fetch={noFetch} exports={false} />; };
+  const view = render(<Live />), scroll = jest.spyOn(HTMLElement.prototype, 'scrollTo');
+  const list = view.container.querySelector('.tutor-messages') as HTMLElement;
+  try {
+    await act(async () => { await s.ask('First?'); });
+    expect(view.getByText('Three.')).toBeTruthy();
+    expect(scroll).toHaveBeenCalled();
+    await act(async () => { const asking = s.ask('Second?'); await new Promise((r) => setTimeout(r, 0)); fireEvent.wheel(list); scroll.mockClear(); await asking; });
+    expect(view.getAllByText('Three.')).toHaveLength(2);
+    expect(scroll).not.toHaveBeenCalled();
+    await act(async () => { await s.ask('Third?'); });
+    expect(scroll).toHaveBeenCalled();
+  } finally { scroll.mockRestore(); }
 });

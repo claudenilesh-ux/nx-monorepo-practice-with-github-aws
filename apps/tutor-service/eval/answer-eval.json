@@ -198,5 +198,53 @@
     "mentions": "queue|consumer|producer"
    }
   }
+ ],
+ "long": [
+  {
+   "q": "Explain in detail how an online payment works, from the moment I tap Pay until the shop gets the money.",
+   "check": {
+    "minWords": 250,
+    "mentions": "settle|payout|deposit"
+   }
+  },
+  {
+   "q": "Should I move my online shop from one big application to microservices? Explain everything I need to know to decide.",
+   "check": {
+    "minWords": 250,
+    "first": "p"
+   }
+  },
+  {
+   "q": "Walk me through what happens when I open a website.",
+   "check": {
+    "minWords": 250,
+    "mentions": "render|paint"
+   }
+  },
+  {
+   "q": "Which should I learn first, Python or JavaScript?",
+   "check": {
+    "first": "p",
+    "maxWords": 250
+   }
+  },
+  {
+   "q": "What is an API? One sentence.",
+   "check": {
+    "only": [
+     "p"
+    ],
+    "maxSentences": 1
+   }
+  },
+  {
+   "q": "Compare SQL and NoSQL in a table.",
+   "check": {
+    "must": [
+     "table"
+    ],
+    "maxWords": 200
+   }
+  }
  ]
 }

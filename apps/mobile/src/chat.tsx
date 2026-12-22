@@ -61,10 +61,16 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
   }, [heard.durationMillis]);
   const ease = () => LayoutAnimation.configureNext(LayoutAnimation.create(220, "easeInEaseOut", "opacity"));
   const list = useRef<ScrollViewInstance>(null), input = useRef<TextInputInstance>(null);
-  // follow new text only while the reader is at the bottom: scrolling on every size change yanked the list away mid-tap
-  const atEnd = useRef(true);
   const { messages, busy } = session;
-  useEffect(() => { atEnd.current = true; }, [messages.length]);
+  // AC.02: follow a new answer only until its question reaches the top, so a long answer is read from its start; a shorter
+  // one stops at its end. Once the reader drags the list, it stays put until the next question.
+  const held = useRef(false), view = useRef({ question: 0, content: 0, height: 0 });
+  const question = messages.findLastIndex((m) => m.role === "user");
+  useEffect(() => { held.current = false; }, [question]);
+  const follow = (seen: Partial<typeof view.current>) => {
+    const v = Object.assign(view.current, seen);
+    if (messages.length && !held.current && v.height) list.current?.scrollTo({ y: Math.max(0, Math.min(v.content - v.height, question < 0 ? Infinity : v.question - top - 70)), animated: true }); // top + 70: the list's top padding, under the header
+  };
   const { state, status: aiText } = useAiState(session);
   const label = stateLabel(state, aiText, busy, messages);
   const [check, setCheck] = useState<QuizPart[]>(); // the Quick check open on an answer's quiz parts
@@ -169,8 +175,8 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
 
   return (
     <View style={s.chat}>
-      <ScrollView ref={list} style={s.list} keyboardDismissMode="on-drag" alwaysBounceVertical contentContainerStyle={[{ gap: 10, paddingHorizontal: GUTTER, paddingTop: top + 70, paddingBottom: dock + 16 }, !messages.length && { flexGrow: 1 }]} onContentSizeChange={() => messages.length && atEnd.current && list.current?.scrollToEnd({ animated: true })}
-        scrollEventThrottle={100} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; atEnd.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 120; }}
+      <ScrollView ref={list} style={s.list} keyboardDismissMode="on-drag" alwaysBounceVertical contentContainerStyle={[{ gap: 10, paddingHorizontal: GUTTER, paddingTop: top + 70, paddingBottom: dock + 16 }, !messages.length && { flexGrow: 1 }]}
+        onLayout={(e) => follow({ height: e.nativeEvent.layout.height })} onContentSizeChange={(_, content) => follow({ content })} onScrollBeginDrag={() => { held.current = true; }} onScrollToTop={() => { held.current = true; }}
         keyboardShouldPersistTaps="handled">
         {!!label && <View style={s.stateBox}><Text style={s.state} accessibilityLiveRegion="polite" accessibilityRole="text">{label}</Text></View>}
         {!messages.length && (
@@ -198,7 +204,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
               )}
             </View>
           ) :
-          <View key={i} style={m.role === "user" ? s.turn : undefined}>
+          <View key={i} style={m.role === "user" ? s.turn : undefined} onLayout={i === question ? (e) => follow({ question: e.nativeEvent.layout.y }) : undefined}>
           <View style={[s.msg, m.role === "user" ? s.user : m.role === "note" ? s.note : s.tutor]}>
             {m.doc && <Text style={s.muted}>📄 {m.doc}</Text>}
             {m.image ? <Image source={{ uri: m.image }} style={s.pic} accessibilityLabel="Picture you sent" /> : m.pic ? <Text style={s.muted}>Picture</Text> : null}

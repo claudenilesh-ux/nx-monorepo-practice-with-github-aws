@@ -45,7 +45,16 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   const pill = ai.status || (last?.role === "tutor" && !last.error && !busy ? "Done" : "");
   const [check, setCheck] = useState<number>(); // the answer whose Quick check is open
 
-  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [messages.length, messages.at(-1)?.text, messages.at(-1)?.parts?.length]);
+  // AC.02: follow a new answer only until its question reaches the top, so a long answer is read from its start (the
+  // browser stops at the end of a shorter one). Once the reader scrolls or presses in the list, it stays put until the next question.
+  const held = useRef(false), hold = () => { held.current = true; };
+  const question = messages.findLastIndex((m) => m.role === "user");
+  useEffect(() => { held.current = false; }, [question]);
+  useEffect(() => {
+    const el = list.current, q = el && [...el.querySelectorAll(".tutor-msg.from-user")].at(-1);
+    if (!el || held.current) return;
+    el.scrollTo({ top: q ? q.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8 : el.scrollHeight, behavior: "smooth" });
+  }, [messages.length, messages.at(-1)?.text, messages.at(-1)?.parts?.length, busy]);
 
   const send = (words = text) => {
     if (busy || (!words.trim() && !att)) return;
@@ -100,7 +109,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   return (
     <section className="tutor-chat" aria-label="AI Chat">
       {pill && !disabled && <p className="tutor-state" data-state={ai.state} role="status">{pill}</p>}
-      <div className="tutor-messages" ref={list} aria-live="polite">
+      <div className="tutor-messages" ref={list} aria-live="polite" onWheel={hold} onTouchMove={hold} onPointerDown={hold} onKeyDown={hold}>
         {!messages.length && <p className="tutor-hint">Ask anything: &ldquo;How does a CDN cache work?&rdquo; Your chat is private. When an answer is ready, choose Create visual story to turn it into a story on the canvas.{exports && <> Then say &ldquo;export as MP4 4K 60fps&rdquo;, &ldquo;save as PDF&rdquo; or &ldquo;download PNG&rdquo;.</>}</p>}
         {messages.map((m, i) => (
           <Fragment key={i}>
