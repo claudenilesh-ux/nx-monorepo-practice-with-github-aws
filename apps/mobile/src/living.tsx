@@ -10,7 +10,7 @@ import {
   DEFAULT_PREFS, RECEIVING_MS, STORY_LABEL, SUCCESS_MS, aiState, aiStatus, coverSeed, prefsStore, resumeStore, seeded, subjectOf,
   type AiSnapshot, type AiState, type KV, type Prefs,
 } from "@nx-learning/canvas-core";
-import { tokens, rnColor } from "@nx-learning/design-tokens";
+import { tokens } from "@nx-learning/design-tokens";
 import { haptic, setHapticsOn } from "./haptics.ts";
 import { GROUND, isDark } from "./theme.ts";
 
@@ -101,13 +101,13 @@ export function Cover({ id, title, story, width, height, radius }: { id: string;
   );
 }
 
-/** The title scrim over a subject card (even to 60 %, then fading out), so white text keeps its contrast where the card is pale. */
-export function Scrim({ width, height, radius }: { width: number; height: number; radius: number }) {
-  const [a, b] = tokens.subject.scrim.map(rnColor);
+/** The title scrim over a subject card: the subject's own deep colour (the same scrim as the web), so white text keeps its contrast without a dark band. */
+export function Scrim({ title, story, width, height, radius }: { title: string; story?: string; width: number; height: number; radius: number }) {
+  const { deep } = tokens.subject[subjectOf(title, story) ?? "neutral"], stops = tokens.subject.scrim;
   return (
     <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
       <RoundedRect x={0} y={0} width={width} height={height} r={radius}>
-        <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[a, b, "rgba(10,12,14,0)"]} positions={[0, 0.6, 1]} />
+        <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={stops.map(([, a]) => deep + Math.round(a * 255).toString(16).padStart(2, "0"))} positions={stops.map(([at]) => at)} />
       </RoundedRect>
     </Canvas>
   );

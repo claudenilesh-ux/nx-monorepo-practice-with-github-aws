@@ -215,10 +215,17 @@ test('mobile Clear Glass: dark text roles, and ink on filled status colours in b
   for (const m of [light, dark]) for (const fill of ['learning', 'mint', 'sun', 'error'] as const) expect([fill, contrast(m.onStatus, m[fill]) >= 4.5]).toEqual([fill, true]);
 });
 
-test('subject cards: a white large title over the scrim reaches 3:1 on every cover colour; the web and iPhone use one scrim', () => {
-  const { scrim, ...subjects } = tokens.subject, a = Number(/(\d+)%/.exec(scrim[1])?.[1]) / 100;
-  const under = (hex: string) => '#' + [1, 3, 5].map((i, n) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - a) + [10, 12, 14][n] * a).toString(16).padStart(2, '0')).join('');
-  for (const s of ['nature', 'systems', 'science', 'neutral'] as const) for (const [k, hex] of Object.entries(subjects[s])) expect([s, k, contrast('#ffffff', under(hex)) >= 3]).toEqual([s, k, true]);
-  const home = readFileSync(join(process.cwd(), '../../apps/next-app/src/app/ui-v2/personal-home.css'), 'utf8');
-  expect(home).toContain(`linear-gradient(180deg, ${scrim[0]}, ${scrim[1]} 60%, transparent)`);
+test('subject cards: white text over the scrim keeps its contrast on every cover colour; the web and iPhone use one scrim', () => {
+  const { scrim } = tokens.subject, rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const over = (hex: string, tint: number[], a: number) => '#' + rgb(hex).map((c, n) => Math.round(c * (1 - a) + tint[n] * a).toString(16).padStart(2, '0')).join('');
+  expect([scrim[0][1], scrim[1][0]]).toEqual([scrim[1][1], 0.6]); // even behind the tag and title
+  for (const s of ['nature', 'systems', 'science', 'neutral'] as const) for (const [k, hex] of Object.entries(tokens.subject[s])) {
+    const under = over(hex, rgb(tokens.subject[s].deep), scrim[0][1]);
+    expect([s, k, contrast('#ffffff', under) >= 3]).toEqual([s, k, true]);
+    expect(['tag', s, k, contrast('#ffffff', over(under, [0, 0, 0], 0.2)) >= 4.5]).toEqual(['tag', s, k, true]); // the tag's own 20 % black fill
+  }
+  const read = (path: string) => readFileSync(join(process.cwd(), '../..', path), 'utf8');
+  const stops = [...read('apps/next-app/src/app/ui-v2/personal-home.css').matchAll(/var\(--subject-deep\) (\d+)%, transparent\) (\d+)%/g)].map((m) => [Number(m[2]) / 100, Number(m[1]) / 100]);
+  expect(stops).toEqual(scrim.map((x) => [...x]));
+  expect(read('apps/mobile/src/living.tsx')).toContain('tokens.subject.scrim');
 });
