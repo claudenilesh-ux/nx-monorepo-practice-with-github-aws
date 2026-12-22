@@ -100,6 +100,24 @@ The answer ends with a request line (`{"demo":{"kind","teach"}}`). `apps/tutor-s
 
 58 of the 60 approved calls were used, 7 of them in warm-up. No call was refused for quota.
 
+## Second test, self-review and retry (2026-12-22)
+
+**20 new questions, stopped after 15** (question 16 got an "overloaded" reply, and the target was already out of reach): 10 right, 5 failed. The target was at most 4 failures in 20.
+
+- Wrong rule or text: mortgage (extra payments raise the interest), outbreak (immunity has no effect), cruise control (the message names 10 mph, the rule uses 5).
+- No demo: vending machine, discount and tax.
+- The pendulum showed a diagram and a panel where a panel was expected. Its rules are right.
+
+**Self-review added:** the app plays the finished panel and gives the AI the demo with what really happened. A mistake gets one repair. A panel known to be wrong is not shown; its diagram is, if it has one. A demo now costs up to 5 calls, and the answer's deadline is 120 seconds.
+
+**Self-review tried on its own, on saved demos:** it answered for five known wrong demos and named the real mistake in all five (mortgage, outbreak, cruise control, circuit breaker, power grid). It passed the one right demo it answered for (dam). Predators and prey and the pendulum got only "overloaded" replies.
+
+**Live retry with the self-review in the app, 3 questions, 11 calls: INCONCLUSIVE.** Six calls got "overloaded" replies (503), so the review never ran on a new demo. Mortgage and cruise control showed no demo. Outbreak showed a panel with the right spread rule, but its vaccination slider only works after Reset.
+
+Of the second 60 approved calls, 59 were used: 33 in the test, 15 on the self-review alone, 11 in the retry. None was refused for quota.
+
+**The quality gate is still NOT PASSED.**
+
 ## Next approval
 
-A second test with 20 new questions (up to 60 free calls).
+A third test with 20 new questions (up to 100 free calls), at a time when the provider is not overloaded.
