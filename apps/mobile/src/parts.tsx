@@ -1,13 +1,13 @@
 // A chat answer as rich parts (core/answer.ts), the React Native twin of libs/ui-web/src/Parts.tsx: headings, lists,
 // tables, a flow diagram, number bars, cards, a simulator and a quiz, played right in the chat.
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { emphasisWord, inline, type AnswerPart as Part, type Node, type QuizPart, type Tone } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 import DemoCard from "./demo.tsx";
 import { haptic } from "./haptics.ts";
 import { Ground } from "./living.tsx";
-import { C, themed } from "./theme.ts";
+import { C, isDark, themed } from "./theme.ts";
 import { Glass, Icon, Tap, useMotion } from "./ui.tsx";
 
 const tint = (t?: Tone) => (t === "green" ? C.mint : t === "amber" ? C.sun : t === "red" ? C.error : t === "violet" ? C.violet : C.learning);
@@ -117,8 +117,9 @@ export function QuickCheck({ quizzes, top = 0, bottom = 0, onClose }: { quizzes:
   );
 }
 
-export default function Parts({ parts }: { parts: Part[] }) {
-  return <View style={{ gap: 12 }}>{parts.map((p, i) => {
+// memo: a part never changes once it has arrived, so typing or a streaming answer does not render the whole chat again.
+// dark: the styles are read while rendering, so a theme change must render every part
+const PartView = memo(function PartView({ p, i }: { p: Part; i: number; dark: boolean }) {
     switch (p.kind) {
       case "h": return <Text key={i} style={i === 0 ? s.h1 : s.h2}>{p.text}</Text>;
       case "p": return <Rich key={i} text={p.text} />;
@@ -157,7 +158,10 @@ export default function Parts({ parts }: { parts: Part[] }) {
           {!!p.title && <Text style={s.bold}>{p.title}</Text>}<Rich text={p.text} />
         </View>);
     }
-  })}</View>;
+});
+
+export default function Parts({ parts }: { parts: Part[] }) {
+  return <View style={{ gap: 12 }}>{parts.map((p, i) => <PartView key={i} p={p} i={i} dark={isDark()} />)}</View>;
 }
 
 const s = themed(() => StyleSheet.create({
@@ -186,7 +190,7 @@ const s = themed(() => StyleSheet.create({
   table: { borderTopWidth: 1, borderColor: C.border },
   tr: { flexDirection: "row", borderBottomWidth: 1, borderColor: C.border },
   th: { borderBottomColor: C.control },
-  td: { flex: 1, paddingVertical: 8, paddingHorizontal: 6 },
+  td: { width: 150, flexGrow: 1, /* equal columns: in a sideways scroll view, flex: 1 took each cell's own text width */ paddingVertical: 8, paddingHorizontal: 6 },
   cell: { fontSize: 14, lineHeight: 20, color: C.text },
   bar: { height: 14, borderRadius: 7 },
   stats: { flexDirection: "row", gap: 12, borderTopWidth: 1, borderColor: C.border, paddingTop: 10 },

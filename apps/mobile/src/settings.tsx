@@ -45,7 +45,7 @@ export default function Settings({ session, look, onLook, paper, onPaper, email,
       </Group>
 
       {session && onPaper && <>
-      <Group title="Board background">
+      <Group title="Canvas background">
         <View style={s.looks} accessibilityRole="radiogroup">
           {([["dots", "Dots"], ["grid", "Grid"], ["lines", "Lines"], ["plain", "Plain"]] as const).map(([v, name]) => (
             <Tap key={v} label={`${name} board`} selected={paper === v} style={[s.look, paper === v && s.lookOn]} onPress={() => onPaper(v)}>
