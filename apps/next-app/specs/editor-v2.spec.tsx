@@ -30,7 +30,7 @@ let mockBoardMounts = 0;
 const mockStop = jest.fn();
 jest.mock('@nx-learning/canvas-web', () => {
   const { useEffect } = jest.requireActual('react');
-  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: () => undefined, busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: () => undefined, cancelStaged: () => undefined, editLocked: false };
+  const session = { memory: { prefs: [], notes: [], clean: 0 }, forget: () => undefined, doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: () => undefined, busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: () => undefined, cancelStaged: () => undefined, editLocked: false };
   return {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,

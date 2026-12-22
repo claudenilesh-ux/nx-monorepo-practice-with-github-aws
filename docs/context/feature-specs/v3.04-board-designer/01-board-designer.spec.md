@@ -86,7 +86,7 @@ Pictures: `evidence/`.
 | W1.6 | PASS | Mac 0.3 to 1.0 s. iPhone simulator: about 1 to 1.5 s more than a fixed style, measured on a busy Mac; no physical phone measured |
 | W2.1 | PASS | designer spec: same items before and after |
 | W2.2 | PASS (engine) | designer spec and the simulated person in section 3 |
-| W2.3 | PARTIAL | iOS: Settings, Forget all. The web app has no control for it yet |
+| W2.3 | PASS (web), iOS typecheck only | Settings, Learning, Forget all. Web: browser, and a spec. iOS: the button already existed but could not be opened when only the designer had learned something; both now use one shared list (`learnedLines`) |
 
 - The search pauses every 12 ms. It stops after 1 s once a faultless design is found, and after 4 s in any case; with none
   found, the story keeps its style's own page.

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { promptNotes } from "@nx-learning/canvas-core";
+import { learnedLines } from "@nx-learning/canvas-core";
 import type { Session } from "@nx-learning/canvas-core";
 import { TUTOR_ORIGIN } from "./platform.ts";
 import { C, themed, type Appearance, type Paper } from "./theme.ts";
@@ -16,7 +16,7 @@ type Props = { session?: Session; look: Appearance; onLook: (v: Appearance) => v
 export default function Settings({ session, look, onLook, paper, onPaper, email, onSignOut, onClose }: Props) {
   const [openLearned, setOpenLearned] = useState(false);
   const memory = session?.memory;
-  const learned = memory ? [...(memory.design ? [`Design: ${memory.design.summary}`] : []), ...memory.prefs, ...promptNotes(memory)] : [];
+  const learned = memory ? learnedLines(memory) : [];
   const prefs = usePrefs();
   const signOut = () => Alert.alert("Sign out?", undefined, [{ text: "Cancel", style: "cancel" }, { text: "Sign out", style: "destructive", onPress: onSignOut }]);
 

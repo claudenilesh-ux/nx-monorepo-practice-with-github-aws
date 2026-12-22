@@ -6,6 +6,7 @@ import { alike, cleanMade, cleanTaste, designFor, designStory, drawWith, feedbac
 import { compileLesson, unedited, type LessonSource } from "./compile";
 import { parseCanvasDocument, pathOk, type AnyCanvasDocument } from "./document";
 import { fromShot } from "./elements";
+import { EMPTY, learnedLines } from "./memory";
 import { SAMPLES } from "./samples";
 
 const box = (id: string, at: number, title: string, sub: string) => ({ id, type: "box", at, title, sub, icon: "server" });
@@ -129,3 +130,11 @@ test("a saved story reads back exactly, with an arrow the design had no room for
   }
   assert.ok(hidden, "some design left an arrow out");
 });
+
+test("Settings lists what the designer learned, and Forget all clears it", async () => {
+  assert.deepEqual(learnedLines(EMPTY), []);
+  const s = story("Rivers", 3), x = sessionWith(lines(s.header, s.steps)); await x.createStory({ brief: "Rivers" }); x.keepDesign(x.doc.lessons[0].key);
+  assert.ok(learnedLines(x.memory).some((l) => l.startsWith("Whiteboard designs")), "even when it is all the app has learned");
+  x.forget();
+  assert.deepEqual(learnedLines(x.memory), []); assert.equal(x.memory.taste, undefined);
+}, 60_000);

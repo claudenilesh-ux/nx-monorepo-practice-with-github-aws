@@ -48,6 +48,9 @@ export function learn(m: Memory, findings: Finding[], style: string, now = Date.
 export const promptNotes = (m: Memory, count = 6) =>
   m.notes.slice(0, count).map((n) => `${n.style}: ${ADVICE[n.kind]}`);
 
+// what the app has learned, a line each, for Settings on web and mobile (Forget all clears every one of them)
+export const learnedLines = (m: Memory): string[] => [...(m.design ? [`Design: ${m.design.summary}`] : []), ...(m.taste && Object.keys(m.taste).length ? ["Whiteboard designs: which looks work well, and which you keep or change"] : []), ...m.prefs, ...promptNotes(m)];
+
 export async function loadMemory(store: Store, key: string): Promise<Memory> {
   try {
     const m = JSON.parse((await store.getItem(key)) ?? "null");
