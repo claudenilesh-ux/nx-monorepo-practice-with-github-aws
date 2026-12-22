@@ -102,6 +102,26 @@ it('keeps the sharing form during same-owner focus revalidation', async () => {
   expect(getByLabelText('Email')).toBe(email);
   expect(email.value).toBe('draft@example.test');
 });
+it('opens Share from a click that also focuses the window, while access is re-checked', async () => {
+  let finish!: (value: Response) => void;
+  let details = 0;
+  jest.mocked(fetch).mockImplementation(async input => {
+    const url = String(input);
+    if (url.endsWith('/collaborators')) return json({ collaborators: [] });
+    if (url.endsWith(`/${project.id}`)) return ++details === 1 ? json({ project: { ...project, accessRole: 'OWNER' } }) : new Promise(resolve => { finish = resolve; });
+    return json({ projects: [project] });
+  });
+  const { findByText, getByLabelText } = render(<Editor projectId={project.id} />);
+  const share = await findByText('Share');
+  act(() => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(details).toBe(2));
+  expect(share.isConnected).toBe(true);
+  act(() => share.click());
+  const email = await waitFor(() => getByLabelText('Email') as HTMLInputElement);
+  expect(email.disabled).toBe(true);
+  await act(async () => finish(json({ project: { ...project, accessRole: 'OWNER' } })));
+  await waitFor(() => expect(email.disabled).toBe(false));
+});
 it('closes the sharing form when owner access is downgraded', async () => {
   let finish!: (value: Response) => void;
   let details = 0;

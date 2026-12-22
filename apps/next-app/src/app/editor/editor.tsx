@@ -639,9 +639,11 @@ export default function Editor({
     : boardState && ["error", "conflict", "rejected"].includes(boardState.status) ? "Not saved" : null;
   const saveStatus = legacyView ? <span className="save-feedback" role="status">View only</span> : boardState && <span className="save-feedback" role="status">{boardStatus}</span>;
   const startStory = () => { openCopilot(); setStoryPending(true); };
-  const shareAction = access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title="Share" variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>;
+  // Both stay while access is re-checked (every window focus): a click that also focuses the window would lose its button.
+  // `selected` is null once access is lost, and the Share dialog locks itself until the check passes.
+  const shareAction = selected?.accessRole === 'OWNER' && <Button ref={shareButton} title="Share" variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>;
   // R3.11 UI-24 rule 2: shown but off on the read-only legacy view
-  const newStoryAction = tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" aria-disabled={legacyView || undefined} onClick={legacyView ? undefined : startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
+  const newStoryAction = tutorOn && selected && selected.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" aria-disabled={legacyView || undefined} onClick={legacyView ? undefined : startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
   // AI Chat for the open project; with no project there is no AI panel (the V2 "AI Copilot, coming soon" placeholder was removed 2026-12-20)
   const copilotButton = tutorOn && <button ref={copilotToggle} type="button" title="AI Chat" className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>;
   const workspace = (
