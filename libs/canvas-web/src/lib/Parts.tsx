@@ -3,6 +3,7 @@
 // and a quiz. The parts arrive one by one while the answer streams; the simulator and quiz are played right in the chat.
 import { useEffect, useRef, useState } from "react";
 import { emphasisWord, inline, type Node, type AnswerPart as Part, type QuizPart } from "@nx-learning/canvas-core";
+import DemoCard from "./Demo";
 
 const Text = ({ text }: { text: string }) => <>{inline(text).map((r, i) => r.b ? <strong key={i}>{r.t}</strong> : r.c ? <code key={i}>{r.t}</code> : r.t)}</>;
 const Box = ({ n, lit }: { n: Node; lit?: boolean }) => (
@@ -103,6 +104,7 @@ export default function Parts({ parts }: { parts: Part[] }) {
         </div>); }
       case "cards": return <div key={i} className="tp-cards">{p.items.map((n, k) => <Box key={k} n={n} />)}</div>;
       case "sim": return <Sim key={i} p={p} />;
+      case "demo": return <DemoCard key={i} demo={p.demo} />;
       case "quiz": return <Quiz key={i} p={p} />;
       case "code": return <pre key={i} className="tp-code" data-lang={p.lang}>{p.lines.join("\n")}</pre>;
       case "note": return <div key={i} className={`tp-note ${p.tone}`}>{p.title && <strong>{p.title}</strong>}<p><Text text={p.text} /></p></div>;

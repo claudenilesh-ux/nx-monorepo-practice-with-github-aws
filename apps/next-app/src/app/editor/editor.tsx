@@ -26,6 +26,9 @@ import '../ui-v2/canvas-shell.css';
 import './access-state.css';
 import './diagram-persistence.css';
 
+/** How long "Saved automatically" stays after a save before it hides itself. */
+const SAVED_SHOWN_MS = 2500;
+
 type ElementProps = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement>;
 const Sidebar = "sic-sidebar" as React.ElementType<
   ElementProps & {
@@ -242,6 +245,17 @@ export default function Editor({
   const [boardState, setBoardState] = useState<BoardState | null>(null);
   const [legacyView, setLegacyView] = useState(false); // R3.11: the read-only legacy view is shown
   const boardUnsafe = useRef(false); boardUnsafe.current = !!boardState?.unsafe;
+  // "Saved automatically" is a confirmation, not a state to keep on screen: it shows for a moment after each save, then hides.
+  // "Saving…", "Not saved" and "View only" stay, since those still need the person's attention.
+  // Reset while rendering (not in an effect), so the message is there in the same frame "Saving…" turns into "Saved".
+  const [savedHidden, setSavedHidden] = useState(false);
+  const [seenStatus, setSeenStatus] = useState(boardState?.status);
+  if (seenStatus !== boardState?.status) { setSeenStatus(boardState?.status); setSavedHidden(false); }
+  useEffect(() => {
+    if (boardState?.status !== "saved") return;
+    const hide = window.setTimeout(() => setSavedHidden(true), SAVED_SHOWN_MS);
+    return () => window.clearTimeout(hide);
+  }, [boardState?.status]);
   const boards = useMemo(() => boardOrigin && identity ? new BoardApi(boardOrigin, async () => {
     const token = await getToken({ skipCache: true });
     return currentIdentity.current === identity ? token : null;
@@ -621,7 +635,7 @@ export default function Editor({
   const titled = !!selected || !projectId;
   const projectName = selected?.name ?? 'Archloom';
   // A1.7: a board that is not on the server says so until it is
-  const boardStatus = boardState?.status === "saving" ? "Saving…" : boardState?.status === "saved" ? <><Icon name="check" size="sm" aria-hidden="true" />Saved automatically</>
+  const boardStatus = boardState?.status === "saving" ? "Saving…" : boardState?.status === "saved" ? !savedHidden && <><Icon name="check" size="sm" aria-hidden="true" />Saved automatically</>
     : boardState && ["error", "conflict", "rejected"].includes(boardState.status) ? "Not saved" : null;
   const saveStatus = legacyView ? <span className="save-feedback" role="status">View only</span> : boardState && <span className="save-feedback" role="status">{boardStatus}</span>;
   const startStory = () => { openCopilot(); setStoryPending(true); };

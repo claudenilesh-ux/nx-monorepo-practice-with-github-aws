@@ -1,15 +1,13 @@
 "use client";
-// V3.01 LI-9 on the web (UI-23 mock 23c): Appearance, Motion and Personal in one dialog, opened from the rail. Built on
+// V3.01 LI-9 on the web (UI-23 mock 23c): Appearance and Personal in one dialog, opened from the rail. Built on
 // the shared uic-modal and uic-segmented. Haptic feedback is a phone setting (spec 03) and is not shown on the web.
 import type { DetailedHTMLProps, HTMLAttributes } from 'react';
-import type { MotionPref } from '@nx-learning/canvas-core';
 import { setPrefs, usePrefs } from './personal';
 import { useV2Theme } from './theme';
 import { Segmented } from './uic';
 import './settings-dialog.css';
 
 const Modal = 'uic-modal' as React.ElementType<DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & { heading: string; open: boolean; 'onuic-close'?: () => void }>;
-const MOTION: [MotionPref, string][] = [['full', 'Full'], ['minimal', 'Minimal']];
 
 function Toggle({ id, label, hint, checked, onChange }: { id: string; label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
   return <label className="st-row" htmlFor={id}>
@@ -26,11 +24,6 @@ export default function SettingsDialog({ open, onClose }: { open: boolean; onClo
     <Segmented className="st-seg" aria-labelledby="st-appearance">
       {(['light', 'dark'] as const).map((t) => <button key={t} type="button" aria-pressed={theme === t} onClick={(e) => set(t, e.currentTarget)}>{t === 'light' ? 'Light' : 'Dark'}</button>)}
     </Segmented>
-    <h3 className="st-label" id="st-motion">Motion</h3>
-    <Segmented className="st-seg" aria-labelledby="st-motion" aria-describedby="st-motion-hint">
-      {MOTION.map(([value, name]) => <button key={value} type="button" aria-pressed={prefs.motion === value} onClick={() => void setPrefs({ motion: value })}>{name}</button>)}
-    </Segmented>
-    <p id="st-motion-hint" className="st-hint">Follows your device&apos;s Reduce Motion setting. Minimal removes movement and keeps feedback.</p>
     <h3 className="st-label">Personal</h3>
     <div className="st-group glass">
       <Toggle id="st-greet" label="Greet me by name" hint="Uses the first name on your account." checked={prefs.greetByName} onChange={(on) => void setPrefs({ greetByName: on })} />

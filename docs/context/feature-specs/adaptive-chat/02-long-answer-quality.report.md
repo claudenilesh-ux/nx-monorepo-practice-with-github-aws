@@ -58,4 +58,9 @@ The prompt first gained: a two-sentence opening, a flow diagram when three or mo
 
 Claude wrote its own answers to the three detailed questions and compared them with Flash-Lite's: [answers and gaps](transcripts/ac02-claude-benchmark.md). It had already read the other answers, so this is not a blind test.
 
-The prompt now asks for the four things that were missing: the reason for each step, what comes after the happy ending, the example's numbers worked through, and for a decision the middle option with a check the learner can run. It also bans praise words and "roughly" on exact facts. Tutor answer tests, typecheck and eslint pass. **The effect on live answers is NOT RUN:** it needs new approved calls, including questions the prompt was not tuned on.
+The prompt now asks for the four things that were missing: the reason for each step, what comes after the happy ending, the example's numbers worked through, and for a decision the middle option with a check the learner can run. It also bans praise words and "roughly" on exact facts. Tutor answer tests, typecheck and eslint pass. **The effect on live answers: PASS with two weak points** (2026-12-22, 8 approved calls on Flash-Lite, no refusals).
+
+- All 8 answers followed the automatic checks. Four questions were new: insurance claim, buy or rent, parcel abroad, vaccine.
+- Refunds, chargebacks, what the shop keeps and the modular monolith now appear.
+- Weak: most detailed answers stay at the low end of the 500 to 900 words asked for, or below it (the shortest had about 330).
+- One factual slip: the insurance answer gives ankle codes (CPT 73610, ICD-10 S93.401A) for a wrist injury.
