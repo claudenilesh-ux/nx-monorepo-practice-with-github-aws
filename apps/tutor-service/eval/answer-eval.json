@@ -510,5 +510,127 @@
     "demo": "panel"
    }
   }
+ ],
+ "demosThird": [
+  {
+   "q": "How does a bakery lose money by baking too much bread, or too little? Let me run it for a few days.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "How does the height of a drop change the speed when something lands? Let me test it.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Show how a book gets from a writer's draft to the shop, with the rejections, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "Who wrote Romeo and Juliet?",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does a retry with backoff help an overloaded server? Let me overload it and recover.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Let me play with how my electricity bill changes with the hours I run an air conditioner.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does a lock on a canal lift a boat? Let me operate it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Compare cats and dogs as pets in a table.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "Draw a flowchart for deciding if I should repair or replace a broken washing machine.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does overfishing make a fish population collapse? Let me cause it and then save the fish.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "How does doubling the distance from a lamp change its brightness? Let me try it.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Write a regular expression that matches a four-digit year. Only code.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does an elevator decide which floor to go to next? Let me press the buttons.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Let me experiment with how my savings grow when I add money every month.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Draw the life cycle of a butterfly as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a hospital emergency room get overcrowded, and what helps? Let me simulate it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "What does the word 'ubiquitous' mean? One sentence.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does a lever make lifting easier? Let me change the lengths and the weight.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Show how a job application moves from applying to an offer or a rejection, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a smoke alarm battery failing put a home at risk? Let me break it and fix it.",
+   "check": {
+    "demo": "both"
+   }
+  }
  ]
 }

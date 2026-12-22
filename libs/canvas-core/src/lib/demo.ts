@@ -85,7 +85,7 @@ let work = 0; // what is left for a running check, in characters of expressions 
 export function evaluate(src: string, v: Values): Value {
   let f = cache.get(src);
   if (!f) { f = parse(src); if (cache.size > 2000) cache.clear(); cache.set(src, f); }
-  if (work && (work -= src.length) <= 0) { work = 1; throw new Error("the demo is too heavy"); }
+  if (work && (work -= src.length) <= 0) { work = 1; throw new Error("the demo is too heavy: use fewer and shorter calc lines"); }
   const x = f(v);
   if (typeof x === "number" && !Number.isFinite(x)) throw new Error(`"${src}" is not a number here`);
   return x;
@@ -171,9 +171,9 @@ export function checkDemo(d: Demo): string[] {
       for (const a of t.do ?? []) { if (!d.actions?.[a]) throw new Error(`test "${t.name}" uses a missing action`); v = press(d, v, a).vars; }
       const now = all(d, v); if (evaluate(t.expect, now) !== true) bad.push(`test failed: ${t.name}: expected ${t.expect}, but the rules give ${Object.entries(now).map(([k, x]) => `${k} = ${x}`).join(", ").slice(0, 300)}`);
     }
-    // 600 presses, the same ones every time
+    // up to 600 presses, the same ones every time; a demo with long formulas gets fewer, at least 60, within the same work
     let seed = 7, v: Values = known; const roll = (n: number) => (seed = (seed * 16807) % 2147483647) % n, moved = new Set<string>();
-    for (let n = 0; n < 600; n++) {
+    for (let n = 0; n < 600 && (n < 60 || work > MAX_WORK / 10); n++) {
       const c = controls[roll(controls.length)];
       if (c.kind === "button") {
         if (c.when && !evaluate(c.when, all(d, v))) continue;

@@ -74,7 +74,11 @@ test("hostile and oversized data: no throw, no prototype, no freeze", () => {
   assert.deepEqual(Object.keys(d?.vars ?? {}), ["n"]); assert.equal(({} as Record<string, unknown>).x, undefined);
   const e = `min(${Array(40).fill("n+1").join(",")})`, big = { ...tiny, calc: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`c${i}`, e])), actions: { go: Array.from({ length: 50 }, () => ({ if: `${e} < 0`, set: { n: e } })).concat([{ if: "true", set: { n: "min(5, n + 1)" } }]) } };
   assert.equal(cleanDemo(big)?.diagramOnly, true);
-  assert.deepEqual(checkDemo({ ...(tiny as unknown as Demo), calc: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`c${i}`, e])) }), ["the demo is too heavy"]);
+  assert.deepEqual(checkDemo({ ...(tiny as unknown as Demo), calc: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`c${i}`, e])) }), ["the demo is too heavy: use fewer and shorter calc lines"]);
+  // a right demo with long formulas, written by the AI, is not refused for its length
+  const pay = "principal * (rate / 1200) * pow(1 + rate / 1200, years * 12) / (pow(1 + rate / 1200, years * 12) - 1)";
+  assert.deepEqual(checkDemo({ title: "Mortgage", cols: 1, boxes: [], lines: [], vars: { principal: 250000, rate: 5, years: 30 }, calc: { payment: pay, total: `${pay} * years * 12`, interest: `${pay} * years * 12 - principal`, share: `round((${pay} * years * 12 - principal) / principal * 100)` },
+    stats: [{ label: "Payment", value: "round(payment)" }], controls: [{ kind: "slider", var: "rate", label: "Rate", min: 1, max: 12, step: 0.25 }, { kind: "button", label: "Reset", do: "reset" }], actions: { reset: [{ set: { rate: "5" } }] }, tests: [{ name: "payment", expect: "payment > 1341 && payment < 1343" }] } as Demo), []);
   assert.ok(cleanDemo(tiny)?.controls, "a refused demo leaves nothing behind for the next one");
 });
 

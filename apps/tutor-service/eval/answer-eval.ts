@@ -3,7 +3,7 @@
 // (prompt, provider call, padding rule). Only HTTP, Clerk and project access are left out.
 // Live provider calls can cost money: refused unless ANSWER_EVAL_LIVE=approved (a developer's recorded OK).
 // Build and run: npx esbuild apps/tutor-service/eval/answer-eval.ts --bundle --platform=node --outfile=<tmp>/eval.js
-//   ANSWER_EVAL_LIVE=approved node <tmp>/eval.js <label> <out dir> [set,conversation,separate,unseen,presentation,presentationChat,demoWarmup,demos,demosFresh,long]
+//   ANSWER_EVAL_LIVE=approved node <tmp>/eval.js <label> <out dir> [set,conversation,separate,unseen,presentation,presentationChat,demoWarmup,demos,demosFresh,demosThird,long]
 import { config } from "dotenv";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -93,7 +93,7 @@ async function ask(s: Session, row: Partial<Row>, group: string, n: number, item
   const from: Record<string, number> = {}, groups = which.split(",").map((g) => { const [name, n] = g.split("@"); from[name] = Number(n ?? 1); return name; });
   const pace = Number(process.env.ANSWER_EVAL_PACE_MS ?? 5000);
   const askPaced = async (...a: Parameters<typeof ask>) => { if (a[3] >= (from[a[2]] ?? 1)) { await ask(...a); await new Promise((r) => setTimeout(r, pace)); } };
-  for (const g of ["set", "unseen", "presentation", "demoWarmup", "demos", "demosFresh", "long"]) if (groups.includes(g)) for (const [i, q] of (data[g] as Item[]).entries()) { const row = {}; await askPaced(session(row), row, g, i + 1, q); }
+  for (const g of ["set", "unseen", "presentation", "demoWarmup", "demos", "demosFresh", "demosThird", "long"]) if (groups.includes(g)) for (const [i, q] of (data[g] as Item[]).entries()) { const row = {}; await askPaced(session(row), row, g, i + 1, q); }
   for (const g of ["conversation", "presentationChat"]) if (groups.includes(g)) { const row = {}, s = session(row); for (const [i, q] of (data[g] as Item[]).entries()) await askPaced(s, row, g, i + 1, q); }
   if (groups.includes("separate")) for (const [i, q] of (data.separate as string[]).entries()) { const row = {}; await askPaced(session(row), row, "separate", i + 1, q); } // each a fresh session after the conversation
   const checked = rows.filter((r) => r.failed);
