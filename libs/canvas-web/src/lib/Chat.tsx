@@ -206,14 +206,14 @@ function StoryDialog({ init, shape, busy, onClose, onCreate }: { init: { brief: 
           <small className="tutor-muted">Only the brief{use ? ", this text" : ""} and the choices below are sent. Your other messages and preferences stay private.</small>
         </fieldset>}
         <div className="tutor-story-row">
-          <div className="tutor-field"><span aria-hidden="true">Style</span><Select label="Style" value={style} onuic-change={(e: Picked) => setStyle(e.detail.value)}>
+          <div className="tutor-story-field"><span aria-hidden="true">Style</span><Select label="Style" value={style} onuic-change={(e: Picked) => setStyle(e.detail.value)}>
             <option value="">Best fit</option><option value="whiteboard">Paper</option><option value="creative">Motion graphics</option>
             {Object.entries(STYLES).filter(([id]) => !OWN.includes(id)).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}
           </Select></div>
-          <div className="tutor-field"><span aria-hidden="true">Aspect</span><Select label="Aspect" value={aspect} onuic-change={(e: Picked) => setAspect(e.detail.value as PageShape)}>
+          <div className="tutor-story-field"><span aria-hidden="true">Aspect</span><Select label="Aspect" value={aspect} onuic-change={(e: Picked) => setAspect(e.detail.value as PageShape)}>
             <option value="landscape">16:9</option><option value="portrait">9:16</option><option value="square">1:1</option>
           </Select></div>
-          <div className="tutor-field"><span aria-hidden="true">Length</span><Select label="Length" value={length} aria-describedby="tutor-story-length" onuic-change={(e: Picked) => setLength(e.detail.value as StoryLength)}>
+          <div className="tutor-story-field"><span aria-hidden="true">Length</span><Select label="Length" value={length} aria-describedby="tutor-story-length" onuic-change={(e: Picked) => setLength(e.detail.value as StoryLength)}>
             <option value="short">Short</option><option value="standard">Standard</option>
           </Select></div>
         </div>
