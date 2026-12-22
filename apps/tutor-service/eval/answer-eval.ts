@@ -3,7 +3,7 @@
 // (prompt, provider call, padding rule). Only HTTP, Clerk and project access are left out.
 // Live provider calls can cost money: refused unless ANSWER_EVAL_LIVE=approved (a developer's recorded OK).
 // Build and run: npx esbuild apps/tutor-service/eval/answer-eval.ts --bundle --platform=node --outfile=<tmp>/eval.js
-//   ANSWER_EVAL_LIVE=approved node <tmp>/eval.js <label> <out dir> [set,conversation,separate,unseen,presentation,presentationChat]
+//   ANSWER_EVAL_LIVE=approved node <tmp>/eval.js <label> <out dir> [set,conversation,separate,unseen,presentation,presentationChat,long]
 import { config } from "dotenv";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -21,7 +21,7 @@ const [label = "run", out = "answer-eval-out", which = "set,conversation,separat
 const data = JSON.parse(readFileSync(resolve(process.cwd(), "apps/tutor-service/eval/answer-eval.json"), "utf8"));
 mkdirSync(out, { recursive: true });
 
-type Check = { must?: string[]; any?: string[]; forbid?: string[]; only?: string[]; maxWords?: number; maxSentences?: number; noExampleNote?: boolean; mentions?: string };
+type Check = { must?: string[]; any?: string[]; forbid?: string[]; only?: string[]; maxWords?: number; minWords?: number; first?: string; maxSentences?: number; noExampleNote?: boolean; mentions?: string };
 type Item = string | { q: string; check?: Check };
 type Row = { group: string; n: number; question: string; raw?: string; check?: Check; failed?: string[]; parts: Part[]; error?: string; sent: unknown; calls: number; firstMs?: number; totalMs: number; inChars: number; outChars: number };
 const rows: Row[] = [];
@@ -50,6 +50,10 @@ function judge(parts: Part[], c: Check): string[] {
   for (const k of c.forbid ?? []) if (kinds.has(k as Part["kind"])) bad.push(`has ${k}`);
   if (c.only) for (const k of kinds) if (!c.only.includes(k)) bad.push(`extra ${k}`);
   if (c.maxWords && words > c.maxWords) bad.push(`${words} words > ${c.maxWords}`);
+  // explanation only: a diagram's labels and a table's cells do not count
+  const said = partsText(parts.filter((p) => ["p", "list", "note"].includes(p.kind))).split(/\s+/).filter(Boolean).length;
+  if (c.minWords && said < c.minWords) bad.push(`${said} words of explanation < ${c.minWords}`);
+  if (c.first && parts[0]?.kind !== c.first) bad.push(`starts with ${parts[0]?.kind}, not ${c.first}`);
   if (c.maxSentences && (text.match(/[.!?](\s|$)/g) ?? []).length > c.maxSentences) bad.push("more than one sentence");
   if (c.noExampleNote && parts.some((p) => p.kind === "note" && p.tone === "example")) bad.push("example note");
   if (c.mentions && !new RegExp(c.mentions, "i").test(text)) bad.push(`does not mention /${c.mentions}/`);
@@ -74,7 +78,7 @@ async function ask(s: Session, row: Partial<Row>, group: string, n: number, item
   const from: Record<string, number> = {}, groups = which.split(",").map((g) => { const [name, n] = g.split("@"); from[name] = Number(n ?? 1); return name; });
   const pace = Number(process.env.ANSWER_EVAL_PACE_MS ?? 5000);
   const askPaced = async (...a: Parameters<typeof ask>) => { if (a[3] >= (from[a[2]] ?? 1)) { await ask(...a); await new Promise((r) => setTimeout(r, pace)); } };
-  for (const g of ["set", "unseen", "presentation"]) if (groups.includes(g)) for (const [i, q] of (data[g] as Item[]).entries()) { const row = {}; await askPaced(session(row), row, g, i + 1, q); }
+  for (const g of ["set", "unseen", "presentation", "long"]) if (groups.includes(g)) for (const [i, q] of (data[g] as Item[]).entries()) { const row = {}; await askPaced(session(row), row, g, i + 1, q); }
   for (const g of ["conversation", "presentationChat"]) if (groups.includes(g)) { const row = {}, s = session(row); for (const [i, q] of (data[g] as Item[]).entries()) await askPaced(s, row, g, i + 1, q); }
   if (groups.includes("separate")) for (const [i, q] of (data.separate as string[]).entries()) { const row = {}; await askPaced(session(row), row, "separate", i + 1, q); } // each a fresh session after the conversation
   const checked = rows.filter((r) => r.failed);
