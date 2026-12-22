@@ -220,5 +220,6 @@ test('subject cards: a white large title over the scrim reaches 3:1 on every cov
   const under = (hex: string) => '#' + [1, 3, 5].map((i, n) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - a) + [10, 12, 14][n] * a).toString(16).padStart(2, '0')).join('');
   for (const s of ['nature', 'systems', 'science', 'neutral'] as const) for (const [k, hex] of Object.entries(subjects[s])) expect([s, k, contrast('#ffffff', under(hex)) >= 3]).toEqual([s, k, true]);
   const home = readFileSync(join(process.cwd(), '../../apps/next-app/src/app/ui-v2/personal-home.css'), 'utf8');
-  expect(home).toContain(`linear-gradient(180deg, ${scrim[0]}, ${scrim[1]} 60%, transparent)`);
+  expect(home).toContain(`linear-gradient(180deg, ${scrim[0]}, ${scrim[1]} calc(100% - ${tokens.subject.scrimFade}px), transparent)`);
+  expect(home).toContain(`inset: -14px -16px -${tokens.subject.scrimFade}px`);
 });

@@ -68,9 +68,10 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
       </header>
       {resumable && resume && <article className="ph-continue">
         <Cover id={resume.projectId} title={resumable.name} story={resume.story} w={560} h={220} className="ph-continue-cover" />
-        <div className="ph-continue-scrim" aria-hidden="true" />
-        {resume.scenes > 0 && <span className="ph-tag">Scene {resume.scene + 1} of {resume.scenes}</span>}
-        <h2 className="ph-continue-title">{resume.story ?? resumable.name}</h2>
+        <div className="ph-continue-head">
+          {resume.scenes > 0 && <span className="ph-tag">Scene {resume.scene + 1} of {resume.scenes}</span>}
+          <h2 className="ph-continue-title">{resume.story ?? resumable.name}</h2>
+        </div>
         <button type="button" className="ph-resume" aria-label={`Resume ${resume.story ?? resumable.name}`} onClick={() => { resumeAt(resume.projectId, resume.scene); onOpen(resume.projectId); }}>Resume</button>
       </article>}
       {!!subjects.length && <ul className="ph-subjects" aria-label="Your subjects">

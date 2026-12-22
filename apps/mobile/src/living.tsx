@@ -101,13 +101,16 @@ export function Cover({ id, title, story, width, height, radius }: { id: string;
   );
 }
 
-/** The title scrim over a subject card (even to 60 %, then fading out), so white text keeps its contrast where the card is pale. */
-export function Scrim({ width, height, radius }: { width: number; height: number; radius: number }) {
+/** The title scrim over a subject card: even behind the tag and title (down to `hold`), then fading out over
+ *  `scrimFade`, so white text keeps its contrast and the rest of the card keeps the cover's full colour.
+ *  Before the title is measured it holds to 60 %, so the first frame never shows white text unprotected. */
+export function Scrim({ width, height, radius, hold }: { width: number; height: number; radius: number; hold?: number }) {
   const [a, b] = tokens.subject.scrim.map(rnColor);
+  const end = hold ? Math.min(1, hold / height) : 0.6, fade = hold ? Math.min(1, (hold + tokens.subject.scrimFade) / height) : 1;
   return (
     <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
       <RoundedRect x={0} y={0} width={width} height={height} r={radius}>
-        <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[a, b, "rgba(10,12,14,0)"]} positions={[0, 0.6, 1]} />
+        <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[a, b, "rgba(10,12,14,0)"]} positions={[0, end, Math.max(end, fade)]} />
       </RoundedRect>
     </Canvas>
   );

@@ -43,7 +43,13 @@
   &::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border-top: 1px solid rgb(255 255 255 / 18%); mask: linear-gradient(180deg, #000, transparent 35%); }
 }
 .ph-continue-cover { position: absolute; inset: 0; background-size: cover; opacity: 0.92; }
-.ph-continue-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(10 12 14 / 45%), rgb(10 12 14 / 45%) 60%, transparent); }
+/* The title scrim sits behind the tag and title only (it grows with a wrapped title) and fades out 36 px below them,
+   so white text keeps its contrast and the rest of the card keeps the cover's full colour. */
+.ph-continue-head { position: relative; display: grid; justify-items: start; gap: 10px; }
+.ph-continue-head::before {
+  content: ""; position: absolute; inset: -14px -16px -36px; pointer-events: none;
+  background: linear-gradient(180deg, rgb(10 12 14 / 45%), rgb(10 12 14 / 45%) calc(100% - 36px), transparent);
+}
 .ph-tag {
   position: relative; justify-self: start;
   padding: 3px 10px; border: 1px solid rgb(255 255 255 / 45%); border-radius: 999px;
