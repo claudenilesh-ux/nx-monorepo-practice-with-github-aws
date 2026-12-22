@@ -2,7 +2,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { motionAllowed } from '@nx-learning/canvas-web';
-import { usePrefs } from './personal';
 import { THEME_COOKIE, type Theme } from './theme-cookie';
 
 // V3.01 LI-1: the V2 look. "clear-glass" is UI-23 Clear Glass; "classic" is the pre-V3 look (v2.scss keeps its values
@@ -18,7 +17,6 @@ export const useV2Theme = () => useContext(ThemeContext);
  */
 export function V2Theme({ initial, children }: { initial: Theme; children: React.ReactNode }) {
   const [theme, setTheme] = useState(initial);
-  const { motion } = usePrefs();
   // Popovers that portal to <body> (Clerk account menu) sit outside the wrapper below. Removed on leaving V2.
   useEffect(() => {
     const { dataset } = document.body;
@@ -39,7 +37,7 @@ export function V2Theme({ initial, children }: { initial: Theme; children: React
     try { document.cookie = `${THEME_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`; } catch { /* not persisted */ }
   };
   const toggle = () => set(theme === 'light' ? 'dark' : 'light');
-  return <ThemeContext.Provider value={{ theme, toggle, set }}><div data-ui="v2" data-theme={theme} data-look={LOOK} data-motion={motion} className="v2-root">
+  return <ThemeContext.Provider value={{ theme, toggle, set }}><div data-ui="v2" data-theme={theme} data-look={LOOK} className="v2-root">
     {children}
   </div></ThemeContext.Provider>;
 }

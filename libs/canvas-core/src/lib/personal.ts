@@ -90,9 +90,9 @@ export const dropsResume = (status: number) => status === 403 || status === 404;
 
 // ---------------------------------------------------------------- preferences (04 §6)
 
-export type MotionPref = "full" | "minimal";
-export type Prefs = { motion: MotionPref; haptics: boolean; greetByName: boolean; resume: boolean };
-export const DEFAULT_PREFS: Prefs = { motion: "full", haptics: true, greetByName: true, resume: true };
+// Motion follows the device's Reduce Motion setting only: the in-app Motion choice was removed (2026-12-22).
+export type Prefs = { haptics: boolean; greetByName: boolean; resume: boolean };
+export const DEFAULT_PREFS: Prefs = { haptics: true, greetByName: true, resume: true };
 const PREFS_KEY = (userId: string) => `archloom:prefs:${userId}`;
 /** Left by the removed "Animated background" switch (UI-23 §4, 2026-12-22): deleted when preferences are next read. */
 const OLD_BG_KEY = "archloom:animated-background";
@@ -100,9 +100,8 @@ export const prefsStore = (kv: KV) => ({
   async read(userId: string): Promise<Prefs> {
     try { await kv.remove(OLD_BG_KEY); } catch { /* nothing to clean */ }
     try {
-      const v = JSON.parse((await kv.get(PREFS_KEY(userId))) ?? "{}"); // an older record's "calm" and animatedBackground are ignored
+      const v = JSON.parse((await kv.get(PREFS_KEY(userId))) ?? "{}"); // an older record's motion and animatedBackground are ignored
       return {
-        motion: ["full", "minimal"].includes(v.motion) ? v.motion : DEFAULT_PREFS.motion,
         haptics: typeof v.haptics === "boolean" ? v.haptics : DEFAULT_PREFS.haptics,
         greetByName: typeof v.greetByName === "boolean" ? v.greetByName : DEFAULT_PREFS.greetByName,
         resume: typeof v.resume === "boolean" ? v.resume : DEFAULT_PREFS.resume,
