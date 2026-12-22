@@ -3,13 +3,16 @@ import ShareDialog from '../src/app/editor/share-dialog';
 import { ProjectsApiError } from '../src/app/editor/projects-api';
 import { uicSelect, valueOf } from './uic-select';
 
-it('shows a retry message without reporting success when lookup is limited', async () => {
-  const api = { collaborators: jest.fn().mockResolvedValue([]), grant: jest.fn().mockRejectedValue(new ProjectsApiError('LOOKUP_RATE_LIMITED')), changeRole: jest.fn(), revoke: jest.fn() };
+it.each([
+  ['LOOKUP_RATE_LIMITED', 'Too many lookup attempts. Please wait a minute and try again.'],
+  ['RATE_LIMIT_UNAVAILABLE', 'Sharing is temporarily unavailable. Please wait a minute and try again.'],
+] as const)('shows a retry message without reporting success on %s', async (code, message) => {
+  const api = { collaborators: jest.fn().mockResolvedValue([]), grant: jest.fn().mockRejectedValue(new ProjectsApiError(code)), changeRole: jest.fn(), revoke: jest.fn() };
   render(<ShareDialog projectId="project" projectName="Project" api={api} onClose={() => undefined} onUnauthorized={() => undefined} onAccessLost={() => undefined} />);
   await waitFor(() => expect(api.collaborators).toHaveBeenCalled());
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } });
   fireEvent.click(screen.getByText('Grant access'));
-  expect((await screen.findByRole('alert')).textContent).toContain('Too many lookup attempts. Please wait a minute and try again.');
+  expect((await screen.findByRole('alert')).textContent).toContain(message);
   expect(screen.queryByText('Access updated.')).toBeNull();
 });
 
