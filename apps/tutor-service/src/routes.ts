@@ -26,7 +26,7 @@ const S = 1000;
  */
 export const ROUTES: Record<string, [Handler, number, 'heavy' | 'light', number]> = {
   lesson: [handleLesson, 5 * MB, 'heavy', 90 * S],
-  answer: [handleAnswer, 64 * KB, 'heavy', 30 * S],
+  answer: [handleAnswer, 64 * KB, 'heavy', 90 * S], // AC.03: the text, then up to 65 s for its demo (DEMO_MS)
   icons: [handleIcons, 16 * KB, 'light', 60 * S],
   reference: [handleReference, 5 * MB, 'light', 20 * S],
   speech: [handleSpeech, 4 * KB, 'light', 15 * S],

@@ -76,6 +76,30 @@ Engine: `libs/canvas-core/src/lib/demo.ts`. Cards: `libs/canvas-web/src/lib/Demo
 
 Browser identity: Owner test account (`/ui-v2/gallery/demos`, no project data). The iOS check used a temporary entry screen with the real card, not the full chat screen. No AI call was made, and no answer produces a demo until stage 2.
 
+## Stage 2 evidence (2026-12-22)
+
+The answer ends with a request line (`{"demo":{"kind","teach"}}`). `apps/tutor-service/src/ai/demo.ts` then writes the demo in a second call. A draft that fails the check gets one repair, and an overloaded provider gets one more try. After that the learner sees the diagram, or a note. The chat shows "Building the demo" meanwhile. The answer's deadline went from 30 to 90 seconds.
+
+**20-question test, Gemini 3.5 Flash-Lite, 45 calls (3 of them "overloaded" replies):**
+
+| Measure | Needed | Result |
+|---|---|---|
+| Passes the app's check, or correctly has no demo | 16 | 17 |
+| Right choice of diagram, panel, both or neither | 16 | 17 |
+| No wrong rule and nothing missing (read by Claude) | 16 | about 12: **FAIL** |
+
+- Wrong rules: circuit breaker (the protected service freezes), predators and prey (predators can never grow), power grid (no blackout follows), supply and demand (the price never settles), pH (an invented formula).
+- No demo: insulin, thermostat. Only a diagram: ball throw. The engine had no `sin` or `log10`.
+- Borderline, counted as right: database failover (its hint names a button that does not crash the server), braking distance ("exponentially" for a square).
+
+**Changed after the test:** `abs sqrt exp log10 sin cos` in the engine, rules about true mechanisms in the prompt, test failures that show the real values, and Gemini thinking at "high" for demos.
+
+**Retry of four failed subjects (6 more calls):** all three drafts that arrived passed the check at once. pH and ball throw now use the right formulas. Predators and prey is still wrong: at the start values the prey dies out and nothing cycles. The thermostat got two "overloaded" replies. A demo call now takes 20 to 25 seconds instead of about 8.
+
+**The quality gate is NOT PASSED.** It needs 20 new questions, because these were used for tuning. NOT RUN: AI-written demos in the signed-in web chat and in the mobile app.
+
+58 of the 60 approved calls were used, 7 of them in warm-up. No call was refused for quota.
+
 ## Next approval
 
-Stage 2 and its AI calls (up to 60).
+A second test with 20 new questions (up to 60 free calls).

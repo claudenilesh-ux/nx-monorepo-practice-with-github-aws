@@ -198,5 +198,147 @@
     "mentions": "queue|consumer|producer"
    }
   }
+ ],
+ "demoWarmup": [
+  {
+   "q": "Show me how a bathtub fills while the drain is open. Let me play with it.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does a queue protect a shop's website during a sale? Let me break it and recover it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "What is a prime number?",
+   "check": {
+    "demo": "none"
+   }
+  }
+ ],
+ "demos": [
+  {
+   "q": "How does a circuit breaker stop one failing service from taking down the others? I want to simulate a failure.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "How does database replication handle the main server crashing? Let me try it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Let me experiment with how compound interest grows a loan I don't pay back.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How do predators and prey control each other's numbers? Let me change things and see what happens.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Show me the decision steps a doctor's receptionist follows to decide who is seen first, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does insulin keep blood sugar steady, and what goes wrong in diabetes? Make it interactive.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "What is the capital of Australia?",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does braking distance change with speed? Let me play with the numbers.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Draw the life cycle of a pull request, including the review loop when changes are requested.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a power grid cascade into a blackout? Let me cause one and recover.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Compare renting and leasing a car in a table.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "Let me practise how supply and demand set a price.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does a thermostat keep a room warm? I want to try breaking it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Show how a bill becomes a law in the US, with what happens after a veto, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "Define photosynthesis in one sentence.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does the pH of a solution change when I dilute an acid? Give me something to try.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Write a Python function that reverses a string. Only code.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How do airport security lines get so long, and what fixes them? Let me simulate it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Draw a flowchart for troubleshooting a lamp that does not turn on.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does the angle of a ball throw change how far it goes? Let me test it.",
+   "check": {
+    "demo": "panel"
+   }
+  }
  ]
 }

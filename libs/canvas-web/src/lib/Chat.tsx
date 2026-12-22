@@ -109,7 +109,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             {m.image ? <img src={m.image} alt="Picture you sent" /> : m.pic ? <i>🖼 picture</i> : null}
             {m.title && !m.parts?.length && <b>{m.title}</b>}
             {m.parts?.length ? <Parts parts={m.parts} /> : m.text && (m.role === "tutor" ? blocks(m.text).map((b, k) => b.head ? <h4 key={k} className="tutor-h">{b.text}</h4> : <p key={k}>{b.text}</p>) : <p>{m.text}</p>)}
-            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">Writing<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps state={ai.state} status={ai.status} />)}
+            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">{session.building ? "Building the demo" : "Writing"}<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps state={ai.state} status={ai.status} />)}
             {m.ready && i === lastReady && ( // a story is on the canvas: play it
               <div className="tutor-ready">
                 <button className="tutor-play" onClick={() => void session.replay([])} disabled={busy}><svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden style={{ marginRight: 7 }}><path d="M3 1.8v8.4L10 6z" /></svg>Play story</button>

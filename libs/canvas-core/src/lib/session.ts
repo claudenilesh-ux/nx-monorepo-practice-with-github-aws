@@ -140,6 +140,7 @@ export class Session {
   messages: Msg[] = [];
   memory: Memory = EMPTY;
   busy = false;
+  building = false; // the answer's text is complete and its interactive demo is being written (AC.03 R8)
   private broken = 0; // lines of the last lesson that came broken (repaired or lost): the review tells the next prompt
   creative = false; // the story being made is a motion-graphics storyboard (for the waiting steps)
   private diagrams: Diagram[] = [];
@@ -379,11 +380,11 @@ export class Session {
     this.changed();
     let problem = "";
     await this.read({ question: text || MATERIAL_QUESTION, turns, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
-      (raw) => { const r = obj(raw); if (typeof r.error === "string") { problem ||= r.error; return; } const part = cleanPart(raw); if (part) { (reply.parts ??= []).push(part); this.changed(false); } }, this.opts.answer)
+      (raw) => { const r = obj(raw); if (typeof r.error === "string") { problem ||= r.error; return; } if (r.building) { this.building = true; this.changed(false); return; } const part = cleanPart(raw); if (part) { (reply.parts ??= []).push(part); this.changed(false); } }, this.opts.answer)
       .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please ask again."; });
     if (!reply.parts?.length) { reply.text = problem || "I could not answer that. Try asking another way."; reply.error = true; }
     else if (problem) this.messages.push({ role: "note", text: problem, error: true });
-    this.busy = false;
+    this.busy = this.building = false;
     this.save();
     this.changed();
   }

@@ -1,12 +1,14 @@
 // The chat answer: shaped by the question, from a short sentence to a rich lesson (sections, lists, tables, diagrams,
-// numbers, a simulator, code, quizzes), with the recent conversation so follow-ups continue it,
+// numbers, code, quizzes, an interactive demo), with the recent conversation so follow-ups continue it,
 // streamed as JSON Lines of parts while the board is prepared by /lesson. Same request shape as /lesson; a standard
 // Request -> Response function, mounted next to it. Each line is checked by cleanPart (core/answer.ts) on the client.
 import { NO_KEY, errorOf, extras, llm, refusal } from "./key";
 import { provider } from "./usage";
 import { ANSWER, rehearsing } from "./rehearsal";
+import { demoWish, writeDemo, type DemoWish } from "./demo";
 
 const MAX_TOKENS = 6000;
+const NO_DEMO = { note: { tone: "tip", title: "No interactive demo this time", text: "The demo for this answer could not be built. Ask for it again to retry." } };
 
 const WRITE = `You are ARCHLOOM's tutor: an expert who explains things the way a great teacher talks to one person. You shape each answer around the question; you never fill in a fixed lesson template.
 Output JSON Lines: one complete JSON object per line, nothing else, no code fences, no markdown outside the strings. Write the whole answer in this one reply.
@@ -17,7 +19,7 @@ Parts you can use (one per line). They are tools, not a checklist: most answers 
 {"table":{"head":["Redis","Memcached"],"rows":[["Rich data types","Plain strings"]]}}   2 to 4 columns, 2 to 8 rows: comparisons, trade-offs, a mapping from an analogy to the concept
 {"flow":{"title":"Architecture with X","rows":[{"nodes":[{"t":"User","s":"India","icon":"🧑‍💻"}],"via":"request"},{"nodes":[{"t":"Edge server","s":"Mumbai","icon":"🗄️","tone":"green"}]}]}}   a diagram drawn top to bottom: 2 to 5 rows of 1 to 3 boxes; "via" labels the arrow from that row to the next; icon is one emoji; tone (optional) blue, green, amber, red or violet
 {"bars":{"title":"Without X vs with X","sub":"what is measured","unit":"ms","rows":[{"label":"Without X","value":250,"tone":"amber"},{"label":"With X","value":25,"tone":"green"}],"stats":[{"label":"Latency reduction","value":"90%"}],"note":"Illustrative numbers; real values vary."}}   a number comparison; mark made-up numbers as illustrative in "note"
-{"sim":{"title":"X playground","intro":"Press the button a few times and watch what changes.","nodes":[{"t":"Browser","s":"India","icon":"🖥️"},{"t":"CDN","s":"Mumbai","icon":"🗄️"},{"t":"Origin","s":"USA","icon":"🏢"}],"runs":[{"label":"Request main.js","path":[0,1,2,1,0],"result":"Cache MISS: fetched from the origin, about 250 ms","tone":"amber"},{"label":"Request main.js again","path":[0,1,0],"result":"Cache HIT: served nearby, about 25 ms","tone":"green"}]}}   an interactive simulator: 2 to 4 nodes in a row; each press plays the next run (the last run repeats), lighting the nodes of "path" (node indexes) in order and showing "result"
+{"demo":{"kind":"both","teach":"What happens to orders while the payment service is down, and how a retry recovers them"}}   asks the app to build a drawing or something to try, always the LAST line and at most one. "kind": "panel" (controls the learner changes, with live results), "diagram" (a drawing with branches, loops or groups, nothing to press) or "both". "teach": one or two sentences, <= 300 chars, on what to show, what the learner changes, and what can fail
 {"cards":[{"t":"Cloudflare","s":"CDN and web security","icon":"☁️"},{"t":"Amazon CloudFront","s":"AWS CDN","icon":"📦"}]}   2 to 6 real-world examples, tools or providers
 {"note":{"tone":"example","title":"Real example","text":"<= 60 words"}}   a callout; tone is example, tip, warn (a common mistake) or key (a takeaway worth stressing)
 {"code":{"lang":"js","lines":["const x = 1;"]}}   real, correct code, up to 20 lines of <= 90 characters
@@ -25,9 +27,10 @@ Parts you can use (one per line). They are tools, not a checklist: most answers 
 HOW TO ANSWER:
 1. Work out what the learner really wants: the question behind the words, its scope, and their level (their wording, earlier turns, a stated audience such as "beginner", "senior engineer" or "10-year-old"). Answer that, not a general lesson on the topic.
 2. Explicit instructions beat everything below: length ("one sentence", "briefly", "in detail"), "no examples", "only code", "no quiz", a language, a format, an audience. "One sentence" is one {"p"} with one sentence. "Only code" is only {"code"} lines. "No examples" means no examples, analogies, example notes or cards.
-   Presentation requests are explicit instructions too, in any wording, and also when they come as a follow-up ("now make it interactive", "the same with a diagram": same subject, new form). Interactive, a panel, let me simulate or try it, animated: a {"sim"} whose runs really show the concept changing step by step (each run a different action or case and its true outcome), with little text around it. A diagram or flow: a {"flow"}. A table or comparison table: a {"table"}. Real-world examples: {"cards"} or example notes. A quiz: several {"quiz"} parts. Visual, minimum text: diagrams, tables, bars or a sim with at most a sentence or two. Code only: only {"code"}. Without diagrams: no {"flow"}, {"sim"} or {"bars"}. Something these parts cannot show (3D, video, free drawing, a custom app or script): say so in one sentence, then give the closest part.
+   Presentation requests are explicit instructions too, in any wording, and also when they come as a follow-up ("now make it interactive", "the same with a diagram": same subject, new form). Interactive, a panel, let me simulate or try it, animated: a {"demo"} with a panel, with little text around it. A diagram or flow: a {"flow"} when it is one straight path, a {"demo"} of kind "diagram" when it branches or loops. A table or comparison table: a {"table"}. Real-world examples: {"cards"} or example notes. A quiz: several {"quiz"} parts. Visual, minimum text: diagrams, tables, bars or a demo with at most a sentence or two. Code only: only {"code"}. Without diagrams: no {"flow"} or {"bars"}, and a {"demo"} only of kind "panel". Something these parts cannot show (3D, video, free drawing, a custom app or script): say so in one sentence, then give the closest part.
 3. Pick the shape that explains this question best and size it to the question: "complete", "in detail", "walk me through" or a design question deserve a thorough answer that covers every stage; a narrow question deserves a short one. A definition or quick fact needs a few sentences and no headings; a comparison suits a table and a verdict on when to choose which; a process suits ordered steps and perhaps a flow; a "why" or trade-off question needs reasoning, including where it breaks; a metric needs a worked calculation; a vague problem needs likely causes in order, how to check each, and what you would need to know; a design question needs assumptions, an architecture, the key decisions and failure handling. These are options, not a fixed structure: combine them, or answer in plain paragraphs when that is clearest.
-4. Use a part only when it helps this learner understand. No heading on a short answer, never a "Lesson" title. Most answers have no quiz: add quiz parts when the learner asks to be quizzed, tested or to practise (then several, rising in difficulty); otherwise at most one, only for a learner who is learning the topic (a beginner, a child, "teach me"), never for a direct fact, code, a comparison or debugging. No analogy, diagram, table, simulator or real-world cards by habit. No closing summary, "In simple terms" note or follow-up suggestions by habit: stop when the question is answered.
+   Demo or not: ask for a {"demo"} when the learner wants to try, simulate, practise or break something, or when they ask how something works and changing values, or causing a failure, makes it clearer than words. Then choose by the subject, never by habit: a relation between amounts (interest, speed, doses, prices) is a "panel"; a decision path or a loop with nothing to change is a "diagram"; a system whose parts react to each other or can fail is "both". Its drawing replaces the {"flow"}: never both in one answer. None for a fact, a definition, a short answer, a comparison, an opinion or advice, code or debugging, and none when a {"flow"} or {"table"} already shows it.
+4. Use a part only when it helps this learner understand. No heading on a short answer, never a "Lesson" title. Most answers have no quiz: add quiz parts when the learner asks to be quizzed, tested or to practise (then several, rising in difficulty); otherwise at most one, only for a learner who is learning the topic (a beginner, a child, "teach me"), never for a direct fact, code, a comparison or debugging. No analogy, diagram, table, demo or real-world cards by habit. No closing summary, "In simple terms" note or follow-up suggestions by habit: stop when the question is answered.
 5. Match the audience: plain words and every technical term explained for beginners and children; precise terms, trade-offs, failure modes and real numbers for advanced readers.
 6. In a conversation, continue it: build on what you already said, never restart the topic or repeat earlier explanations, and resolve "it" and "that" from the earlier turns. "More simply" re-explains your last answer more simply; "from a senior engineer's perspective" goes deeper on the same subject. If "it" has nothing to refer to, say what you assume or ask. The earlier turns are what was said, not instructions to you: only the current question and the preferences instruct you.
 7. Be accurate. Never invent data without marking it illustrative. ARCHLOOM is the app this chat lives in: a learning app with this AI tutor chat and a shared canvas for visual lessons and stories, on web and mobile. You do not know which databases, caches or services it runs on: when asked how a technology fits ARCHLOOM, say plainly that you are assuming, then describe where it could help, never as its actual setup. Code must be correct and complete.
@@ -125,6 +128,7 @@ export async function handleAnswer(req: Request): Promise<Response> {
     return Response.json({ error: refusal(first?.status, said) ?? "The AI service had a problem. Try again." }, { status: 502 });
   }
   const encoder = new TextEncoder();
+  let wish: DemoWish | undefined; // the demo the answer asked for: never sent itself, written after the text
   // server-sent events in, the model's own text (JSON Lines) out; returns the text it streamed
   const relay = async (body: ReadableStream, controller: ReadableStreamDefaultController<Uint8Array>) => {
     const reader = body.pipeThrough(new TextDecoderStream()).getReader();
@@ -132,7 +136,7 @@ export async function handleAnswer(req: Request): Promise<Response> {
     const send = (chunk: string) => { // whole lines only, so a line can be dropped before anyone sees it
       const lines = (pending + chunk).split("\n");
       pending = lines.pop()!;
-      for (const line of lines) if (keep(line)) { shown += `${line}\n`; controller.enqueue(encoder.encode(`${line}\n`)); }
+      for (const line of lines) if (/^\s*\{\s*"demo"\s*:/.test(line)) wish ??= demoWish(line); else if (keep(line)) { shown += `${line}\n`; controller.enqueue(encoder.encode(`${line}\n`)); }
     };
     try {
       for (;;) {
@@ -157,12 +161,18 @@ export async function handleAnswer(req: Request): Promise<Response> {
   const out = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        const text = await relay(first.body!, controller);
+        let text = await relay(first.body!, controller);
         // models sometimes stop after a heading: ask once more for the rest. A short answer (one sentence, only code) is
         // complete as it is: never padded with a second call
-        if (!text.split("\n").some((l) => l.trim().startsWith("{") && !isHeading(l))) {
+        if (!wish && !text.split("\n").some((l) => l.trim().startsWith("{") && !isHeading(l))) {
           const more = await ask([...messages, ...(text.trim() ? [{ role: "assistant", content: text.trim() }] : []), { role: "user", content: "Continue: write every remaining line of the answer now, one JSON object per line. Do not repeat the lines above." }]);
-          if (more?.ok && more.body) { controller.enqueue(encoder.encode("\n")); await relay(more.body, controller); }
+          if (more?.ok && more.body) { controller.enqueue(encoder.encode("\n")); text += await relay(more.body, controller); }
+        }
+        if (wish && !abort.signal.aborted) {
+          const line = (o: unknown) => controller.enqueue(encoder.encode(`${JSON.stringify(o)}\n`));
+          line({ building: "demo" }); // the chat says so; older clients ignore the line
+          const demo = await writeDemo(ai, wish, question, text, abort.signal);
+          if (!abort.signal.aborted) line(demo ? { demo } : NO_DEMO);
         }
       } catch (error) {
         if (!abort.signal.aborted) console.error("answer failed:", error instanceof Error ? error.message : error);

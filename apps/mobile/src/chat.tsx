@@ -206,7 +206,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
             {m.parts?.length ? <Parts parts={m.parts.filter((p) => p.kind !== "quiz")} /> : !!m.text && (m.role === "tutor" && !m.error
               ? <View style={{ gap: 10 }}>{blocks(m.text).map((b, k) => <Text key={k} style={b.head ? s.head : s.text}>{b.text}</Text>)}</View>
               : <Text style={m.role === "user" ? s.userText : m.role === "note" ? s.noteText : s.text}>{m.text}</Text>)}
-            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && <Working label={aiText} />}
+            {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && <Working label={session.building ? "Building the demo" : aiText} />}
             {m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && (
               <View style={s.answerActs}>
                 {!disabled && ( // an answer: make a story of it, explicitly

@@ -11,7 +11,7 @@ const tiny = { title: "T", boxes: [{ id: "a", t: "A", at: [1, 1] }, { id: "b", t
   controls: [{ kind: "button", label: "Go", do: "go" }], actions: { go: [{ set: { n: "min(5, n + 1)" } }] }, stats: [{ label: "N", value: "n" }], tests: [{ name: "one", do: ["go"], expect: "n == 1" }] };
 
 test("the language: numbers, text, logic, functions; everything else is refused", () => {
-  for (const [src, want] of [["1 + 2 * 3", 7], ["(1 + 2) * 3", 9], ["-2 - -3", 1], ["7 % 4", 3], ["n > 2 && !(n == 4) ? 'yes' : 'no'", "yes"], ["min(3, n, 9) + pow(2, 3)", 11], ["1 < 2 || missing", true], ["true == (n == 3)", true]] as const) assert.equal(evaluate(src, { n: 3 }), want, src);
+  for (const [src, want] of [["1 + 2 * 3", 7], ["(1 + 2) * 3", 9], ["-2 - -3", 1], ["7 % 4", 3], ["n > 2 && !(n == 4) ? 'yes' : 'no'", "yes"], ["min(3, n, 9) + pow(2, 3)", 11], ["abs(-4) + sqrt(9) + log10(100) + exp(0) + sin(0) + cos(0)", 11], ["1 < 2 || missing", true], ["true == (n == 3)", true]] as const) assert.equal(evaluate(src, { n: 3 }), want, src);
   for (const src of ["", "1 +", "1 2", "alert(1)", "constructor", "n.constructor", "n['x']", "toString()", "n = 4", "`x`", "x => x", "1 / 0", "'a' + 'b'", "missing", "min()", "(1", "1".repeat(201)]) assert.throws(() => evaluate(src, { n: 3 }), undefined, src);
 });
 

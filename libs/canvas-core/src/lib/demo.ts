@@ -30,7 +30,7 @@ export type Demo = {
 // + - * / %, comparisons, && || !, a ? b : c and six functions
 
 type Fn = (v: Values) => Value;
-const FUNCTIONS: Record<string, (...n: number[]) => number> = { min: Math.min, max: Math.max, round: Math.round, floor: Math.floor, ceil: Math.ceil, pow: Math.pow };
+const FUNCTIONS: Record<string, (...n: number[]) => number> = { min: Math.min, max: Math.max, round: Math.round, floor: Math.floor, ceil: Math.ceil, pow: Math.pow, abs: Math.abs, sqrt: Math.sqrt, exp: Math.exp, log10: Math.log10, sin: Math.sin, cos: Math.cos };
 const LEVELS = [["||"], ["&&"], ["==", "!="], ["<=", ">=", "<", ">"], ["+", "-"], ["*", "/", "%"]];
 const MAX_EXPR = 200, MAX_TEXT = 60, MAX_WORK = 500_000; // MAX_WORK: about twice the heaviest example, 170 ms on the simulator
 const num = (x: Value) => { if (typeof x !== "number") throw new Error("a number was expected"); return x; };
@@ -169,7 +169,7 @@ export function checkDemo(d: Demo): string[] {
     for (const t of d.tests ?? []) {
       let v: Values = clamped(d, { ...known, ...t.with });
       for (const a of t.do ?? []) { if (!d.actions?.[a]) throw new Error(`test "${t.name}" uses a missing action`); v = press(d, v, a).vars; }
-      if (evaluate(t.expect, all(d, v)) !== true) bad.push(`test failed: ${t.name}`);
+      const now = all(d, v); if (evaluate(t.expect, now) !== true) bad.push(`test failed: ${t.name}: expected ${t.expect}, but the rules give ${Object.entries(now).map(([k, x]) => `${k} = ${x}`).join(", ").slice(0, 300)}`);
     }
     // 600 presses, the same ones every time
     let seed = 7, v: Values = known; const roll = (n: number) => (seed = (seed * 16807) % 2147483647) % n, moved = new Set<string>();
@@ -221,12 +221,14 @@ function readDiagram(o: Obj): Diagram | undefined {
 }
 
 /** What the AI wrote as a demo that is safe to show: a diagram, a panel or both; its diagram alone when the panel fails checkDemo; undefined when nothing is left. */
-export function cleanDemo(raw: unknown): Demo | undefined {
+export const cleanDemo = (raw: unknown): Demo | undefined => readDemo(raw).demo;
+/** The same, with everything that is wrong with it in words (empty: shown as written). The AI writer gets these to repair its demo. */
+export function readDemo(raw: unknown): { demo?: Demo; problems: string[] } {
   const o = obj(raw), title = str(o.title, 60) || "Try it", note = str(o.note, 320), dia = readDiagram(o);
   // the diagram alone: live texts ("{cases} people") have no value there, so they go
   const plain = (): Demo | undefined => dia && { ...dia, title, boxes: dia.boxes.map(({ status: _s, s, ...b }) => ({ ...b, ...(s && !s.includes("{") && { s }) })), ...(dia.groups && { groups: dia.groups.map(({ t, at }) => ({ t, at })) }) };
-  const written = arr(o.controls, 8);
-  if (!written.length) { const p = plain(); return p && { ...p, ...(note && { note }) }; }
+  const written = arr(o.controls, 8), lost = Array.isArray(o.boxes) && !dia ? ["the diagram is not valid: 2 to 14 boxes, each with its own id, a name and its own place on the grid (columns 1 to cols, rows 1 to 8), and 1 to 24 lines that join two different existing boxes"] : [];
+  if (!written.length) { const p = plain(); return { demo: p && { ...p, ...(note && { note }), ...(o.diagramOnly === true && { diagramOnly: true }) }, problems: p || lost.length ? lost : ["there is no diagram and no panel"] }; }
   const controls = written.map((x): DemoControl | undefined => {
     const c = obj(x), label = str(c.label, 60), v = str(c.var, 24);
     if (!label) return undefined;
@@ -245,7 +247,8 @@ export function cleanDemo(raw: unknown): Demo | undefined {
     meter: meter.value !== undefined ? { label: str(meter.label, 40), value: expr(meter.value) } : undefined, verdict: statuses(o.verdict),
     tests: arr(o.tests, 8).map((x) => { const t = obj(x); return opt({ name: str(t.name, 80), with: named(t.with, 16, value), do: arr(t.do, 40).map((a) => str(a, 24)), expect: expr(t.expect) }) as DemoTest; }),
   });
-  return controls.every(Boolean) && !checkDemo(d).length ? d : dia && { ...(plain() as Demo), diagramOnly: true };
+  const problems = controls.every(Boolean) ? checkDemo(d) : ["a control has no label, an unknown kind or fewer than 2 options"];
+  return { demo: problems.length ? dia && { ...(plain() as Demo), diagramOnly: true } : d, problems: [...lost, ...problems] };
 }
 
 /** The lines in words, for screen readers and text. */

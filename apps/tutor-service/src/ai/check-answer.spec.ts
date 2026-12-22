@@ -8,15 +8,16 @@ import { cleanPart, inline, partsText } from "../../../../libs/canvas-core/src";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { Session } from "../../../../libs/canvas-core/src";
 import { handleAnswer, quizGate } from "./answer";
+import { demoWish } from "./demo";
 import { resetSpent } from "./usage";
 
 // every example line in the prompt is a valid part (the prompt and the parser agree)
 
 test('answer checks', async () => {
   const src = readFileSync(join(__dirname, "answer.ts"), "utf8");
-  const examples = [...src.matchAll(/^(\{"(?:h|p|list|table|flow|bars|sim|cards|note|code|quiz)".*\})\s{3}/gm)].map((m) => JSON.parse(m[1].replace(/\\`/g, "`")));
+  const examples = [...src.matchAll(/^(\{"(?:h|p|list|table|flow|bars|cards|note|code|quiz|demo)".*\})\s{3}/gm)].map((m) => JSON.parse(m[1].replace(/\\`/g, "`")));
   assert.equal(examples.length, 11, "one example per part type");
-  for (const e of examples) assert.ok(cleanPart(e), `prompt example parses: ${JSON.stringify(e).slice(0, 60)}`);
+  for (const e of examples) assert.ok(e.demo ? demoWish(JSON.stringify(e))?.teach : cleanPart(e), `prompt example parses: ${JSON.stringify(e).slice(0, 60)}`);
 
   assert.equal(cleanPart({ board: { title: "x" } }), undefined, "a board line is not a part");
   // 2026-12-08 live Gemini run: "🧑‍💻" (5 UTF-16 units) clipped to 4 left a lone surrogate that Postgres jsonb refuses
