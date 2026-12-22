@@ -1,0 +1,81 @@
+# Feature AC.03: Interactive demos for any question
+
+- Status: **Stage 1 approved** by the developer ("Yes", project thread, 2026-12-22 13:46 UTC) and implemented; awaiting visual sign-off and merge. Stage 2 and its AI calls are not approved.
+- Request (developer, project thread, 2026-12-22): a learner can ask any question; the app understands it, answers very well, draws the diagrams it needs and builds an interactive practice panel when practice helps.
+- Builds on: AC.01, AC.02 (PR 92). Visual contract: [UI-26 V01](../../ui-design/contracts/UI-26.md).
+
+## Today
+
+The chat has a top-to-bottom `flow` diagram (6 rows, no branches back up, no groups) and a `sim` that replays up to 5 fixed runs over 4 boxes. A learner cannot change a value, cause a failure or recover from it.
+
+## Requirements
+
+| ID | Requirement |
+|---|---|
+| R1 | **Right format.** The answer uses a demo when the learner asks to try, simulate, practise or break something, or when the subject is a process or a cause and effect that changing values makes clearer. A fact, a definition or "only code" gets none. Explicit instructions always win. |
+| R2 | **Any diagram.** Groups around boxes, yes/no branches, loops and labelled lines. |
+| R3 | **Any subject.** One demo engine: values, sliders, choices, buttons, rules, counters, a meter, a verdict and a log. Nothing in the engine is specific to Kafka or software. |
+| R4 | **Failure and recovery.** When the subject can fail, the learner can cause the failure, see its effect and recover. |
+| R5 | **Data, not code.** The AI writes a description that the app interprets. Nothing it writes is run as code. Sizes, text lengths and steps are limited. |
+| R6 | **Checked first.** Before it is shown, the app checks that every rule and box is valid, plays 600 repeatable random actions without a broken value, and runs the demo's own test cases. |
+| R7 | **Safe failure.** A failed demo gets one repair attempt, then falls back to its diagram, or to text if the diagram is also broken. |
+| R8 | **Fast text.** The explanation appears first; the demo follows with a "building" state. |
+| R9 | **Honest.** Simplified numbers and left-out cases are stated on the card. |
+| R10 | **Web and mobile** behave the same. Keyboard, screen reader and reduced motion work. |
+| R11 | **Independent pieces** (developer, 2026-12-22 13:48 UTC). A question may need only a diagram, only a practice panel, both or neither. The app chooses for each question and does not repeat one layout for every answer. |
+
+The check proves that a demo is consistent, **not that it is true**. An AI can write a wrong rule and a matching wrong test. R9 and the quality gate below reduce this risk but do not remove it.
+
+## Approach
+
+1. **Engine** in `libs/canvas-core`: a small expression reader (no `eval`), the rules and the check. The mock contains a working first version.
+2. **Card** in `Parts.tsx` (web) and `parts.tsx` (mobile), with a new `demo` part in `answer.ts`. Old answers keep `flow` and `sim`.
+3. **Writing the demo:** the answer says where a demo belongs and what it should teach. A second AI call then writes only the demo. This keeps the text fast and gives the demo a focused prompt. It adds 1 call, or 2 with a repair, to answers that have a demo.
+4. **ARCHLOOM's own services:** the chat does not know them. The Kafka demo in the mock is written by hand from the repository and is used only when someone asks about ARCHLOOM's notifications.
+
+## Delivery
+
+| Stage | Contents | AI calls |
+|---|---|---|
+| 1 | Engine, card on web and mobile, the demos from the mock and one panel without a diagram as examples (`/ui-v2/gallery/demos`) | None |
+| 2 | The AI writes demos for any question, with check, repair and fallback | Up to 60, approved separately |
+| 3 | Rated flashcards and a requirements form (both in the developer's screenshots) | Own spec |
+
+**Quality gate for stage 2:** 20 questions over at least 6 subjects, none used while tuning. At least 16 demos pass the check, and the developer or reviewer finds no wrong rule in at least 16. The review also checks the **choice** (R11): the 20 questions include some that need only a diagram, only a panel, both and neither, and at least 16 must get the right one. If the current model misses this, the result and the cost of a stronger model for demos only come back as a decision.
+
+## Out of scope
+
+3D, video, free drawing, demos that call real systems, saving a learner's progress in a demo, and changing the chat's model.
+
+## Definition of Done (stage 1)
+
+| ID | Requirement | Verification |
+|---|---|---|
+| D1 | The four demos behave as in the mock, including every failure and recovery | Automated tests on the engine, browser, iOS Simulator |
+| D2 | Broken, oversized and hostile demo data never runs code, freezes the page or shows a broken card | Automated negative tests |
+| D3 | A failed check shows the diagram | Browser, iOS Simulator |
+| D4 | Matches UI-26 at 1440, 768 and 390 px, light and dark | Screenshots, developer sign-off |
+| D5 | Keyboard and screen reader labels work | Browser |
+| D6 | Old answers look the same | Existing chat tests |
+| D7 | Tests, typecheck, lint and builds pass | Commands, CI |
+
+## Stage 1 evidence (2026-12-22)
+
+Engine: `libs/canvas-core/src/lib/demo.ts`. Cards: `libs/canvas-web/src/lib/Demo.tsx`, `apps/mobile/src/demo.tsx`. Screenshots: `ac03-evidence/`.
+
+| ID | Evidence | Status |
+|---|---|---|
+| D1 | `check-demo.spec.ts`, `demo-card.spec.tsx`. Browser: Kafka stop and recovery, provider down (3 attempts, 360 s) and recovery (60 s), rejected address, traffic, outbreak, savings. iOS: provider down and recovery, slider drag, repair | PASS |
+| D2 | Negative tests: 14 kinds of broken panel, hostile values, prototype keys, and a limit on the work a check may do (the examples take up to 170 ms on the simulator) | PASS |
+| D3 | The deliberately broken example shows only its diagram, on web and iOS | PASS |
+| D4 | No sideways scrolling at 390 and 768 px; screenshots at 1440 light, 768 dark, 390 dark, iOS light and dark | Developer sign-off open |
+| D5 | Arrow keys move sliders and choices, focus stays in the card, targets are at least 44 px. Labels read from the web markup and the iOS accessibility tree | PASS; VoiceOver NOT RUN |
+| D6 | Existing chat tests | PASS |
+| D7 | Tests, typecheck, lint, build | See the pull request |
+| R11 | An example with only a diagram and one with only a panel; a broken diagram does not remove a good panel | PASS (choice by the AI is stage 2) |
+
+Browser identity: Owner test account (`/ui-v2/gallery/demos`, no project data). The iOS check used a temporary entry screen with the real card, not the full chat screen. No AI call was made, and no answer produces a demo until stage 2.
+
+## Next approval
+
+Stage 2 and its AI calls (up to 60).
