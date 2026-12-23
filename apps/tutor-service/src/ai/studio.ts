@@ -69,33 +69,37 @@ const score = (t?: Try) => (t ? t.pic.length + (t.pic.some((p) => p.move) ? 100 
 const SMALL = "openai/gpt-oss-20b"; // a small model draws blobs; it is only the fallback when the big one is rate limited
 // Gemini: a stronger model than the lesson's draws clearly better (compared 2026-12-23), but is slower and often busy: then the lesson's own model draws.
 const studioModel = (ai: Llm) => process.env.LLM_STUDIO_MODEL || (ai.provider === "groq" ? "openai/gpt-oss-120b" : ai.provider === "gemini" ? "gemini-4-hydrogen" : ai.model);
-const STUDIO_WAIT = 75_000; // four pictures took it 46 s; longer than this is a model that hangs
-const REST = 5 * 60_000; // after a refusal the lesson's model draws for a while, so the rest of a story does not wait again
+// The route ends everything at 60 s and then sends nothing (routes.ts, icons), so the studio keeps its own time (ms): all of it, and
+// what the lesson's model needs of that when the stronger one is too slow (it took 8 s at most). Four pictures took the stronger one 46 s, three are usual.
+export const STUDIO_TIME = { all: 56_000, backup: 12_000 };
+const REST = 5 * 60_000; // after a SLOW answer the lesson's model draws for a while, so the rest of a story does not wait as long again; a refusal is quick, so the next group asks again
 let restUntil = 0;
 export const wakeStudio = () => { restUntil = 0; }; // tests
-const MAX_WAIT = 65_000; // longest we wait out a per-minute limit: the pictures are drawn in the background, nobody is held up
 
-async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal: AbortSignal, again = true, small = false): Promise<Map<string, Try>> {
-  const strong = ai.provider === "gemini" && studioModel(ai) !== ai.model && Date.now() >= restUntil;
+type Group = { until: number; spare: number; weak?: boolean }; // one request's cards: when to be done, the time kept for the backup, and whether the backup draws the rest of them
+async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal: AbortSignal, group: Group, again = true, small = false): Promise<Map<string, Try>> {
+  const wait = group.until - group.spare - Date.now(), strong = ai.provider === "gemini" && studioModel(ai) !== ai.model && !group.weak && Date.now() >= restUntil && wait >= group.spare; // too little time left: the lesson's model at once
   const found = new Map<string, Try>(), model = small ? SMALL : ai.provider === "gemini" && !strong ? ai.model : studioModel(ai), room = strong ? 2000 : 1200; // its hidden thinking counts as answer
   const res = await provider({ ...ai, model }, `${ai.base}/chat/completions`, {
-    method: "POST", signal: strong ? AbortSignal.any([signal, AbortSignal.timeout(STUDIO_WAIT)]) : signal,
+    method: "POST", signal: strong ? AbortSignal.any([signal, AbortSignal.timeout(wait)]) : signal,
     headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
     body: JSON.stringify({ model, [ai.tokens]: Math.min(4 * room, room * cards.length + room), ...extras({ ...ai, model }), ...(model.includes("gpt-oss") && { reasoning_effort: "low" }), messages: [
       { role: "system", content: STUDIO },
       { role: "user", content: `Lesson: ${lesson}\nCards to draw:\n${cards.map((c) => JSON.stringify({ id: c.id, title: c.title, ...(c.sub && { sub: c.sub }), idea: c.idea })).join("\n")}${hint}` }] }),
   }).catch(() => null);
-  if (!res?.ok && strong && !signal.aborted) { // busy, over its free limit, withdrawn or too slow
-    console.error("icon studio: status", res?.status, model, "refused, drawing with", ai.model);
-    restUntil = Date.now() + REST; return ask(ai, lesson, cards, hint, signal, again);
+  const json = res?.ok ? await res.json().catch(() => null) : null; // the time can also run out while the answer comes in
+  if (!json && strong && !signal.aborted) { // busy, over its free limit, withdrawn or too slow
+    console.error("icon studio: status", res?.status, model, "refused or too slow, drawing with", ai.model);
+    group.weak = true; if (!hint && (!res || res.ok)) restUntil = Date.now() + REST; // no answer, or half of one; a redraw had only the time that was left
+    return ask(ai, lesson, cards, hint, signal, group, again);
   }
   if (!res?.ok) {
-    const err = errorOf(await res?.json().catch(() => null)), m = String(err?.message ?? "").match(/try again in (?:(\d+)m)?([\d.]+)s/i), wait = m ? (Number(m[1] ?? 0) * 60 + Number(m[2])) * 1000 + 300 : 0;
-    if (res?.status === 429 && again && wait > 0 && wait <= MAX_WAIT && !signal.aborted) { await new Promise((r) => setTimeout(r, wait)); return ask(ai, lesson, cards, hint, signal, false, small); }
-    if (res?.status === 429 && !small && ai.provider === "groq" && !signal.aborted) return ask(ai, lesson, cards, hint, signal, false, true);
+    const err = errorOf(await res?.json().catch(() => null)), m = String(err?.message ?? "").match(/try again in (?:(\d+)m)?([\d.]+)s/i), pause = m ? (Number(m[1] ?? 0) * 60 + Number(m[2])) * 1000 + 300 : 0;
+    if (res?.status === 429 && again && pause > 0 && pause <= group.until - group.spare - Date.now() && !signal.aborted) { await new Promise((r) => setTimeout(r, pause)); return ask(ai, lesson, cards, hint, signal, group, false, small); }
+    if (res?.status === 429 && !small && ai.provider === "groq" && !signal.aborted) return ask(ai, lesson, cards, hint, signal, group, false, true);
     console.error("icon studio failed: status", res?.status, err?.type, model); return found;
   }
-  const text = String((await res.json().catch(() => null))?.choices?.[0]?.message?.content ?? "").replace(/```(?:json)?/g, "");
+  const text = String(json?.choices?.[0]?.message?.content ?? "").replace(/```(?:json)?/g, "");
   for (const line of liner()(text).split("\n")) { // models run the objects together on one line
     try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), parts = o?.parts ?? o?.pic, pic = cleanPic(withEmoji(compose(parts))); if (pic && cards.some((c) => c.id === o.id)) found.set(o.id, { pic, faults: faults(parts) }); } catch { /* not a line of ours */ }
   }
@@ -103,13 +107,14 @@ async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal:
 }
 
 // pictures for some cards; a card that comes back thin or badly arranged is asked for once more, told what was wrong, and the better of the two tries is kept
-export async function drawIcons(ai: Llm, lesson: string, cards: Card[], signal: AbortSignal): Promise<Map<string, PicPart[]>> {
+export async function drawIcons(ai: Llm, lesson: string, cards: Card[], left: AbortSignal, { all, backup } = STUDIO_TIME): Promise<Map<string, PicPart[]>> {
   if (!ai.key || !cards.length) return new Map();
-  const first = await ask(ai, lesson, cards, "", signal);
+  const group: Group = { until: Date.now() + all, spare: backup }, signal = AbortSignal.any([left, AbortSignal.timeout(all)]); // out of time: whatever is drawn by then is kept
+  const first = await ask(ai, lesson, cards, "", signal, group);
   const poor = cards.filter((c) => { const t = first.get(c.id); return !enough(t?.pic) || t?.faults.length; });
   if (poor.length && !signal.aborted) {
     const why = poor.map((c) => { const t = first.get(c.id); return `- ${c.id}: ${[...(enough(t?.pic) ? [] : ['Too plain (few shapes or colours, or nothing moves): 8 to 12 shapes, 4 or more colours, its own details, and 1 to 4 parts with a "move" that shows what the idea does.']), ...(t?.faults ?? [])].join(" ")}`; });
-    const second = await ask(ai, lesson, poor, `\nYour first drawing of these had faults. Draw each again and fix them:\n${why.join("\n")}`, signal);
+    const second = await ask(ai, lesson, poor, `\nYour first drawing of these had faults. Draw each again and fix them:\n${why.join("\n")}`, signal, group);
     for (const [id, t] of second) if (score(t) >= score(first.get(id))) first.set(id, t);
   }
   return new Map([...first].map(([id, t]) => [id, t.pic]));

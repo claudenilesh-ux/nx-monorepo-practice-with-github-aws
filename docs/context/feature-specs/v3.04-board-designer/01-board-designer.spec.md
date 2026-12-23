@@ -147,12 +147,18 @@ things, with the AI drawing the rest.
 The user approved a comparison and then this change. Lessons and chat keep their model; only the pictures change.
 
 - With `LLM_PROVIDER=gemini` the illustrator is `gemini-4-hydrogen`, which has a free tier. `LLM_STUDIO_MODEL` still overrides it.
-- When it refuses (busy, over its free limit) or takes longer than 75 seconds, the lesson's own model (`LLM_MODEL`) draws
-  instead, and goes on drawing for five minutes so the rest of a story does not wait again. A batch can now make three
-  calls, one of them refused.
+- When it refuses (busy, over its free limit), the lesson's own model (`LLM_MODEL`) draws that group of cards, and the next
+  group asks the stronger one again. A batch can now make three calls, one of them refused.
+- When it is too slow, the lesson's model draws too, and goes on drawing for five minutes so the rest of a story does not
+  wait as long again. Corrected 2026-12-24: the first version waited 75 seconds, but the route ends at 60, so a slow answer
+  gave no pictures at all. The stronger model now gets 44 seconds at most, and good first pictures survive a slow redraw.
 - A part may sit on one that is listed after it. The composer dropped such parts: the live answer listed a flower's petals
   before its centre, so that they lie behind it, and lost all six.
 - Live AI, one run approved by the user: the four cards of section 8, two calls on the free plan. The first was refused
   (503, high demand); the second took 46 seconds. The honey jar, turnstile and drawer are clearly better than
   `gemini-3.5-flash-lite`'s. With the composer fix, the saved answer's flower has its petals.
-- Not checked live: the change inside the app, and how often the free tier refuses in normal use.
+- Live AI in the app, one story approved by the user (2026-12-24, 8 cards, 8 calls): the first call to the stronger model was
+  refused (503) and, by the five-minute rule of that version, the lesson's model drew all eight pictures, 40 seconds after
+  Create was pressed.
+- Not checked live: the stronger model's pictures inside the app, whether three pictures fit in 44 seconds, and how often
+  the free tier refuses in normal use.
