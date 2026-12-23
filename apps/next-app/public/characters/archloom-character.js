@@ -278,7 +278,7 @@ class ArchloomCharacter extends HTMLElement {
   stop() { this.hush(); this.state = "idle"; }
   hush() {
     this.run = null; this._level = 0;
-    if (this.voice) { const v = this.voice; this.voice = null; try { v.stop(); } catch {} }
+    if (this.voice) { const v = this.voice; this.voice = null; try { v.stop(); } catch { /* it had already ended */ } }
     this.track = null; this.jaw = undefined; this._hiss = 0;
   }
 
