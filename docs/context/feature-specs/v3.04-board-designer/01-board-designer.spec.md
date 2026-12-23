@@ -168,3 +168,17 @@ The user approved a comparison and then this change. Lessons and chat keep their
   seeds of that story per page shape no design loses a picture (before: 3 of 12 on a square page). In 3 of 24 no design has the room, and
   the style's own page is used, which shows all eight.
 - Not checked: that fix with live AI, and how often the free tier refuses in normal use.
+
+## 11. Follow-up: steps in order, and a title inside its box (2026-12-24)
+
+Both faults were seen in the second live story of section 10.
+
+- Shaping came after baking. The AI had written a complete story of five steps that ended with toasting. The app then saw
+  empty slots and asked it for "1 to 3 more steps that fill them", so three steps were added after the end. In the Pipeline
+  style, whose slots are one process, only a step skipped in the middle is now asked for, and the AI is told which steps it
+  belongs between. That step is written last, so the app moves it, its words and its narration to their place.
+- Such a story can now have fewer cards. When the second row also has lists of strengths and limits, unfilled slots before
+  them stay empty and the style's own page is used. Other styles are unchanged: their slots are not a sequence.
+- The title touched the top of its coloured band. Title and subtitle are now set as one block in the middle of it, checked
+  for eight letterings and three page shapes.
+- No AI call was made. Not checked: whether the AI follows the new wording in a live story.

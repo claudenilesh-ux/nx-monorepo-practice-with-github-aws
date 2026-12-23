@@ -130,6 +130,27 @@ test("a design chosen before the pictures are drawn has room for every one of th
   assert.ok(designed >= 6, `only ${designed} of 12 have a design`);
 }, 60_000);
 
+test("a process is told in the order it happens, also when a skipped step was written last", async () => {
+  const names = ["Wheat field", "The mill", "Kneading", "Resting", "Baking", "Toasting"], step = (i: number) => ({ say: `${names[i]}.`, add: [{ id: `c${i}`, type: "box", at: i, title: names[i], sub: "Does one clear job" }] });
+  const head = (style: string) => ({ board: { style, title: "How bread is made", labels: ["Growing", "Baking"] } }), end = { say: "Done.", add: [{ type: "footer", text: "Bread takes time." }] };
+  const x = sessionWith(lines(head("pipeline"), [...[0, 1, 2, 4, 5, 3].map(step), end])); await x.createStory({ brief: "Bread" });
+  const l = x.doc.lessons[0];
+  assert.deepEqual((l.steps as { say: string }[]).map((s) => s.say), [...names.map((n) => `${n}.`), "Done."]);
+  assert.ok(cleanMade((l.header as { board: { made?: unknown } }).board.made), "it still gets a design of its own");
+  assert.ok(x.messages.at(-1)!.text.indexOf("Resting") < x.messages.at(-1)!.text.indexOf("Baking"), "the words follow the same order");
+  const y = sessionWith(lines({ board: { style: "whiteboard", title: "Parts" } }, [1, 0, 2].map(step))); await y.createStory({ brief: "Parts" });
+  assert.deepEqual((y.doc.lessons[0].steps as { say: string }[]).slice(0, 3).map((s) => s.say), [1, 0, 2].map((i) => `${names[i]}.`), "other styles keep the written order");
+}, 60_000);
+
+test("a title in a band stays inside it", () => {
+  for (const shape of ["square", "portrait", "landscape"] as const) for (const title of ["hand", "sans", "code", "serif", "rounded", "marker", "display", "italic"] as const) {
+    const s = story("How bread is made", 3), b = { ...s, shape }, made: Made = { ...designStory({ ...b, drafts: 1, rounds: 0 }).best.made, head: "band", title }, shot = drawWith(b, made).shots[0], K = (shot.w ?? 900) > 1200 ? 1.28 : 1;
+    const rows = [...shot.icons, ...shot.lines.flatMap((l) => l.draw ?? [])].flatMap((i) => i.parts.flatMap((p) => (p.text !== undefined && i.y < 16 + 112 * K + 20 ? [{ y: i.y, size: (p.size ?? 28) * i.s }] : [])));
+    assert.equal(rows.length, 2, `${shape} ${title}`);
+    assert.ok(rows.every((r) => r.y - r.size * 0.75 >= 16 + 9 * K && r.y + r.size * 0.2 <= 16 + 103 * K), `${shape} ${title}: ${JSON.stringify(rows)}`);
+  }
+});
+
 test("a saved story reads back exactly, with an arrow the design had no room for and a picture part that has no fill", () => {
   const s = story("Rivers", 6), pic = [{ d: "M0 0 H60 V50 H0 Z", fill: "#e4572e" }, { d: "M5 40 L55 10", fill: "none", color: "#dcefcf" }];
   Object.assign(s.steps[0].add[0], { pic });

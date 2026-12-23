@@ -3,7 +3,7 @@
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { ANIM_GUIDE } from "../../../../libs/canvas-core/src";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { ICON_NAMES, STYLES, liner, styleOf, type StyleId } from "../../../../libs/canvas-core/src";
+import { ICON_NAMES, STYLES, liner, processSlots, styleOf, type StyleId } from "../../../../libs/canvas-core/src";
 import { rehearsal } from "./rehearsal";
 import { NO_KEY, errorOf, extras, llm, refusal, type Llm } from "./key";
 import { provider } from "./usage";
@@ -143,6 +143,7 @@ async function describe(ai: Llm, image: string, question: string, signal: AbortS
   return String((await res.json().catch(() => null))?.choices?.[0]?.message?.content ?? "").replace(/<\/?material>/gi, "").trim().slice(0, MAX_SOURCE);
 }
 
+const timed = (text: string) => processSlots(styleOf(/"style"\s*:\s*"([^"]*)"/.exec(text)?.[1]) ?? "whiteboard").length > 0;
 // empty slots on a new lesson's only page, when more than one is left (none for edits, one-slot styles, or a lesson that
 // already spilled onto a second page): a half-empty page teaches less, so the model is asked once to fill them
 export function emptySlots(text: string): number[] {
@@ -151,7 +152,10 @@ export function emptySlots(text: string): number[] {
   if (!head || head.keep || board.keep || n < 3) return [];
   const items = objs.flatMap((o) => (Array.isArray(o?.add) ? o.add : o?.type ? [o] : [])).filter((i) => i?.id && Number.isInteger(i.at));
   if (items.length >= n || items.some((i) => i.at >= n)) return [];
-  const used = new Set(items.map((i) => i.at)), gaps = STYLES[style].slots.map((_, i) => i).filter((i) => !used.has(i));
+  const lane = processSlots(style), used = new Set(items.map((i) => i.at));
+  // a process: only a step skipped in the middle is asked for. Filling the slots after its last step would add steps after the end
+  if (lane.length) { const last = Math.max(-1, ...lane.filter((i) => used.has(i))); return lane.filter((i) => i < last && !used.has(i)); }
+  const gaps = STYLES[style].slots.map((_, i) => i).filter((i) => !used.has(i));
   return gaps.length > 1 ? gaps : [];
 }
 
@@ -267,7 +271,7 @@ export async function handleLesson(req: Request): Promise<Response> {
         // (the client ignores a repeated header line)
         const again = !/"say"\s*:/.test(text) ? "Continue: write every step line now, one JSON object per line."
           : !/"type"\s*:/.test(text) ? 'None of your steps had items, so the board is empty. Write the steps again: every step needs "add" with 1 to 3 items from the list. Do not repeat line 1.'
-          : !source && !image && emptySlots(text).length ? `Slots ${JSON.stringify(emptySlots(text))} on your page are still empty, and a half-empty page teaches less. Write 1 to 3 more steps that fill them: one item per slot, short card text, same style. Do not repeat line 1 or the footer.`
+          : !source && !image && emptySlots(text).length ? `Slots ${JSON.stringify(emptySlots(text))} on your page are still empty, and a half-empty page teaches less. Write 1 to 3 more steps that fill them: one item per slot${timed(text) ? ", each the step that happens between the ones in the slots before and after it" : ""}, short card text, same style. Do not repeat line 1 or the footer.`
           : "";
         if (/"board"\s*:/.test(text) && again) {
           send("\n");

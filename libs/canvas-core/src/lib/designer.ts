@@ -162,8 +162,12 @@ export function drawer(d: Made, f: Fitted) {
     head(title: string, sub: string): Icon[] {
       const on = f.side || d.head === "band" ? "#ffffff" : P.ink, narrow = d.title === "display" || d.title === "serif" || d.title === "italic" ? 1.25 : 1;
       if (f.side) { const w = f.side - 72, t = block(up(title), d.title, 78 * narrow, 26, w, f.h * 0.46, 1.1), s = block(sub, d.body, 33, 17, w, f.h * 0.24, 1.3); return [...words(t.rows, t.size, 42, 58, d.title, on, false, bold, 1.1), ...(d.rule === "none" ? [] : [icon(42, 58 + t.h + 22, { d: `M0 0 H${w * 0.4}`, color: on, deco: true, pen: { width: d.rule === "block" ? 8 : 3, rough: d.rough } })]), ...words(s.rows, s.size, 42, 58 + t.h + 46, d.body, on, false, false, 1.3)]; }
-      const c = d.head === "center", x = c ? f.w / 2 : 46, t = block(up(title), d.title, 58 * narrow * K, 20, f.w - 100, 76 * K, 1.05), s = block(sub, d.body, 27 * K, 15, f.w - 100, 36 * K);
-      return [...words(t.rows.slice(0, 1), t.size, x, 54 * K - t.size * 0.55, d.title, on, c, bold), ...words(s.rows.slice(0, 1), s.size, x, 88 * K, d.body, d.head === "band" ? on : P.muted, c), ...(d.rule === "none" || d.head === "band" ? [] : [icon(c ? x - 90 : x, 132 * K, { d: `M0 0 H180`, color: P.accent, deco: true, pen: { width: d.rule === "block" ? 9 : 3, rough: d.rough } })])];
+      const c = d.head === "center", x = c ? f.w / 2 : 46, t = block(up(title), d.title, (d.head === "band" ? 48 : 58 * narrow) * K, 20, f.w - 100, 76 * K, 1.05), s = block(sub, d.body, 27 * K, 15, f.w - 100, 36 * K);
+      if (d.head === "band") { // both lines as one block in the middle of the band: letters rise 0.75 of their size above the line and drop 0.2 below
+        const under = sub ? 8 * K + s.size * 0.95 : 0, base = 16 + 56 * K - (t.size * 0.95 + under) / 2 + t.size * 0.75;
+        return [...words(t.rows.slice(0, 1), t.size, x, base - t.size * 0.82, d.title, on, c, bold), ...(sub ? words(s.rows.slice(0, 1), s.size, x, base + t.size * 0.2 + 8 * K - s.size * 0.07, d.body, on, c) : [])];
+      }
+      return [...words(t.rows.slice(0, 1), t.size, x, 54 * K - t.size * 0.55, d.title, on, c, bold), ...words(s.rows.slice(0, 1), s.size, x, 88 * K, d.body, P.muted, c), ...(d.rule === "none" ? [] : [icon(c ? x - 90 : x, 132 * K, { d: `M0 0 H180`, color: P.accent, deco: true, pen: { width: d.rule === "block" ? 9 : 3, rough: d.rough } })])];
     },
     foot(v: string): Icon[] {
       if (f.side) { const w = f.side - 72, on = "#ffffff", b = block(v, d.body, 31, 16, w, f.h * 0.24, 1.25); return words(b.rows, b.size, 42, f.h - 44 - b.h, d.body, on, false, false, 1.25); }

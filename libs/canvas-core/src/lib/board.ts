@@ -79,8 +79,18 @@ const R = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h })
 const row = (y: number, w: number, h: number, xs: number[]) => xs.map((x) => R(x, y, w, h));
 // pick: when auto mode should choose it. guide: the slot map the AI is told. fill: items take the whole slot.
 // frames: labelled panels behind the slots. spokes: arrows from slot 0 to every other item.
+// timed: its lanes are one process, so slot order is the order things happen.
 // lanes: slots that read in order; each new item gets an arrow from the one before it in its lane. numbered: a number badge on each item.
-type Style = { name: string; pick: string; guide: string; slots: Rect[]; fill?: boolean; frames?: Rect[]; spokes?: boolean; lanes?: number[][]; numbered?: boolean; look?: Look; rows?: [number, number][]; foot?: number; h?: number; w?: number; paper?: string; accent?: string; portrait?: Layout; landscape?: Layout; few?: Few; glow?: boolean; bare?: boolean; motion?: boolean; more?: { from: number; base: Layout } }; // bare: no page heading (the scene has its own); motion: Creative scenes
+type Style = { name: string; pick: string; guide: string; slots: Rect[]; fill?: boolean; frames?: Rect[]; spokes?: boolean; lanes?: number[][]; timed?: boolean; numbered?: boolean; look?: Look; rows?: [number, number][]; foot?: number; h?: number; w?: number; paper?: string; accent?: string; portrait?: Layout; landscape?: Layout; few?: Few; glow?: boolean; bare?: boolean; motion?: boolean; more?: { from: number; base: Layout } }; // bare: no page heading (the scene has its own); motion: Creative scenes
+/** The slots of a process, in the order its steps happen; none for a style that shows no process. */
+export const processSlots = (style: StyleId): number[] => { const s: Style = STYLES[style]; return s.timed ? s.lanes!.flat() : []; };
+/** The steps of a process in the order they happen: one the AI added late (a slot it had skipped) moves to its place. Other styles keep the written order. */
+export function inOrder(style: StyleId, steps: Record<string, unknown>[]): Record<string, unknown>[] {
+  const last = processSlots(style).length;
+  const at = (st: Record<string, unknown>) => Math.min(...(Array.isArray(st.add) ? st.add : []).map((i: { at?: unknown }) => (typeof i?.at === "number" && i.at < last ? i.at : Infinity)));
+  const moved = steps.filter((st) => at(st) < last).sort((a, b) => at(a) - at(b)); let k = 0;
+  return steps.map((st) => (at(st) < last ? moved[k++] : st));
+}
 // the same lesson laid out again for a tall or a wide video: every slot keeps its meaning (lanes, spokes and numbers
 // follow the slot index), only the geometry changes. Never used on the live board
 type Layout = Pick<Style, "slots" | "frames" | "rows" | "foot" | "h" | "w">;
@@ -124,8 +134,8 @@ export const STYLES = {
     // 7 to 9 parts: a third row on one page, not a second page holding two cards (the layout brain; videos keep their own pages)
     more: { from: 7, base: { h: 890, foot: 802, slots: [245, 455, 665].flatMap((y) => row(y, 280, 190, [140, 450, 760])) } } },
   pipeline: { name: "Pipeline", paper: "#eef3f9", accent: "#2f6fb5", pick: "a process, a data pipeline or a roadmap (a learning path, a plan, steps in order) in two phases, plus where it shines and where it breaks",
-    guide: 'labels (required) name the two lanes (for a roadmap: the two halves of the path). Slots 0-3 first lane left to right, 4-7 second lane, as boxes with titles of 1 or 2 words (arrows between neighbours are drawn for you). Slot 8 a list of strengths (mark "check"), 9 a list of limits (mark "cross")',
-    h: 940, foot: 915, fill: true, look: "build", lanes: [[0, 1, 2, 3], [4, 5, 6, 7]], frames: [R(450, 290, 840, 260), R(450, 570, 840, 260)],
+    guide: 'labels (required) name the two lanes (for a roadmap: the two halves of the path). Slots 0-3 first lane left to right, 4-7 second lane, in the order the steps happen (list every step to yourself first, then write them), as boxes with titles of 1 or 2 words (arrows between neighbours are drawn for you). Slot 8 a list of strengths (mark "check"), 9 a list of limits (mark "cross")',
+    h: 940, foot: 915, fill: true, look: "build", timed: true, lanes: [[0, 1, 2, 3], [4, 5, 6, 7]], frames: [R(450, 290, 840, 260), R(450, 570, 840, 260)],
     slots: [...row(300, 180, 220, [125, 335, 545, 755]), ...row(580, 180, 220, [125, 335, 545, 755]), ...row(800, 400, 170, [235, 665])],
     landscape: { w: 1900, h: 880, foot: 860, frames: [R(950, 270, 1840, 250), R(950, 540, 1840, 250)], slots: [...row(288, 340, 190, [330, 770, 1210, 1650]), ...row(558, 340, 190, [330, 770, 1210, 1650]), ...row(750, 900, 140, [480, 1420])] },
     portrait: { h: 1330, foot: 1300, frames: [R(235, 610, 410, 780), R(665, 610, 410, 780)], // down the left lane, up the right: the hand-off is a short hop
