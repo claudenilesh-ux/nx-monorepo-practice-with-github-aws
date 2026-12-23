@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { cleanPic, primitive } from "../../../../libs/canvas-core/src";
-import { STUDIO, drawIcons, wakeStudio } from "./studio";
+import { STUDIO, STUDIO_TIME, drawIcons, wakeStudio } from "./studio";
 import { withEmoji } from "./emoji";
 
 // every shape kind gives a path the board accepts
@@ -122,7 +122,7 @@ test('studio checks', async () => {
   globalThis.fetch = (async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ id: "oven", plan: "p", parts: rich("#c0392b") }) } }] }))) as typeof fetch;
   assert.equal((await drawIcons(ai, "Pizza", [{ id: "oven", title: "Oven", idea: "an oven" }], abort.signal)).get("oven")?.length, 8, "an answer with `parts` is drawn");
 
-  // Gemini: the stronger model draws; when it refuses, the lesson's own model does, and keeps doing so for the rest of the story
+  // Gemini: the stronger model draws; when it refuses, the lesson's own model draws that group, and the next group asks the stronger one again
   {
     const asked: string[] = [], quiet = console.error, saved = process.env.LLM_STUDIO_MODEL; let busy = true;
     delete process.env.LLM_STUDIO_MODEL; console.error = () => undefined; wakeStudio();
@@ -134,13 +134,43 @@ test('studio checks', async () => {
     try {
       assert.equal((await drawIcons(gemini, "Pizza", oven, abort.signal)).get("oven")?.length, 8, "a busy model still gives a picture");
       await drawIcons(gemini, "Pizza", oven, abort.signal);
-      assert.deepEqual(asked, ["gemini-4-hydrogen", "lite", "lite"], "one refusal, then the backup at once");
-      busy = false; wakeStudio(); asked.length = 0;
+      assert.deepEqual(asked, ["gemini-4-hydrogen", "lite", "gemini-4-hydrogen", "lite"], "each group asks the stronger model once");
+      asked.length = 0; await drawIcons(gemini, "Pizza", [...oven, { id: "late", title: "Late", idea: "x" }], abort.signal);
+      assert.deepEqual(asked, ["gemini-4-hydrogen", "lite", "lite"], "a redraw in a refused group does not ask it again");
+      busy = false; asked.length = 0;
       await drawIcons(gemini, "Pizza", oven, abort.signal);
       assert.deepEqual(asked, ["gemini-4-hydrogen"], "not busy: the stronger model draws alone");
       busy = true; asked.length = 0; const stop = new AbortController(); stop.abort();
       await drawIcons(gemini, "Pizza", oven, stop.signal);
       assert.deepEqual(asked, [], "a learner who left costs no call, and does not send the model to rest");
+    } finally { console.error = quiet; wakeStudio(); if (saved !== undefined) process.env.LLM_STUDIO_MODEL = saved; }
+  }
+
+  // too slow (the route sends nothing after 60 s): the backup draws in the time that is left, and a good first picture is never lost to a slow redraw
+  {
+    const { ROUTES } = await import("../routes");
+    assert.ok(STUDIO_TIME.all + 3000 <= ROUTES.icons[3], "the studio is done before the route gives up");
+    const asked: string[] = [], quiet = console.error, saved = process.env.LLM_STUDIO_MODEL; let answers = 0, body = false;
+    delete process.env.LLM_STUDIO_MODEL; console.error = () => undefined;
+    const say = (ids: string[]) => Response.json({ choices: [{ message: { content: ids.map((id) => JSON.stringify({ id, parts: id === "bad" ? thin : rich("#c0392b") })).join("\n") } }] });
+    globalThis.fetch = ((_u: unknown, init: { body: string; signal: AbortSignal }) => {
+      const { model } = JSON.parse(init.body); asked.push(model);
+      if (model === "lite") return Promise.resolve(say(["good", "bad"]));
+      if (answers-- > 0) return new Promise((ok) => setTimeout(() => ok(say(["good", "bad"])), 150));
+      if (body) return Promise.resolve(new Response(new ReadableStream({ start: (c) => init.signal.addEventListener("abort", () => c.error(init.signal.reason)) })));
+      return new Promise((_ok, no) => init.signal.addEventListener("abort", () => no(init.signal.reason)));
+    }) as typeof fetch;
+    const gemini = { ...ai, provider: "gemini", model: "lite" }, two = ["good", "bad"].map((id) => ({ id, title: id, idea: "x" })), time = { all: 600, backup: 200 };
+    const draw = async () => { wakeStudio(); asked.length = 0; const t = Date.now(), pics = await drawIcons(gemini, "Honey", two, abort.signal, time); assert.ok(Date.now() - t < 2000, "in time"); return pics; };
+    try {
+      assert.equal((await draw()).get("good")?.length, 8, "never answers: the backup draws");
+      assert.deepEqual(asked.slice(0, 2), ["gemini-4-hydrogen", "lite"]);
+      asked.length = 0; await drawIcons(gemini, "Honey", two, abort.signal, time);
+      assert.ok(!asked.includes("gemini-4-hydrogen"), "after a slow answer the next group does not wait for it again");
+      body = true; assert.equal((await draw()).get("good")?.length, 8, "stops halfway through its answer: the backup draws");
+      body = false; answers = 1; assert.equal((await draw()).get("good")?.length, 8, "a slow redraw does not lose the first pictures");
+      asked.length = 0; answers = 1; await drawIcons(gemini, "Honey", two, abort.signal, time);
+      assert.equal(asked[0], "gemini-4-hydrogen", "and does not send the model to rest: it had only the time that was left");
     } finally { console.error = quiet; wakeStudio(); if (saved !== undefined) process.env.LLM_STUDIO_MODEL = saved; }
   }
 
