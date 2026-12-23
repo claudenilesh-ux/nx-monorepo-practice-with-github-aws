@@ -67,18 +67,28 @@ const score = (t?: Try) => (t ? t.pic.length + (t.pic.some((p) => p.move) ? 100 
 // The app's own free Groq key limits tokens per minute PER MODEL, and a lesson uses most of its model's share: the illustrator
 // is another model (LLM_STUDIO_MODEL overrides).
 const SMALL = "openai/gpt-oss-20b"; // a small model draws blobs; it is only the fallback when the big one is rate limited
-const studioModel = (ai: Llm) => process.env.LLM_STUDIO_MODEL || (ai.provider === "groq" ? "openai/gpt-oss-120b" : ai.model);
+// Gemini: a stronger model than the lesson's draws clearly better (compared 2026-12-23), but is slower and often busy: then the lesson's own model draws.
+const studioModel = (ai: Llm) => process.env.LLM_STUDIO_MODEL || (ai.provider === "groq" ? "openai/gpt-oss-120b" : ai.provider === "gemini" ? "gemini-4-hydrogen" : ai.model);
+const STUDIO_WAIT = 75_000; // four pictures took it 46 s; longer than this is a model that hangs
+const REST = 5 * 60_000; // after a refusal the lesson's model draws for a while, so the rest of a story does not wait again
+let restUntil = 0;
+export const wakeStudio = () => { restUntil = 0; }; // tests
 const MAX_WAIT = 65_000; // longest we wait out a per-minute limit: the pictures are drawn in the background, nobody is held up
 
 async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal: AbortSignal, again = true, small = false): Promise<Map<string, Try>> {
-  const found = new Map<string, Try>(), model = small ? SMALL : studioModel(ai);
+  const strong = ai.provider === "gemini" && studioModel(ai) !== ai.model && Date.now() >= restUntil;
+  const found = new Map<string, Try>(), model = small ? SMALL : ai.provider === "gemini" && !strong ? ai.model : studioModel(ai), room = strong ? 2000 : 1200; // its hidden thinking counts as answer
   const res = await provider({ ...ai, model }, `${ai.base}/chat/completions`, {
-    method: "POST", signal,
+    method: "POST", signal: strong ? AbortSignal.any([signal, AbortSignal.timeout(STUDIO_WAIT)]) : signal,
     headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
-    body: JSON.stringify({ model, [ai.tokens]: Math.min(4800, 1200 * cards.length + 1200), ...extras({ ...ai, model }), ...(model.includes("gpt-oss") && { reasoning_effort: "low" }), messages: [
+    body: JSON.stringify({ model, [ai.tokens]: Math.min(4 * room, room * cards.length + room), ...extras({ ...ai, model }), ...(model.includes("gpt-oss") && { reasoning_effort: "low" }), messages: [
       { role: "system", content: STUDIO },
       { role: "user", content: `Lesson: ${lesson}\nCards to draw:\n${cards.map((c) => JSON.stringify({ id: c.id, title: c.title, ...(c.sub && { sub: c.sub }), idea: c.idea })).join("\n")}${hint}` }] }),
   }).catch(() => null);
+  if (!res?.ok && strong && !signal.aborted) { // busy, over its free limit, withdrawn or too slow
+    console.error("icon studio: status", res?.status, model, "refused, drawing with", ai.model);
+    restUntil = Date.now() + REST; return ask(ai, lesson, cards, hint, signal, again);
+  }
   if (!res?.ok) {
     const err = errorOf(await res?.json().catch(() => null)), m = String(err?.message ?? "").match(/try again in (?:(\d+)m)?([\d.]+)s/i), wait = m ? (Number(m[1] ?? 0) * 60 + Number(m[2])) * 1000 + 300 : 0;
     if (res?.status === 429 && again && wait > 0 && wait <= MAX_WAIT && !signal.aborted) { await new Promise((r) => setTimeout(r, wait)); return ask(ai, lesson, cards, hint, signal, false, small); }

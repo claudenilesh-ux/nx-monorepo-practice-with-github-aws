@@ -141,3 +141,18 @@ things, with the AI drawing the rest.
 - Live AI, one run approved by the user: the four cards of section 8, two calls on the free Gemini plan
   (`gemini-3.5-flash-lite`). The first answer again had a honey pot beside a drawn jar; the check caught it and the redraw
   came back as one jar with drops falling in. That picture is right but plain. The other three are about as good as before.
+
+## 10. Follow-up: a stronger model draws the pictures (2026-12-23)
+
+The user approved a comparison and then this change. Lessons and chat keep their model; only the pictures change.
+
+- With `LLM_PROVIDER=gemini` the illustrator is `gemini-4-hydrogen`, which has a free tier. `LLM_STUDIO_MODEL` still overrides it.
+- When it refuses (busy, over its free limit) or takes longer than 75 seconds, the lesson's own model (`LLM_MODEL`) draws
+  instead, and goes on drawing for five minutes so the rest of a story does not wait again. A batch can now make three
+  calls, one of them refused.
+- A part may sit on one that is listed after it. The composer dropped such parts: the live answer listed a flower's petals
+  before its centre, so that they lie behind it, and lost all six.
+- Live AI, one run approved by the user: the four cards of section 8, two calls on the free plan. The first was refused
+  (503, high demand); the second took 46 seconds. The honey jar, turnstile and drawer are clearly better than
+  `gemini-3.5-flash-lite`'s. With the composer fix, the saved answer's flower has its petals.
+- Not checked live: the change inside the app, and how often the free tier refuses in normal use.
