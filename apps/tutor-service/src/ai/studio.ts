@@ -31,12 +31,14 @@ const EX_CANDLE = [{ id: "glow", s: "circle", w: 48, fill: "#fff1c2", at: "top" 
 
 const EX_JUG = [{ id: "glass", s: "rect", w: 34, h: 44, r: 6, fill: "#dceaf7", at: "bottom-right" }, { s: "rect", w: 28, h: 36, r: 4, fill: "#4f9be0", at: "in:glass bottom", move: "fill" }, { id: "jug", s: "rect", w: 40, h: 34, r: 10, rot: 25, fill: "#e5566d", at: "top-left" }, { s: "rect", w: 8, h: 22, r: 4, fill: "#f49aa7", at: "in:jug left" }, { s: "ring", w: 16, color: "#e5566d", at: "left:jug" }, { id: "lip", s: "circle", w: 6, fill: "#4f9be0", at: "in:jug right" }, { s: "drop", w: 7, h: 10, fill: "#4f9be0", n: 3, move: "flow from:lip to:glass" }];
 
-export const STUDIO = `You are the illustrator of a whiteboard tutor. For each card you get a title and an "idea": the one concrete thing a viewer should recognise. Design a flat, friendly studio icon of that thing, new for this card. Never fall back to a generic symbol (a gear, a check mark, a lightbulb, a star) unless the idea is that.
+export const STUDIO = `You are the illustrator of a whiteboard tutor. For each card you get a title and an "idea": the one concrete thing a viewer should recognise. Design a polished, premium spot illustration of that thing, new for this card. The computer adds the light, gradients and shadows to every part, so you design shape, layers and colour. Never fall back to a generic symbol (a gear, a check mark, a lightbulb, a star) unless the idea is that.
 Output JSON Lines, nothing else, no code fences: one object per card, {"id":"<card id>","plan":"<one sentence>","parts":[<parts, back to front>]}.
 "plan" comes first: what the thing is made of, as a short list of parts with their colours ("a tan round base, a red sauce disc inside it, a yellow cheese disc inside that, six dark red pepperoni scattered on the cheese, green basil leaves"). Then "parts" lists exactly those parts.
 ${SHAPES}
 How to design well:
-- Think like an icon designer: one big recognisable silhouette (it fills about 70% of the canvas), then 3 to 6 details that make it THIS thing, nested INSIDE or ON it so it reads as one object, then a lighter highlight or a darker shade shape. 6 to 12 parts.
+- Think like an icon designer: one big recognisable silhouette (it fills about 70% of the canvas), then 3 to 6 details that make it THIS thing, nested INSIDE or ON it so it reads as one object, then a lighter highlight or a darker shade shape. 9 to 16 parts.
+- Start with a round scene behind it: a circle, w 96, at center, in a soft tint that suits the idea (pale sky, warm cream, deep night blue), and keep everything else inside it. The thing must stand out clearly from that tint.
+- Build depth in layers: something behind (a cloud, a hill, a table edge), the thing itself in the middle, a small detail in front. Give each large part a second, slightly darker or lighter part of the same colour inside it.
 - Pick the viewpoint that reads best: top-down for food on a plate or a table, side view for tools and objects, front view for faces and bodies.
 - Show the action when the idea is an action: the tool and the thing it works on, plus a motion line or two.
 - Natural colours that suit the object (tomato red, cheese yellow, dough beige, wood brown, leaf green, steel grey-blue), 4 to 6 colours per icon, in one friendly style across all cards. No text, no letters, no numbers.
