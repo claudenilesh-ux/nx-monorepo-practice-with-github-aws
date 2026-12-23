@@ -76,6 +76,95 @@ Engine: `libs/canvas-core/src/lib/demo.ts`. Cards: `libs/canvas-web/src/lib/Demo
 
 Browser identity: Owner test account (`/ui-v2/gallery/demos`, no project data). The iOS check used a temporary entry screen with the real card, not the full chat screen. No AI call was made, and no answer produces a demo until stage 2.
 
+## Stage 2 evidence (2026-12-22)
+
+The answer ends with a request line (`{"demo":{"kind","teach"}}`). `apps/tutor-service/src/ai/demo.ts` then writes the demo in a second call. A draft that fails the check gets one repair, and an overloaded provider gets one more try. After that the learner sees the diagram, or a note. The chat shows "Building the demo" meanwhile. The answer's deadline went from 30 to 90 seconds.
+
+**20-question test, Gemini 3.5 Flash-Lite, 45 calls (3 of them "overloaded" replies):**
+
+| Measure | Needed | Result |
+|---|---|---|
+| Passes the app's check, or correctly has no demo | 16 | 17 |
+| Right choice of diagram, panel, both or neither | 16 | 17 |
+| No wrong rule and nothing missing (read by Claude) | 16 | about 12: **FAIL** |
+
+- Wrong rules: circuit breaker (the protected service freezes), predators and prey (predators can never grow), power grid (no blackout follows), supply and demand (the price never settles), pH (an invented formula).
+- No demo: insulin, thermostat. Only a diagram: ball throw. The engine had no `sin` or `log10`.
+- Borderline, counted as right: database failover (its hint names a button that does not crash the server), braking distance ("exponentially" for a square).
+
+**Changed after the test:** `abs sqrt exp log10 sin cos` in the engine, rules about true mechanisms in the prompt, test failures that show the real values, and Gemini thinking at "high" for demos.
+
+**Retry of four failed subjects (6 more calls):** all three drafts that arrived passed the check at once. pH and ball throw now use the right formulas. Predators and prey is still wrong: at the start values the prey dies out and nothing cycles. The thermostat got two "overloaded" replies. A demo call now takes 20 to 25 seconds instead of about 8.
+
+**The quality gate is NOT PASSED.** It needs 20 new questions, because these were used for tuning. NOT RUN: AI-written demos in the signed-in web chat and in the mobile app.
+
+58 of the 60 approved calls were used, 7 of them in warm-up. No call was refused for quota.
+
+## Second test, self-review and retry (2026-12-22)
+
+**20 new questions, stopped after 15** (question 16 got an "overloaded" reply, and the target was already out of reach): 10 right, 5 failed. The target was at most 4 failures in 20.
+
+- Wrong rule or text: mortgage (extra payments raise the interest), outbreak (immunity has no effect), cruise control (the message names 10 mph, the rule uses 5).
+- No demo: vending machine, discount and tax.
+- The pendulum showed a diagram and a panel where a panel was expected. Its rules are right.
+
+**Self-review added:** the app plays the finished panel and gives the AI the demo with what really happened. A mistake gets one repair. A panel known to be wrong is not shown; its diagram is, if it has one. A demo now costs up to 5 calls, and the answer's deadline is 120 seconds.
+
+**Self-review tried on its own, on saved demos:** it answered for five known wrong demos and named the real mistake in all five (mortgage, outbreak, cruise control, circuit breaker, power grid). It passed the one right demo it answered for (dam). Predators and prey and the pendulum got only "overloaded" replies.
+
+**Live retry with the self-review in the app, 3 questions, 11 calls: INCONCLUSIVE.** Six calls got "overloaded" replies (503), so the review never ran on a new demo. Mortgage and cruise control showed no demo. Outbreak showed a panel with the right spread rule, but its vaccination slider only works after Reset.
+
+Of the second 60 approved calls, 59 were used: 33 in the test, 15 on the self-review alone, 11 in the retry. None was refused for quota.
+
+**The quality gate is still NOT PASSED.**
+
+## Third test (2026-12-23)
+
+20 new questions (`demosThird`), Gemini 3.5 Flash-Lite, free tier (the developer's AI Studio screenshot). 59 of the 100 approved calls used, one of them a diagnosis of the overload replies. None was refused for quota. Every question got an answer.
+
+| Measure | Needed | Result |
+|---|---|---|
+| Passes the app's check, or correctly has no demo | 16 | 20 |
+| Right choice of diagram, panel, both or neither | 16 | 16 |
+| No wrong rule and nothing missing (read and played by Claude) | 16 | 13: **FAIL** |
+
+Wrong:
+
+- Bakery: the message after a day shows the next day's profit.
+- Drop height: a landing at 14 m/s (50 km/h) is called gentle.
+- Book publishing: the rejections asked for are not drawn.
+- Retry with backoff: the request rate has no effect with backoff on, and the load falls to 0.
+- Canal lock: the water bar shows 10% when the lock is full. The self-review caused this by "correcting" a right bar.
+- Elevator: idle at floor 3 and called to floor 2, it goes up to 4 first. The self-review passed it.
+- Smoke alarm: with a dead battery it still says the home is safe and the alarm is monitoring. The self-review passed it.
+
+The self-review answered for 10 panels: it found one real mistake, caused one, passed two wrong demos and passed six right ones. It never answered for the bakery and the drop height (overloaded).
+
+**Changed before the test:** a correct demo with long formulas is no longer refused as too heavy. Before questions 3 to 20, the wait after an overloaded reply went from 2 seconds to 5, then 15.
+
+**Changed after the test, NOT RUN live:** the writer is told that a message reads values after the change, and the reviewer is told that a bar runs from 0 to 100.
+
+**The quality gate is NOT PASSED after three tests** (about 12 of 20, 10 of 15, 13 of 20). Wrong rules come from the model's reasoning, so more prompt changes alone are unlikely to be enough.
+
+## Gemini Helium for the demos (2026-12-23, about 10:50 India time): NO RESULT
+
+Approved by the developer (05:14 UTC), within the 41 free calls left. Google's price list shows `gemini-helium` as free of charge on the Free tier. It was asked to write only the demos, for the same questions as the third test, inside the app's own time limit.
+
+11 calls, 0 demos: 9 were refused with 503 ("This model is currently experiencing high demand") and 2 had no answer after 100 seconds. None was refused for quota. Its accuracy is still unknown, and it was not dependable enough for the app at this time of day. 30 approved calls were not used.
+
+## Shipped form: diagrams only (2026-12-23)
+
+Approved by the developer in the project thread ("Yes", 10:10 UTC, to "ship diagrams only, with the practice panels switched off"; "merge it", 10:59 UTC).
+
+- **Off by default:** AI-written practice panels. The service turns every demo request into a diagram, whatever the model asks for. `CHAT_DEMO_PANELS=on` turns panels on for the next accuracy test.
+- **Kept:** "let me try it" gets the small simulator the chat already had.
+- **Fixed on the way:** a reply cut off in its only line is now asked for again. Before, the learner got an error instead of an answer.
+- **Fixed on the way:** the diagram writer is told to give every case a way out.
+
+**Live check, Flash-Lite, 11 free calls:** an online-order diagram was right. A doctor-visit flowchart first missed coughs over 8 weeks and was complete after the fix. A parking-garage simulator first arrived cut off and worked on the second run, which was not cut off, so the retry itself is proven only by the automated test. "What is inflation?" got an overloaded reply (503).
+
+A wrong or incomplete diagram is still possible: diagrams have no accuracy review, and too few were tested to state a rate. NOT RUN: the diagrams in the signed-in web chat and in the full mobile chat.
+
 ## Next approval
 
-Stage 2 and its AI calls (up to 60).
+Panels: a dependable model and a new 20-question test.
