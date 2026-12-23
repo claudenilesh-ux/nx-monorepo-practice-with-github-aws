@@ -72,7 +72,7 @@ This is the most important folder. Web and phone both use it.
 | `scenes.ts` | Lists the scenes of a story for the Studio |
 | `identity.ts` | Keeps the same ID for each shape after a save |
 | `restore.ts`, `migrate.ts` | Bring back old versions and old projects |
-| `character.ts` | The list of character parts, colours and limits |
+| `character.ts` | The list of character parts, colours and limits. It also checks what the AI picked |
 
 **Drawing and motion**
 
@@ -132,7 +132,7 @@ This is the most important folder. Web and phone both use it.
 | `app/ui-v2/canvas-tools.tsx` | Drawing tools |
 | `app/ui-v2/canvas-history.tsx` | Named versions |
 | `app/ui-v2/settings-dialog.tsx` | Settings |
-| `app/ui-v2/characters.tsx` | The Characters screen: pick, change and test |
+| `app/ui-v2/characters.tsx` | The Characters screen: describe, pick, change and test |
 | `app/ui-v2/character-export.ts` | Builds the code you paste into a website |
 | `../public/characters/archloom-character.js` | Draws and moves a character. The export is this same file plus your choices |
 
@@ -171,6 +171,8 @@ This is the most important folder. Web and phone both use it.
 | `src/ai/usage.ts` | Writes the AI log |
 | `src/ai/rehearsal.ts` | Saved answers for testing without AI |
 | `eval/answer-eval.ts` | The exam for chat answers |
+| `src/ai/emoji.ts` | Ready-made pictures of real things, turned into normal shapes |
+| `src/ai/character.ts` | Asks the AI to pick or change a character’s parts from words |
 
 ## Project Service: `apps/express-api`
 
@@ -184,6 +186,7 @@ This is the most important folder. Web and phone both use it.
 | **`src/outbox-publisher.ts`** | Sends waiting sharing events to Kafka |
 | `src/lifecycle-publisher.ts` | Sends “project deleted” events |
 | `prisma/schema.prisma` | The database tables |
+| `src/app/projects/character-meter.ts` | Counts each person’s AI characters for the month, in Redis |
 
 ## Diagram Service: `apps/diagram-service/src`
 
