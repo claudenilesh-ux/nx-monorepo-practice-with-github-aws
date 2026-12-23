@@ -138,4 +138,6 @@ things, with the AI drawing the rest.
 - The prompt says to show each thing once, to stand things on one ground line, and to put a gate or a queue beside the person.
 - Replayed on the live answers of section 8: the honey card is caught, the other three pass. The turnstile stays plain; the
   check does not judge how well a thing is drawn.
-- NOT RUN: the new prompt and the feedback with the live AI. It needs the user's approval.
+- Live AI, one run approved by the user: the four cards of section 8, two calls on the free Gemini plan
+  (`gemini-3.5-flash-lite`). The first answer again had a honey pot beside a drawn jar; the check caught it and the redraw
+  came back as one jar with drops falling in. That picture is right but plain. The other three are about as good as before.

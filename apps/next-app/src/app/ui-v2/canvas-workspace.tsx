@@ -364,7 +364,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onShowCanvas, onUnaut
     <Learned lines={learnedLines(session.memory)} onForget={() => session.forget()} />
     {/* C2b: the Creator Studio around the one board (storyboard, preview, timeline, inspector, export) */}
     <div className="v2-canvas-main" hidden={!!preview}>
-      <CreatorStudio session={session} fonts={fonts} writable={writable} exporting={exporting} onExport={onExport} board={board} header={header} notices={notice} line={line} onNewStory={onNewStory} planEdit={planEdit}
+      <CreatorStudio session={session} fonts={fonts} writable={writable} exporting={exporting} onExport={onExport} board={board} header={header} notices={notice} line={line} onNewStory={onNewStory} planEdit={planEdit} tutor={baseUrl ? send : undefined}
         history={<button type="button" className="history-toggle" title="History" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>{historyIcon} <span className="nav-label">History</span></button>}
         // U5 F7: development only, the tutor answers from canned replies (no AI call); the tutor-service accepts it only outside production
         extras={process.env.NODE_ENV !== 'production' && writable && inSettings(<label className="st-row"><span className="st-row-text"><span className="st-row-title">Rehearse</span><span className="st-row-hint" id="st-rehearse-hint">Canned replies, no AI call. Development only.</span></span>

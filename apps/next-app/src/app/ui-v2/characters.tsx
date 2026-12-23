@@ -1,7 +1,8 @@
 'use client';
-import { useEffect, useRef, useState, type ElementType, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ElementType, type FormEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { CHARACTER_CAST, CHARACTER_LIMITS, CHARACTER_PARTS, CHARACTER_SWATCHES, mixCharacters, type CanvasSession, type Character, type CharacterColour, type CharacterIdea, type CharacterLook, type CharacterSlot } from '@nx-learning/canvas-core';
+import { CHARACTER_CAST, CHARACTER_LIMITS, CHARACTER_PARTS, CHARACTER_SWATCHES, mixCharacters, type CanvasSession, type Character, type CharacterColour, type CharacterIdea, type CharacterLook, type CharacterReply, type CharacterSlot } from '@nx-learning/canvas-core';
+import { shrinkImage } from '@nx-learning/canvas-web';
 import { characterCode, characterPage } from './character-export';
 import { Segmented, Select, type UicChange } from './uic';
 import './characters.css';
@@ -9,6 +10,8 @@ import './characters.css';
 /**
  * Interactive characters, stage 1 (UI-27 V03): pick one, change her parts, try her with a sound, export her as code. She is
  * saved in the project's canvas document (names of parts and colours), so save, history and access are the canvas's own.
+ * Stage 2: she can also be described in words (or a picture, once that is switched on), and changed in words: an AI picks
+ * from the same parts, on the tutor service, a limited number of times a month.
  * The drawing and the movement are one plain file, public/characters/archloom-character.js: the export is that same file.
  */
 const ENGINE = '/characters/archloom-character.js';
@@ -85,7 +88,44 @@ function Words({ label, value, max, onSave, hideLabel }: { label: string; value:
       onBlur={(e) => { const t = e.currentTarget.value.trim(); if (t && t !== value) onSave(t); else e.currentTarget.value = value; }} /></label>;
 }
 
-export default function Characters({ session, writable, exportSlot }: { session: CanvasSession; writable: boolean; /** the header's Export place */ exportSlot?: HTMLElement | null }) {
+const PICTURES = process.env.NEXT_PUBLIC_CHARACTER_PICTURES === 'on'; // the tutor service refuses them too, unless it is switched on there
+type Asked = { character: CharacterReply; left: number };
+/** Words (and a picture) to the AI. onDone returns what to say under the box. */
+function Ask({ tutor, label, hint, button, from, pictures, onDone }: { tutor: typeof fetch; label: string; hint: string; button: string; from?: Omit<Character, 'id'>; pictures?: boolean; onDone: (asked: Asked, sent?: Omit<Character, 'id'>) => string }) {
+  const [words, setWords] = useState(''), [picture, setPicture] = useState<string>();
+  const [busy, setBusy] = useState(false), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const done = useRef(onDone), running = useRef<AbortController>(undefined);
+  done.current = onDone;
+  useEffect(() => () => running.current?.abort(), []);
+  const ask = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || (!words.trim() && !picture)) return;
+    const mine = running.current = new AbortController();
+    setBusy(true); setNote({ text: picture ? 'Looking at the picture…' : 'Choosing her parts…' });
+    try {
+      const res = await tutor('/api/character', { method: 'POST', signal: mine.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(words.trim() && { words: words.trim() }), ...(picture && { picture }), ...(from && { from }) }) });
+      const json = await res.json().catch(() => null) as (Partial<Asked> & { error?: unknown }) | null;
+      if (mine.signal.aborted) return;
+      if (!res.ok || !json?.character) setNote({ bad: true, text: typeof json?.error === 'string' ? json.error : 'The AI could not do that. Try again.' });
+      else { const text = done.current(json as Asked, from); setNote({ text }); setWords(''); setPicture(undefined); }
+    } catch { if (!mine.signal.aborted) setNote({ bad: true, text: 'The AI could not be reached. Check your connection and try again.' }); }
+    finally { if (!mine.signal.aborted) setBusy(false); }
+  };
+  const add = async (file?: File) => { if (file) try { setPicture(await shrinkImage(file, 1024)); setNote(null); } catch { setNote({ bad: true, text: 'That picture could not be opened.' }); } };
+  return <form className="v2-ch-ask" onSubmit={(e) => void ask(e)}>
+    <div>
+      {pictures && <label className="v2-ch-icon v2-ch-file" title="Add a picture"><Icon d="M12 5v14M5 12h14" /><input type="file" accept="image/*" aria-label="Add a picture" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void add(f); }} /></label>}
+      {picture && <button type="button" className="v2-ch-pic" aria-label="Remove the picture" title="Remove the picture" disabled={busy} onClick={() => setPicture(undefined)}><img src={picture} alt="" /></button>}
+      <input aria-label={label} placeholder={hint} value={words} maxLength={500} readOnly={busy} onChange={(e) => setWords(e.target.value)} />
+      <button type="submit" className="v2-board-action primary" disabled={busy || (!words.trim() && !picture)}>{busy ? 'Working…' : button}</button>
+    </div>
+    <p role={note?.bad ? 'alert' : 'status'} className={note?.bad ? 'is-bad' : undefined}>{note?.text}</p>
+  </form>;
+}
+const missingText = (missing: readonly string[]) => (missing.length ? ` We don't have this yet: ${missing.join(', ')}.` : '');
+const leftText = (left: number, what: string) => `${left} ${what}${left === 1 ? '' : 's'} left this month.`;
+
+export default function Characters({ session, writable, exportSlot, tutor }: { session: CanvasSession; writable: boolean; /** the header's Export place */ exportSlot?: HTMLElement | null; /** absent: no AI, everything else works */ tutor?: typeof fetch }) {
   const [engineState, setEngineState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const load = () => { setEngineState('loading'); loadEngine().then(() => setEngineState('ready'), () => setEngineState('failed')); };
   useEffect(load, []);
@@ -104,12 +144,12 @@ export default function Characters({ session, writable, exportSlot }: { session:
 
   if (engineState !== 'ready') return <div className="v2-ch v2-ch-empty" role="status">{engineState === 'loading' ? <p>Loading characters…</p>
     : <><p>Characters could not be loaded. Check your connection and try again.</p><button type="button" className="v2-board-action" onClick={load}>Try again</button></>}</div>;
-  if (!c || (adding && can)) return can ? <Ideas onUse={add} onCancel={c && (() => setAdding(false))} undo={!c && session.canUndoCharacters ? () => session.undo() : undefined} />
+  if (!c || (adding && can)) return can ? <Ideas tutor={tutor} onUse={add} onCancel={c && (() => setAdding(false))} undo={!c && session.canUndoCharacters ? () => session.undo() : undefined} />
     : <div className="v2-ch v2-ch-empty"><p>No characters have been made in this project yet.</p></div>;
   return <>
     {exportSlot && createPortal(<button ref={exportButton} type="button" className="new-story-toggle v2-studio-export-toggle" title="Export character" onClick={() => setExporting(true)}>
       <Icon d="M12 4v11M7 10l5 5 5-5M5 20h14" /><span className="nav-label">Export</span></button>, exportSlot)}
-    <Editor key={c.id} c={c} can={can} change={change} bar={<>
+    <Editor key={c.id} tutor={tutor} c={c} can={can} change={change} bar={<>
       {all.length > 1 && <Select label="Character" value={c.id} heading={`Characters · ${all.length}`} onuic-change={(e: UicChange) => setPicked(e.detail.value)}>{all.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}
       {can && <><button type="button" className="v2-board-action" disabled={all.length >= CHARACTER_LIMITS.count} onClick={() => setAdding(true)}>New character</button>
         <button type="button" className="v2-ch-icon" aria-label="Undo" title="Undo" disabled={!session.canUndoCharacters} onClick={() => session.undo()}><Icon d={UNDO} /></button>
@@ -121,12 +161,15 @@ export default function Characters({ session, writable, exportSlot }: { session:
 }
 
 /** Three to choose from, already moving. "Show three more" mixes the parts; it asks no AI. */
-function Ideas({ onUse, onCancel, undo }: { onUse: (idea: CharacterIdea) => void; onCancel?: () => void; undo?: () => void }) {
+function Ideas({ tutor, onUse, onCancel, undo }: { tutor?: typeof fetch; onUse: (idea: CharacterIdea) => void; onCancel?: () => void; undo?: () => void }) {
   const [three, setThree] = useState<readonly CharacterIdea[]>(CHARACTER_CAST);
+  const [made, setMade] = useState<CharacterIdea>();
   return <div className="v2-ch v2-ch-ideas"><div>
-    <h2>Pick a character</h2>
+    <h2>{tutor ? 'Describe a character, or pick one' : 'Pick a character'}</h2>
     <p>They already move, react and speak. You can change every part afterwards.</p>
-    <ul>{three.map((i) => <li key={i.name + i.say}>
+    {tutor && <Ask tutor={tutor} label="Describe a character" hint="A doctor with a grey bun and round glasses" button="Create" pictures={PICTURES}
+      onDone={({ character: { missing, ...idea }, left }) => { setMade(idea); return `Here is ${idea.name}.${missingText(missing)} ${leftText(left, 'new character')}`; }} />}
+    <ul>{(made ? [made, ...three.slice(0, 2)] : three).map((i) => <li key={i.name + i.say} className={i === made ? 'is-made' : undefined}>
       <div className="v2-ch-card" style={{ background: i.bg }}><Her plain="" look={JSON.stringify(i.look)} /></div>
       <h3>{i.name}</h3><p>{i.say}</p>
       <button type="button" className="v2-board-action primary" onClick={() => onUse(i)}>Use {i.name}</button>
@@ -137,7 +180,7 @@ function Ideas({ onUse, onCancel, undo }: { onUse: (idea: CharacterIdea) => void
   </div></div>;
 }
 
-function Editor({ c, can, change, bar }: { c: Character; can: boolean; change: (next: Character) => void; bar: ReactNode }) {
+function Editor({ tutor, c, can, change, bar }: { tutor?: typeof fetch; c: Character; can: boolean; change: (next: Character) => void; bar: ReactNode }) {
   const her = useRef<Actor>(null);
   const [test, setTest] = useState(false);
   const editing = can && !test;
@@ -179,6 +222,14 @@ function Editor({ c, can, change, bar }: { c: Character; can: boolean; change: (
     </div>
     {editing ? <div className="v2-ch-row" role="group" aria-label="Parts">{(Object.keys(PARTS) as PartId[]).map((p) => <button key={p} ref={(e) => { part$.current[p] = e; }} type="button" className="v2-ch-pill" aria-pressed={part === p} onClick={() => setPart(part === p ? null : p)}>{titleOf(p, c.look)}</button>)}</div>
       : <Try her={her} />}
+    {editing && tutor && <Ask tutor={tutor} label={`Change ${c.name} in words`} hint="Give her short red hair and hoops" button="Change" from={{ name: c.name, bg: c.bg, look: c.look }}
+      onDone={({ character: next, left }, was = c) => {
+        // only what the AI changed: a part changed by hand while it worked stays
+        const look = Object.fromEntries(Object.entries(next.look).filter(([k, v]) => v !== was.look[k as keyof CharacterLook]));
+        const some = next.bg !== was.bg || Object.keys(look).length > 0;
+        if (some) change({ ...c, bg: next.bg === was.bg ? c.bg : next.bg, look: { ...c.look, ...look } });
+        return `${some ? 'Changed. Undo takes it back.' : 'Nothing changed.'}${missingText(next.missing)} ${leftText(left, 'change')}`;
+      }} />}
     {part && <section className="v2-ch-part" aria-label={titleOf(part, c.look)}><header><h2>{titleOf(part, c.look)}</h2><button type="button" className="v2-studio-x" aria-label="Close" onClick={close}>✕</button></header>
       <PartOptions part={part} c={c} change={change} /></section>}
   </div>;

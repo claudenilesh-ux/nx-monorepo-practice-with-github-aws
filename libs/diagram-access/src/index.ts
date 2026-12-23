@@ -22,6 +22,8 @@ const diagramExists: Identity = { ...diagram, scope: 'diagram:exists' };
 /** V2.03 unit 03: the tutor-service asks one question only, whether a user may WRITE a project (G1). */
 const tutor: Identity = { iss: 'archloom-tutor-service', sub: 'tutor-service', scope: 'tutor:resolve' };
 export const TUTOR_RESOLVE_PATH = '/internal/v1/tutor-access/resolve';
+/** V3.05 stage 2: counts a person's AI characters for the month. The same token; asked only after that user's WRITE check. */
+export const TUTOR_CHARACTER_PATH = '/internal/v1/tutor-access/character';
 
 export const isProjectId = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
