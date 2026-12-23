@@ -146,6 +146,12 @@ The self-review answered for 10 panels: it found one real mistake, caused one, p
 
 **The quality gate is NOT PASSED after three tests** (about 12 of 20, 10 of 15, 13 of 20). Wrong rules come from the model's reasoning, so more prompt changes alone are unlikely to be enough.
 
+## Gemini Helium for the demos (2026-12-23, about 10:50 India time): NO RESULT
+
+Approved by the developer (05:14 UTC), within the 41 free calls left. Google's price list shows `gemini-helium` as free of charge on the Free tier. It was asked to write only the demos, for the same questions as the third test, inside the app's own time limit.
+
+11 calls, 0 demos: 9 were refused with 503 ("This model is currently experiencing high demand") and 2 had no answer after 100 seconds. None was refused for quota. Its accuracy is still unknown, and it was not dependable enough for the app at this time of day. 30 approved calls were not used.
+
 ## Next approval
 
-Try a stronger free Gemini model for writing and reviewing demos only, within the 41 calls left. The text answers stay on Flash-Lite.
+Recommended: ship the AI-written **diagrams** and keep the AI-written **practice panels** switched off until a dependable model passes the gate. In the three tests, every mistake found in this feature's demos was in one with a panel; none of its diagram-only demos was found wrong.
