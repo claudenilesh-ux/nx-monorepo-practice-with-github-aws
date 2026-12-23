@@ -1,6 +1,6 @@
 // Icon composer. A small model cannot place coordinates, but it can say what a thing is made of: "a round base, a sauce disc
 // inside it, six pepperoni scattered inside, basil on top". Each part names its shape, size, colour and WHERE it sits
-// (relative to the canvas or to an earlier part); this file turns that into the shapes board.ts draws (primitive()).
+// (relative to the canvas or to another part, listed before or after it); this file turns that into the shapes board.ts draws (primitive()).
 // Canvas: 100 x 100, y down. Parts are drawn in order, back to front.
 //   {"id":"base","s":"circle","w":70,"fill":"#e8c58a","at":"center"}
 //   {"s":"circle","w":12,"fill":"#c0392b","at":"scatter:base","n":6}
@@ -102,11 +102,30 @@ const sizeOf = (o: Obj): [number, number] => {
   return [w, clampN(n(o.h, square ? w : w * 0.6), 2, 100)];
 };
 
+// The order to PLACE parts in: petals behind a flower's centre are listed (and drawn) before it, but need its place first.
+// A part waits for the later parts it names; parts that wait for each other are placed in the order they came.
+function placing(list: Obj[]): number[] {
+  const order: number[] = [], done = new Set<number>();
+  const needs = list.map((o, i) => {
+    const at = typeof o.at === "string" ? o.at.trim() : "", mv = moveOf(o.move);
+    return [ANCHOR[at] ? undefined : at.split(":")[1]?.trim().split(/\s+/)[0], mv?.from?.id, mv?.to?.id].flatMap((id) => {
+      if (!id || list.slice(0, i + 1).some((p) => p.id === id)) return []; // named itself or an earlier part: nothing to wait for
+      const later = list.findIndex((p) => p.id === id);
+      return later < 0 ? [] : [later];
+    });
+  });
+  while (order.length < list.length) {
+    const left = list.map((_, i) => i).filter((i) => !done.has(i)), ready = left.filter((i) => needs[i].every((k) => done.has(k)));
+    for (const i of ready.length ? ready : left.slice(0, 1)) { done.add(i); order.push(i); }
+  }
+  return order;
+}
+
 // parts -> primitives (the format board.ts primitive() draws). Anything that is not understood is skipped.
 export function compose(parts: unknown): Obj[] {
-  const out: Obj[] = [], seen = new Map<string, Box>();
-  for (const raw of (Array.isArray(parts) ? parts : []).slice(0, 40)) {
-    const o = (raw && typeof raw === "object" ? raw : {}) as Obj, mv = moveOf(o.move), first = out.length;
+  const list = (Array.isArray(parts) ? parts : []).slice(0, 40).map((raw) => (raw && typeof raw === "object" ? raw : {}) as Obj), drawn: Obj[][] = list.map(() => []), seen = new Map<string, Box>();
+  for (const i of placing(list)) {
+    const o = list[i], mv = moveOf(o.move), out = drawn[i], first = 0;
     if (typeof o.at !== "string" && mv?.v !== "flow") { out.push(mv ? { ...o, move: { v: mv.v, at: mv.at, pin: mv.pin } } : o); continue; } // no "at": already placed in canvas units (coordinates, a path); a move already cleaned rides along
     const [w, h] = sizeOf(o), rot = n(o.rot), at = typeof o.at === "string" ? o.at.trim() : "center", [rel, tail = ""] = at.split(":"), [target, where = ""] = tail.trim().split(/\s+/), b = seen.get(target);
     const place = (cx: number, cy: number, pw = w, ph = h, prot = rot) => { const s = shape(o, clampN(cx, 0, 100), clampN(cy, 0, 100), pw, ph, prot); if (s) out.push(s); return { x: cx, y: cy, w: pw, h: ph }; };
@@ -150,5 +169,5 @@ export function compose(parts: unknown): Obj[] {
     }
     if (box && typeof o.id === "string") seen.set(o.id, box);
   }
-  return out;
+  return drawn.flat();
 }

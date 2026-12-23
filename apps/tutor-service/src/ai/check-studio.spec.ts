@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { cleanPic, primitive } from "../../../../libs/canvas-core/src";
-import { STUDIO, drawIcons } from "./studio";
+import { STUDIO, drawIcons, wakeStudio } from "./studio";
 import { withEmoji } from "./emoji";
 
 // every shape kind gives a path the board accepts
@@ -31,6 +31,14 @@ test('studio checks', async () => {
     assert.ok(dots.every((d) => Math.hypot(d.x - 50, d.y - 50) < 40 - 5), "scattered parts sit inside their parent");
     assert.equal(new Set(dots.map((d) => `${d.x.toFixed(1)},${d.y.toFixed(1)}`)).size, 6, "and apart from each other");
     assert.ok(compose([{ id: "w", s: "wedge", w: 80, span: 56, at: "center" }, { s: "circle", w: 8, at: "scatter:w", n: 3 }]).length === 4, "a wedge is one polygon, and takes toppings");
+    // a real answer (gemini-4-hydrogen, 2026-12-23): petals listed before the flower's centre, so they lie behind it; they were dropped
+    const petal = { id: "petal", s: "ellipse", w: 16, h: 10, fill: "#ff8fa3", n: 6, at: "ring:center out" }, core = { id: "center", s: "circle", w: 20, fill: "#f4b942", at: "bottom-left" };
+    const flower = compose([petal, core]) as { x: number; y: number; fill: string }[];
+    assert.deepEqual(flower.map((p) => p.fill), [...Array(6).fill("#ff8fa3"), "#f4b942"], "a part may sit on one listed after it, and is still drawn behind it");
+    assert.ok(flower.slice(0, 6).every((p) => { const d = Math.hypot(p.x - flower[6].x, p.y - flower[6].y); return d > 8 && d < 25; }), "the petals stand round their own centre, not the canvas's");
+    const flow = (compose([{ id: "drop", s: "circle", w: 4, move: "flow from:a to:z" }, { id: "a", s: "rect", w: 10, at: "left" }, { id: "z", s: "rect", w: 10, at: "right" }])[0].move ?? {}) as { dx?: number };
+    assert.ok(flow.dx! > 30, "a flow finds parts listed after it");
+    assert.equal(compose([{ id: "a", s: "circle", w: 9, at: "in:b" }, { id: "b", s: "circle", w: 9, at: "in:a" }, core]).length, 1, "two parts waiting for each other are skipped, the rest is drawn");
     assert.deepEqual(compose("nope"), [], "junk gives nothing");
     assert.ok(cleanPic([{ id: "a", s: "circle", w: 70, fill: "#e8c58a", at: "center" }, { s: "circle", w: 12, fill: "#c0392b", at: "scatter:a", n: 5 }])?.length === 6, "a composition becomes a picture");
   }
@@ -113,6 +121,28 @@ test('studio checks', async () => {
   // the prompt asks for {"id","plan","parts"}: an answer in that shape must be read (it once was read as "pic" only, so every card failed)
   globalThis.fetch = (async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ id: "oven", plan: "p", parts: rich("#c0392b") }) } }] }))) as typeof fetch;
   assert.equal((await drawIcons(ai, "Pizza", [{ id: "oven", title: "Oven", idea: "an oven" }], abort.signal)).get("oven")?.length, 8, "an answer with `parts` is drawn");
+
+  // Gemini: the stronger model draws; when it refuses, the lesson's own model does, and keeps doing so for the rest of the story
+  {
+    const asked: string[] = [], quiet = console.error, saved = process.env.LLM_STUDIO_MODEL; let busy = true;
+    delete process.env.LLM_STUDIO_MODEL; console.error = () => undefined; wakeStudio();
+    globalThis.fetch = (async (_u: unknown, init: { body: string }) => {
+      const { model } = JSON.parse(init.body); asked.push(model);
+      return busy && model !== "lite" ? Response.json([{ error: { message: "high demand" } }], { status: 503 }) : Response.json({ choices: [{ message: { content: JSON.stringify({ id: "oven", parts: rich("#c0392b") }) } }] });
+    }) as typeof fetch;
+    const gemini = { ...ai, provider: "gemini", model: "lite" }, oven = [{ id: "oven", title: "Oven", idea: "an oven" }];
+    try {
+      assert.equal((await drawIcons(gemini, "Pizza", oven, abort.signal)).get("oven")?.length, 8, "a busy model still gives a picture");
+      await drawIcons(gemini, "Pizza", oven, abort.signal);
+      assert.deepEqual(asked, ["gemini-4-hydrogen", "lite", "lite"], "one refusal, then the backup at once");
+      busy = false; wakeStudio(); asked.length = 0;
+      await drawIcons(gemini, "Pizza", oven, abort.signal);
+      assert.deepEqual(asked, ["gemini-4-hydrogen"], "not busy: the stronger model draws alone");
+      busy = true; asked.length = 0; const stop = new AbortController(); stop.abort();
+      await drawIcons(gemini, "Pizza", oven, stop.signal);
+      assert.deepEqual(asked, [], "a learner who left costs no call, and does not send the model to rest");
+    } finally { console.error = quiet; wakeStudio(); if (saved !== undefined) process.env.LLM_STUDIO_MODEL = saved; }
+  }
 
   // the session: the lesson is drawn at once with the card's idea, then the studio's picture is put on the card in the background
   {
