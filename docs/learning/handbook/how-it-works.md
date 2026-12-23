@@ -10,8 +10,7 @@ ARCHLOOM started as a learning app. It is now growing into a tool for **content 
 
 | Status | What it covers |
 | --- | --- |
-| **Works today** | AI chat with diagrams, animated stories, a drawing canvas, AI edits, sharing, version history, and export as PNG, JPG, PDF or MP4 |
-| **Being built** | Interactive characters: pick one, swap its parts, play a sound with lip sync, and export it as SVG code for a website |
+| **Works today** | AI chat with diagrams, animated stories, a drawing canvas, AI edits, sharing, version history, and export as PNG, JPG, PDF or MP4. On the web: interactive characters that you can export as SVG code |
 
 ### Everything you can do today
 
@@ -27,6 +26,7 @@ ARCHLOOM started as a learning app. It is now growing into a tool for **content 
 | Go back | **Undo**, or a named version in **History** | App code and the database |
 | Work with others | Share as Editor or Viewer | Project Service |
 | Take it out of the app | Export PNG, JPG or PDF on web and iPhone. MP4 works on the web only | Your own device |
+| Make a character for a website | Characters in the Studio, on the web only. Pick, change, test, then export the code | App code, no AI |
 
 ## 2. The big picture
 
@@ -101,6 +101,21 @@ An AI model is good with words but weak at placing things on a page. So the AI n
 - If you stop, or the time limit passes, a half-made story is not saved to the canvas.
 
 **Which file does which step?** Step 2 is `lesson.ts`. Step 3 is `board.ts`. Step 4 is `designer.ts`. Step 5 is `review.ts` and `plan.ts`. Step 6 is `compile.ts`. Step 7 is `elements.ts` and `anim.ts`. Step 8 is `studio.ts`.
+
+### Interactive characters
+
+A character is different from a story. It lives on a website, looks at the mouse pointer, blinks, shows feelings and speaks.
+
+![One small file draws the character in the app and on any website](images/characters.png)
+
+*How interactive characters work*
+
+- **No AI is used.** The parts are drawn by us, and you mix them. “Show three more” mixes them at random.
+- **We save choices, not drawings.** For example: `"hair": "bob", "top": "#d9572f"`. This keeps the saved data small, and Undo, history and access work as they do for the canvas.
+- **Lip sync is maths.** The browser reads how loud the sound is and which vowel shape it has, then moves the mouth. The sound file is not uploaded or saved.
+- A project can hold up to 40 characters. A Viewer can test and export them, but not change them.
+- The exported code carries a small “Made with ARCHLOOM” mark.
+- This feature is on the web. The phone app does not have it.
 
 ## 6. How the app learns
 

@@ -72,6 +72,7 @@ This is the most important folder. Web and phone both use it.
 | `scenes.ts` | Lists the scenes of a story for the Studio |
 | `identity.ts` | Keeps the same ID for each shape after a save |
 | `restore.ts`, `migrate.ts` | Bring back old versions and old projects |
+| `character.ts` | The list of character parts, colours and limits |
 
 **Drawing and motion**
 
@@ -131,6 +132,9 @@ This is the most important folder. Web and phone both use it.
 | `app/ui-v2/canvas-tools.tsx` | Drawing tools |
 | `app/ui-v2/canvas-history.tsx` | Named versions |
 | `app/ui-v2/settings-dialog.tsx` | Settings |
+| `app/ui-v2/characters.tsx` | The Characters screen: pick, change and test |
+| `app/ui-v2/character-export.ts` | Builds the code you paste into a website |
+| `../public/characters/archloom-character.js` | Draws and moves a character. The export is this same file plus your choices |
 
 ## iPhone app: `apps/mobile/src`
 
