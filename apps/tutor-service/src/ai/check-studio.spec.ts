@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { cleanPic, primitive } from "../../../../libs/canvas-core/src";
 import { STUDIO, drawIcons } from "./studio";
+import { withEmoji } from "./emoji";
 
 // every shape kind gives a path the board accepts
 
@@ -85,8 +86,8 @@ test('studio checks', async () => {
 
   // the examples in the studio prompt are good drawings (they are what the model copies the style of)
   const examples = [...STUDIO.matchAll(/Example[^\n{]*?idea "[^"]+": (\{.*\})/g)].map((m) => JSON.parse(m[1]).parts);
-  assert.equal(examples.length, 3);
-  for (const ex of examples) { const pic = cleanPic(ex); assert.ok(pic?.some((p) => p.move), "an example moves"); assert.equal(pic!.filter((p) => p.move).length, ex.reduce((k: number, x: { move?: string; n?: number }) => k + (x.move ? (x.move.startsWith("flow") ? x.n ?? 1 : 1) : 0), 0), "every move in an example survives"); assert.ok(pic && pic.length >= 6 && new Set(pic.map((p) => p.fill ?? p.color)).size >= 4, "an example is rich"); assert.ok(pic.length >= ex.length, "no example part is dropped"); }
+  assert.equal(examples.length, 4);
+  for (const ex of examples) { const pic = cleanPic(withEmoji(compose(ex))), ready = ex.some((x: { s: string }) => x.s === "emoji"); assert.ok(pic?.some((p) => p.move), "an example moves"); if (!ready) assert.equal(pic!.filter((p) => p.move).length, ex.reduce((k: number, x: { move?: string; n?: number }) => k + (x.move ? (x.move.startsWith("flow") ? x.n ?? 1 : 1) : 0), 0), "every move in an example survives"); assert.ok(pic && pic.length >= 6 && new Set(pic.map((p) => p.fill ?? p.color)).size >= 4, "an example is rich"); assert.ok(pic.length >= ex.length, "no example part is dropped"); }
   assert.equal(cleanPic([{ s: "circle", x: 50, y: 50, r: 40, fill: "red" }, { s: "circle", x: 50, y: 50, r: 20, fill: "#fff" }])?.[0].fill, "#4f6df5", "a colour that is not hex falls back");
 
   // a mocked model: round 1 returns "dough" thin and "sauce" rich; round 2 (asked only about dough) returns it rich

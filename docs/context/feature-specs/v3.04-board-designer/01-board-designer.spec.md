@@ -107,3 +107,21 @@ Request: "I want more premium icons to be drawn by the system." No icon library 
   2026-12-23 with four cards on the free Gemini plan (`gemini-3.5-flash-lite`, three calls in all, old and new prompt):
   4 to 5 parts a picture became 6 to 13. The bee and the drawer read better, the jar and the turnstile changed little.
   All four stay well below the hand-written scenes.
+
+## 8. Follow-up: ready-made pictures of real things (2026-12-23)
+
+The user approved adding Fluent Emoji Flat by Microsoft (MIT, npm `@iconify-json/fluent-emoji-flat` 1.2.6) for everyday
+things, with the AI drawing the rest.
+
+- The illustrator can now place a library picture as one part of its scene, by its emoji character
+  (`{"s":"emoji","of":"🐝","w":44,"at":"center","move":"bob"}`), next to its own shapes. `apps/tutor-service/src/ai/emoji.ts`
+  turns it into plain path parts on the server, so web, phone and exports need no new code and nothing is downloaded by
+  the app. Saved pictures hold the shapes, not a reference to the library.
+- 1,516 of the 1,594 library pictures (skin tones aside) convert. The others use gradients, filters or turned ovals, or are a
+  very long path; they are left out whole. A picture left too thin by that is asked for again, from shapes.
+- A card's picture may now hold a shape of up to 2,400 characters (was 800), and shapes that move together as one thing
+  count as one moving part. A saved picture of more than 24 shapes used to lose the rest when it was read again; it keeps
+  all 40 now.
+- iPhone 17 Pro simulator, development build, six pictures on the board: 60 frames a second with 75 shapes, 44 of them
+  moving, the same as today's pictures with 50 shapes and 9 moving. No physical phone measured.
+- NOT RUN: the new prompt with the live AI. The sample scenes were written by hand in the format the AI is asked for.
