@@ -3,7 +3,7 @@
 // becomes plain path parts, so the board, the phone and every export draw, light and move it as they do the AI's own shapes.
 import { readFileSync } from "node:fs";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { MAX_PARTS, MAX_PATH } from "../../../../libs/canvas-core/src";
+import { MAX_PARTS, MAX_PATH, compose } from "../../../../libs/canvas-core/src";
 
 type Obj = Record<string, unknown>;
 type Piece = { fill: string; path: Seg[] };
@@ -143,4 +143,22 @@ export function withEmoji(parts: Obj[]): Obj[] {
     room -= drawn.length;
     return drawn.map(({ fill }, i) => ({ s: "path", fill, color: fill, d: paths[i], ...(move && { move }) }));
   });
+}
+
+/** What is wrong with how an illustrator's parts are arranged, each as one sentence it can act on. Empty: nothing found. */
+export function faults(parts: unknown): string[] {
+  const raw = (Array.isArray(parts) ? parts : []).filter((p): p is Obj => !!p && typeof p === "object"), out: string[] = [];
+  const ready = compose(raw).filter((o) => o.s === "emoji"), num = (v: unknown) => Number(v) || 0;
+  const missing = [...new Set(ready.map((o) => o.of))].filter((of) => !withEmoji([{ s: "emoji", of, x: 50, y: 50, w: 50 }]).length);
+  if (missing.length) out.push(`${missing.join(" ")} is not available as an emoji part: draw it from shapes.`);
+  const shown = ready.filter((o) => !missing.includes(o.of));
+  for (const of of new Set(shown.map((o) => o.of))) { // the same thing twice: a honey pot emoji standing on a drawn jar of honey
+    const words = nameOf(of)?.split("-") ?? [], twin = raw.find((p) => p.s !== "emoji" && Math.max(num(p.w), num(p.h)) >= 25 && words.includes(String(p.id ?? "").toLowerCase().replace(/[\d_-]+$/, "")));
+    if (twin) out.push(`${of} and your own "${twin.id}" show the same thing twice: keep one. If its level must rise or fall, draw it from shapes and leave the emoji out; if not, keep only the emoji, w 60.`);
+  }
+  if (shown.length && Math.max(...shown.map((o) => num(o.w))) < 34) out.push("The main emoji is too small to recognise: give it w 45 to 65.");
+  if (shown.some((o) => [o.x, o.y].some((v) => num(v) - num(o.w) / 2 < -4 || num(v) + num(o.w) / 2 > 104))) out.push("An emoji runs off the edge: move it inwards or make it smaller.");
+  const still = shown.filter((o) => (o.move as Obj | undefined)?.v !== "flow");
+  if (still.some((a, i) => still.slice(i + 1).some((b) => { const [s, l] = [num(a.w), num(b.w)].sort((x, y) => x - y); return s > l * 0.6 && Math.hypot(num(a.x) - num(b.x), num(a.y) - num(b.y)) < (s + l) * 0.3; }))) out.push("Two emoji cover each other: set them apart, or make one a small detail at the other's corner."); // a small lock on a laptop is fine
+  return out;
 }

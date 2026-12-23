@@ -5,7 +5,7 @@
 import { cleanPic, compose, liner, type PicPart } from "../../../../libs/canvas-core/src";
 import { NO_KEY, errorOf, extras, llm, type Llm } from "./key";
 import { provider } from "./usage";
-import { withEmoji } from "./emoji";
+import { faults, withEmoji } from "./emoji";
 
 export type Card = { id: string; title: string; sub?: string; idea: string };
 
@@ -41,6 +41,8 @@ Output JSON Lines, nothing else, no code fences: one object per card, {"id":"<ca
 ${SHAPES}
 How to design well:
 - When the main thing, or a thing beside it, has an emoji, use the "emoji" part for it instead of drawing it from shapes: 1 to 3 of them, the main one w 45 to 65. Then build the scene around them with your own shapes: the ground, what flows between them, levels, beams, screens. Draw from shapes only what has no emoji. Never use an emoji that is a letter, a number, a flag or a plain symbol, and never one that only hints at the idea.
+- Show each thing once: an emoji and your own drawing of the same thing never go together. When its level must rise or fall (a jar filling, a battery draining), draw it from shapes and leave its emoji out.
+- Arrange like a stage: standing things share one ground line, the one that acts faces or moves towards the one it acts on, and nothing important covers another thing. A gate, a door or a queue sits beside the person, not behind them.
 - Think like an icon designer: one big recognisable silhouette (it fills about 70% of the canvas), then 3 to 6 details that make it THIS thing, nested INSIDE or ON it so it reads as one object, then a lighter highlight or a darker shade shape. 9 to 16 parts (4 to 10 with an emoji).
 - Start with a round scene behind it: a circle, w 96, at center, in a soft tint that suits the idea (pale sky, warm cream, deep night blue), and keep everything else inside it. The thing must stand out clearly from that tint.
 - Build depth in layers: something behind (a cloud, a hill, a table edge), the thing itself in the middle, a small detail in front. Give each large part a second, slightly darker or lighter part of the same colour inside it.
@@ -59,7 +61,8 @@ Example where the motion IS the idea, idea "a jug pouring water into a glass": $
 // How many colours and shapes a studio picture must have to be kept (a first try below this is redrawn once)
 const GOOD_SHAPES = 5;
 const enough = (pic?: PicPart[]) => !!pic && pic.length >= GOOD_SHAPES && new Set(pic.map((p) => p.fill ?? p.color)).size >= 3 && pic.some((p) => p.move);
-const score = (pic?: PicPart[]) => (pic?.length ?? 0) + (pic?.some((p) => p.move) ? 100 : 0); // a moving picture beats a busier still one
+type Try = { pic: PicPart[]; faults: string[] };
+const score = (t?: Try) => (t ? t.pic.length + (t.pic.some((p) => p.move) ? 100 : 0) - 50 * t.faults.length : -Infinity); // a moving picture beats a busier still one, a well arranged one beats both
 
 // The app's own free Groq key limits tokens per minute PER MODEL, and a lesson uses most of its model's share: the illustrator
 // is another model (LLM_STUDIO_MODEL overrides).
@@ -67,8 +70,8 @@ const SMALL = "openai/gpt-oss-20b"; // a small model draws blobs; it is only the
 const studioModel = (ai: Llm) => process.env.LLM_STUDIO_MODEL || (ai.provider === "groq" ? "openai/gpt-oss-120b" : ai.model);
 const MAX_WAIT = 65_000; // longest we wait out a per-minute limit: the pictures are drawn in the background, nobody is held up
 
-async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal: AbortSignal, again = true, small = false): Promise<Map<string, PicPart[]>> {
-  const found = new Map<string, PicPart[]>(), model = small ? SMALL : studioModel(ai);
+async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal: AbortSignal, again = true, small = false): Promise<Map<string, Try>> {
+  const found = new Map<string, Try>(), model = small ? SMALL : studioModel(ai);
   const res = await provider({ ...ai, model }, `${ai.base}/chat/completions`, {
     method: "POST", signal,
     headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
@@ -84,21 +87,22 @@ async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal:
   }
   const text = String((await res.json().catch(() => null))?.choices?.[0]?.message?.content ?? "").replace(/```(?:json)?/g, "");
   for (const line of liner()(text).split("\n")) { // models run the objects together on one line
-    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), pic = cleanPic(withEmoji(compose(o?.parts ?? o?.pic))); if (pic && cards.some((c) => c.id === o.id)) found.set(o.id, pic); } catch { /* not a line of ours */ }
+    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), parts = o?.parts ?? o?.pic, pic = cleanPic(withEmoji(compose(parts))); if (pic && cards.some((c) => c.id === o.id)) found.set(o.id, { pic, faults: faults(parts) }); } catch { /* not a line of ours */ }
   }
   return found;
 }
 
-// pictures for some cards; a card that comes back thin is asked for once more, and the better of the two tries is kept
+// pictures for some cards; a card that comes back thin or badly arranged is asked for once more, told what was wrong, and the better of the two tries is kept
 export async function drawIcons(ai: Llm, lesson: string, cards: Card[], signal: AbortSignal): Promise<Map<string, PicPart[]>> {
   if (!ai.key || !cards.length) return new Map();
   const first = await ask(ai, lesson, cards, "", signal);
-  const thin = cards.filter((c) => !enough(first.get(c.id)));
-  if (thin.length && !signal.aborted) {
-    const second = await ask(ai, lesson, thin, `\nYour first drawing of these was too plain (few shapes or colours, or nothing moves). Draw each again, from shapes where an emoji was not available, with 8 to 12 shapes, 4 or more colours, its own details, and 1 to 4 parts with a "move" that shows what the idea does.`, signal);
-    for (const [id, pic] of second) if (score(pic) >= score(first.get(id))) first.set(id, pic);
+  const poor = cards.filter((c) => { const t = first.get(c.id); return !enough(t?.pic) || t?.faults.length; });
+  if (poor.length && !signal.aborted) {
+    const why = poor.map((c) => { const t = first.get(c.id); return `- ${c.id}: ${[...(enough(t?.pic) ? [] : ['Too plain (few shapes or colours, or nothing moves): 8 to 12 shapes, 4 or more colours, its own details, and 1 to 4 parts with a "move" that shows what the idea does.']), ...(t?.faults ?? [])].join(" ")}`; });
+    const second = await ask(ai, lesson, poor, `\nYour first drawing of these had faults. Draw each again and fix them:\n${why.join("\n")}`, signal);
+    for (const [id, t] of second) if (score(t) >= score(first.get(id))) first.set(id, t);
   }
-  return first;
+  return new Map([...first].map(([id, t]) => [id, t.pic]));
 }
 
 // POST {lesson, cards:[{id,title,sub,idea}]} -> {pics:{id:[shapes]}}. Always 200 with whatever could be drawn: a card without a
