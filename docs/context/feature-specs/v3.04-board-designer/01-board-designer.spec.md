@@ -160,5 +160,11 @@ The user approved a comparison and then this change. Lessons and chat keep their
 - Live AI in the app, one story approved by the user (2026-12-24, 8 cards, 8 calls): the first call to the stronger model was
   refused (503) and, by the five-minute rule of that version, the lesson's model drew all eight pictures, 40 seconds after
   Create was pressed.
-- Not checked live: the stronger model's pictures inside the app, whether three pictures fit in 44 seconds, and how often
-  the free tier refuses in normal use.
+- Live AI in the app, a second story approved by the user after the slow-answer fix (2026-12-24, 8 cards, 9 calls): the
+  stronger model drew the first three pictures in 10 seconds, was refused for the next three (503), and was too slow for the
+  last two, so the lesson's model drew those five. All eight arrived 90 seconds after Create was pressed.
+- That board showed only five of the eight. The design is chosen before the pictures are drawn, and it was judged without
+  them, so three small cards had no room left. Drafts are now judged with a stand-in picture on every waiting card. Over 24
+  seeds of that story per page shape no design loses a picture (before: 3 of 12 on a square page). In 3 of 24 no design has the room, and
+  the style's own page is used, which shows all eight.
+- Not checked: that fix with live AI, and how often the free tier refuses in normal use.

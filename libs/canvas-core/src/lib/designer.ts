@@ -288,7 +288,11 @@ export const drawWith = (b: Brief, made: Made): BoardPage => { const h = b.heade
 type Found = { best: Tried; first: Tried; all: Tried[]; clean: number };
 // the whole loop, one drawing at a time (yields after each, so a caller can let the screen breathe or stop early: what is
 // found so far is always a complete answer). first: the first unimproved draft, best: the one to show
+// a card still waiting for its picture ("idea") is judged as if it had one: the picture lands after the design is chosen, and needs its room
+const STAND_IN = ["M0 0 H100 V100 H0 Z", "M20 20 H80 V80 H20 Z"].map((d) => ({ d, color: "#888888", fill: "#888888" })); // two parts: cleanPic takes no fewer
+const awaited = <T extends Record<string, unknown>>(st: T): T => (Array.isArray(st.add) ? { ...st, add: (st.add as Record<string, unknown>[]).map((i) => (i?.type === "box" && i.idea && !i.pic ? { ...i, pic: STAND_IN } : i)) } : st);
 function* search(b: Brief): Generator<Found, Found> {
+  b = { ...b, header: awaited(b.header), steps: b.steps.map(awaited) };
   const s = shapeOf(b.steps, b.header), taste = b.taste ?? {}, title = String((b.header.board as Record<string, unknown>).title ?? ""), r = rng((b.seed ?? 0) ^ hashOf(title)), n = b.drafts ?? 48;
   const sent = [b.header, ...b.steps], all: Tried[] = [], rank = (x: Tried[]) => [...x].sort((p, q) => q.look.score - p.look.score);
   const see = (made: Made) => { const t = { made, look: look(made, drawWith(b, made), sent, s, b.recent, taste) }; all.push(t); return t; };
