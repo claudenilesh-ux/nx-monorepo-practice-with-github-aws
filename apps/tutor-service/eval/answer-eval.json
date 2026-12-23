@@ -199,6 +199,148 @@
    }
   }
  ],
+ "demoWarmup": [
+  {
+   "q": "Show me how a bathtub fills while the drain is open. Let me play with it.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does a queue protect a shop's website during a sale? Let me break it and recover it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "What is a prime number?",
+   "check": {
+    "demo": "none"
+   }
+  }
+ ],
+ "demos": [
+  {
+   "q": "How does a circuit breaker stop one failing service from taking down the others? I want to simulate a failure.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "How does database replication handle the main server crashing? Let me try it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Let me experiment with how compound interest grows a loan I don't pay back.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How do predators and prey control each other's numbers? Let me change things and see what happens.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Show me the decision steps a doctor's receptionist follows to decide who is seen first, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does insulin keep blood sugar steady, and what goes wrong in diabetes? Make it interactive.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "What is the capital of Australia?",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does braking distance change with speed? Let me play with the numbers.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Draw the life cycle of a pull request, including the review loop when changes are requested.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a power grid cascade into a blackout? Let me cause one and recover.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Compare renting and leasing a car in a table.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "Let me practise how supply and demand set a price.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does a thermostat keep a room warm? I want to try breaking it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Show how a bill becomes a law in the US, with what happens after a veto, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "Define photosynthesis in one sentence.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does the pH of a solution change when I dilute an acid? Give me something to try.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Write a Python function that reverses a string. Only code.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How do airport security lines get so long, and what fixes them? Let me simulate it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Draw a flowchart for troubleshooting a lamp that does not turn on.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does the angle of a ball throw change how far it goes? Let me test it.",
+   "check": {
+    "demo": "panel"
+   }
+  }
+ ],
  "long": [
   {
    "q": "Explain in detail how an online payment works, from the moment I tap Pay until the shop gets the money.",
@@ -244,6 +386,250 @@
      "table"
     ],
     "maxWords": 200
+   }
+  }
+ ],
+ "demosFresh": [
+  {
+   "q": "How does a load balancer keep a site up when one server dies? Let me kill a server and bring it back.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "How does a vending machine decide what to do with each coin? Let me operate one.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Let me play with how a mortgage payment changes with the interest rate and the number of years.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does a disease outbreak slow down when people get immunity? Let me simulate it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Draw how a hospital decides whether a blood donor can give blood, as a flowchart.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a kidney dialysis machine clean blood? Let me see what happens when it stops.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Who painted the Mona Lisa?",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does the length of a pendulum change its swing time? Let me try it.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Show the life cycle of a customer support ticket, including reopening, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a dam control a flood? Let me cause a flood and then handle it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Compare solar and wind power in a table.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "Let me experiment with how a discount and sales tax change the final price.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does cruise control hold a car's speed uphill? I want to make it fail.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Draw the path of a court case from filing to appeal, with the possible outcomes, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "What does the word 'ephemeral' mean? One sentence.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does the concentration of a drug in the blood fall over time? Let me change the dose and half-life.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Write a SQL query that counts orders per customer. Only code.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does a traffic light change the queue at a junction? Let me adjust it and cause a jam.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Draw a flowchart for deciding what to do when a phone won't charge.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does the resistance in a circuit change the current and the power? Let me test it.",
+   "check": {
+    "demo": "panel"
+   }
+  }
+ ],
+ "demosThird": [
+  {
+   "q": "How does a bakery lose money by baking too much bread, or too little? Let me run it for a few days.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "How does the height of a drop change the speed when something lands? Let me test it.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Show how a book gets from a writer's draft to the shop, with the rejections, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "Who wrote Romeo and Juliet?",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does a retry with backoff help an overloaded server? Let me overload it and recover.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Let me play with how my electricity bill changes with the hours I run an air conditioner.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "How does a lock on a canal lift a boat? Let me operate it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Compare cats and dogs as pets in a table.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "Draw a flowchart for deciding if I should repair or replace a broken washing machine.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does overfishing make a fish population collapse? Let me cause it and then save the fish.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "How does doubling the distance from a lamp change its brightness? Let me try it.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Write a regular expression that matches a four-digit year. Only code.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does an elevator decide which floor to go to next? Let me press the buttons.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "Let me experiment with how my savings grow when I add money every month.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Draw the life cycle of a butterfly as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a hospital emergency room get overcrowded, and what helps? Let me simulate it.",
+   "check": {
+    "demo": "both"
+   }
+  },
+  {
+   "q": "What does the word 'ubiquitous' mean? One sentence.",
+   "check": {
+    "demo": "none"
+   }
+  },
+  {
+   "q": "How does a lever make lifting easier? Let me change the lengths and the weight.",
+   "check": {
+    "demo": "panel"
+   }
+  },
+  {
+   "q": "Show how a job application moves from applying to an offer or a rejection, as a diagram.",
+   "check": {
+    "demo": "diagram"
+   }
+  },
+  {
+   "q": "How does a smoke alarm battery failing put a home at risk? Let me break it and fix it.",
+   "check": {
+    "demo": "both"
    }
   }
  ]

@@ -11,7 +11,7 @@ const tiny = { title: "T", boxes: [{ id: "a", t: "A", at: [1, 1] }, { id: "b", t
   controls: [{ kind: "button", label: "Go", do: "go" }], actions: { go: [{ set: { n: "min(5, n + 1)" } }] }, stats: [{ label: "N", value: "n" }], tests: [{ name: "one", do: ["go"], expect: "n == 1" }] };
 
 test("the language: numbers, text, logic, functions; everything else is refused", () => {
-  for (const [src, want] of [["1 + 2 * 3", 7], ["(1 + 2) * 3", 9], ["-2 - -3", 1], ["7 % 4", 3], ["n > 2 && !(n == 4) ? 'yes' : 'no'", "yes"], ["min(3, n, 9) + pow(2, 3)", 11], ["1 < 2 || missing", true], ["true == (n == 3)", true]] as const) assert.equal(evaluate(src, { n: 3 }), want, src);
+  for (const [src, want] of [["1 + 2 * 3", 7], ["(1 + 2) * 3", 9], ["-2 - -3", 1], ["7 % 4", 3], ["n > 2 && !(n == 4) ? 'yes' : 'no'", "yes"], ["min(3, n, 9) + pow(2, 3)", 11], ["abs(-4) + sqrt(9) + log10(100) + exp(0) + sin(0) + cos(0)", 11], ["1 < 2 || missing", true], ["true == (n == 3)", true]] as const) assert.equal(evaluate(src, { n: 3 }), want, src);
   for (const src of ["", "1 +", "1 2", "alert(1)", "constructor", "n.constructor", "n['x']", "toString()", "n = 4", "`x`", "x => x", "1 / 0", "'a' + 'b'", "missing", "min()", "(1", "1".repeat(201)]) assert.throws(() => evaluate(src, { n: 3 }), undefined, src);
 });
 
@@ -74,7 +74,11 @@ test("hostile and oversized data: no throw, no prototype, no freeze", () => {
   assert.deepEqual(Object.keys(d?.vars ?? {}), ["n"]); assert.equal(({} as Record<string, unknown>).x, undefined);
   const e = `min(${Array(40).fill("n+1").join(",")})`, big = { ...tiny, calc: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`c${i}`, e])), actions: { go: Array.from({ length: 50 }, () => ({ if: `${e} < 0`, set: { n: e } })).concat([{ if: "true", set: { n: "min(5, n + 1)" } }]) } };
   assert.equal(cleanDemo(big)?.diagramOnly, true);
-  assert.deepEqual(checkDemo({ ...(tiny as unknown as Demo), calc: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`c${i}`, e])) }), ["the demo is too heavy"]);
+  assert.deepEqual(checkDemo({ ...(tiny as unknown as Demo), calc: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`c${i}`, e])) }), ["the demo is too heavy: use fewer and shorter calc lines"]);
+  // a right demo with long formulas, written by the AI, is not refused for its length
+  const pay = "principal * (rate / 1200) * pow(1 + rate / 1200, years * 12) / (pow(1 + rate / 1200, years * 12) - 1)";
+  assert.deepEqual(checkDemo({ title: "Mortgage", cols: 1, boxes: [], lines: [], vars: { principal: 250000, rate: 5, years: 30 }, calc: { payment: pay, total: `${pay} * years * 12`, interest: `${pay} * years * 12 - principal`, share: `round((${pay} * years * 12 - principal) / principal * 100)` },
+    stats: [{ label: "Payment", value: "round(payment)" }], controls: [{ kind: "slider", var: "rate", label: "Rate", min: 1, max: 12, step: 0.25 }, { kind: "button", label: "Reset", do: "reset" }], actions: { reset: [{ set: { rate: "5" } }] }, tests: [{ name: "payment", expect: "payment > 1341 && payment < 1343" }] } as Demo), []);
   assert.ok(cleanDemo(tiny)?.controls, "a refused demo leaves nothing behind for the next one");
 });
 
