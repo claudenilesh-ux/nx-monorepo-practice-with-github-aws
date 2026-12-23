@@ -31,7 +31,7 @@ Mock: UI-27 V03 ([desktop](../../ui-design/mocks/UI-27-V03-desktop-pick.png)). S
 
 - The counts live in Redis only. Losing its volume starts the month again. Paid plans need them in the database.
 - The parts draw women only, from the waist up.
-- The free AI is often overloaded (4 of 8 first calls in the first app runs). It is asked once more after 2 seconds.
+- The free AI is often overloaded (4 of 9 first calls in the local app). It is asked once more after 2 seconds.
 
 ## Definition of done
 
