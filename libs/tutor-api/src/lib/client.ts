@@ -1,6 +1,6 @@
 // The tutor-service client, shared by web and React Native: only fetch and URL, no DOM, no Clerk SDK.
 
-export const TUTOR_OPS = ['lesson', 'answer', 'icons', 'reference', 'speech', 'transcribe', 'edit'] as const;
+export const TUTOR_OPS = ['lesson', 'answer', 'icons', 'reference', 'speech', 'transcribe', 'edit', 'character'] as const;
 export type TutorOp = (typeof TUTOR_OPS)[number];
 
 /** Every refusal from tutor-service (and the auth chain in front of it) has this shape. */

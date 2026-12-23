@@ -3,6 +3,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { AddressInfo } from 'node:net';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { AccessRequest, signDiagramToken, signTutorToken } from '../../../../../libs/diagram-access/src';
+import { characterMeter } from './character-meter';
 import { diagramAccessRouter } from './diagram-access';
 import { tutorPublicKeys } from './tutor-access';
 import { ProjectError } from './projects.service';
@@ -56,6 +57,26 @@ describe('internal tutor access endpoint', () => {
     expect((await post({ ...request, projectId: '445f7565-345f-41aa-8d02-452243fd1c00' })).status).toBe(401);
     expect((await post({ ...request, pad: 'x'.repeat(2000) })).status).toBe(413);
     expect(resolveRole).not.toHaveBeenCalled();
+  });
+
+  it('counts AI characters only for the user and project of the token, and admits nothing uncounted', async () => {
+    const seen: unknown[] = [];
+    let down = false;
+    const app = express();
+    app.use('/t', diagramAccessRouter({ keys: { tutor: tutor.publicKey }, verify: verifyTutorToken, resolveRole, character: characterMeter(() => (down ? undefined : { eval: async (_s: string, keys: string[], args: string[]) => { seen.push([keys, args]); return 29; } }) as never, () => new Date('2026-12-23T10:00:00Z')) }));
+    const l = await new Promise<ReturnType<express.Express['listen']>>((ready) => { const x = app.listen(0, '127.0.0.1', () => ready(x)); });
+    const ask = (body: object, bearer = token()) => fetch(`http://127.0.0.1:${(l.address() as AddressInfo).port}/t/character`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body: JSON.stringify(body) });
+    const kept = await ask({ ...request, step: 'reserve', kind: 'new' });
+    expect(await kept.json()).toEqual({ allowed: true, left: 29, month: '2026-12', resets: '2027-01-01' });
+    expect(seen).toEqual([[['archloom:characters:new:2026-12:user_abc123'], ['30', String(40 * 24 * 3600)]]]);
+    expect((await ask({ ...request, userId: 'user_other', step: 'reserve', kind: 'new' })).status).toBe(401);
+    expect((await ask({ ...request, step: 'reserve', kind: 'new' }, signDiagramToken(request, tutor.privateKey, 'tutor'))).status).toBe(401);
+    for (const bad of [{ step: 'reserve', kind: 'free' }, { step: 'refund', kind: 'new', month: '*' }, { step: 'missing', types: ['her own words'] }, {}]) expect((await ask({ ...request, ...bad })).status).toBe(400);
+    expect(seen).toHaveLength(1);
+    down = true;
+    expect((await ask({ ...request, step: 'reserve', kind: 'new' })).status).toBe(503);
+    l.closeAllConnections(); l.close();
+    expect((await post({ ...request, step: 'reserve', kind: 'new' }, token(), '/character')).status).toBe(404); // the Diagram Service's mount has none
   });
 
   it('has no existence route', async () => {

@@ -80,9 +80,11 @@ interface Props {
   onNewStory?: () => void;
   /** C3.5: asks the tutor for an edit plan (Owner/Editor on a writable canvas only); absent, no AI edit command is shown. */
   planEdit?: PlanEdit;
+  /** V3.05: the tutor service, for characters described in words; absent, that box is not shown. */
+  tutor?: typeof fetch;
 }
 
-export default function CreatorStudio({ session, fonts, writable, exporting, onExport, board, canvas, header, history, notices, line, extras, onNewStory, planEdit }: Props) {
+export default function CreatorStudio({ session, fonts, writable, exporting, onExport, board, canvas, header, history, notices, line, extras, onNewStory, planEdit, tutor }: Props) {
   const doc = session.doc;
   const stories = useMemo(() => storiesOf(doc), [doc]);
   const counts = useMemo(() => new Map(stories.map((s) => [s.key, scenesOf(doc, s.key).length])), [doc, stories]);
@@ -244,7 +246,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       {notices}
       {writable && <EditBanner edit={edit} before={doc} narrow={layout === 'narrow'} />}
       <div className="v2-studio-canvas" hidden={!showCanvas}>{canvas({ inspector: drawer === 'inspector' ? sheetEl : inspectorEl, onSelection })}</div>
-      {showCharacters ? <Characters session={session} writable={writable} exportSlot={header?.end} /> : !showCanvas && (empty
+      {showCharacters ? <Characters session={session} writable={writable} exportSlot={header?.end} tutor={tutor} /> : !showCanvas && (empty
         ? <div className="v2-studio-empty"><h2>{STUDIO_TEXT.emptyTitle}</h2><p>{writable ? STUDIO_TEXT.emptyWriter : STUDIO_TEXT.emptyViewer}</p>
             {writable && onNewStory && <button type="button" className="v2-board-action primary" onClick={onNewStory}>New story</button>}</div>
         : film && <Stage film={film} view={edit.staged ? edit.view : undefined} t={drawn} aspect={aspect} captions={captions && !rest} pen={pen} redraw={fontsReady} onKey={(k) => (k === ' ' ? toggle() : seek(t + (k === 'ArrowLeft' ? -1 : 1)))} />)}

@@ -1,7 +1,7 @@
 // Interactive characters, stage 1: they live in the canvas document, so save, history, versions and access control are
 // the canvas's own. Nothing that changes the board may lose them, and a document without them stays byte for byte as it was.
 import { CanvasSession, EMPTY_DOCUMENT } from "./canvas-session";
-import { CHARACTER_CAST, CHARACTER_PARTS, mixCharacters, type Character } from "./character";
+import { CHARACTER_CAST, CHARACTER_PARTS, characterReply, mixCharacters, type Character } from "./character";
 import { parseAnyCanvasDocument, serializeAnyCanvasDocument, upgradeToFormat2, type AnyCanvasDocument } from "./document";
 import { restoreArchitecture } from "./restore";
 
@@ -67,5 +67,20 @@ describe("characters in the canvas document", () => {
       expect(read(withCharacters(three.map(({ say: _, ...c }, i) => ({ id: `m${i}`, ...c })))).ok).toBe(true);
     }
     expect(Object.values(CHARACTER_PARTS).every((p) => Object.keys(p).length > 1)).toBe(true);
+  });
+});
+
+describe("an AI's answer about a character", () => {
+  const good = { name: " Dr <b>Mo ", hair: "updo", clothes: "coat", print: "plain", pose: "sign", hat: "none", ears: "none", extra: "round", eyes: "full", skin: "#A9683F", hairColor: "#9a9aa3", top: "#ffffff", trim: "#2f7f86", headset: "#ffd166", accent: "#ffc53d", bg: "#cfe3e0", sign: "Ask me anything today", say: "A bun.", missing: ["bag", "a sword", "bag"] };
+  it("becomes something the document accepts, with only listed words for what is missing", () => {
+    const r = characterReply(good);
+    expect(r).toMatchObject({ name: "Dr b Mo", bg: "#cfe3e0", missing: ["bag"], look: { hair: "updo", skin: "#a9683f" } });
+    const { say: _, missing: __, ...c } = r as NonNullable<typeof r>;
+    expect(read(withCharacters([{ id: "a", ...c }])).ok).toBe(true);
+  });
+  it("keeps her current part or colour where the answer is wrong, and refuses one that is mostly wrong", () => {
+    const was = made("a", 2), r = characterReply({ ...good, hair: "toString", top: "red", bg: "url(x)" }, was);
+    expect(r).toMatchObject({ name: "Tess", bg: was.bg, look: { hair: "curls", top: was.look.top, clothes: "coat" } });
+    for (const bad of [null, [], "x", {}, { hair: "bob" }]) expect(characterReply(bad, was)).toBeUndefined();
   });
 });

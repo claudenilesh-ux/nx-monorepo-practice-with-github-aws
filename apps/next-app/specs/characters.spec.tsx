@@ -20,10 +20,12 @@ beforeAll(() => {
 
 const made = (id: string, i: number): Character => { const { name, bg, look } = CHARACTER_CAST[i]; return { id, name, bg, look }; };
 let session: CanvasSession;
+let tutor: jest.Mock | undefined;
+beforeEach(() => { tutor = undefined; });
 function Host({ writable }: { writable: boolean }) {
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  return <><header ref={setSlot} /><Characters session={session} writable={writable} exportSlot={slot} /></>;
+  return <><header ref={setSlot} /><Characters session={session} writable={writable} exportSlot={slot} tutor={tutor as never} /></>;
 }
 async function open(characters: Character[] = [], writable = true) {
   session = new CanvasSession({ endpoint: '', fetch: (async () => { throw new Error('no network'); }) as never });
@@ -121,4 +123,51 @@ it('offers a colour only where it changes something she wears', () => {
   expect(colourOf('print', { ...l, clothes: 'tee', print: 'plain' })).toBeUndefined();
   expect(colourOf('print', { ...l, clothes: 'coat', print: 'plain' })).toBe('trim');
   expect(colourOf('back', l)).toBe('bg');
+});
+
+const says = (body: object, status = 200) => ({ ok: status === 200, status, json: async () => body });
+const ask = async (view: ReturnType<typeof render>, label: string, words: string) => {
+  fireEvent.change(view.getByLabelText(label), { target: { value: words } });
+  await act(async () => { fireEvent.submit(view.getByLabelText(label).closest('form')!); });
+};
+
+it('described in words: shown first with what is missing, saved only when used', async () => {
+  const { id: _, ...idea } = made('x', 2);
+  tutor = jest.fn(async () => says({ character: { ...idea, name: 'Mo', say: 'Big curls.', missing: ['bag'] }, left: 29 }));
+  const view = await open();
+  expect(view.queryByLabelText('Add a picture')).toBeNull(); // until a paid key is there
+  await ask(view, 'Describe a character', ' curls and a bag ');
+  expect(JSON.parse(tutor.mock.calls[0][1].body)).toEqual({ words: 'curls and a bag' });
+  expect(view.getByRole('status').textContent).toBe("Here is Mo. We don't have this yet: bag. 29 new characters left this month.");
+  expect(session.doc.characters ?? []).toEqual([]);
+  fireEvent.click(view.getByText('Use Mo'));
+  expect(session.doc.characters).toEqual([{ id: expect.any(String), ...idea, name: 'Mo' }]);
+});
+
+it('changed in words: one undo step, and a part changed by hand meanwhile stays', async () => {
+  const a = made('a', 0);
+  let answer!: (r: unknown) => void;
+  tutor = jest.fn(() => new Promise((r) => { answer = r; }));
+  const view = await open([a]);
+  await ask(view, 'Change Riya in words', 'short hair');
+  expect(JSON.parse(tutor.mock.calls[0][1].body).from).toEqual({ name: a.name, bg: a.bg, look: a.look });
+  fireEvent.click(view.getByRole('button', { name: 'Hat' }));
+  fireEvent.click(view.getByRole('button', { name: 'Beanie' }));
+  await act(async () => { answer(says({ character: { name: a.name, bg: a.bg, say: '', look: { ...a.look, hair: 'pixie' }, missing: [] }, left: 1 })); });
+  expect(session.doc.characters![0].look).toEqual({ ...a.look, hair: 'pixie', hat: 'beanie' });
+  expect(view.getByText('Changed. Undo takes it back. 1 change left this month.')).toBeTruthy();
+  fireEvent.click(view.getByLabelText('Undo'));
+  expect(session.doc.characters![0].look).toEqual({ ...a.look, hat: 'beanie' });
+});
+
+it('a refusal is read out, the words stay, and a viewer or a page without the tutor has no box', async () => {
+  tutor = jest.fn(async () => says({ error: "You have used this month's AI characters." }, 429));
+  const view = await open();
+  await ask(view, 'Describe a character', 'curls');
+  expect(view.getByRole('alert').textContent).toContain("this month's AI characters");
+  expect((view.getByLabelText('Describe a character') as HTMLInputElement).value).toBe('curls');
+  view.unmount();
+  expect((await open([made('a', 0)], false)).container.querySelector('.v2-ch-ask')).toBeNull();
+  tutor = undefined;
+  expect((await open([made('a', 0)])).container.querySelector('.v2-ch-ask')).toBeNull();
 });
