@@ -21,6 +21,7 @@ export type ApiErrorCode =
   | "COLLABORATOR_NOT_FOUND"
   | "RECIPIENT_UNAVAILABLE"
   | "LOOKUP_RATE_LIMITED"
+  | "RATE_LIMIT_UNAVAILABLE"
   | "UNAVAILABLE";
 export class ProjectsApiError extends Error {
   constructor(public readonly code: ApiErrorCode) {
@@ -132,8 +133,8 @@ export class ProjectsApi {
         413: "PAYLOAD_TOO_LARGE",
       };
       const mapped = expected[response.status];
-      const sharingCodes: ApiErrorCode[] = ['FORBIDDEN', 'MEMBERSHIP_CONFLICT', 'COLLABORATOR_NOT_FOUND', 'RECIPIENT_UNAVAILABLE', 'LOOKUP_RATE_LIMITED'];
-      const sharingStatus: Record<string, number> = { FORBIDDEN: 403, MEMBERSHIP_CONFLICT: 409, COLLABORATOR_NOT_FOUND: 404, RECIPIENT_UNAVAILABLE: 422, LOOKUP_RATE_LIMITED: 429 };
+      const sharingCodes: ApiErrorCode[] = ['FORBIDDEN', 'MEMBERSHIP_CONFLICT', 'COLLABORATOR_NOT_FOUND', 'RECIPIENT_UNAVAILABLE', 'LOOKUP_RATE_LIMITED', 'RATE_LIMIT_UNAVAILABLE'];
+      const sharingStatus: Record<string, number> = { FORBIDDEN: 403, MEMBERSHIP_CONFLICT: 409, COLLABORATOR_NOT_FOUND: 404, RECIPIENT_UNAVAILABLE: 422, LOOKUP_RATE_LIMITED: 429, RATE_LIMIT_UNAVAILABLE: 503 };
       throw new ProjectsApiError(
         response.status === 401
           ? "UNAUTHORIZED"

@@ -4,3 +4,10 @@
 .access-icon svg { width: var(--icon-md); height: var(--icon-md); }
 .access-card h1 { margin: var(--space-4) 0; font-size: var(--font-size-lg); line-height: var(--line-height-normal); }
 .access-card p { max-width: 24rem; margin: 0 auto var(--space-4); color: var(--text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
+
+/* the first screen while the session is checked: the mark, breathing slowly */
+.editor-loading { display: grid; place-content: center; justify-items: center; gap: 16px; min-height: 100dvh; color: var(--text-muted); }
+.editor-loading p { margin: 0; font-size: 15px; }
+.editor-loading svg { animation: editor-loading 1.6s ease-in-out infinite; }
+@keyframes editor-loading { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .editor-loading svg { animation: none; } }

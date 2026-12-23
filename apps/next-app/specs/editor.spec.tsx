@@ -27,10 +27,23 @@ it('shows a loading state while the session is restoring', async () => {
   expect(getByRole('status').textContent).toMatch(/loading/i);
   await act(async () => undefined);
 });
+it('opens a project on its chat; Open canvas shows the canvas, which stays mounted', async () => {
+  jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
+  const { container, findByText, findByLabelText, queryByLabelText } = render(<Editor projectId={project.id} />);
+  const canvas = await findByLabelText('Project canvas');
+  expect(await findByLabelText('AI Chat')).toBeTruthy();
+  expect(container.querySelector('.v2-workspace')?.classList.contains('chat-first')).toBe(true);
+  fireEvent.keyDown(document.body, { key: 'Escape' }); // the chat is the page, not a panel to dismiss
+  fireEvent.click(await findByText('Open canvas'));
+  expect(queryByLabelText('AI Chat')).toBeNull();
+  expect(container.querySelector('.v2-workspace')?.classList.contains('chat-first')).toBe(false);
+  expect(await findByLabelText('Project canvas')).toBe(canvas);
+});
 it('toggles the AI Chat without remounting the project canvas', async () => {
   jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
   const { findByText, findByLabelText, queryByLabelText } = render(<Editor projectId={project.id} />);
   const canvas = await findByLabelText('Project canvas');
+  fireEvent.click(await findByText('Open canvas'));
   const toggle = await findByText('AI');
   fireEvent.click(toggle);
   expect(await findByLabelText('AI Chat')).toBeTruthy();
@@ -71,6 +84,7 @@ it('opens a directly authorized viewer project without relying on the owned list
   jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'VIEWER' } }) : json({ projects: [] }));
   const { findByLabelText, queryByText } = render(<Editor projectId={project.id} />);
   expect((await findByLabelText('Project canvas')).getAttribute('data-role')).toBe('VIEWER');
+  expect(queryByText('Open canvas')).toBeNull(); // a Viewer cannot ask: the canvas first
   expect(queryByText('Components')).toBeNull();
   expect(queryByText('Connect')).toBeNull();
   expect(queryByText('Share')).toBeNull();
@@ -101,6 +115,26 @@ it('keeps the sharing form during same-owner focus revalidation', async () => {
   await act(async () => finish(json({ project: { ...project, accessRole: 'OWNER' } })));
   expect(getByLabelText('Email')).toBe(email);
   expect(email.value).toBe('draft@example.test');
+});
+it('opens Share from a click that also focuses the window, while access is re-checked', async () => {
+  let finish!: (value: Response) => void;
+  let details = 0;
+  jest.mocked(fetch).mockImplementation(async input => {
+    const url = String(input);
+    if (url.endsWith('/collaborators')) return json({ collaborators: [] });
+    if (url.endsWith(`/${project.id}`)) return ++details === 1 ? json({ project: { ...project, accessRole: 'OWNER' } }) : new Promise(resolve => { finish = resolve; });
+    return json({ projects: [project] });
+  });
+  const { findByText, getByLabelText } = render(<Editor projectId={project.id} />);
+  const share = await findByText('Share');
+  act(() => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(details).toBe(2));
+  expect(share.isConnected).toBe(true);
+  act(() => share.click());
+  const email = await waitFor(() => getByLabelText('Email') as HTMLInputElement);
+  expect(email.disabled).toBe(true);
+  await act(async () => finish(json({ project: { ...project, accessRole: 'OWNER' } })));
+  await waitFor(() => expect(email.disabled).toBe(false));
 });
 it('closes the sharing form when owner access is downgraded', async () => {
   let finish!: (value: Response) => void;
@@ -285,8 +319,8 @@ it('ignores a 401 from an aborted previous identity', async () => {
 
 it('shows a verified project from its workspace route', async () => {
   jest.mocked(fetch).mockImplementation(async input => String(input).endsWith(`/${project.id}`) ? json({ project: { ...project, accessRole: 'OWNER' } }) : json({ projects: [project] }));
-  const { findByText } = render(<Editor projectId={project.id} />);
-  expect(await findByText('First')).toBeTruthy();
+  const { container } = render(<Editor projectId={project.id} />);
+  await waitFor(() => expect(container.querySelector('#ai-copilot strong')?.textContent).toBe('First')); // the chat-first header names the project
 });
 
 it('shows a generic unavailable state for an unknown route after loading', async () => {

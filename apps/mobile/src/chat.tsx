@@ -15,7 +15,7 @@ import { useAiState } from "./living.tsx";
 import { VOICE, pickDoc, pickPicture, stopSpeaking, transcribe } from "./platform.ts";
 import { C, themed } from "./theme.ts";
 import { confirmNewBoard } from "./sidebar.tsx";
-import { Fade, Glass, Icon, SHADOW, Tap, Toggle, useMotion, type IconName } from "./ui.tsx";
+import { Enter, Fade, Glass, Icon, SHADOW, Tap, Toggle, useMotion, type IconName } from "./ui.tsx";
 import StorySheet, { type StoryInit } from "./story.tsx";
 import { VoiceMode, Waveform, clock, level, type VoicePhase } from "./voice.tsx";
 
@@ -62,6 +62,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
   const ease = () => LayoutAnimation.configureNext(LayoutAnimation.create(220, "easeInEaseOut", "opacity"));
   const list = useRef<ScrollViewInstance>(null), input = useRef<TextInputInstance>(null);
   const { messages, busy } = session;
+  const [before] = useState(messages.length); // only messages that arrive while the chat is open move in
   // AC.02: follow a new answer only until its question reaches the top, so a long answer is read from its start; a shorter
   // one stops at its end. Once the reader drags the list, it stays put until the next question.
   const held = useRef(false), view = useRef({ question: 0, content: 0, height: 0 });
@@ -185,11 +186,11 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
             <Text style={s.hello}>What should I draw for you?</Text>
             <Text style={s.helloSub}>Ask anything. Your chat is private. When an answer is ready, choose Create visual story to turn it into a story on the canvas.</Text>
             <View style={s.ideas}>
-              {IDEAS.map(([icon, idea, tint]) => (
-                <Tap key={idea} label={idea} style={[s.idea, SHADOW]} onPress={() => send(idea)} disabled={busy}>
+              {IDEAS.map(([icon, idea, tint], i) => (
+                <Enter key={idea} index={i}><Tap label={idea} style={[s.idea, SHADOW]} onPress={() => send(idea)} disabled={busy}>
                   <View style={[s.ideaIcon, { backgroundColor: tint + "1f" }]}><Icon name={icon} size={20} color={tint} /></View>
                   <Text style={s.ideaText}>{idea}</Text>
-                </Tap>
+                </Tap></Enter>
               ))}
             </View>
           </View>
@@ -204,7 +205,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
               )}
             </View>
           ) :
-          <View key={i} style={m.role === "user" ? s.turn : undefined} onLayout={i === question ? (e) => follow({ question: e.nativeEvent.layout.y }) : undefined}>
+          <Enter key={i} still={i < before} style={m.role === "user" ? s.turn : undefined} onLayout={i === question ? (e) => follow({ question: e.nativeEvent.layout.y }) : undefined}>
           <View style={[s.msg, m.role === "user" ? s.user : m.role === "note" ? s.note : s.tutor]}>
             {m.doc && <Text style={s.muted}>📄 {m.doc}</Text>}
             {m.image ? <Image source={{ uri: m.image }} style={s.pic} accessibilityLabel="Picture you sent" /> : m.pic ? <Text style={s.muted}>Picture</Text> : null}
@@ -237,16 +238,22 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
               <View style={{ gap: 10, marginTop: 4 }}>
                 {/* the reply's own actions, quiet outline icons like the Claude app's */}
                 {session.held(m.lesson) && ( // the lesson is ready but waits for the learner: one clear way to see it
-                  <Tap label="Draw it on the board" style={[s.drawBtn, SHADOW]} onPress={() => session.draw(m.lesson)} disabled={busy}>
-                    <Icon name="draw" size={20} color={C.onAccent} width={1.8} /><Text style={s.drawText}>Draw it on the board</Text>
+                  <Tap label="Draw it on the canvas" style={[s.drawBtn, SHADOW]} onPress={() => session.draw(m.lesson)} disabled={busy}>
+                    <Icon name="draw" size={20} color={C.onAccent} width={1.8} /><Text style={s.drawText}>Draw it on the canvas</Text>
                   </Tap>
                 )}
                 <View style={s.acts}>
                   <Tap label="Play lesson" style={s.act} onPress={() => void session.replay([])} disabled={busy}><Icon name="play" size={21} color={C.muted} width={1.6} /></Tap>
                   <Tap label="Share" style={s.act} onPress={() => void Share.share({ message: m.parts?.length ? partsText(m.parts) : [m.title, m.text].filter(Boolean).join("\n\n") })}><Icon name="share" size={21} color={C.muted} width={1.6} /></Tap>
-                  <Tap label="Show on the board" style={s.act} onPress={() => { session.draw(m.lesson); onBoard(); }}><Icon name="canvas" size={21} color={C.muted} width={1.6} /></Tap>
+                  <Tap label="Show on the canvas" style={s.act} onPress={() => { session.draw(m.lesson); onBoard(); }}><Icon name="canvas" size={21} color={C.muted} width={1.6} /></Tap>
                   <Tap label="Ask again" style={s.act} onPress={() => retry(i)} disabled={busy}><Icon name="replay" size={21} color={C.muted} width={1.6} /></Tap>
                 </View>
+                {!disabled && session.designed(m.lesson) && ( // a design made for this story: keep its look, or draw it another way (web: the same two)
+                  <View style={s.asks}>
+                    <Tap label="New design" style={s.ask} onPress={() => { onBoard(); void session.redesign(m.lesson); }} disabled={busy || session.designing}><Text style={s.askText}>{session.designing ? "Designing…" : "New design"}</Text></Tap>
+                    <Tap label={session.kept(m.lesson) ? "Design kept" : "Keep design"} style={s.ask} onPress={() => session.keepDesign(m.lesson)} disabled={busy || session.designing || session.kept(m.lesson)}><Text style={s.askText}>{session.kept(m.lesson) ? "Design kept" : "Keep design"}</Text></Tap>
+                  </View>
+                )}
                 <View style={s.asks}>{m.asks?.map((a) => <Tap key={a} label={a} style={s.ask} onPress={() => send(a)} disabled={busy}><Text style={s.askText}>{a}</Text></Tap>)}</View>
               </View>
             )}
@@ -259,15 +266,15 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
               <Tap label="Retry" style={s.qAct} onPress={() => void session.ask(m.text, m.image)} disabled={busy}><Icon name="replay" size={17} color={C.muted} /></Tap>
             </View>
           )}
-          </View>
+          </Enter>
         ))}
       </ScrollView>
       <Fade at="bottom" height={bottom + 26} />
-      <Fade at="top" height={top + 78} solid={top} />{/* covers the header row, so text scrolls away under the buttons */}
+      <Fade at="top" height={top + 78} solid={top + 52} />{/* covers the header row, so text scrolls away under the buttons */}
       <View style={[s.top, { top }]} pointerEvents="box-none">
         <Glass small style={s.topBtn} radius={27}><Tap label="Open the sidebar" style={s.topTap} onPress={onMenu}><Icon name="menu" size={24} color={C.text} /></Tap></Glass>
         <View style={{ flex: 1 }} />
-        <Glass small style={s.topBtn} radius={27}><Tap label="New board" style={s.topTap} onPress={() => confirmNewBoard(session)}><Icon name="compose" size={24} color={C.text} /></Tap></Glass>
+        <Glass small style={s.topBtn} radius={27}><Tap label="Start again" style={s.topTap} onPress={() => confirmNewBoard(session)}><Icon name="compose" size={24} color={C.text} /></Tap></Glass>
       </View>
       {/* the composer floats over the messages (they scroll on under it): a glass field with add and the mic, and the
           send button beside it (UI-23 20c), above the home bar or the keyboard */}
@@ -362,7 +369,7 @@ const s = themed(() => StyleSheet.create({
   user: { alignSelf: "flex-end", backgroundColor: C.inverse, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12 },
   tutor: { alignSelf: "stretch", maxWidth: "100%", paddingHorizontal: 0 },
   note: { alignSelf: "stretch", maxWidth: "100%", backgroundColor: "transparent", paddingVertical: 2 },
-  top: { position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center", paddingLeft: GUTTER, paddingRight: GUTTER + 62, paddingTop: 4 }, // right: room for the app's chat/board button
+  top: { position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center", paddingLeft: GUTTER, paddingRight: GUTTER, paddingTop: 4 }, // the app's Chat | Canvas switch sits between the two buttons
   topBtn: { width: 54, height: 54 },
   topTap: { width: 54, height: 54, borderRadius: 27 },
   dock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: GUTTER, gap: 8 },

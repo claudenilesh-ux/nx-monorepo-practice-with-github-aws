@@ -119,7 +119,8 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
         const b = e.id === hidden ? undefined : born.get(e.id);
         if (b === undefined || !seen(vw, e.x, e.y, e.w, e.h)) return;
         const t = Math.min(1, Math.max(0, (now - b) / (e.enter ? enterSeconds(e) : APPEAR)));
-        if (t > 0) drawEl(ctx, e, skiaPen, e.enter ? t : 1 - (1 - t) ** 3, now - b);
+        if (t >= 1 && !e.move && e.type !== "anim") ctx.still!(e, () => drawEl(ctx, e, skiaPen)); // settled: painted once, then replayed
+        else if (t > 0) drawEl(ctx, e, skiaPen, e.enter ? t : 1 - (1 - t) ** 3, now - b);
         if (t >= 1) drawFlow(ctx, e, now);
       };
       // dark: what sits on a page keeps its own colours, on that page's paper; only the board and the ink around the pages turn
@@ -392,9 +393,9 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
         {onMenu && <Glass small style={s.round} radius={27}><Tap label="Open the sidebar" style={s.roundTap} onPress={onMenu}><Icon name="menu" size={24} /></Tap></Glass>}
         <View style={{ flex: 1 }} />
         {editable && open && (
-          <Glass small style={s.mini} radius={26}>
-            <Tap label="Undo" style={s.icon} onPress={undo}><Icon name="undo" size={21} /></Tap>
-            <Tap label="Redo" style={s.icon} onPress={redo}><Icon name="redo" size={21} /></Tap>
+          <Glass small style={[s.mini, s.undo]} radius={26}>
+            <Tap label="Undo" style={s.icon} disabled={!past.current.length} onPress={undo}><Icon name="undo" size={21} /></Tap>
+            <Tap label="Redo" style={s.icon} disabled={!future.current.length} onPress={redo}><Icon name="redo" size={21} /></Tap>
           </Glass>
         )}
         {els.length > 0 && !session.busy && <Glass small style={s.round} radius={27}><Tap label="Download canvas" style={s.roundTap} onPress={() => download()}><Icon name="share" size={22} /></Tap></Glass>}
@@ -534,10 +535,11 @@ const Swatch = ({ color, on, onPress }: { color: string; on: boolean; onPress: (
 const s = themed(() => StyleSheet.create({
   board: { flex: 1, backgroundColor: isDark() ? "#121212" : "#fff", overflow: "hidden" },
   over: { position: "absolute", left: 0, right: 0 },
-  topBar: { position: "absolute", top: 0, left: 14, right: 76, flexDirection: "row", alignItems: "center", gap: 8 }, // right: room for the app's chat/board button
+  topBar: { position: "absolute", top: 0, left: 14, right: 14, flexDirection: "row", alignItems: "center", gap: 8 }, // the app's Chat | Canvas switch sits in the middle
   round: { width: 54, height: 54 },
   roundTap: { width: 54, height: 54, borderRadius: 27 },
   mini: { flexDirection: "row", alignItems: "center", padding: 2 },
+  undo: { position: "absolute", right: 0, top: 62 }, // under the switch's row
   icon: { width: 46, height: 46, minWidth: 46, minHeight: 46, borderRadius: 23 },
   pctOnly: { flexDirection: "row", gap: 2, height: 38, minHeight: 38, paddingLeft: 12, paddingRight: 8, borderRadius: 19 },
   foldTop: { width: 26, minWidth: 26, height: 38, minHeight: 38 },

@@ -22,12 +22,16 @@ const COPY = "M9 9h11v11H9z M5 15H4V4h11v1", EDIT = "M4 20l4-1L19 8l-3-3L5 16z M
 type Props = { session: Session; transcribeUrl: string; fetch?: typeof fetch; exports?: boolean; disabled?: string; newStory?: { pending: boolean; done: () => void };
   // Home's Ask bar with a file or a voice clip (the question text alone goes straight to session.ask): handled here once,
   // by the same attach and voice paths as this composer's own buttons
-  incoming?: Incoming };
+  incoming?: Incoming;
+  // a story was created or is played here: the host brings the canvas into view
+  onBoard?: () => void };
 export type Incoming = { text: string; file?: File; clip?: Blob };
 
+// the phone app's first questions (apps/mobile chat.tsx)
+const IDEAS = ["Explain 9 AI Engineering Concepts", "How does a CDN work?", "Explain photosynthesis for kids", "How does a letter travel by post?"];
 const LONG = 500; // characters: a longer message is lesson material
 
-export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled, newStory, incoming }: Props) {
+export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled, newStory, incoming, onBoard }: Props) {
   const [text, setText] = useState("");
   // pics: one picture, or frames of a video; design: read it as a design to copy, not a picture to teach
   // doc: the learner's own material (a PDF's or text file's words), built into a lesson in its own words
@@ -49,11 +53,13 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   // browser stops at the end of a shorter one). Once the reader scrolls or presses in the list, it stays put until the next question.
   const held = useRef(false), hold = () => { held.current = true; };
   const question = messages.findLastIndex((m) => m.role === "user");
+  const placed = useRef(false); // a stored chat opens at its latest question at once; only what arrives later glides
   useEffect(() => { held.current = false; }, [question]);
   useEffect(() => {
     const el = list.current, q = el && [...el.querySelectorAll(".tutor-msg.from-user")].at(-1);
     if (!el || held.current) return;
-    el.scrollTo({ top: q ? q.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8 : el.scrollHeight, behavior: "smooth" });
+    el.scrollTo({ top: q ? q.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8 : el.scrollHeight, behavior: placed.current ? "smooth" : "instant" });
+    placed.current = true;
   }, [messages.length, messages.at(-1)?.text, messages.at(-1)?.parts?.length, busy]);
 
   const send = (words = text) => {
@@ -110,6 +116,8 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
     <section className="tutor-chat" aria-label="AI Chat">
       {pill && !disabled && <p className="tutor-state" data-state={ai.state} role="status">{pill}</p>}
       <div className="tutor-messages" ref={list} aria-live="polite" onWheel={hold} onTouchMove={hold} onPointerDown={hold} onKeyDown={hold}>
+        {!messages.length && !disabled && <div className="tutor-welcome"><h2>What should I draw for you?</h2>
+          <div className="tutor-ideas">{IDEAS.map((idea) => <button key={idea} type="button" onClick={() => send(idea)} disabled={busy}>{idea}</button>)}</div></div>}
         {!messages.length && <p className="tutor-hint">Ask anything: &ldquo;How does a CDN cache work?&rdquo; Your chat is private. When an answer is ready, choose Create visual story to turn it into a story on the canvas.{exports && <> Then say &ldquo;export as MP4 4K 60fps&rdquo;, &ldquo;save as PDF&rdquo; or &ldquo;download PNG&rdquo;.</>}</p>}
         {messages.map((m, i) => (
           <Fragment key={i}>
@@ -121,7 +129,13 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">{session.building ? "Building the demo" : "Writing"}<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps state={ai.state} status={ai.status} />)}
             {m.ready && i === lastReady && ( // a story is on the canvas: play it
               <div className="tutor-ready">
-                <button className="tutor-play" onClick={() => void session.replay([])} disabled={busy}><svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden style={{ marginRight: 7 }}><path d="M3 1.8v8.4L10 6z" /></svg>Play story</button>
+                <button className="tutor-play" onClick={() => { onBoard?.(); void session.replay([]); }} disabled={busy}><svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden style={{ marginRight: 7 }}><path d="M3 1.8v8.4L10 6z" /></svg>Play story</button>
+                {!disabled && session.designed(m.lesson) && ( // a design made for this story: keep its look, or draw it another way (V3.04)
+                  <div className="tutor-design" role="group" aria-label="Story design">
+                    <button type="button" className="tutor-quick" onClick={() => { onBoard?.(); void session.redesign(m.lesson); }} disabled={busy || session.designing}>{session.designing ? "Designing…" : "New design"}</button>
+                    <button type="button" className="tutor-quick" aria-pressed={session.kept(m.lesson)} onClick={() => session.keepDesign(m.lesson)} disabled={busy || session.designing || session.kept(m.lesson)} title="Keep this look, and make more like it">{session.kept(m.lesson) ? "Design kept" : "Keep design"}</button>
+                  </div>
+                )}
               </div>
             )}
             {!disabled && m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && ( // an answer: make a story of it, explicitly
@@ -185,7 +199,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
         {!newStory && <button type="button" className="tutor-new-story" onClick={() => setStory({ brief: "" })} disabled={busy}>New story</button>}
       </form>}
       {check !== undefined && quizzesOf(messages[check]?.parts).length > 0 && <QuickCheck quizzes={quizzesOf(messages[check].parts)} onClose={() => setCheck(undefined)} />}
-      {story && !disabled && <StoryDialog init={story} shape={session.shape} busy={busy} onClose={() => setStory(undefined)} onCreate={(r) => { setStory(undefined); void session.createStory(r); }} />}
+      {story && !disabled && <StoryDialog init={story} shape={session.shape} busy={busy} onClose={() => setStory(undefined)} onCreate={(r) => { setStory(undefined); onBoard?.(); void session.createStory(r); }} />}
     </section>
   );
 }

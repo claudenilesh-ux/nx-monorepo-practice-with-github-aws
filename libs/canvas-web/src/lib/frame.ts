@@ -1,5 +1,5 @@
 // Painting the board: the live canvas and the video export draw with these, so a video looks exactly like the app.
-import { STROKES, drawEl, enterSeconds, drawFlow, easeOut, type El, type Pen } from "@nx-learning/canvas-core";
+import { STROKES, drawEl, isGround, enterSeconds, drawFlow, easeOut, type El, type Pen } from "@nx-learning/canvas-core";
 import { APPEAR, clipAt, lookAt, sceneAt, type Film, type Rect } from "@nx-learning/canvas-core";
 import { REEL, type NodeLook } from "@nx-learning/canvas-core";
 import { isDark, stageColors, STAGE_BLOBS, STAGE_DOODLES } from "@nx-learning/canvas-core";
@@ -128,7 +128,7 @@ export function drawFilm(ctx: CanvasRenderingContext2D, f: Film, t: number, w: n
   if (cut.from !== undefined) { stage(cut.from, 1); stage(cut.to, easeOut(cut.k)); } // one stage melts into the next
   else if (here?.glow) stage(f.pages.indexOf(here), 1); // the stage fills the whole frame
   else if (here?.wash) backdrop(ctx, { x: 0, y: 0, w: lw, h: lh }, paper, here.wash, f.pages.indexOf(here), t, true); // a page of cards: the same drifting colour
-  else if (!here?.keys) { // a faint grid (Code Reel paper stays plain)
+  else if (!here?.keys && !(here && f.els.some((e) => isGround(e) && e.x < here.x + here.w && e.x + e.w > here.x))) { // a faint grid (Code Reel paper stays plain; a designed page has its own background)
     ctx.strokeStyle = "rgba(23,36,84,0.055)"; ctx.lineWidth = 1; ctx.beginPath();
     for (let x = (lw / 2) % 40; x < lw; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, lh); }
     for (let y = (lh / 2) % 40; y < lh; y += 40) { ctx.moveTo(0, y); ctx.lineTo(lw, y); }

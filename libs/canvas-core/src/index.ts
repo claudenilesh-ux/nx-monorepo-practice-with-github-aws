@@ -11,6 +11,7 @@ export * from './lib/compose';
 export * from './lib/demo';
 export * from './lib/demo-samples';
 export * from './lib/design';
+export { alike, cleanMade, cleanTaste, designFor, designStory, drawWith, feedback, learnDesigns, type Made, type Taste } from './lib/designer';
 export * from './lib/edit-plan';
 export * from './lib/ops';
 export * from './lib/guard';

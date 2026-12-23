@@ -1,4 +1,4 @@
-// The sidebar, like the Claude app's: the name, where you are (Chat, Board), the lessons on this board as recents
+// The sidebar, like the Claude app's: the name, the project's places, its stories
 // (tap: show it on the board; long press: play or delete), and at the bottom Settings and a floating New board.
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Session } from "@nx-learning/canvas-core";
@@ -6,11 +6,11 @@ import { stopSpeaking } from "./platform.ts";
 import { C, themed } from "./theme.ts";
 import { Icon, SHADOW, Tap, type IconName } from "./ui.tsx";
 
-type Props = { session: Session; project: string; onProjects: () => void; screen: "chat" | "board"; top: number; bottom: number; onGo: (s: "chat" | "board") => void; onLesson: (key: string) => void; onPlay: (key: string) => void; onSettings: () => void; onHistory: () => void; onStudio?: () => void; onClose: () => void; readOnly?: boolean };
+type Props = { session: Session; project: string; onProjects: () => void; screen: "chat" | "board"; top: number; bottom: number; onGo?: (s: "chat" | "board") => void; onLesson: (key: string) => void; onPlay: (key: string) => void; onSettings: () => void; onHistory: () => void; onStudio?: () => void; onClose: () => void; readOnly?: boolean };
 
 // asks first: a new board clears the board and the chat
-export const confirmNewBoard = (session: Session, done?: () => void) => Alert.alert("Start a new board?", "The board and the chat are cleared. What I learned about you stays.", [
-  { text: "Cancel", style: "cancel" }, { text: "New board", style: "destructive", onPress: () => { stopSpeaking(); session.clear(); done?.(); } },
+export const confirmNewBoard = (session: Session, done?: () => void) => Alert.alert("Start again?", "The canvas and the chat are cleared. What I learned about you stays.", [
+  { text: "Cancel", style: "cancel" }, { text: "Start again", style: "destructive", onPress: () => { stopSpeaking(); session.clear(); done?.(); } },
 ]);
 
 // going somewhere closes the sidebar by itself (the pager scrolls there); onClose after it scrolled back to the old screen
@@ -32,14 +32,16 @@ export default function Sidebar({ session, project, onProjects, screen, top, bot
       <Text maxFontSizeMultiplier={1.2} style={s.name} numberOfLines={1}>{project}</Text>
       <ScrollView contentContainerStyle={{ paddingBottom: bottom + 110 }} showsVerticalScrollIndicator={false}>
         <Item icon="house" label="Home" onPress={onProjects} />
-        <Item icon="chat" label="Chat" on={screen === "chat"} onPress={() => onGo("chat")} />
-        <Item icon="canvas" label="Board" on={screen === "board"} onPress={() => onGo("board")} />
+        {onGo && <> {/* only where the Chat | Canvas switch is not on the screen */}
+          <Item icon="chat" label="Chat" on={screen === "chat"} onPress={() => onGo("chat")} />
+          <Item icon="canvas" label="Canvas" on={screen === "board"} onPress={() => onGo("board")} />
+        </>}
         {onStudio && <Item icon="play" label="Studio" onPress={onStudio} />}
         <Item icon="history" label="History" onPress={onHistory} />
-        <Text maxFontSizeMultiplier={1.2} style={s.h}>Recents</Text>
+        <Text maxFontSizeMultiplier={1.2} style={s.h}>Stories</Text>
         {lessons.length ? lessons.map((l) => (
           <Item key={l.key} small label={l.title} onPress={() => onLesson(l.key)} onLongPress={() => actions(l.key, l.title)} />
-        )) : <Text style={s.none}>Your lessons show up here.</Text>}
+        )) : <Text style={s.none}>Your stories show up here.</Text>}
       </ScrollView>
       <View style={[s.foot, { bottom: bottom + 10 }]} pointerEvents="box-none">
         <Tap label="Settings" style={[s.gear, SHADOW]} onPress={onSettings}><Icon name="gear" size={22} color={C.text} /></Tap>

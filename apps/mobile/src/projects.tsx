@@ -4,7 +4,7 @@
 // the local "last opened" record, up to 3 subject chips, the projects as one typographic glass list with procedural
 // covers, and the Ask bar, on the still ground. Access is unchanged: the list is exactly what the server returns.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { ProjectsApi, ProjectsApiError, type AccessRole, type ApiProject, type Collaborator, type CollaboratorRole } from "@nx-learning/canvas-sync";
 import { greeting, relativeDay, roleLabel, subjectCounts, subjectOf, type Resume, type Subject } from "@nx-learning/canvas-core";
 import { validateProjectName } from "@nx-learning/project-data";
@@ -12,7 +12,7 @@ import { tokens } from "@nx-learning/design-tokens";
 import { haptic } from "./haptics.ts";
 import { Cover, Ground, Scrim, resumes, usePrefs } from "./living.tsx";
 import { C, themed } from "./theme.ts";
-import { Glass, Icon, Tap } from "./ui.tsx";
+import { Breathe, Enter, Fade, Glass, Icon, Tap } from "./ui.tsx";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { VOICE, pickDoc, pickPicture, stopSpeaking } from "./platform.ts";
 
@@ -24,10 +24,15 @@ export type Opening = { story?: string; ask?: string; pic?: string; doc?: { name
 type Props = { api: ProjectsApi; top: number; bottom: number; userId: string; firstName?: string | null; onOpen: (project: Item, how?: Opening) => void; onSettings: () => void; onUnauthorized: () => void };
 type Naming = { mode: "create" } | { mode: "rename"; project: Item };
 
+// Home shows the latest projects; View all opens the whole list, searchable, in pages
+const RECENT = 6, PAGE = 10;
+
 export default function Projects({ api, top, bottom, userId, firstName, onOpen, onSettings, onUnauthorized }: Props) {
   const [items, setItems] = useState<Item[]>(), [error, setError] = useState<string>(), [loading, setLoading] = useState(false);
   const [naming, setNaming] = useState<Naming>(), [sharing, setSharing] = useState<Item>();
   const [resume, setResume] = useState<Resume | null>(null), [only, setOnly] = useState<Subject>(), [ask, setAsk] = useState("");
+  const [all, setAll] = useState(false), [find, setFind] = useState(""), [page, setPage] = useState(0);
+  const scroll = useRef<ScrollViewInstance>(null), headY = useRef(0);
   const prefs = usePrefs(), { width } = useWindowDimensions();
   const load = useCallback(async () => {
     setLoading(true); setError(undefined);
@@ -63,6 +68,11 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
 
   const hello = greeting(new Date(), firstName, prefs.greetByName);
   const list = items ?? [], shown = only ? list.filter((p) => subjectOf(p.name) === only) : list;
+  const many = shown.length > RECENT + 2, words = find.trim().toLowerCase(); // one or two more rows are not worth a button
+  const found = many && all && words ? shown.filter((p) => p.name.toLowerCase().includes(words)) : shown;
+  const pages = Math.max(1, Math.ceil(found.length / PAGE)), at = Math.min(page, pages - 1); // a deleted project can shorten the list under the open page
+  const rows = !many ? shown : all ? found.slice(at * PAGE, (at + 1) * PAGE) : found.slice(0, RECENT);
+  const turn = (to: number) => { setPage(to); scroll.current?.scrollTo({ y: Math.max(0, headY.current - top - 8), animated: true }); };
   const chips = subjectCounts(list.map((p) => p.name));
   const going = resume && list.find((p) => p.id === resume.projectId);
   // the Ask bar: the chat lives in a project, so a question goes to the one last opened (else the latest updated)
@@ -86,7 +96,7 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
   return (
     <View style={s.page}>
       <Ground />
-      <ScrollView contentContainerStyle={{ paddingTop: top + 8, paddingHorizontal: 16, paddingBottom: bottom + 110, gap: 18, width: "100%", maxWidth: tokens.size.pageMax, alignSelf: "center" }} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: top + 8, paddingHorizontal: 16, paddingBottom: bottom + 110, gap: 18, width: "100%", maxWidth: tokens.size.pageMax, alignSelf: "center" }} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { haptic("projects.refreshThreshold"); void load(); }} />}>
         <View style={s.bar}>
           <Tap label="Settings" style={s.round} onPress={onSettings}><Icon name="gear" size={22} color={C.text} /></Tap>
@@ -120,6 +130,13 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
             </View>
           </ScrollView>
         )}
+        {!items && !error && ( // the list's shape while it loads, so nothing jumps when the projects arrive
+          <View accessibilityRole="progressbar" accessibilityLabel="Loading projects">
+            <Breathe><Glass radius={28}>{[0, 1, 2, 3].map((i) => (
+              <View key={i} style={[s.row, { gap: 14 }, i < 3 && s.line]}><View style={[s.bone, { width: 46, height: 46, borderRadius: 14 }]} /><View style={{ gap: 8 }}><View style={[s.bone, { width: 150, height: 14 }]} /><View style={[s.bone, { width: 90, height: 11 }]} /></View></View>
+            ))}</Glass></Breathe>
+          </View>
+        )}
         {items && !list.length && !error ? (
           <View style={s.empty}>
             <Text style={s.emptyTitle}>Your loom is waiting.</Text>
@@ -127,12 +144,16 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
             <Tap label="New project" style={s.pill} onPress={() => setNaming({ mode: "create" })}><Text style={s.pillText}>New project</Text></Tap>
           </View>
         ) : !!shown.length && <>
-          <Text style={s.eyebrow}>PROJECTS</Text>
-          <View>
+          <View style={s.listHead} onLayout={(e) => { headY.current = e.nativeEvent.layout.y; }}>
+            <Text style={[s.eyebrow, { flex: 1, marginBottom: 0 }]}>{many && !all ? "RECENT PROJECTS" : "PROJECTS"}</Text>
+            {many && <Tap label={all ? "Show recent projects" : `View all ${shown.length} projects`} style={s.viewAll} onPress={() => { setAll(!all); setFind(""); setPage(0); }}><Text style={s.viewAllText}>{all ? "Show recent" : `View all ${shown.length}`}</Text></Tap>}
+          </View>
+          {many && all && <TextInput style={s.search} value={find} onChangeText={(t) => { setFind(t); setPage(0); }} placeholder="Search projects" placeholderTextColor={C.muted} accessibilityLabel="Search projects" autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />}
+          {!rows.length ? <Text style={s.sub} accessibilityLiveRegion="polite">No project is called “{find.trim()}”.</Text> : <View>
             <Glass radius={28}>
-              {shown.map((item, i) => (
+              {rows.map((item, i) => (
                 // the ⋯ button sits beside the row's Tap, not in it: a Tap inside a Tap fired both (the menu and Open)
-                <View key={item.id} style={[s.row, i < shown.length - 1 && s.line]}>
+                <Enter key={item.id} index={i} style={[s.row, i < rows.length - 1 && s.line]}>
                   <Tap label={`Open ${item.name}`} style={s.open} onPress={() => onOpen(item)} onLongPress={() => menu(item)}>
                     <Cover id={item.id} title={item.name} width={46} height={46} radius={14} />
                     <View style={{ flex: 1 }}>
@@ -142,12 +163,21 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
                   </Tap>
                   {item.accessRole === "OWNER" ? <Tap label={`Actions for ${item.name}`} style={s.more} onPress={() => menu(item)}><Icon name="more" size={22} color={C.muted} width={3} /></Tap>
                     : <View style={s.more}><Icon name="chevronRight" size={18} color={C.muted} /></View>}
-                </View>
+                </Enter>
               ))}
             </Glass>
-          </View>
+          </View>}
+          {many && all && pages > 1 && (
+            <View style={s.pages}>
+              <Tap label="Previous page" disabled={at === 0} style={s.turn} onPress={() => turn(at - 1)}><Icon name="chevronLeft" size={22} color={C.text} /></Tap>
+              <Text style={s.meta} accessibilityLiveRegion="polite">Page {at + 1} of {pages}</Text>
+              <Tap label="Next page" disabled={at === pages - 1} style={s.turn} onPress={() => turn(at + 1)}><Icon name="chevronRight" size={22} color={C.text} /></Tap>
+            </View>
+          )}
         </>}
       </ScrollView>
+      <Fade at="top" height={top + 8} solid={Math.max(0, top - 8)} />{/* rows scroll away before the clock, and soften under the Ask bar */}
+      <Fade at="bottom" height={bottom + 84} />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.dock} pointerEvents="box-none">
         {/* the home-bar gap sits on the row: KeyboardAvoidingView owns its own paddingBottom and would drop ours */}
         <View style={[s.askRow, { marginBottom: bottom + 8 }]}>
@@ -159,7 +189,9 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
               {VOICE && <Tap label={rec ? "Stop and send voice" : "Speak"} selected={rec} style={[s.askBtn, rec && s.recOn]} disabled={!askIn} onPress={() => void talk()}><Icon name="mic" size={22} color={rec ? C.onStatus : C.text} /></Tap>}
             </View>
           </Glass>
-          <Tap label="Send" disabled={!ask.trim() || !askIn} style={s.send} onPress={sendAsk}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
+          <View style={s.sendBack}>{/* opaque: a faded Send must not show the row under it */}
+            <Tap label="Send" disabled={!ask.trim() || !askIn} style={s.send} onPress={sendAsk}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
+          </View>
         </View>
       </KeyboardAvoidingView>
       {naming && <NameSheet naming={naming} projects={items ?? []} onClose={() => setNaming(undefined)}
@@ -210,6 +242,7 @@ function ShareSheet({ api, project, onClose, onUnauthorized, onAccessLost }: { a
     else if (code === "FORBIDDEN" || code === "PROJECT_NOT_FOUND") onAccessLost();
     else setError(code === "RECIPIENT_UNAVAILABLE" ? "No eligible account found. The recipient must register with a verified primary email."
       : code === "MEMBERSHIP_CONFLICT" ? "Access already exists." : code === "LOOKUP_RATE_LIMITED" ? "Too many lookup attempts. Please wait a minute and try again."
+      : code === "RATE_LIMIT_UNAVAILABLE" ? "Sharing is temporarily unavailable. Please wait a minute and try again."
       : "Unable to load or update access. Retry to refresh the list.");
   };
   const refresh = useCallback(async () => { try { const m = await api.collaborators(project.id); if (live.current) setMembers(m); } catch (e) { if (live.current) fail(e); } }, [api, project.id]);
@@ -284,7 +317,14 @@ const s = themed(() => StyleSheet.create({
   chipOn: { backgroundColor: C.inverse, borderColor: C.inverse },
   chipDot: { width: 24, height: 24, borderRadius: 12, overflow: "hidden" },
   chipText: { color: C.text, fontSize: 15, fontWeight: "500" },
+  listHead: { flexDirection: "row", alignItems: "center", minHeight: 44, marginBottom: -8 },
+  pages: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  turn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: C.glassSmall },
+  viewAll: { minHeight: 44, paddingLeft: 12, justifyContent: "center" },
+  viewAllText: { color: C.text, fontSize: 15, fontWeight: "600" },
+  search: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, fontSize: 17, color: C.text, backgroundColor: C.glassSmall, borderWidth: StyleSheet.hairlineWidth, borderColor: C.rim },
   row: { flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingLeft: 12, paddingRight: 4 },
+  bone: { borderRadius: 7, backgroundColor: C.hover },
   line: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   more: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   open: { flex: 1, flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: 14 },
@@ -301,6 +341,7 @@ const s = themed(() => StyleSheet.create({
   askInput: { flex: 1, minHeight: 54, paddingHorizontal: 4, fontSize: 17, color: C.text },
   askBtn: { width: 48, height: 48, minWidth: 48, minHeight: 48, borderRadius: 24 },
   recOn: { backgroundColor: C.error },
+  sendBack: { borderRadius: 28, backgroundColor: C.surface },
   send: { width: 54, height: 54, borderRadius: 27, backgroundColor: C.accent },
   error: { color: C.error, marginVertical: 8 },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.25)", justifyContent: "center", padding: 24 },

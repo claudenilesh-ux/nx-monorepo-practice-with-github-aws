@@ -70,3 +70,31 @@ it('keeps the create action available after selecting among many projects', asyn
   expect(creates).toBe(1);
   sidebar.remove();
 });
+
+it('offers search for a long list only', async () => {
+  const sidebar = document.createElement('sic-sidebar') as SicSidebar;
+  const list = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Project ${i}`, slug: `p-${i}` }));
+  const root = () => sidebar.shadowRoot as ShadowRoot;
+  sidebar.projects = list(5); document.body.append(sidebar); await sidebar.updateComplete;
+  expect(root().querySelector('.search')).toBeNull();
+  sidebar.projects = list(150); await sidebar.updateComplete;
+  const search = root().querySelector('.search') as HTMLInputElement;
+  search.value = 'project 149'; search.dispatchEvent(new Event('input')); await sidebar.updateComplete;
+  expect(root().querySelectorAll('uic-list-item')).toHaveLength(1);
+  sidebar.remove();
+});
+
+it('keeps Rename and Delete in the row\'s menu', async () => {
+  const sidebar = document.createElement('sic-sidebar') as SicSidebar;
+  sidebar.projects = [{ id: 'one', name: 'Project One', slug: 'project-one' }];
+  document.body.append(sidebar); await sidebar.updateComplete;
+  const row = sidebar.shadowRoot?.querySelector('uic-list-item') as HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+  await row.updateComplete;
+  expect(row.shadowRoot.querySelectorAll('uic-icon-button')).toHaveLength(1);
+  const events: string[] = [];
+  for (const name of ['project-select', 'project-edit', 'project-delete']) sidebar.addEventListener(name, (event) => events.push(`${name}:${(event as CustomEvent<{ id: string }>).detail.id}`));
+  const [rename, remove] = row.shadowRoot.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+  rename.click(); remove.click();
+  expect(events).toEqual(['project-edit:one', 'project-delete:one']);
+  sidebar.remove();
+});

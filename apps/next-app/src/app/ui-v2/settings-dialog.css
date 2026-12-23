@@ -5,11 +5,17 @@
 .st-modal .st-seg > button { flex: 1; border-radius: 999px; }
 .st-modal .st-seg > button[aria-pressed="true"] { color: var(--text-on-action); }
 .st-modal .st-group { border-radius: var(--radius-xl, 20px); padding: 0 var(--space-4); }
+.st-modal .st-developer { margin-top: var(--space-4); }
+.st-modal .st-developer:empty { display: none; }
 .st-modal .st-row { display: flex; align-items: center; gap: var(--space-4); min-height: 64px; padding: var(--space-3) 0; cursor: pointer; }
 .st-modal .st-row + .st-row { border-top: 1px solid var(--border-default); }
 .st-modal .st-row-text { display: grid; gap: 2px; flex: 1; }
 .st-modal .st-row-title { font-size: 16px; color: var(--text-primary); }
 .st-modal .st-row-hint { font-size: 13px; color: var(--text-muted); }
+.st-modal p.st-row { margin: 0; cursor: default; }
+.st-modal .st-learned > summary:focus-visible, .st-modal .st-forget:focus-visible { outline: var(--focus-ring-width, 3px) solid var(--focus-ring); outline-offset: 2px; border-radius: 8px; }
+.st-modal .st-learned > ul { margin: 0; padding: 0 0 0 var(--space-4); font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+.st-modal .st-forget { min-height: 44px; margin: var(--space-2) 0; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; color: var(--state-error); cursor: pointer; }
 /* A native checkbox drawn as a switch: the platform keeps its keyboard, form and screen-reader behaviour. */
 .st-modal .st-switch { appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 999px; background: var(--border-strong, #8a8d93); cursor: pointer; transition: background var(--dur-quick, 160ms) var(--ease-standard, ease); }
 .st-modal .st-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 25%); transition: transform var(--dur-quick, 160ms) var(--ease-standard, ease); }

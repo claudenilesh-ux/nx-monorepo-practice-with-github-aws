@@ -38,8 +38,6 @@
   border-radius: 24px;
   overflow: hidden;
   box-shadow: 0 18px 40px rgb(16 18 24 / 16%);
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
   &::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border-top: 1px solid rgb(255 255 255 / 18%); mask: linear-gradient(180deg, #000, transparent 35%); }
 }
 .ph-continue-cover { position: absolute; inset: 0; background-size: cover; opacity: 0.92; }
@@ -71,19 +69,31 @@
 .ph-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px 0 5px; border-radius: 999px; font-size: 13px; font-weight: 500; }
 .ph-chip-cover { width: 22px; height: 22px; border-radius: 50%; background-size: cover; }
 
-.ph-list-head { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.ph-list-head { display: flex; align-items: center; gap: 16px; margin-top: 4px; h2 { margin-right: auto; } .ph-link { white-space: nowrap; } }
+.ph-search { width: 100%; min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--text-primary); font: 500 15px var(--font-sans); }
+.ph-none { margin: 4px 0; color: var(--text-muted); font-size: 14px; }
+.ph-pages { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--text-muted); font-size: 14px; font-variant-numeric: tabular-nums;
+  button { min-width: 44px; min-height: 44px; } button[aria-disabled="true"] { opacity: 0.4; cursor: default; } }
 .ph-list { display: grid; margin: 0; padding: 6px; border-radius: 22px; list-style: none; }
-.ph-list li + li .ph-row { border-top: 1px solid var(--border-default); }
+.ph-list li + li { border-top: 1px solid var(--border-default); } /* on the item: the row's round corners would bend the line */
 .ph-row {
   display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 12px;
   width: 100%; min-height: 62px; padding: 8px 10px;
   border: 0; border-radius: 14px; background: none; color: var(--text-primary);
   font: inherit; text-align: start; cursor: pointer;
   transition: background var(--dur-quick) var(--ease-standard);
-  &:hover { background: color-mix(in srgb, var(--bg-surface) 60%, transparent); }
-  svg { color: var(--text-muted); }
+  svg { color: var(--text-muted); transition: transform var(--dur-quick) var(--ease-standard), color var(--dur-quick) var(--ease-standard); }
+  .ph-thumb { transition: transform var(--dur-standard) var(--ease-standard); }
+  &:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--bg-surface) 60%, transparent);
+    svg { color: var(--text-primary); transform: translateX(var(--move-xs)); }
+    .ph-thumb { transform: scale(1.04); } }
 }
 .ph-thumb { width: 46px; height: 46px; border-radius: 12px; background-size: cover; }
+/* the list's shape while it loads, so nothing jumps when the projects arrive */
+.ph-skeleton { animation: ph-breathe 1.6s ease-in-out infinite;
+  .ph-row { cursor: default; } i { display: block; border-radius: 6px; background: var(--bg-hover); } .ph-thumb { border-radius: 12px; }
+  .ph-row-text { gap: 8px; } .ph-row-text i { width: 56%; height: 12px; } .ph-row-text i + i { width: 32%; height: 10px; } }
+@keyframes ph-breathe { 50% { opacity: 0.55; } }
 .ph-row-text { display: grid; gap: 2px; min-width: 0; }
 .ph-row-title { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .ph-row-meta { color: var(--text-muted); font-size: 13px; }
@@ -99,7 +109,7 @@
 .ph-idea { min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--text-primary); font: 500 14px var(--font-sans); cursor: pointer; }
 
 /* The Ask bar: a glass field and the one lime send button (UI-23 §2 lime rules). */
-.ph-ask { grid-column: 1 / -1; align-self: end; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: min(100%, 720px); margin-top: 24px; }
+.ph-ask { grid-column: 1 / -1; align-self: end; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: min(100%, 720px); margin-top: 24px; position: sticky; bottom: 0; z-index: 1; } /* sticky: in reach however long the project list is */
 /* the field: + and the mic inside one glass pill, the lime send beside it (same order as the mobile composer) */
 .ph-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 0 4px; border-radius: 999px; color: var(--text-primary); }
 .ph-input { flex: 1; min-width: 0; height: 52px; padding: 0 8px; border: 0; background: none; color: inherit; font: 400 16px var(--font-sans); }
@@ -124,6 +134,5 @@
 
 @media (max-width: 767px) {
   .ph, .ph.is-empty { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 16px; row-gap: 16px; }
-  .ph-ask { position: sticky; bottom: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .ph-row, .ph-resume, .ph-send { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ph-row, .ph-row svg, .ph-row .ph-thumb, .ph-resume, .ph-send { transition: none; } .ph-skeleton { animation: none; } }

@@ -7,6 +7,7 @@ import { drawAnim, type Anim } from "./anim";
 import { pose, type Move } from "./compose";
 import { componentOf, NODE_LOOK, type NodeLook } from "./catalog";
 import { CATALOG_ICONS } from "./catalog-icons";
+import { finished, paintFinished } from "./finish";
 
 export type Kind = "rect" | "diamond" | "ellipse" | "arrow" | "line" | "draw" | "text" | "table" | "note" | "path" | "anim" | "node";
 export type Font = "hand" | "sans" | "code" | "codebold" | "serif" | "rounded" | "marker" | "display" | "italic"; // codebold, italic (serif italic): lesson text only, not in the picker
@@ -120,7 +121,9 @@ export function hit(e: El, p: Pt, tol = 6): boolean {
   return p[0] >= x1 - tol && p[0] <= x2 + tol && p[1] >= y1 - tol && p[1] <= y2 + tol;
 }
 // topmost element under the point (later elements are drawn on top)
-export const pick = (els: El[], p: Pt, tol?: number) => [...els].reverse().find((e) => hit(e, p, tol));
+// a designed page's own background (its pattern, side and panels) is paper, not a thing to grab
+export const isGround = (e: El) => e.type === "path" && e.w * e.h > 40_000 && /^(page\d+$|scene:)/.test((e as { of?: [string, string] }).of?.[1] ?? "");
+export const pick = (els: El[], p: Pt, tol?: number) => [...els].reverse().find((e) => !isGround(e) && hit(e, p, tol));
 
 // ---- path points (lesson shapes are SVG path strings) ----
 // endpoints of every command, per subpath (curve controls skipped; arcs add their extremes)
@@ -155,23 +158,23 @@ export function fromShot(shot: Shot, idp?: string, from?: Icon[]): El[] {
   const icons: Icon[] = [...shot.icons, ...shot.lines.flatMap((l) => l.draw ?? [])];
   icons.forEach((icon, n) => {
     const put = ([px, py]: Pt): Pt => [icon.x + px * icon.s, icon.y + py * icon.s];
-    const shapes = icon.parts.filter((p) => p.text === undefined), group = shapes.length > 1 ? `g${n}` : undefined;
+    const shapes = icon.parts.filter((p) => p.text === undefined), group = icon.tie ?? (shapes.length > 1 ? `g${n}` : undefined), tied = icon.tie !== undefined && { group: icon.tie };
     for (const p of icon.parts) {
       const seed = out.length + 1, stroke = p.color ?? STROKES[0], id = idp ? `${idp}${out.length}` : newId();
       if (p.anim) {
         const pts = pathRuns(p.d).flat().map(put), x = Math.min(...pts.map((q) => q[0])), y = Math.min(...pts.map((q) => q[1]));
-        out.push({ ...base, id, seed, type: "anim", anim: p.anim, x, y, w: Math.max(...pts.map((q) => q[0])) - x, h: Math.max(...pts.map((q) => q[1])) - y });
+        out.push({ ...base, id, seed, type: "anim", anim: p.anim, ...tied, x, y, w: Math.max(...pts.map((q) => q[0])) - x, h: Math.max(...pts.map((q) => q[1])) - y });
       } else if (p.text !== undefined) {
         const em = p.face ? FACE_EM[p.face] : p.mono ? MONO_EM : p.serif ? SERIF_EM : p.heavy ? HEAVY_EM : textEm;
         const [[a, b]] = pathRuns(p.d).map((r) => r.map(put)), size = (p.size ?? 28) * icon.s, w = Math.max(b[0] - a[0], (p.face || p.mono ? 0 : p.serif ? advance(p.text, ITALIC_W) : p.heavy ? advance(p.text, BOLD_W) : 0) * size || p.text.length * size * em); // bold sans and serif italic by their measured letters
-        out.push({ ...base, id, seed, type: "text", text: p.text, size, font: p.face ?? (p.mono ? (p.bold ? "codebold" : "code") : p.serif ? "italic" : p.heavy ? "sans" : font), ...(p.face && p.bold && { bold: true }), stroke, center: !p.left, x: p.left ? a[0] : (a[0] + b[0]) / 2 - w / 2, y: a[1] - size * 0.8, w, h: size * 1.15 });
+        out.push({ ...base, id, seed, type: "text", text: p.text, size, font: p.face ?? (p.mono ? (p.bold ? "codebold" : "code") : p.serif ? "italic" : p.heavy ? "sans" : font), ...(p.face && p.bold && { bold: true }), stroke, center: !p.left, x: p.left ? a[0] : (a[0] + b[0]) / 2 - w / 2, y: a[1] - size * 0.8, w, h: size * 1.15, ...tied });
       } else if (p.flow) { // body of the arrow is the first subpath; the head is redrawn by the renderer
-        out.push(fitPoints({ ...base, id, seed, type: "arrow", stroke, x: 0, y: 0, w: 0, h: 0, points: pathRuns(p.d)[0].map(put), flow: crisp }));
+        out.push(fitPoints({ ...base, id, seed, type: "arrow", stroke, x: 0, y: 0, w: 0, h: 0, points: pathRuns(p.d)[0].map(put), flow: crisp, ...p.pen }));
       } else {
         const pts = pathRuns(p.d).flat().map(put), x = Math.min(...pts.map((q) => q[0])), y = Math.min(...pts.map((q) => q[1]));
         const w = Math.max(...pts.map((q) => q[0])) - x, h = Math.max(...pts.map((q) => q[1])) - y;
-        if (shapes.length === 1 && p.fill) out.push({ ...base, id, seed, type: w < 40 && h < 40 ? "ellipse" : "rect", stroke, fill: p.fill, x, y, w, h, width: 1.5 });
-        else out.push({ ...base, id, seed, type: "path", stroke, fill: p.fill ?? "transparent", d: p.d, tx: icon.x, ty: icon.y, s: icon.s, x, y, w, h, group, width: 2, ...(p.move && { move: p.move }) });
+        if (shapes.length === 1 && p.fill && !p.raw) out.push({ ...base, id, seed, type: w < 40 && h < 40 ? "ellipse" : "rect", stroke, fill: p.fill, x, y, w, h, width: 1.5, ...tied, ...p.pen });
+        else out.push({ ...base, id, seed, type: "path", stroke, fill: p.fill ?? "transparent", d: p.d, tx: icon.x, ty: icon.y, s: icon.s, x, y, w, h, ...(group && { group }), width: 2, ...p.pen, ...(p.move && { move: p.move }) });
       }
       from?.push(icon); // every part above made exactly one element
     }
@@ -202,11 +205,13 @@ export function fromShot(shot: Shot, idp?: string, from?: Icon[]): El[] {
 // ---- drawing ----
 // the canvas-2D calls the renderer uses (a browser CanvasRenderingContext2D satisfies it as it is)
 export type Surface = {
-  save(): void; restore(): void; translate(x: number, y: number): void; scale(x: number, y: number): void; rotate(radians: number): void; clip(): void;
+  save(): void; restore(): void; translate(x: number, y: number): void; scale(x: number, y: number): void; rotate(radians: number): void; clip(path?: unknown): void;
   beginPath(): void; closePath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
   quadraticCurveTo(cx: number, cy: number, x: number, y: number): void; arc(x: number, y: number, r: number, a0: number, a1: number): void;
   stroke(path?: unknown): void; fill(path?: unknown): void; setLineDash(d: number[]): void;
   fillText(text: string, x: number, y: number, maxWidth?: number): void; measureText(text: string): { width: number };
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): { addColorStop(at: number, color: string): void };
+  still?(key: object, draw: () => void): void; // phone only: records what draw paints once for this key and replays it, since each call to Skia is slow
   globalAlpha: number; filter?: string; lineWidth: number; font: string; strokeStyle: unknown; fillStyle: unknown; lineCap: unknown; lineJoin: unknown;
   textAlign: unknown; textBaseline: unknown; shadowColor: unknown; shadowBlur: number; shadowOffsetY: number;
 };
@@ -308,8 +313,8 @@ export function drawEl(ctx: Surface, e: El, pen: Pen, t = 1, sec = 0) {
     const p = pen.path(e.d!); ctx.translate(e.tx!, e.ty!); ctx.scale(e.s!, e.s!); ctx.lineWidth = e.width / e.s!;
     if (e.move) { const q = pose(e.move, sec); ctx.globalAlpha *= q.alpha; ctx.translate(q.ox + q.tx, q.oy + q.ty); if (q.rot) ctx.rotate(q.rot); ctx.scale(q.sx, q.sy); ctx.translate(-q.ox, -q.oy);
       if (q.cut) { const [cx, cy, cw, ch] = q.cut; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + cw, cy); ctx.lineTo(cx + cw, cy + ch); ctx.lineTo(cx, cy + ch); ctx.closePath(); ctx.clip(); } }
-    if (e.fill !== "transparent") { ctx.fillStyle = e.fill; ctx.fill(p); }
-    ctx.stroke(p);
+    const paint = () => { if (finished(e)) paintFinished(ctx, e, p); else { if (e.fill !== "transparent") { ctx.fillStyle = e.fill; ctx.fill(p); } ctx.stroke(p); } };
+    if (ctx.still && e.move && ctx.globalAlpha === 1) ctx.still(e, paint); else paint(); // a moving part is the same paint in another place
   } else if (e.type === "node") drawNode(ctx, e, pen);
   else if (e.type === "text") {
     ctx.fillStyle = e.stroke; ctx.font = font(e.size ?? 28); ctx.textBaseline = "top"; ctx.textAlign = e.center ? "center" : "left";

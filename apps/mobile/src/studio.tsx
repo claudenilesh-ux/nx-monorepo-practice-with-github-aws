@@ -147,8 +147,8 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
           <Tap label="Next scene" style={s.round} disabled={current >= scenes.length - 1} onPress={() => goTo(scenes[current + 1])}><Icon name="chevronRight" size={22} color={current >= scenes.length - 1 ? C.control : C.text} /></Tap>
           <Text style={s.time} numberOfLines={1}>{clock(t)} / {clock(duration)}</Text>
           {writable && <>
-            <Tap label="Undo" style={s.round} disabled={locked} onPress={() => session.undo()}><Icon name="undo" size={20} color={locked ? C.control : C.text} /></Tap>
-            <Tap label="Redo" style={s.round} disabled={locked} onPress={() => session.redo()}><Icon name="redo" size={20} color={locked ? C.control : C.text} /></Tap>
+            <Tap label="Undo" style={s.round} disabled={locked || !session.history.canUndo} onPress={() => session.undo()}><Icon name="undo" size={20} color={locked ? C.control : C.text} /></Tap>
+            <Tap label="Redo" style={s.round} disabled={locked || !session.history.canRedo} onPress={() => session.redo()}><Icon name="redo" size={20} color={locked ? C.control : C.text} /></Tap>
           </>}
         </View>
 
@@ -230,7 +230,7 @@ const Swatch = ({ color, on, disabled, onPress }: { color: string; on: boolean; 
 function EditCard({ edit, selectionName, onFocus }: { edit: StudioEditState<TextInputInstance>; selectionName?: string; onFocus?: () => void }) {
   const { busy, stage, choice } = edit, current = edit.scenes.find((x) => x.id === edit.current);
   const blocked = busy.kind === "settling" || busy.kind === "planning" || stage !== "none";
-  if (!edit.format2) return <View style={s.card}><Text style={s.muted}>{EDIT_TEXT.format}</Text></View>;
+  if (!edit.format2) return null; // a story in the older format cannot be edited by AI: no box that does nothing (as the web)
   const scope = (c: ScopeChoice, label: string, off = false) => <Tap key={c} label={label} selected={choice === c} disabled={off || blocked} style={[s.chip, choice === c && s.chipOn, (off || blocked) && { opacity: 0.45 }]} onPress={() => edit.setChoice(c)}>
     <Text style={[s.chipText, choice === c && { color: C.onInverse }]} numberOfLines={1}>{label}</Text></Tap>;
   return <View style={s.card}>

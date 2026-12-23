@@ -30,7 +30,7 @@ let mockBoardMounts = 0;
 const mockStop = jest.fn();
 jest.mock('@nx-learning/canvas-web', () => {
   const { useEffect } = jest.requireActual('react');
-  const session = { doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: () => undefined, busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: () => undefined, cancelStaged: () => undefined, editLocked: false };
+  const session = { memory: { prefs: [], notes: [], clean: 0 }, forget: () => undefined, doc: { format: 1, elements: [], frames: [], lessons: [] }, stop: () => mockStop(), rehearse: false, setRehearse: () => undefined, busy: false, subscribe: () => () => undefined, getVersion: () => 0, scene: () => ({ els: [] }), attachEdits: () => undefined, cancelStaged: () => undefined, editLocked: false };
   return {
     useTutor: (options: MockTutor) => { mockTutor = options; return { session, fonts: {} }; },
     TutorStyles: () => null,
@@ -128,8 +128,6 @@ it('R2.2: the V2 route never mounts React Flow, also while the user ID is not kn
 
 it('places the AI Chat in the AI panel and sends tutor requests to tutor-service with the session token', async () => {
   const view = await open('v2', true);
-  expect(view.queryByLabelText('Chat with the tutor')).toBeNull();
-  await openPanel(view);
   const panel = view.container.querySelector('#ai-copilot');
   expect(panel?.getAttribute('aria-label')).toBe('AI Chat'); // C1: the panel is the private AI Chat
   expect(panel?.querySelector('[aria-label="Chat with the tutor"]')).toBeTruthy();

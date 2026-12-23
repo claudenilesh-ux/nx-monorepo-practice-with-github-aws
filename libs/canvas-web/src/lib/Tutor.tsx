@@ -140,6 +140,12 @@ const CSS = `
 .tutor-learned ul { margin: 0 0 8px; padding-left: 18px; }
 .tutor-learned button { min-height: 28px; font-size: 12px; }
 .tutor-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.tutor-welcome { margin-top: auto; text-align: center; }
+.tutor-welcome + .tutor-hint { margin: 8px auto auto; max-width: 52ch; }
+.tutor .tutor-welcome h2 { margin: 0 0 24px; line-height: 1.15; font-size: 24px; font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
+.tutor-ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(220px, 40%), 1fr)); gap: 8px; }
+.tutor .tutor-ideas button { justify-content: flex-start; min-height: 52px; height: auto; padding: 10px 16px; border: 1px solid var(--glass-rim, var(--border-default)); border-radius: 18px; background: var(--glass-fill-small, var(--bg-surface)); color: var(--text-primary); font-size: 14px; font-weight: 500; line-height: 20px; text-align: left; transition: transform var(--dur-quick, 160ms) var(--ease-standard, ease), background var(--dur-quick, 160ms) var(--ease-standard, ease); }
+.tutor .tutor-ideas button:hover:not(:disabled) { background: var(--bg-hover); transform: translateY(calc(-1 * var(--move-xs, 0px) / 2)); }
 .tutor-hint { margin: auto 0; text-align: center; color: var(--text-muted); }
 .tutor-msg { max-width: 92%; padding: 9px 12px; border-radius: var(--radius-lg); background: var(--bg-base); border: 1px solid var(--border-default); }
 .tutor-msg p { margin: 0; white-space: pre-wrap; }
@@ -152,6 +158,7 @@ const CSS = `
 .tutor-msg.error { color: var(--state-error); }
 .tutor-msg-acts { align-self: flex-end; display: flex; gap: 2px; margin-top: -4px; opacity: 0.55; transition: opacity 120ms; }
 .tutor-msg-acts:hover, .tutor-msg-acts:focus-within { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .tutor-msg-acts:not(:hover, :focus-within) { opacity: 0; } .tutor-msg:hover + .tutor-msg-acts { opacity: 1; } } /* shown for the question pointed at; always on touch */
 .tutor .tutor-msg-acts button { width: 30px; min-height: 30px; padding: 0; border: 0; background: none; color: var(--text-muted); display: grid; place-items: center; }
 .tutor .tutor-msg-acts button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 .tutor-msg-acts svg { width: 16px; height: 16px; }
@@ -239,6 +246,7 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 
 .tutor-muted { color: var(--text-muted); font-size: 12px; line-height: 18px; }
 .tutor-ready { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
+.tutor-design { display: flex; flex-wrap: wrap; gap: 6px; }
 .tutor .tutor-play { background: var(--action-primary, var(--accent-primary)); border-color: transparent; color: var(--text-on-action, var(--text-on-accent)); font-weight: 600; }
 .tutor .tutor-play:hover:not(:disabled) { background: var(--action-hover, var(--accent-hover)); }
 .tutor-doc { display: inline-block; padding: 4px 10px; border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-default); font-style: normal; font-size: 12px; }

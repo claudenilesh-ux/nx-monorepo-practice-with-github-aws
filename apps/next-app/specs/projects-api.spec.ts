@@ -6,9 +6,9 @@ const project = { id: '11111111-1111-4111-8111-111111111111', name: 'Test', slug
 const response = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
 
 afterEach(() => jest.restoreAllMocks());
-it('maps a lookup limit response without reporting a successful grant', async () => {
-  jest.spyOn(global, 'fetch').mockResolvedValue(response(429, { error: { code: 'LOOKUP_RATE_LIMITED' } }));
-  await expect(new ProjectsApi('http://localhost:3001', async () => 'session').grant(project.id, 'person@example.com', 'VIEWER')).rejects.toMatchObject({ code: 'LOOKUP_RATE_LIMITED' });
+it.each([[429, 'LOOKUP_RATE_LIMITED'], [503, 'RATE_LIMIT_UNAVAILABLE']])('maps a %i %s response without reporting a successful grant', async (status, code) => {
+  jest.spyOn(global, 'fetch').mockResolvedValue(response(status, { error: { code } }));
+  await expect(new ProjectsApi('http://localhost:3001', async () => 'session').grant(project.id, 'person@example.com', 'VIEWER')).rejects.toMatchObject({ code });
 });
 it('validates shared and direct project roles and rejects unknown roles', async () => {
   jest.spyOn(global, 'fetch').mockResolvedValueOnce(response(200, { projects: [{ ...project, accessRole: 'VIEWER' }] })).mockResolvedValueOnce(response(200, { project: { ...project, accessRole: 'EDITOR' } })).mockResolvedValueOnce(response(200, { project: { ...project, accessRole: 'ADMIN' } }));

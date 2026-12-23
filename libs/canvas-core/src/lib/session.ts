@@ -5,6 +5,7 @@
 import { STYLES, asStep, shapeAsked, slotsUsed, startBoard, type BoardPage, type Item, type PageShape } from "./board";
 import { fromShot, move, type El } from "./elements";
 import { cleanDesign, themeOf, type Theme } from "./design";
+import { cleanMade, designFor, hashOf, type Made, type Taste } from "./designer";
 import { EMPTY, learn, loadMemory, recallIcon, rememberIcon, type Memory, type Store } from "./memory";
 import { planLesson } from "./plan";
 import { offSource, reviewLesson } from "./review";
@@ -448,8 +449,17 @@ export class Session {
       if (key && draft.lesson.add(step)) draft.steps.push(step);
     }
 
+    // Best fit: the story gets a design made for it (V3.04), kept in its header so it always looks the same afterwards.
+    // A named style, or a look the learner taught the app (theme), is a choice of theirs and wins.
+    // Before the layout brain: that one shortens words to fit the style's own cards, and a design makes room for them instead
+    let designed = false;
+    if (shown && draft && !r.style && !draft.theme && !abort.signal.aborted && draft.steps.length) {
+      const plain = draft, header = obj(plain.header), made = await designFor({ header, steps: plain.steps as Obj[], ...(plain.shape && { shape: plain.shape }), seed: hashOf(plain.key), recent: this.recentDesigns(), ...this.tasted() });
+      if (made && !abort.signal.aborted) { draft = build({ ...plain, header: { ...header, board: { ...obj(header.board), made } } }); this.restage(plain, draft); designed = true; }
+    }
+
     // the layout brain: what goes where is planned and measured, and anything that collides is repaired before Play
-    if (shown && draft && !abort.signal.aborted && draft.steps.length && !("motion" in STYLES[draft.lesson.style])) {
+    if (!designed && shown && draft && !abort.signal.aborted && draft.steps.length && !("motion" in STYLES[draft.lesson.style])) {
       const made = draft, planned = planLesson(made.steps as Record<string, unknown>[], (steps) => build({ ...made, steps }).lesson);
       if (planned.fixes.length) { const fixed: Diagram = { ...made, steps: planned.steps, lesson: planned.lesson }; this.restage(made, fixed); draft = fixed; }
     }
@@ -474,6 +484,16 @@ export class Session {
   // ---- the points where a lesson is stored (V2.03C-U2 seams; CanvasSession overrides them) ----
   // the latest lesson, read once when a request starts
   protected requestBase(): Base | undefined { const d = this.diagrams.at(-1); return d && { key: d.key, items: d.lesson.items, style: d.lesson.style, held: d.held, row: d.row, y: d.y, theme: d.theme, shape: d.shape }; }
+  protected headers(): unknown[] { return this.diagrams.map((d) => d.header); }
+  // what the designer learned so far, and where it puts what this story teaches it
+  protected tasted() { return { taste: this.memory.taste, learned: (taste: Taste) => { this.memory = { ...this.memory, taste }; } }; }
+  // a story's own design, when it has one that may change (V3.04; CanvasSession answers these)
+  designing = false;
+  designed(_key?: string): Made | undefined { return undefined; }
+  kept(_key?: string): boolean { return false; }
+  keepDesign(_key?: string): void { /* no stored stories here */ }
+  async redesign(_key?: string): Promise<boolean> { return false; }
+  protected recentDesigns(): Made[] { return this.headers().slice(-6).flatMap((h) => cleanMade(obj(obj(h).board).made) ?? []); } // a new design keeps away from these
   protected nextRow() { return this.diagrams.length ? Math.max(...this.diagrams.map((d) => d.row)) + 1 : 0; }
   protected pickedStyle(): string | undefined { return this.chosen().at(-1)?.lesson.style; }
   // the first step of a story shows it: asked for explicitly (Create visual story), so it is drawn at once, never held.

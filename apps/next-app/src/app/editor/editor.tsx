@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { UserButton, useAuth, useClerk, useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
@@ -22,6 +22,7 @@ import PersonalHome, { projectNameFor } from '../ui-v2/personal-home';
 import { clearResume, loadPrefs, openedProject, readResume } from '../ui-v2/personal';
 import { LOOK } from '../ui-v2/theme';
 import type { BoardState } from '../ui-v2/board-sync';
+import { ArchloomMark } from '../ui-v2/archloom-mark';
 import '../ui-v2/canvas-shell.css';
 import './access-state.css';
 import './diagram-persistence.css';
@@ -131,6 +132,8 @@ export default function Editor({
   const [componentsFailed, setComponentsFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  // A project opens on its chat, filling the stage; Open canvas (or a story to watch) shows the canvas
+  const [chatPage, setChatPage] = useState(false), chatFirst = chatPage && copilotOpen;
   const [storyPending, setStoryPending] = useState(false); // C1: header New story, opened in the AI Chat panel
   const [pendingAsk, setPendingAsk] = useState<{ projectId: string; text: string; file?: File; clip?: Blob } | null>(null); // LI-5: Home's Ask bar
   const [asking, setAsking] = useState(false);
@@ -178,16 +181,22 @@ export default function Editor({
   }, []);
   // UI-20: the Studio's storyboard or inspector opened, so this side's panel closes
   useOtherPanel(['projects', 'chat', 'history'], () => { setSidebarOpen(false); setCopilotOpen(false); });
+  const onCanvas = useRef(''); // Home's Resume continues a story at its scene, so that one project opens on the canvas
+  useEffect(() => {
+    if (onCanvas.current !== projectId) onCanvas.current = '';
+    const chat = !!projectId && !onCanvas.current;
+    setChatPage(chat); setCopilotOpen(chat);
+  }, [projectId]);
   useEffect(() => { if (!copilotOpen) setStoryPending(false); }, [copilotOpen]); // however the panel closes, a New story not yet opened is dropped
   useEffect(() => {
-    if (!copilotOpen) return;
+    if (!copilotOpen || chatFirst) return; // the chat is the page here, not a panel to dismiss
     // An open dialog (Create visual story, Share) closes itself on Escape: the panel stays. React's root is `document`
     // in the App Router, so a dialog cannot stop this listener; it has to look where the key came from. composedPath, not
     // closest: Share's <dialog> sits in uic-modal's (open) shadow root, above the slotted fields.
     const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.composedPath().some(node => node instanceof HTMLDialogElement && node.open)) { event.stopPropagation(); closeCopilot(); } };
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
-  }, [copilotOpen]);
+  }, [copilotOpen, chatFirst]);
   // The V2 mobile panel view hides the actions until it has closed, so V2 focuses them on the next frame.
   // W3: signing out removes the temporary boards kept in this browser
   useEffect(() => { if (isLoaded && !isSignedIn) pruneBoards(); }, [isLoaded, isSignedIn]);
@@ -244,6 +253,9 @@ export default function Editor({
   const [discard, setDiscard] = useState<Discard | null>(null);
   const [boardState, setBoardState] = useState<BoardState | null>(null);
   const [legacyView, setLegacyView] = useState(false); // R3.11: the read-only legacy view is shown
+  // someone who cannot ask here (a Viewer, the read-only legacy view) starts on the canvas, not on a closed chat
+  const viewOnly = legacyView || selected?.accessRole === 'VIEWER';
+  useLayoutEffect(() => { if (viewOnly && chatFirst) setCopilotOpen(false); }, [viewOnly, chatFirst]);
   const boardUnsafe = useRef(false); boardUnsafe.current = !!boardState?.unsafe;
   // "Saved automatically" is a confirmation, not a state to keep on screen: it shows for a moment after each save, then hides.
   // "Saving…", "Not saved" and "View only" stay, since those still need the person's attention.
@@ -595,7 +607,7 @@ export default function Editor({
     v2SidebarToggle.current?.shadowRoot?.querySelector("button")?.focus();
   };
   if (componentsFailed) return <main><p role="alert">Unable to load the editor. Reload the page to try again.</p><button type="button" onClick={() => window.location.reload()}>Reload</button></main>;
-  if (!ready || !isLoaded || !isSignedIn || !identity) return <main><p role="status">Loading editor…</p></main>;
+  if (!ready || !isLoaded || !isSignedIn || !identity) return <main className="editor-loading"><ArchloomMark size={48} /><p role="status">Loading editor…</p></main>;
   if (rejectedIdentity === identity)
     return (
       <main>
@@ -631,7 +643,7 @@ export default function Editor({
   const newStory = { pending: storyPending, done: () => setStoryPending(false) }; // not a hook: this follows early returns
   // UI-20: one panel at a time at every width (projects, AI Chat, and the Studio's storyboard, inspector and History)
   const toggleSidebar = () => { setCopilotOpen(false); if (!sidebarOpen) announcePanel('projects'); setSidebarOpen((value) => !value); };
-  const openCopilot = () => { setSidebarOpen(false); announcePanel('chat'); setCopilotOpen(true); };
+  const openCopilot = () => { if (!copilotOpen) setChatPage(false); setSidebarOpen(false); announcePanel('chat'); setCopilotOpen(true); };
   const titled = !!selected || !projectId;
   const projectName = selected?.name ?? 'Archloom';
   // A1.7: a board that is not on the server says so until it is
@@ -639,9 +651,11 @@ export default function Editor({
     : boardState && ["error", "conflict", "rejected"].includes(boardState.status) ? "Not saved" : null;
   const saveStatus = legacyView ? <span className="save-feedback" role="status">View only</span> : boardState && <span className="save-feedback" role="status">{boardStatus}</span>;
   const startStory = () => { openCopilot(); setStoryPending(true); };
-  const shareAction = access.status === 'loaded' && selected?.accessRole === 'OWNER' && <Button ref={shareButton} title="Share" variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>;
+  // Both stay while access is re-checked (every window focus): a click that also focuses the window would lose its button.
+  // `selected` is null once access is lost, and the Share dialog locks itself until the check passes.
+  const shareAction = selected?.accessRole === 'OWNER' && <Button ref={shareButton} title="Share" variant="secondary" onClick={() => setShareKey(currentShareKey)}><Icon name="share-2" /> {navLabel("Share")}</Button>;
   // R3.11 UI-24 rule 2: shown but off on the read-only legacy view
-  const newStoryAction = tutorOn && access.status === 'loaded' && selected?.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" aria-disabled={legacyView || undefined} onClick={legacyView ? undefined : startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
+  const newStoryAction = tutorOn && selected && selected.accessRole !== 'VIEWER' && <button type="button" title="New story" className="new-story-toggle" aria-disabled={legacyView || undefined} onClick={legacyView ? undefined : startStory}><Icon name="plus" /> {navLabel("New story")}</button>;
   // AI Chat for the open project; with no project there is no AI panel (the V2 "AI Copilot, coming soon" placeholder was removed 2026-12-20)
   const copilotButton = tutorOn && <button ref={copilotToggle} type="button" title="AI Chat" className="copilot-toggle" aria-expanded={copilotOpen} aria-controls="ai-copilot" onClick={() => { if (copilotOpen) closeCopilot(); else openCopilot(); }}><Icon name="sparkles" /> {navLabel("AI")}</button>;
   const workspace = (
@@ -658,7 +672,8 @@ export default function Editor({
         maxWidth: "none",
       }}
     >
-      {copilotOpen && tutorOn && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel v2-tutor-panel" aria-label="AI Chat" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>AI Chat</strong><span>Turn any answer into a visual story.</span></div><Icon name="sparkles" aria-hidden="true" /><button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button></header><div className="v2-tutor-slot" ref={setTutorPanel} /></aside></>}
+      {copilotOpen && tutorOn && <><div className="copilot-backdrop" aria-hidden="true" onClick={closeCopilot} /><aside id="ai-copilot" className="copilot-panel v2-tutor-panel" aria-label="AI Chat" onKeyDown={event => { if (event.key === 'Escape' && !chatFirst) { event.stopPropagation(); closeCopilot(); } }}><header><div><strong>{chatFirst ? projectName : 'AI Chat'}</strong><span>{chatFirst ? <>AI Chat{saveStatus}</> : 'Turn any answer into a visual story.'}</span></div><Icon name="sparkles" aria-hidden="true" />{chatFirst ? <button type="button" className="copilot-close open-canvas" onClick={closeCopilot}><Icon name="network" aria-hidden="true" />Open canvas</button>
+        : <button type="button" className="copilot-close" aria-label="Close AI Chat" onClick={closeCopilot}><Icon name="x" aria-hidden="true" /></button>}</header><div className="v2-tutor-slot" ref={setTutorPanel} /></aside></>}
       <Sidebar
         ref={sidebar}
         isOpen={sidebarOpen}
@@ -735,7 +750,7 @@ export default function Editor({
               // V2.03: the Magic Canvas; one tutor session per user, project and role class (writer or viewer)
               <div className="project-canvas-wrap v2-tutor-stage">
                 {/* V2.03D R3.11: flag off or a legacy project: the read-only legacy view, never the legacy board writer */}
-                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} newStory={newStory}
+                <CanvasWorkspace key={`${identity}:${selected.id}`} enabled={canvasOn} authoring={authoring} userId={userId} projectId={selected.id} role={selected.accessRole} currentRole={() => client().detail(selected.id).then((p) => p.accessRole, () => null)} getToken={() => getToken()} panel={copilotOpen ? tutorPanel : null} onShowCanvas={closeCopilot} newStory={newStory}
                   ask={pendingAsk?.projectId === selected.id ? { text: pendingAsk.text, file: pendingAsk.file, clip: pendingAsk.clip, done: () => setPendingAsk(null) } : undefined}
                   header={{ title: studioTitle, start: studioStart, end: studioEnd, bar: studioBar }} onNewStory={startStory}
                   canvasApi={canvasApi} boards={boards} onUnauthorized={() => rejectSession(identity)} onAccessLost={access.revalidate} onBoardState={setBoardState} onLegacy={setLegacyView}
@@ -752,7 +767,7 @@ export default function Editor({
               projects={[...projects.map((p) => ({ id: p.id, name: p.name, role: "OWNER" as const, updatedAt: p.updatedAt })),
                 ...(shared?.identity === identity ? shared.projects.filter((p) => p.accessRole !== "OWNER").map((p) => ({ id: p.id, name: p.name, role: p.accessRole, updatedAt: p.updatedAt })) : [])]
                 .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))}
-              onOpen={(id) => router.push(projectPath(id))} onAsk={(q, with_) => void askFromHome(q, with_)} onCreate={() => openDialog("create")}
+              onOpen={(id, resume) => { onCanvas.current = resume ? id : ''; router.push(projectPath(id)); }} onAsk={(q, with_) => void askFromHome(q, with_)} onCreate={() => openDialog("create")}
               onRetry={() => { setMessage(""); void load(identity, true); }} />
           ) : !projectId ? (
             <div className="project-canvas-wrap editor-home-surface">
@@ -807,9 +822,10 @@ export default function Editor({
       atHome={!projectId}
       sidebarOpen={sidebarOpen}
       panelOpen={panelOpen}
+      chatFirst={panelOpen && chatFirst}
       sidebarToggle={v2SidebarToggle}
       onToggleSidebar={toggleSidebar}
-      title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle"><span ref={setStudioTitle} className="v2-studio-slot" /><span className="v2-workspace-label">Workspace</span>{saveStatus}</span></>}
+      title={<>{titled && <strong>{projectName}</strong>}<span className="v2-subtitle"><span ref={setStudioTitle} className="v2-studio-slot" />{saveStatus}</span></>}
       tools={<div ref={setStudioBar} className="v2-top-tools" />}
       actions={<><span ref={setStudioStart} className="v2-studio-slot" />{copilotButton}</>}
       more={<>{shareAction}{newStoryAction}<span ref={setStudioEnd} className="v2-studio-slot" /></>}

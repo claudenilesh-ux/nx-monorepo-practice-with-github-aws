@@ -358,22 +358,27 @@
 
 // V3.01 LI-6 to LI-9 (spec 02 §3–§4): the Clear Glass motion patterns, written only in the motion tokens, so reduce
 // motion and the person's Motion "Minimal" (below) turn every one into a 120 ms crossfade with no travel and no blur.
-@keyframes li-enter { from { opacity: 0; transform: translateY(var(--move-md)); filter: blur(var(--li-blur, 10px)); } }
-@keyframes li-rise { from { opacity: 0; transform: translateY(var(--move-sm)) scale(var(--li-scale, 0.985)); filter: blur(var(--li-blur-sm, 6px)); } }
+// Opacity and transform only: an animated blur repaints the whole screen on every frame.
+@keyframes li-enter { from { opacity: 0; transform: translateY(var(--move-md)); } }
+@keyframes li-rise { from { opacity: 0; transform: translateY(var(--move-sm)) scale(var(--li-scale, 0.985)); } }
+@keyframes li-fade { from { opacity: 0; } }
 @keyframes li-panel { from { opacity: 0; transform: translateX(calc(-1 * var(--move-lg))); } }
 @keyframes li-frame { from { opacity: 0; transform: scale(var(--li-frame-scale, 0.94)); } }
-@keyframes li-part { from { opacity: 0; filter: blur(var(--li-blur-part, 2px)); } }
+@keyframes li-part { from { opacity: 0; transform: translateY(var(--move-xs)); } }
 // Two identical sweeps, so changing between them restarts the animation (Before ↔ After)
 @keyframes li-sweep-a { from { clip-path: inset(0 100% 0 0); } }
 @keyframes li-sweep-b { from { clip-path: inset(0 100% 0 0); } }
 [data-ui="v2"][data-look="clear-glass"] {
-  // screens: fade + rise from a blur over dur-scene; lists stagger once on the screen's first appearance
+  // screens: fade + rise over dur-scene; lists stagger once on the screen's first appearance
   .ph, .v2-studio { animation: li-enter var(--dur-scene) var(--ease-enter) backwards; }
   :is(.ph-list > li, .ph-subjects > li) { animation: li-rise var(--dur-gentle) var(--ease-enter) backwards; }
   @for $i from 1 through 8 { :is(.ph-list, .ph-subjects) > li:nth-child(#{$i}) { animation-delay: calc(#{$i - 1} * var(--stagger)); } }
   // rail panels slide move-lg and fade over dur-standard
   .copilot-panel { animation: li-panel var(--dur-standard) var(--ease-enter) backwards; }
-  // chat: each arrived part fades in from a 2 px blur; the quiz explanation rises
+  // the canvas appears once the full-width chat makes way; dialogs and the More menu rise
+  .v2-workspace:not(.chat-first) .project-canvas-wrap { animation: li-fade var(--dur-standard) var(--ease-standard) backwards; }
+  :is(.tutor-story[open], .v2-rail-more.is-open .v2-rail-more-items) { animation: li-rise var(--dur-standard) var(--ease-enter) backwards; }
+  // chat: each arrived part fades and rises in; the quiz explanation rises
   .tutor-msg { animation: li-part var(--dur-gentle) var(--ease-standard) backwards; }
   .tp-quiz-why { animation: li-rise var(--dur-gentle) var(--ease-enter) backwards; }
   .tp-quiz-options button { transition: border-color var(--dur-quick) var(--ease-standard), background-color var(--dur-quick) var(--ease-standard); }
@@ -390,7 +395,7 @@
 ::view-transition-old(root) { animation: none; }
 ::view-transition-new(root) { animation: li-reveal var(--dur-scene, 520ms) var(--ease-emphasized, ease); mix-blend-mode: normal; }
 // The person's Motion "Minimal" is reduced motion for the app (spec 02 §5).
-@mixin still-motion { --dur-quick: 120ms; --dur-standard: 120ms; --dur-gentle: 120ms; --dur-scene: 120ms; --move-xs: 0px; --move-sm: 0px; --move-md: 0px; --move-lg: 0px; --stagger: 0ms; --li-blur: 0px; --li-blur-sm: 0px; --li-blur-part: 0px; --li-scale: 1; --li-frame-scale: 1; }
+@mixin still-motion { --dur-quick: 120ms; --dur-standard: 120ms; --dur-gentle: 120ms; --dur-scene: 120ms; --move-xs: 0px; --move-sm: 0px; --move-md: 0px; --move-lg: 0px; --stagger: 0ms; --li-scale: 1; --li-frame-scale: 1; }
 [data-ui="v2"][data-motion="minimal"] { @include still-motion; }
 
 @media (max-width: 767px) {
@@ -424,7 +429,7 @@
     --move-md: 0px;
     --move-lg: 0px;
     --stagger: 0ms;
-    --li-blur: 0px; --li-blur-sm: 0px; --li-blur-part: 0px; --li-scale: 1; --li-frame-scale: 1;
+    --li-scale: 1; --li-frame-scale: 1;
   }
 }
 
