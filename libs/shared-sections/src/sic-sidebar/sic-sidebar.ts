@@ -4,6 +4,8 @@ import type { Project } from '@nx-learning/project-data';
 
 export type SidebarTab = 'mine' | 'shared';
 
+const SEARCH_FROM = 8;
+
 export class SicSidebar extends LitElement {
   static override properties = {
     isOpen: { type: Boolean },
@@ -58,6 +60,8 @@ export class SicSidebar extends LitElement {
     }
     uic-scroll-area { height: 100%; min-height: 0; }
     uic-empty-state { padding: var(--space-4); }
+    .search { box-sizing: border-box; width: 100%; min-height: 40px; margin: var(--space-2) 0; padding: 0 var(--space-3); border: var(--border-width) solid var(--control-border, var(--border-default)); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: inherit; }
+    .search:focus-visible { outline: var(--focus-width, 2px) solid var(--focus-ring); outline-offset: -1px; }
     footer { flex: 0 0 auto; padding: var(--space-3); border-top: var(--border-width) solid var(--border-default); }
     @media (prefers-reduced-motion: reduce) {
       aside { transition: none; }
@@ -90,6 +94,18 @@ export class SicSidebar extends LitElement {
     this.sharedProjects = [];
     this.sharedLoading = false;
     this.sharedLoadError = false;
+  }
+
+  private query = '';
+  /** The rows whose name holds the search words; the field shows only for a list too long to scan. */
+  private matching<T extends Project>(list: T[]) {
+    const words = this.query.trim().toLowerCase();
+    return words && list.length > SEARCH_FROM ? list.filter(project => project.name.toLowerCase().includes(words)) : list;
+  }
+  private search(list: Project[]) {
+    return list.length > SEARCH_FROM ? html`<input class="search" type="search" aria-label="Search projects" placeholder="Search projects" .value=${this.query}
+      @input=${(event: Event) => { this.query = (event.target as HTMLInputElement).value; this.requestUpdate(); }}>
+      ${this.matching(list).length ? '' : html`<p role="status">No project matches your search.</p>`}` : '';
   }
 
   private emit(name: string) {
@@ -144,18 +160,18 @@ export class SicSidebar extends LitElement {
           @uic-change=${this.tabChange}
         >
           <uic-scroll-area slot="panel-mine">
-            ${this.loading ? html`<p role="status">Loading projects…</p>` : this.loadError ? html`<p>Projects could not be loaded.</p>` : this.projects.length ? this.projects.map(project => html`
+            ${this.loading ? html`<p role="status">Loading projects…</p>` : this.loadError ? html`<p>Projects could not be loaded.</p>` : this.projects.length ? html`${this.search(this.projects)}${this.matching(this.projects).map(project => html`
               <uic-list-item label=${project.name} ?selected=${project.id === this.selectedId}
                 @uic-select=${(event: Event) => this.projectAction(event, 'project-select', project.id)}
                 @uic-edit=${(event: Event) => this.projectAction(event, 'project-edit', project.id)}
                 @uic-delete=${(event: Event) => this.projectAction(event, 'project-delete', project.id)}></uic-list-item>
-            `) : html`<uic-empty-state heading="No projects yet"></uic-empty-state>`}
+            `)}` : html`<uic-empty-state heading="No projects yet"></uic-empty-state>`}
           </uic-scroll-area>
           <uic-scroll-area slot="panel-shared">
-            ${this.sharedLoading ? html`<p role="status">Loading shared projects…</p>` : this.sharedLoadError ? html`<p role="alert">Shared projects could not be loaded.</p><uic-button @click=${() => this.emit('shared-retry')}>Retry</uic-button>` : this.sharedProjects.length ? this.sharedProjects.map(project => html`
+            ${this.sharedLoading ? html`<p role="status">Loading shared projects…</p>` : this.sharedLoadError ? html`<p role="alert">Shared projects could not be loaded.</p><uic-button @click=${() => this.emit('shared-retry')}>Retry</uic-button>` : this.sharedProjects.length ? html`${this.search(this.sharedProjects)}${this.matching(this.sharedProjects).map(project => html`
               <uic-list-item label=${project.name} secondary=${project.accessRole === 'EDITOR' ? 'Editor' : 'Viewer'} ?selected=${project.id === this.selectedId} .hideActions=${true}
                 @uic-select=${(event: Event) => this.projectAction(event, 'project-select', project.id)}></uic-list-item>
-            `) : html`<p>No projects have been shared with you yet.</p>`}
+            `)}` : html`<p>No projects have been shared with you yet.</p>`}
           </uic-scroll-area>
         </uic-tabs>
 

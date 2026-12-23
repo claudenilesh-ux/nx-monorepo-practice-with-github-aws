@@ -11,8 +11,10 @@
 }
 /* UI-20: the storyboard and the inspector are panels, closed at first and never both: the preview keeps the room */
 .v2-workspace .v2-studio-card[hidden] { display: none; }
-.v2-workspace .v2-studio.has-board .v2-studio-in { grid-template-columns: 264px minmax(0, 1fr); grid-template-areas: "scenes preview" "scenes timeline" "drawers drawers"; }
-.v2-workspace .v2-studio.has-inspector .v2-studio-in { grid-template-columns: minmax(0, 1fr) 280px; grid-template-areas: "preview inspector" "timeline inspector" "drawers drawers"; }
+/* they lie over the preview's edge: opening one, or selecting an object, never moves or resizes the drawing */
+.v2-workspace :is(.v2-studio-scenes, .v2-studio-inspector) { grid-area: preview; position: absolute; z-index: 4; top: 0; bottom: var(--space-2); box-shadow: var(--glass-shadow); }
+.v2-workspace .v2-studio-scenes { left: var(--space-2); width: 264px; }
+.v2-workspace .v2-studio-inspector { right: var(--space-2); width: 280px; }
 .v2-workspace .v2-studio-card { min-width: 0; min-height: 0; background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
 .v2-workspace .v2-studio-h { margin: 0; font-size: var(--font-size-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
 .v2-workspace .v2-studio-h span { margin-left: var(--space-2); }
@@ -24,7 +26,6 @@
 .v2-workspace .v2-studio-story { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
 /* UI-20, UI-25: the story picker reads as the title, not a form field: no box until hover */
 .v2-workspace .v2-studio-story uic-select { --select-border: transparent; --select-background: transparent; --select-font-weight: 700; --focus-ring-offset: -2px; min-width: 0; max-width: 260px; }
-.v2-workspace .v2-studio-count { flex-shrink: 100; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: var(--font-size-xs); white-space: nowrap; }
 /* a narrow title row (sidebar and AI Chat open): the count gives way first, the selector truncates, the save status clips; nothing overlaps */
 .v2-workspace .v2-subtitle:has(.v2-studio-story) .save-feedback { min-width: 0; overflow: hidden; }
 .v2-workspace .v2-studio-export-toggle:disabled { opacity: .45; cursor: default; }
@@ -41,10 +42,9 @@
 /* Header slots the editor gives the Studio: empty, they take no room; filled, their button is the header's own child */
 .v2-workspace .v2-studio-slot:empty { display: none; }
 .v2-workspace .v2-studio-slot { display: contents; }
-.v2-workspace .v2-subtitle .v2-studio-slot:not(:empty) ~ .v2-workspace-label { display: none; }
 
 /* Storyboard */
-.v2-workspace .v2-studio-scenes { grid-area: scenes; display: flex; flex-direction: column; }
+.v2-workspace .v2-studio-scenes { display: flex; flex-direction: column; }
 .v2-workspace .v2-studio-scenes > .v2-studio-h { padding: var(--space-3) var(--space-3) var(--space-2); }
 .v2-workspace .v2-studio-scene-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0 var(--space-3) var(--space-3); overflow: auto; list-style: none; }
 .v2-workspace .v2-studio-scene { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--space-2); align-items: center; width: 100%; padding: 6px; text-align: left;
@@ -59,13 +59,13 @@
 .v2-workspace .v2-studio-preview { grid-area: preview; position: relative; display: flex; flex-direction: column; overflow: hidden; }
 .v2-workspace .v2-studio-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--border-default); }
 /* the title and view cards float over the top row, so an empty Studio's bar sits under the stage */
-.v2-workspace .v2-studio-bar.is-foot { order: 1; border-bottom: 0; border-top: var(--border-width) solid var(--border-default); }
 .v2-workspace .v2-studio-stage { flex: 1; min-height: 0; display: grid; place-items: center; background: var(--bg-hover); }
 .v2-workspace .v2-studio-stage canvas { display: block; border-radius: 6px; box-shadow: var(--glass-shadow); }
 .v2-workspace .v2-studio-canvas { position: relative; flex: 1; min-height: 0; }
 .v2-workspace .v2-studio-canvas[hidden] { display: none; }
 .v2-workspace .v2-studio-canvas > .v2-canvas-board { position: absolute; inset: 0; padding: 0; background: transparent; }
-.v2-workspace .v2-studio .tutor-dock { top: calc(var(--card) + var(--shell-gap)); }
+.v2-workspace .v2-studio .tutor-dock { top: calc(var(--card) + var(--shell-gap)); left: calc(var(--panel-clear) + var(--space-3)); }
+.v2-workspace .v2-studio.has-board .tutor-dock { left: calc(264px + 2 * var(--space-3)); }
 /* No empty band under the title row: the preview card runs to the top and the title and view cards float over it.
    What sits inside keeps clear of those cards; the storyboard and inspector start below them. */
 .v2-workspace .v2-studio-in { padding-top: var(--inset); }
@@ -90,10 +90,9 @@
 .v2-workspace .v2-studio-head::before { content: ""; position: absolute; top: -4px; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-primary); }
 .v2-workspace .v2-studio-cc { min-height: 32px; padding: 0 var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
 .v2-workspace .v2-studio-cc[aria-pressed="true"] { color: var(--text-primary); border-color: var(--control-border); }
-.v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { position: static; min-height: 32px; }
 
 /* Inspector */
-.v2-workspace .v2-studio-inspector { grid-area: inspector; display: flex; flex-direction: column; overflow: auto; padding: var(--space-3); }
+.v2-workspace .v2-studio-inspector { display: flex; flex-direction: column; overflow: auto; padding: var(--space-3); }
 .v2-workspace .v2-studio-insp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .v2-workspace .v2-studio-x { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }
 .v2-workspace .v2-studio-x:hover { background: var(--bg-hover); color: var(--text-primary); }
@@ -127,11 +126,11 @@
 .v2-workspace .v2-board-action:disabled { opacity: .45; cursor: default; }
 
 @container studio (max-width: 879px) {
-  .v2-workspace .v2-studio.has-board .v2-studio-in { grid-template-columns: 220px minmax(0, 1fr); }
-  .v2-workspace .v2-studio.has-inspector .v2-studio-in { grid-template-columns: minmax(0, 1fr) 240px; }
+  .v2-workspace .v2-studio-scenes { width: 220px; }
+  .v2-workspace .v2-studio-inspector { width: 240px; }
 }
 @container studio (max-width: 599px) {
-  .v2-workspace .v2-studio .v2-studio-in, .v2-workspace .v2-studio:is(.has-board, .has-inspector) .v2-studio-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "preview" "timeline" "drawers"; }
+  .v2-workspace .v2-studio .v2-studio-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "preview" "timeline" "drawers"; }
   .v2-workspace .v2-studio-scenes, .v2-workspace .v2-studio-inspector { display: none; }
   .v2-workspace .v2-studio-drawers { display: flex; }
   .v2-workspace .v2-studio-timeline { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "play track cc" "time time time"; row-gap: var(--space-1); }
@@ -139,14 +138,13 @@
   .v2-workspace .v2-studio-track { grid-area: track; }
   .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
-  .v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { display: none; }
   .v2-workspace :is(.v2-studio-bar, .v2-top-tools) .v2-studio-seg { --segmented-height: var(--touch-target, 44px); }
 }
 /* Short screens (a phone held sideways): stacked rows would leave the preview no height, so the preview takes the left
    column and the compact timeline and the Scenes/Inspector sheet buttons sit beside it. */
 @media (max-height: 560px) {
   @container studio (max-width: 879px) {
-    .v2-workspace .v2-studio .v2-studio-in, .v2-workspace .v2-studio:is(.has-board, .has-inspector) .v2-studio-in { grid-template-columns: minmax(0, 1fr) minmax(240px, 36%); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "preview timeline" "preview drawers"; }
+    .v2-workspace .v2-studio .v2-studio-in { grid-template-columns: minmax(0, 1fr) minmax(240px, 36%); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "preview timeline" "preview drawers"; }
     .v2-workspace .v2-studio-scenes, .v2-workspace .v2-studio-inspector { display: none; }
     .v2-workspace .v2-studio-drawers { display: flex; }
     .v2-workspace .v2-studio-timeline { align-self: end; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "play track cc" "time time time"; row-gap: var(--space-1); }
@@ -154,7 +152,6 @@
     .v2-workspace .v2-studio-track { grid-area: track; }
     .v2-workspace .v2-studio-cc { grid-area: cc; min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
     .v2-workspace .v2-studio-time { grid-area: time; justify-self: center; }
-    .v2-workspace :is(.v2-studio-timeline, .v2-studio-bar) .v2-canvas-rehearse { display: none; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -280,5 +277,5 @@
   .v2-workspace .v2-studio-timeline { padding: 4px var(--space-3); gap: var(--space-2); }
   .v2-workspace .v2-studio-play { width: 32px; height: 32px; min-height: 32px; }
   .v2-workspace .v2-studio-track { height: 26px; }
-  .v2-workspace .v2-studio-cc, .v2-workspace .v2-studio-timeline .v2-canvas-rehearse { min-height: 28px; }
+  .v2-workspace .v2-studio-cc { min-height: 28px; }
 }

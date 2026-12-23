@@ -387,7 +387,7 @@ describe('V3.03 D1 drawn content export', () => {
   });
   it('an empty board has nothing to export', async () => {
     const view = await open({ format: 1, elements: [], frames: [], lessons: [] });
-    expect((view.getByTitle('Export') as HTMLButtonElement).disabled).toBe(true);
+    expect(view.queryByTitle('Export')).toBeNull();
   });
   it('a selection exports only what was selected; Story stays one choice away', async () => {
     const view = await open(docOf(CREATIVE));

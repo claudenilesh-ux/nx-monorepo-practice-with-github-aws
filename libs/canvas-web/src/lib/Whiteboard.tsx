@@ -95,7 +95,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
     });
     Promise.all(Object.values(fonts).flatMap((f) => [`400 30px ${f}`, `700 30px ${f}`].map((s) => document.fonts.load(s)))).finally(() => { v.dirty = true; });
 
-    let lastWash = 0, look = lookOf(canvas);
+    let lastWash = 0, lastLook = 0, look = lookOf(canvas);
     pen.node = look.node;
     // UI-18 reduced motion: each lesson state shows at once (camera jumps, shapes appear together, flow and wash hold still)
     const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)"), FROZEN = 1e7;
@@ -103,6 +103,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
       raf = requestAnimationFrame(frame);
       const now = performance.now() / 1000, dt = Math.min(0.1, now - last), calm = !!still?.matches;
       last = now;
+      if (canvas.checkVisibility?.({ visibilityProperty: true }) === false) { v.dirty = true; return; } // behind the full-width chat: paint nothing until it shows
       const scene = session.scene(), w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio || 1;
       // shapes drawn for an answer appear one after another; anything else (a restored board, an edit) just shows
       for (const e of scene.els) if (!born.has(e.id)) { const stagger = session.busy && !calm; born.set(e.id, stagger ? (queued = Math.max(queued, now)) : -1e9); if (stagger) queued += after(e, STAGGER); } // a typed line finishes before the next starts
@@ -114,7 +115,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
       const view = viewOf(c, w, h), flowing = !calm && scene.els.some((e) => (e.flow || e.type === "anim" || e.move) && seen(view, e.x, e.y, e.w, e.h)), // only what is on screen keeps the canvas repainting
          appearing = queued + Math.max(APPEAR, ...Object.values(ENTER)) > now; // the longest entrance (a number rolling up)
       const washing = !calm && scene.pages.some((p) => p.wash && seen(view, p.x, p.y, p.w, p.h)) && now - lastWash > 1 / 30; // the colour behind the cards drifts: a frame now and then
-      const next = lookOf(canvas); if (next.canvas !== look.canvas || next.select !== look.select || next.node.surface !== look.node.surface) { look = next; pen.node = look.node; v.dirty = true; } // the host switched theme
+      if (now - lastLook > 0.25) { lastLook = now; const next = lookOf(canvas); if (next.canvas !== look.canvas || next.select !== look.select || next.node.surface !== look.node.surface) { look = next; pen.node = look.node; v.dirty = true; } } // the host switched theme (read 4 times a second: computed style is slow)
       if (!moving && !flowing && !appearing && !v.dirty && !washing && canvas.width === Math.round(w * dpr)) return; // nothing changed: skip the frame
       if (washing) lastWash = now;
       v.dirty = false;
@@ -416,8 +417,8 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
         <button onClick={showAll} aria-label="Show everything" title="Show everything">⤢</button>
         {editable && <>
           <span className="tutor-sep" />
-          <button onClick={undo} aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
-          <button onClick={redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+          <button onClick={undo} disabled={doc ? !doc.history.canUndo : !past.current.length} aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
+          <button onClick={redo} disabled={doc ? !doc.history.canRedo : !future.current.length} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">↷</button>
         </>}
       </div>}
     </div>

@@ -24,6 +24,8 @@ interface Props {
   sidebarToggle?: Ref<HTMLElement>;
   /** History or AI is showing. One panel at a time. */
   panelOpen: boolean;
+  /** The chat fills the stage: a project just opened, its canvas not shown yet. */
+  chatFirst?: boolean;
   title: ReactNode;
   /** View controls beside the title (the Studio's Preview/Canvas and aspect switches), so they need no row of their own. */
   tools?: ReactNode;
@@ -79,7 +81,7 @@ function PanelResize({ width, onWidth, stage }: { width: number | null; onWidth:
 }
 
 /** V2 chrome around the existing editor: presentation only, no project, diagram or access logic. */
-export default function WorkspaceShell({ onHome, homeHref = '/', atHome = false, sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, title, tools, actions, more, account, children }: Props) {
+export default function WorkspaceShell({ onHome, homeHref = '/', atHome = false, sidebarOpen, onToggleSidebar, sidebarToggle, panelOpen, chatFirst = false, title, tools, actions, more, account, children }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // one selected rail item at a time: Home only while no panel is open over it (developer, 2026-12-21)
   const homeCurrent = atHome && !sidebarOpen && !panelOpen;
@@ -89,8 +91,8 @@ export default function WorkspaceShell({ onHome, homeHref = '/', atHome = false,
   const [width, setWidth] = useState<number | null>(null);
   useEffect(() => setWidth(readWidth()), []);
   // The mobile panel view hides the canvas and header cards (CSS), so keyboard focus moves into the panel.
-  useEffect(() => { if (panelOpen && window.innerWidth < 768) root.current?.querySelector<HTMLElement>('.copilot-close')?.focus(); }, [panelOpen]);
-  return <div ref={root} className={`v2-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-panel' : ''}`} style={width ? { '--panel-width': `${width}px` } as CSSProperties : undefined}>
+  useEffect(() => { if (panelOpen && !chatFirst && window.innerWidth < 768) root.current?.querySelector<HTMLElement>('.copilot-close')?.focus(); }, [panelOpen, chatFirst]);
+  return <div ref={root} className={`v2-workspace${sidebarOpen ? ' has-sidebar' : ''}${panelOpen ? ' has-panel' : ''}${chatFirst ? ' chat-first' : ''}`} style={width ? { '--panel-width': `${width}px` } as CSSProperties : undefined}>
     {/* UI-20: the rail holds every panel and action; panels open one at a time beside it */}
     <nav className="v2-rail" aria-label="Workspace">
       {/* the mark and the house both lead Home ("/"); the mark is hidden on phones, the house stays */}
@@ -116,7 +118,7 @@ export default function WorkspaceShell({ onHome, homeHref = '/', atHome = false,
         {tools}
       </div></div>
       {children}
-      {panelOpen && <PanelResize width={width} onWidth={setWidth} stage={() => stage.current} />}
+      {panelOpen && !chatFirst && <PanelResize width={width} onWidth={setWidth} stage={() => stage.current} />}
     </div>
     <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
   </div>;

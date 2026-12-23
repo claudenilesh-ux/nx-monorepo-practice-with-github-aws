@@ -65,6 +65,8 @@ interface Props {
   currentRole?: () => Promise<Role | null>;
   getToken: () => Promise<string | null>;
   panel: HTMLElement | null;
+  /** The chat created or plays a story: bring the canvas into view. */
+  onShowCanvas?: () => void;
   /** C1: New story from the workspace header; pending opens the story dialog once. */
   newStory?: { pending: boolean; done: () => void };
   /** LI-5: a question asked on Home for this new project; asked once in the AI Chat, then done() acknowledges it. */
@@ -117,6 +119,9 @@ type Export = { exporting: boolean; onExport: (job: ExportJob) => void };
 function CanvasLoader(props: Props & Export & { canvasApi: NonNullable<Props['canvasApi']>; boards: NonNullable<Props['boards']> }) {
   const { userId, projectId, role, canvasApi, boards, local } = props;
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  // a failed load or an unsaved draft needs an answer, so it is never left behind the full-width chat
+  const asks = phase.kind === 'error' || phase.kind === 'offer', { onShowCanvas } = props;
+  useEffect(() => { if (asks) onShowCanvas?.(); }, [asks]);
   const [state, setState] = useState<BoardState>(IDLE);
   const [lost, setLost] = useState(false);
   const [confirmKeep, setConfirmKeep] = useState(false);
@@ -298,12 +303,13 @@ const UNIFIED: Design & { unified?: boolean } = { components: COMPONENTS, id: ()
 const refuse = (async () => { throw new Error('A preview has no tutor'); }) as unknown as typeof fetch;
 
 // History docks beside the stage like AI Chat (the shell moves the canvas over for it), not over the canvas card.
+const inSettings = (row: ReactNode) => { const host = document.getElementById('st-developer'); return host ? createPortal(row, host) : row; }; // off the canvas: a development switch is not part of the work
 function docked(panel: ReactNode) {
   const host = document.querySelector<HTMLElement>('.v2-workspace .editor-workspace');
   return host ? createPortal(panel, host) : panel;
 }
 
-function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAccessLost, onLesson, store, writable, preview, access, onSession, historyOpen, onHistory, authoring = false, newStory, ask, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
+function CanvasBoard({ userId, projectId, getToken, panel, onShowCanvas, onUnauthorized, onAccessLost, onLesson, store, writable, preview, access, onSession, historyOpen, onHistory, authoring = false, newStory, ask, header, onNewStory, notice, line, exporting, onExport }: Props & Export & {
   store?: CanvasStore; writable: boolean; preview: AnyCanvasDocument | null; access: () => Promise<boolean>; onSession: (session: CanvasSession) => void; historyOpen: boolean; onHistory: () => void; notice: ReactNode; line: string;
 }) {
   const baseUrl = process.env.NEXT_PUBLIC_TUTOR_API_URL ?? '';
@@ -359,8 +365,8 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
       <CreatorStudio session={session} fonts={fonts} writable={writable} exporting={exporting} onExport={onExport} board={board} header={header} notices={notice} line={line} onNewStory={onNewStory} planEdit={planEdit}
         history={<button type="button" className="history-toggle" title="History" aria-expanded={historyOpen} aria-controls="version-history" onClick={onHistory}>{historyIcon} <span className="nav-label">History</span></button>}
         // U5 F7: development only, the tutor answers from canned replies (no AI call); the tutor-service accepts it only outside production
-        extras={process.env.NODE_ENV !== 'production' && writable && <label className="v2-canvas-rehearse">
-          <input type="checkbox" checked={session.rehearse} onChange={(event) => { session.setRehearse(event.target.checked); localStorage.setItem('tutor.rehearse', event.target.checked ? 'on' : 'off'); }} /> Rehearse</label>}
+        extras={process.env.NODE_ENV !== 'production' && writable && inSettings(<label className="st-row"><span className="st-row-text"><span className="st-row-title">Rehearse</span><span className="st-row-hint" id="st-rehearse-hint">Canned replies, no AI call. Development only.</span></span>
+          <input type="checkbox" role="switch" className="st-switch" aria-label="Rehearse" aria-describedby="st-rehearse-hint" checked={session.rehearse} onChange={(event) => { session.setRehearse(event.target.checked); localStorage.setItem('tutor.rehearse', event.target.checked ? 'on' : 'off'); }} /></label>)}
         canvas={({ inspector, onSelection }) => <>
           {/* developer, 2026-12-15: editors draw in Canvas view (shapes, arrows, text, freehand, eraser); Viewers stay read-only.
               The internal authoring flag still adds the architecture components (UNIFIED) and their panel. */}
@@ -372,7 +378,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onUnauthorized, onAcc
     </div>
     {preview && <PreviewBoard document={preview} fonts={fonts} />}
     {panel && createPortal(<TutorFrame fonts={fonts} className="v2-tutor-chat">
-      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} newStory={newStory} incoming={incoming} />
+      <Chat session={session} transcribeUrl="/api/transcribe" fetch={send} exports disabled={disabled} newStory={newStory} incoming={incoming} onBoard={onShowCanvas} />
     </TutorFrame>, panel)}
   </>;
 }

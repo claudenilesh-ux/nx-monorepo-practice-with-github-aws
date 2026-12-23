@@ -1,8 +1,8 @@
 // Shared look for the app: line icons (24x24 SVG paths, the same set as the web UI, drawn with Skia so no extra
 // dependency) and a button that visibly reacts to a press, so a tap is never in doubt.
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
-import { Canvas, Group, LinearGradient, Path, Rect, RoundedRect, vec } from "@shopify/react-native-skia";
+import { AccessibilityInfo, Animated, Easing, Image, PixelRatio, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Canvas, Group, LinearGradient, PaintStyle, Path, Rect, RoundedRect, Skia, StrokeCap, StrokeJoin, vec, type SkCanvas } from "@shopify/react-native-skia";
 import { tokens } from "@nx-learning/design-tokens";
 import { BlurView } from "expo-blur";
 import { C, G, M, isDark, themed } from "./theme.ts";
@@ -91,12 +91,30 @@ export const ICONS = {
 } as const;
 export type IconName = keyof typeof ICONS;
 
+// A small drawing made once with Skia and then shown as a plain image. A live Canvas is a GPU surface of its own, and a
+// screen has dozens of icons and covers, so each kept its surface and redrew on every render.
+const baked = new Map<string, string>();
+export function bake(key: string, w: number, h: number, draw: (canvas: SkCanvas) => void): string | undefined {
+  const had = baked.get(key); if (had) return had;
+  const px = PixelRatio.get(), surface = Skia.Surface.Make(Math.ceil(w * px), Math.ceil(h * px));
+  if (!surface) return undefined;
+  const canvas = surface.getCanvas(); canvas.scale(px, px); draw(canvas); surface.flush();
+  const uri = `data:image/png;base64,${surface.makeImageSnapshot().encodeToBase64()}`;
+  if (baked.size > 400) baked.clear(); // ponytail: drop all when full; an LRU if a list ever holds that many covers
+  baked.set(key, uri);
+  return uri;
+}
+
 export function Icon({ name, size = 22, color = C.text, width = 1.7, fill }: { name: IconName; size?: number; color?: string; width?: number; fill?: string }) {
   return (
-    <Canvas style={{ width: size, height: size }} pointerEvents="none">
-      {fill && <Path path={ICONS[name]} color={fill} transform={[{ scale: size / 24 }]} />}
-      <Path path={ICONS[name]} style="stroke" strokeWidth={width} strokeCap="round" strokeJoin="round" color={color} transform={[{ scale: size / 24 }]} />
-    </Canvas>
+    <Image style={{ width: size, height: size, pointerEvents: "none" }} fadeDuration={0} accessible={false} source={{ uri: bake(`icon:${name}:${size}:${width}:${color}:${fill ?? ""}`, size, size, (canvas) => {
+      const path = Skia.Path.MakeFromSVGString(ICONS[name]), paint = Skia.Paint();
+      if (!path) return;
+      canvas.scale(size / 24, size / 24); paint.setAntiAlias(true);
+      if (fill) { paint.setColor(Skia.Color(fill)); canvas.drawPath(path, paint); }
+      paint.setStyle(PaintStyle.Stroke); paint.setStrokeWidth(width); paint.setStrokeCap(StrokeCap.Round); paint.setStrokeJoin(StrokeJoin.Round); paint.setColor(Skia.Color(color));
+      canvas.drawPath(path, paint);
+    }) }} />
   );
 }
 
@@ -173,6 +191,29 @@ export function useMotion() {
   const dur = (name: keyof typeof M.dur) => (reduceMotion ? Math.min(M.dur[name], M.reducedDur) : M.dur[name]);
   const move = (name: keyof typeof M.move) => (reduceMotion ? 0 : M.move[name]);
   return { reduceMotion, reduceTransparency, dur, move };
+}
+
+// Content arriving: it fades and rises a few points, once, on the native thread; the first items of a list follow one
+// another (spec 02 stagger). still: already there when the screen opened, so it does not move
+export function Enter({ index = 0, still, style, onLayout, children }: { index?: number; still?: boolean; style?: StyleProp<ViewStyle>; onLayout?: (e: LayoutChangeEvent) => void; children: ReactNode }) {
+  const { reduceMotion, dur, move } = useMotion(), at = useRef(new Animated.Value(still ? 1 : 0)).current;
+  useEffect(() => {
+    if (still) return;
+    const a = Animated.timing(at, { toValue: 1, duration: dur("gentle"), delay: reduceMotion || index >= M.staggerMax ? 0 : index * M.stagger, easing: Easing.bezier(...M.ease.enter), useNativeDriver: true });
+    a.start(); return () => { a.stop(); at.setValue(1); };
+  }, [at]);
+  return <Animated.View onLayout={onLayout} style={[style, { opacity: at, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [move("sm"), 0] }) }] }]}>{children}</Animated.View>;
+}
+
+// a slow breath over placeholder rows while something loads; still under Reduce Motion
+export function Breathe({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const { reduceMotion } = useMotion(), at = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduceMotion) { at.setValue(1); return; }
+    const half = (toValue: number) => Animated.timing(at, { toValue, duration: 800, easing: Easing.inOut(Easing.ease), useNativeDriver: true });
+    const a = Animated.loop(Animated.sequence([half(0.5), half(1)])); a.start(); return () => a.stop();
+  }, [at, reduceMotion]);
+  return <Animated.View style={[style, { opacity: at }]}>{children}</Animated.View>;
 }
 
 // frosted glass: a native blur of whatever is behind (the board, the chat), a thin white rim like iOS materials,
