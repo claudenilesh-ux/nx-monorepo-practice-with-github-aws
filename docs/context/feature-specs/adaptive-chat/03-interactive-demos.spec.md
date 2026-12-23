@@ -118,6 +118,34 @@ Of the second 60 approved calls, 59 were used: 33 in the test, 15 on the self-re
 
 **The quality gate is still NOT PASSED.**
 
+## Third test (2026-12-23)
+
+20 new questions (`demosThird`), Gemini 3.5 Flash-Lite, free tier (the developer's AI Studio screenshot). 59 of the 100 approved calls used, one of them a diagnosis of the overload replies. None was refused for quota. Every question got an answer.
+
+| Measure | Needed | Result |
+|---|---|---|
+| Passes the app's check, or correctly has no demo | 16 | 20 |
+| Right choice of diagram, panel, both or neither | 16 | 16 |
+| No wrong rule and nothing missing (read and played by Claude) | 16 | 13: **FAIL** |
+
+Wrong:
+
+- Bakery: the message after a day shows the next day's profit.
+- Drop height: a landing at 14 m/s (50 km/h) is called gentle.
+- Book publishing: the rejections asked for are not drawn.
+- Retry with backoff: the request rate has no effect with backoff on, and the load falls to 0.
+- Canal lock: the water bar shows 10% when the lock is full. The self-review caused this by "correcting" a right bar.
+- Elevator: idle at floor 3 and called to floor 2, it goes up to 4 first. The self-review passed it.
+- Smoke alarm: with a dead battery it still says the home is safe and the alarm is monitoring. The self-review passed it.
+
+The self-review answered for 10 panels: it found one real mistake, caused one, passed two wrong demos and passed six right ones. It never answered for the bakery and the drop height (overloaded).
+
+**Changed before the test:** a correct demo with long formulas is no longer refused as too heavy. Before questions 3 to 20, the wait after an overloaded reply went from 2 seconds to 5, then 15.
+
+**Changed after the test, NOT RUN live:** the writer is told that a message reads values after the change, and the reviewer is told that a bar runs from 0 to 100.
+
+**The quality gate is NOT PASSED after three tests** (about 12 of 20, 10 of 15, 13 of 20). Wrong rules come from the model's reasoning, so more prompt changes alone are unlikely to be enough.
+
 ## Next approval
 
-A third test with 20 new questions (up to 100 free calls), at a time when the provider is not overloaded.
+Try a stronger free Gemini model for writing and reviewing demos only, within the 41 calls left. The text answers stay on Flash-Lite.
