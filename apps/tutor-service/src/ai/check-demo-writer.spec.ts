@@ -27,6 +27,21 @@ const broken = { ...PANEL_EXAMPLE, tests: [{ name: "wrong", do: ["wait"], expect
 const { boxes: _b, lines: _l, ...panelOnly } = PANEL_EXAMPLE;
 
 OVERLOAD_WAITS.fill(1); // no real waiting in tests
+beforeEach(() => { process.env.CHAT_DEMO_PANELS = "on"; }); // the panels are off in the app; their code stays tested for the next model
+afterAll(() => { delete process.env.CHAT_DEMO_PANELS; });
+
+test("panels are off by default: every demo is a drawing, whatever the model asks for, and the small simulator is back", async () => {
+  delete process.env.CHAT_DEMO_PANELS;
+  for (const kind of ["panel", "both", "diagram"]) {
+    sent = []; reviews = []; model(wish(kind), PANEL_EXAMPLE);
+    const { demo } = (await ask()).at(-1);
+    assert.ok(demo.boxes.length); assert.equal(demo.controls, undefined, kind); assert.equal(demo.diagramOnly, undefined);
+    assert.match(sent[1].messages[1].content, /DIAGRAM alone/); assert.equal(reviews.length, 0);
+  }
+  assert.match(sent[0].messages[0].content, /\{"sim":/); assert.doesNotMatch(sent[0].messages[0].content, /"kind":"both"|with a panel/);
+  sent = []; model(wish("panel"), "not json", "not json");
+  assert.match((await ask()).at(-1).note.title, /No diagram/);
+});
 
 test("the examples in the prompt pass the check, and a checked demo reads the same again", () => {
   for (const e of [PANEL_EXAMPLE, DIAGRAM_EXAMPLE, panelOnly]) {
@@ -117,4 +132,10 @@ test("the chat shows the building state, then the demo as a part", async () => {
   await s.ask("How does a tank overflow?");
   assert.ok(seen); assert.equal(s.building, false);
   assert.deepEqual(s.messages.at(-1)?.parts?.map((p) => p.kind), ["p", "demo"]);
+});
+
+test("an answer that is only a cut-off line is asked for again", async () => {
+  model('{"sim":{"title":"Garage","nodes":[{"t":"Gate"'); await (await handleAnswer(request({ question: "Let me simulate a garage." }))).text();
+  assert.equal(sent.length, 2); assert.ok(!sent[1].messages.some((m) => m.content.includes("Garage")), "the broken line is not shown to it as done");
+  sent = []; model('{"p":"Whole."}\n{"p":"cut'); await (await handleAnswer(request({ question: "What is DNS?" }))).text(); assert.equal(sent.length, 1, "an answer with content is never padded");
 });

@@ -152,6 +152,19 @@ Approved by the developer (05:14 UTC), within the 41 free calls left. Google's p
 
 11 calls, 0 demos: 9 were refused with 503 ("This model is currently experiencing high demand") and 2 had no answer after 100 seconds. None was refused for quota. Its accuracy is still unknown, and it was not dependable enough for the app at this time of day. 30 approved calls were not used.
 
+## Shipped form: diagrams only (2026-12-23)
+
+Approved by the developer in the project thread ("Yes", 10:10 UTC, to "ship diagrams only, with the practice panels switched off"; "merge it", 10:59 UTC).
+
+- **Off by default:** AI-written practice panels. The service turns every demo request into a diagram, whatever the model asks for. `CHAT_DEMO_PANELS=on` turns panels on for the next accuracy test.
+- **Kept:** "let me try it" gets the small simulator the chat already had.
+- **Fixed on the way:** a reply cut off in its only line is now asked for again. Before, the learner got an error instead of an answer.
+- **Fixed on the way:** the diagram writer is told to give every case a way out.
+
+**Live check, Flash-Lite, 11 free calls:** an online-order diagram was right. A doctor-visit flowchart first missed coughs over 8 weeks and was complete after the fix. A parking-garage simulator first arrived cut off and worked on the second run, which was not cut off, so the retry itself is proven only by the automated test. "What is inflation?" got an overloaded reply (503).
+
+A wrong or incomplete diagram is still possible: diagrams have no accuracy review, and too few were tested to state a rate. NOT RUN: the diagrams in the signed-in web chat and in the full mobile chat.
+
 ## Next approval
 
-Recommended: ship the AI-written **diagrams** and keep the AI-written **practice panels** switched off until a dependable model passes the gate. In the three tests, every mistake found in this feature's demos was in one with a panel; none of its diagram-only demos was found wrong.
+Panels: a dependable model and a new 20-question test.

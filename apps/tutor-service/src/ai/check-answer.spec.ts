@@ -15,8 +15,8 @@ import { resetSpent } from "./usage";
 
 test('answer checks', async () => {
   const src = readFileSync(join(__dirname, "answer.ts"), "utf8");
-  const examples = [...src.matchAll(/^(\{"(?:h|p|list|table|flow|bars|cards|note|code|quiz|demo)".*\})\s{3}/gm)].map((m) => JSON.parse(m[1].replace(/\\`/g, "`")));
-  assert.equal(examples.length, 11, "one example per part type");
+  const examples = [...src.matchAll(/^(?: {2}part: `)?(\{"(?:h|p|list|table|flow|bars|sim|cards|note|code|quiz|demo)".*?\})\s{3}/gm)].map((m) => JSON.parse(m[1].replace(/\\`/g, "`")));
+  assert.equal(examples.length, 13, "one example per part type, and a second demo for diagrams only");
   for (const e of examples) assert.ok(e.demo ? demoWish(JSON.stringify(e))?.teach : cleanPart(e), `prompt example parses: ${JSON.stringify(e).slice(0, 60)}`);
 
   assert.equal(cleanPart({ board: { title: "x" } }), undefined, "a board line is not a part");
