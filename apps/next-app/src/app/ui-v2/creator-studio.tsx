@@ -97,6 +97,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
 
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [still, setStill] = useState(true); // a story at rest shows its whole scene (as on the phone), until play or scrub
   const [view, setView] = useState<'preview' | 'canvas'>('preview');
   const [aspect, setAspect] = useState<Aspect>(() => aspectOf(baseScenes[0]?.frame));
   const [captions, setCaptions] = useState(true);
@@ -135,7 +136,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const tNow = useRef(t); tNow.current = t;
   const duration = film?.duration ?? 0;
   // A new story starts at 0 in its own shape; any document change stops playback (the film it played is obsolete)
-  useEffect(() => { setPlaying(false); setT(0); setAspect(aspectOf(scenes[0]?.frame)); }, [key]);
+  useEffect(() => { setPlaying(false); setT(0); setStill(true); setAspect(aspectOf(scenes[0]?.frame)); }, [key]);
   useEffect(() => { setPlaying(false); setT((x) => Math.min(x, film?.duration ?? 0)); }, [film]);
   useEffect(() => {
     if (!playing || !film) return;
@@ -149,10 +150,11 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const busy = session.busy; // creating a story, Play on canvas or a chat export: the board shows it
   const showCanvas = (view === 'canvas' && writable) || busy;
   const current = sceneIndexAt(scenes, t), currentId = scenes[current]?.id; // C2a: a scene is its frame id; index is position only
-  const seek = (to: number) => { setPlaying(false); setT(Math.max(0, Math.min(duration, to))); };
-  const toggle = () => { if (!film) return; if (playing) setPlaying(false); else { if (t >= duration - 0.05) setT(0); setPlaying(true); } };
+  const rest = still && !playing ? scenes[current] : undefined, drawn = rest ? Math.max(t, rest.start, rest.end - 0.05) : t;
+  const seek = (to: number) => { setPlaying(false); setStill(false); setT(Math.max(0, Math.min(duration, to))); };
+  const toggle = () => { if (!film) return; setStill(false); if (playing) setPlaying(false); else { if (t >= duration - 0.05) setT(0); setPlaying(true); } };
   // V3.01 LI-8: the scene switcher crossfades the stage over dur-standard; the board takes one camera tween instead
-  const goTo = (s: SceneInfo) => { seek(s.start); const stage = document.querySelector('.v2-studio-stage canvas');
+  const goTo = (s: SceneInfo) => { seek(s.start); setStill(true); const stage = document.querySelector('.v2-studio-stage canvas');
     if (!showCanvas && stage && motionAllowed()) stage.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
     if (showCanvas) board.current?.frame(s.frame); setDrawer((d) => (d === 'scenes' ? null : d)); };
   const chooseStory = (next: string) => { board.current?.select([]); setPicked(next); };
@@ -242,7 +244,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       {!showCanvas && (empty
         ? <div className="v2-studio-empty"><h2>{STUDIO_TEXT.emptyTitle}</h2><p>{writable ? STUDIO_TEXT.emptyWriter : STUDIO_TEXT.emptyViewer}</p>
             {writable && onNewStory && <button type="button" className="v2-board-action primary" onClick={onNewStory}>New story</button>}</div>
-        : film && <Stage film={film} view={edit.staged ? edit.view : undefined} t={t} aspect={aspect} captions={captions} pen={pen} redraw={fontsReady} onKey={(k) => (k === ' ' ? toggle() : seek(t + (k === 'ArrowLeft' ? -1 : 1)))} />)}
+        : film && <Stage film={film} view={edit.staged ? edit.view : undefined} t={drawn} aspect={aspect} captions={captions && !rest} pen={pen} redraw={fontsReady} onKey={(k) => (k === ' ' ? toggle() : seek(t + (k === 'ArrowLeft' ? -1 : 1)))} />)}
       {editing && <div className="v2-studio-cmdbar">{panel(true)}</div>}
     </section>
 

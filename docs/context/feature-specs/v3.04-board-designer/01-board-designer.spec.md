@@ -1,0 +1,94 @@
+# V3.04: The app designs its own whiteboard for every story
+
+- Spec ID: V3.04. Revision: **1** (2026-12-23). Status: **APPROVED** by the developer on 2026-12-23 ("yes"), with the recommendations in section 5.
+- Baseline: `origin/dev` f75c553. W1 and W2 are implemented on `claude/project-thread-ywqa7p`; results in section 6.
+- Request: the developer's messages of 2026-12-22: more whiteboard styles shown in Rehearse mode, the same style looking
+  different for different stories, and then "dynamically generate any whiteboard design without any static or predefined
+  roadmap", learning and improving itself.
+
+## 1. What changes for the person
+
+- A whiteboard story gets a design made for it: where the cards go, colours, lettering, card shape, background, arrows.
+- Two stories do not look alike, and the same story can be designed again for a different look.
+- A saved story keeps its design. It looks the same on every reopening, on web and on iOS.
+- **Keep** and **New design** on a story teach the app which designs the person likes.
+
+## 2. How it works
+
+1. **Read the story.** Its cards, links, groups and the colours in its own drawings.
+2. **Propose.** 48 designs, composed at random from small choices. There is no list of finished layouts.
+3. **Look.** Each design is drawn and measured: overlaps, cut or tiny text, arrows through cards, balance, empty space,
+   and likeness to the last six boards.
+4. **Improve.** The best are changed a little and measured again, five rounds, 168 designs in all.
+5. **Learn.** Choices that lead to clean designs, and choices the person keeps, become likelier. Rejected ones get rarer.
+
+It is plain code: no AI call, no new dependency, and it works in Rehearse mode. The design is saved in the story's
+existing header, which both services already accept as free JSON, so no database migration is expected.
+
+## 3. What the preview showed
+
+| Check | Result |
+|---|---|
+| Six stories, wide pages | 0 layout faults left; the two most alike boards share 40% of their traits |
+| Time per design on the developer's Mac | about 0.2 to 0.8 s |
+| Learning from its own checks | clean first drafts on two stories it had not seen: 46% before, 53% after |
+| Learning from Keep and New design (simulated person who likes dark boards) | dark boards 5 of 24 before, 20 of 24 after 6 answers |
+| Same, person who likes hand-drawn edges | 7 of 24 before, 19 after 6 answers, 24 after 12 |
+
+Pictures: `evidence/`.
+
+**Limits**
+
+- The choices are finite: 8 title fonts, 5 card shapes, 6 backgrounds and so on. The combinations are new each time, the
+  ingredients are not. An AI could later propose designs in the same format (Q3).
+- "Good" means what the checks can measure. They do not judge taste, so some boards will be plainer than others.
+- Stories with a busy hub are harder: about 1 in 8 first drafts of the Kafka story is clean. The final one was.
+- Not tested yet: more than six cards, speed on a phone, Motion graphics and Code Reel (they keep their current look).
+
+## 4. Units
+
+| Unit | Scope |
+|---|---|
+| W1 | The designer in `canvas-core`, used for new "Best fit" whiteboard stories, with the design saved in the story. Rehearse gets the six sample stories. Existing stories do not change |
+| W2 | **New design** and **Keep** on a story, web and iOS, with learning. Uses the chat's existing suggestion buttons; the developer gave the agent the design decisions on 2026-12-23, so no separate mock was made |
+
+**Functional DoD**
+
+| ID | Requirement | Verification |
+|---|---|---|
+| W1.1 | Six Rehearse stories get six different designs with no layout faults | browser, designer spec |
+| W1.2 | Reopening a story shows the same design, on web and iOS | browser and simulator |
+| W1.3 | Stories saved before this change look exactly as before | existing specs, saved story opened |
+| W1.4 | Picking a named style still gives that style's arrangement | browser |
+| W1.5 | Editing words, moving cards and exporting work on a designed board | browser, exported file opened |
+| W1.6 | A design takes under 1 s on the Mac; the phone time is measured and reported | timing |
+| W2.1 | New design changes the look and never the words | browser |
+| W2.2 | After repeated answers, later designs lean towards what was kept | designer spec, browser |
+| W2.3 | Learned taste can be cleared in Settings | browser |
+
+## 5. Decisions for the developer
+
+| # | Decision | Recommendation |
+|---|---|---|
+| Q1 | Where learned taste is kept | On the device only: no database change and nothing personal leaves it. Web and phone then learn separately |
+| Q2 | The style list | "Best fit" uses the designer; named styles stay for people who want a known arrangement |
+| Q3 | Let Gemini propose designs too | Later, as its own spec: it uses free-tier calls, and this designer would still check its work |
+
+## 6. Results (2026-12-23)
+
+| ID | Status | Evidence |
+|---|---|---|
+| W1.1 | PASS | `check-designer.spec.ts`; the six stories designed in the browser and on the iPhone simulator (`evidence/05-iphone-boards.png`) |
+| W1.2 | PARTIAL | the saved document reads back exactly for 583 designs in three page shapes; not reopened through the real services |
+| W1.3 | PASS (engine) | existing `canvas-core` specs; only a story with a saved design takes the new path |
+| W1.4 | PASS (engine) | designer spec, and all six stories with a named style |
+| W1.5 | PASS | word edit, card move, save and Undo on six stories (engine); PNG, PDF and MP4 exported in the browser |
+| W1.6 | PASS | Mac 0.3 to 1.0 s. iPhone simulator: about 1 to 1.5 s more than a fixed style, measured on a busy Mac; no physical phone measured |
+| W2.1 | PASS | designer spec: same items before and after |
+| W2.2 | PASS (engine) | designer spec and the simulated person in section 3 |
+| W2.3 | PASS (web), iOS typecheck only | Settings, Learning, Forget all. Web: browser, and a spec. iOS: the button already existed but could not be opened when only the designer had learned something; both now use one shared list (`learnedLines`) |
+
+- The search pauses every 12 ms. It stops after 1 s once a faultless design is found, and after 4 s in any case; with none
+  found, the story keeps its style's own page.
+- New design replaces hand edits to that story. The app says so, and Undo brings them back.
+- An arrow with no clear way between two cards is left out of the drawing and kept in the story.

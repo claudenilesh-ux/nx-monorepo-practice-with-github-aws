@@ -54,7 +54,7 @@ test('session checks', async () => {
   assert.ok(s.memory.notes.some((n) => n.kind === "sparse-page" && n.style === "Whiteboard"), "review notes the half-empty page");
   const scene = s.scene();
   assert.equal(scene.pages.length, 1);
-  assert.ok(scene.els.some((e) => e.type === "text" && e.text === "Producer") && scene.els.some((e) => e.type === "arrow"));
+  assert.ok(scene.els.some((e) => e.type === "text" && e.text.toLowerCase() === "producer") && scene.els.some((e) => e.type === "arrow"));
   assert.deepEqual(scene.focus, scene.pages[0]);
 
   // D-6: a chat question is answered privately (/answer) and never draws, stages or changes the canvas
@@ -112,11 +112,11 @@ test('session checks', async () => {
   assert.equal(s.memory.notes.find((n) => n.kind === "off-source")!.seen, notes, "a lesson in the material's words is not");
 
   // the learner's edits sit on top of the AI drawing: change, add, delete, reorder; they survive a reload
-  const before = s.scene().els, card = before.find((e) => e.text === "Producer")!;
-  s.edit([{ ...card, x: card.x + 50, font: "sans" }, ...before.filter((e) => e !== card && e.text !== "Consumer"), { ...card, id: "mine", text: "Mine" }]);
+  const before = s.scene().els, card = before.find((e) => e.text?.toLowerCase() === "producer")!; // a design may write titles in capitals
+  s.edit([{ ...card, x: card.x + 50, font: "sans" }, ...before.filter((e) => e !== card && e.text?.toLowerCase() !== "consumer"), { ...card, id: "mine", text: "Mine" }]);
   assert.equal(s.scene().els[0].id, card.id, "edited order kept");
   assert.equal(s.scene().els[0].x, card.x + 50);
-  assert.ok(!s.scene().els.some((e) => e.text === "Consumer"), "deleted shape stays gone");
+  assert.ok(!s.scene().els.some((e) => e.text?.toLowerCase() === "consumer"), "deleted shape stays gone");
   assert.equal(s.scene().els.at(-1)!.text, "Mine");
   await new Promise((r) => setTimeout(r, 450)); // edits are saved once a drag settles
 
@@ -174,7 +174,7 @@ test('session checks', async () => {
     const a = await run({ type: "footer", text: "Parts work together." });
     assert.ok(a.texts.includes("Parts work together.") && !/footer/.test(a.review), "a bare footer line is the footer, and the review knows it");
     const b = await run({ id: "b4", type: "box", at: 4, title: "Part 4" });
-    assert.ok(b.texts.includes("Part 4") && b.texts.includes("Step 3 explains part 3."), "a bare last item still ends on the key idea");
+    assert.ok(b.texts.some((t) => t?.toLowerCase() === "part 4") && b.texts.includes("Step 3 explains part 3."), "a bare last item still ends on the key idea");
     console.log("bare lines: ok");
   }
   // a lesson held by an older version: "Draw it on the board" on a Creative video (one scene per page) plays it scene by

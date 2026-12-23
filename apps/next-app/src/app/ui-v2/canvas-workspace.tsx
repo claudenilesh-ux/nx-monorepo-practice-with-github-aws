@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CanvasSession, COMPONENTS, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
+import { CanvasSession, COMPONENTS, learnedLines, type AnyCanvasDocument, type Font } from '@nx-learning/canvas-core';
+import { Learned } from './settings-dialog';
 import { Chat, TutorFrame, TutorStyles, Whiteboard, useTutor, type BoardApi as WhiteboardApi, type Design, type Incoming } from '@nx-learning/canvas-web';
 import { editStory, tutorClient, type EditStoryRequest } from '@nx-learning/tutor-api';
 import { BoardApiError, type BoardApi, type CanvasApi, type LegacyApis, type LoadedCanvas } from '@nx-learning/canvas-sync';
@@ -360,6 +361,7 @@ function CanvasBoard({ userId, projectId, getToken, panel, onShowCanvas, onUnaut
 
   return <>
     <TutorStyles />
+    <Learned lines={learnedLines(session.memory)} onForget={() => session.forget()} />
     {/* C2b: the Creator Studio around the one board (storyboard, preview, timeline, inspector, export) */}
     <div className="v2-canvas-main" hidden={!!preview}>
       <CreatorStudio session={session} fonts={fonts} writable={writable} exporting={exporting} onExport={onExport} board={board} header={header} notices={notice} line={line} onNewStory={onNewStory} planEdit={planEdit}

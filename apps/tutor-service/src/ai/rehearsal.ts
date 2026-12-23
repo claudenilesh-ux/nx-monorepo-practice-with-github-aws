@@ -2,11 +2,14 @@
 // at a time, through the real pipeline (cleaning, layout brain, review, drawing, playing). It trains and tests the app
 // when no provider is reachable (quota used up), and it carries the replies that went wrong live, as a model sends them:
 // ordinary boxes in Creative mode, a long hyphenated word, eight parts for a six-card page.
-// Ask "versus", "mindmap" ... (any style id) for that style's sample lesson, "instagram" for the messy one, "transformer" or "attention" for the Transformers explainer; anything else plays the whiteboard sample.
+// Ask "versus", "mindmap" ... (any style id) for that style's sample lesson, "instagram" for the messy one, "transformer" or "attention" for the Transformers explainer,
+// "volcano", "water", "coffee", "kafka", "moon" or "sleep" for a story the board designer draws its own way each time; anything else plays the whiteboard sample.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { SAMPLES } from "../../../../libs/canvas-core/src"; // samples live in this lib so the server never imports scripts/
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { isStyle } from "../../../../libs/canvas-core/src";
+
+import { storyAbout } from "./rehearsal-stories";
 
 // a reply as the model writes it: loose JSON, checked later by the real pipeline
 type Reply = { style: string; title: string; subtitle: string; steps: { say: string; add: unknown[] }[] };
@@ -51,7 +54,7 @@ const TRANSFORMER: Reply = { style: "creative", title: "How a Transformer reads"
 export function rehearsal(question: string, creative: boolean, asked: boolean): string[] | undefined {
   if (!asked || !rehearsing()) return undefined; // asked: the Settings "Rehearse" switch is on
   const q = question.toLowerCase(), style = Object.keys(SAMPLES).find((id) => q.includes(id) && isStyle(id));
-  const board = (q.includes("transformer") || q.includes("attention") ? TRANSFORMER : q.includes("instagram") ? (creative ? INSTAGRAM_CREATIVE : INSTAGRAM) : creative ? SAMPLES.creative : style ? SAMPLES[style as keyof typeof SAMPLES] : SAMPLES.whiteboard) as Reply;
+  const board = (q.includes("transformer") || q.includes("attention") ? TRANSFORMER : q.includes("instagram") ? (creative ? INSTAGRAM_CREATIVE : INSTAGRAM) : creative ? SAMPLES.creative : style ? SAMPLES[style as keyof typeof SAMPLES] : storyAbout(q) ?? SAMPLES.whiteboard) as Reply;
   const { steps, ...head } = board, [first, ...rest] = steps;
   return [JSON.stringify({ board: { ...head, style: board.style ?? style ?? "whiteboard" }, say: first.say, add: first.add }), ...rest.map((s) => JSON.stringify(s))];
 }

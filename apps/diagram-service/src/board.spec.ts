@@ -47,7 +47,7 @@ const lesson = (key: string, extra: Json = {}) => ({ key, row: 0, header: {}, st
 const el = (extra: Json = {}) => ({ id: 'e1', type: 'rect', x: 0, y: 0, w: 10, h: 10, seed: 1, ...extra });
 
 let real: Awaited<ReturnType<typeof realSession>>;
-beforeAll(async () => { real = await realSession(); });
+beforeAll(async () => { real = await realSession(); }, 60_000); // each Best fit story is designed first (V3.04): one to four seconds
 
 describe('real engine boards (A1.1-A1.3)', () => {
   it('pass unchanged: several styles, animations, held state and learner edits', () => {

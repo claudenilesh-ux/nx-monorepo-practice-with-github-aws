@@ -374,13 +374,20 @@ export function scriptOf(doc: AnyCanvasDocument, key: string): LessonSource | un
     const i = byOwner.get(o);
     if (!i || i.type !== "box" || !l.pictures.includes(i.id)) return i;
     const pic = pictureOf(doc, key, i.id);
-    return pic && { ...i, pic };
+    return pic && { ...i, pic: pic.map((p) => ({ ...p, fill: p.fill ?? "none" })) }; // said out loud: the builder gives a part with no fill a colour
   };
   // a link the builder draws by itself when it places a card (lane and spoke styles) is left out of the step, or it
   // would take one of the step's four places: found by placing the step's cards alone on a board replayed so far
   const look = { theme: l.theme, shape: l.shape }, style = STYLES[startBoard(l.header, [], [], undefined, 12, look.theme, undefined, undefined, look.shape).style];
   const own = l.steps.slice(headStep(l) ? 1 : 0), isLink = (o: string) => byOwner.get(o)?.type === "link";
   const slots = slotsUsed([l.header, ...own.map((s) => ({ add: s.items.filter((o) => !isLink(o)).map((o) => byOwner.get(o)).filter(Boolean) }))]);
+  // a designed page leaves an arrow undrawn when no clear way exists, so no step shows it: it goes back right after the
+  // item before it, so another design can still draw it (the compile below proves the place)
+  const listed = new Set(l.steps.flatMap((s) => s.items)), undrawn = new Map<string, string[]>();
+  if (obj(obj(l.header).board).made) for (let i = 1, last = ownerOf(l.items[0] ?? { type: "footer", text: "" }); i < l.items.length; i++) {
+    const o = ownerOf(l.items[i]);
+    if (listed.has(o) || !isLink(o)) last = o; else undrawn.set(last, [...(undrawn.get(last) ?? []), o]);
+  }
   const steps: { say: string; add: (Item | undefined)[] }[] = [];
   for (const s of own) {
     let auto = new Set<string>();
@@ -391,7 +398,7 @@ export function scriptOf(doc: AnyCanvasDocument, key: string): LessonSource | un
       probe.add({ say: s.say, add: s.items.filter((o) => !isLink(o)).map(itemOf) });
       auto = new Set(probe.items.slice(before).flatMap((i) => (i.type === "link" ? [ownerOf(i)] : [])));
     }
-    const add = s.items.filter((o) => !auto.has(o)).map(itemOf);
+    const add = s.items.filter((o) => !auto.has(o)).flatMap((o) => [o, ...(undrawn.get(o) ?? [])]).map(itemOf);
     if (add.some((i) => !i)) return undefined;
     steps.push({ say: s.say, add });
   }

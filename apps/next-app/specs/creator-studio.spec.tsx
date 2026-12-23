@@ -83,7 +83,7 @@ describe('S1 storyboard and story selection', () => {
     await act(async () => { fireEvent.click(scenes(view)[2]); });
     expect(time(view)).toMatch(new RegExp(`^0:${String(Math.floor(expected[2].start)).padStart(2, '0')} /`));
     expect(scenes(view)[2].getAttribute('aria-current')).toBe('true');
-    expect(lastFrame()[2]).toBe(expected[2].start);
+    expect(lastFrame()[2]).toBeCloseTo(expected[2].end - 0.05); // at rest a scene shows whole (V3.04, as on the phone)
     expect(view.queryByText(/add scene|delete scene|duplicate|reorder/i)).toBeNull();
   });
   it('switching story shows its scenes from 0 and clears an object selection of the other story', async () => {
@@ -127,7 +127,8 @@ describe('S2/S8 preview, playback and immutability', () => {
     const [, film, t] = lastFrame();
     let [, , , w, h, o] = lastFrame();
     expect(film).toEqual(filmOf(session.doc, 'creative'));
-    expect([t, o.captions, o.watermark]).toEqual([0, true, false]);
+    expect(t).toBeCloseTo(scenesOf(session.doc, 'creative')[0].end - 0.05); // not the empty first moment of the film (V3.04)
+    expect([o.captions, o.watermark]).toEqual([false, false]); // a still has no sentence being said
     expect(w / h).toBeCloseTo(16 / 9, 1); // a 900 x 680 scene page previews 16:9 by default
     await act(async () => { fireEvent.click(view.getByLabelText('Captions')); fireEvent.click(view.getByText('9:16')); });
     [, , , w, h, o] = lastFrame();

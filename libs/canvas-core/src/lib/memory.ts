@@ -2,6 +2,7 @@
 // design notes from reviewing its own diagrams. Both ride along with every next question, so results improve over time.
 import { cleanPic, type PicPart } from "./board";
 import { cleanDesign, type Design } from "./design";
+import { cleanTaste, type Taste } from "./designer";
 import { ADVICE, type Finding, type Kind } from "./review";
 
 // key-value storage: window.localStorage fits as it is; on React Native pass AsyncStorage
@@ -11,7 +12,7 @@ export type Store = {
 };
 
 export type Note = { kind: Kind; style: string; seen: number; last: number }; // seen: diagrams that had it; last: when
-export type Memory = { prefs: string[]; notes: Note[]; clean: number; design?: Design; icons?: [string, PicPart[]][] }; // clean: diagrams that passed review; design: the latest one the learner showed
+export type Memory = { prefs: string[]; notes: Note[]; clean: number; design?: Design; icons?: [string, PicPart[]][]; taste?: Taste }; // taste: what the board designer learned (V3.04); clean: diagrams that passed review; design: the latest one the learner showed
 export const EMPTY: Memory = { prefs: [], notes: [], clean: 0 };
 
 const MAX_PREFS = 8, MAX_NOTES = 20, MAX_ICONS = 40;
@@ -47,12 +48,16 @@ export function learn(m: Memory, findings: Finding[], style: string, now = Date.
 export const promptNotes = (m: Memory, count = 6) =>
   m.notes.slice(0, count).map((n) => `${n.style}: ${ADVICE[n.kind]}`);
 
+// what the app has learned, a line each, for Settings on web and mobile (Forget all clears every one of them)
+export const learnedLines = (m: Memory): string[] => [...(m.design ? [`Design: ${m.design.summary}`] : []), ...(m.taste && Object.keys(m.taste).length ? ["Whiteboard designs: which looks work well, and which you keep or change"] : []), ...m.prefs, ...promptNotes(m)];
+
 export async function loadMemory(store: Store, key: string): Promise<Memory> {
   try {
     const m = JSON.parse((await store.getItem(key)) ?? "null");
     return { prefs: Array.isArray(m?.prefs) ? m.prefs.filter((p: unknown) => typeof p === "string") : [],
       notes: Array.isArray(m?.notes) ? m.notes.filter((n: Note) => n && n.kind in ADVICE) : [], clean: Number(m?.clean) || 0,
       ...(cleanDesign(m?.design) && { design: cleanDesign(m.design) }),
+      ...(cleanTaste(m?.taste) && { taste: cleanTaste(m.taste) }),
       ...(Array.isArray(m?.icons) && { icons: m.icons.flatMap((e: unknown) => { const [k, pic] = Array.isArray(e) ? e : [], ok = typeof k === "string" ? cleanPic(pic) : undefined; return ok ? [[k, ok] as [string, PicPart[]]] : []; }).slice(-MAX_ICONS) }) };
   } catch { return EMPTY; }
 }

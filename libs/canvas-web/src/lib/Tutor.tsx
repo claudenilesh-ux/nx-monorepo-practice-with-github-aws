@@ -246,6 +246,7 @@ i.tone-blue { background: #2463eb; } i.tone-green { background: #2f9e64; } i.ton
 
 .tutor-muted { color: var(--text-muted); font-size: 12px; line-height: 18px; }
 .tutor-ready { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
+.tutor-design { display: flex; flex-wrap: wrap; gap: 6px; }
 .tutor .tutor-play { background: var(--action-primary, var(--accent-primary)); border-color: transparent; color: var(--text-on-action, var(--text-on-accent)); font-weight: 600; }
 .tutor .tutor-play:hover:not(:disabled) { background: var(--action-hover, var(--accent-hover)); }
 .tutor-doc { display: inline-block; padding: 4px 10px; border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-default); font-style: normal; font-size: 12px; }

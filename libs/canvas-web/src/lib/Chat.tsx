@@ -130,6 +130,12 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             {m.ready && i === lastReady && ( // a story is on the canvas: play it
               <div className="tutor-ready">
                 <button className="tutor-play" onClick={() => { onBoard?.(); void session.replay([]); }} disabled={busy}><svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden style={{ marginRight: 7 }}><path d="M3 1.8v8.4L10 6z" /></svg>Play story</button>
+                {!disabled && session.designed(m.lesson) && ( // a design made for this story: keep its look, or draw it another way (V3.04)
+                  <div className="tutor-design" role="group" aria-label="Story design">
+                    <button type="button" className="tutor-quick" onClick={() => { onBoard?.(); void session.redesign(m.lesson); }} disabled={busy || session.designing}>{session.designing ? "Designing…" : "New design"}</button>
+                    <button type="button" className="tutor-quick" aria-pressed={session.kept(m.lesson)} onClick={() => session.keepDesign(m.lesson)} disabled={busy || session.designing || session.kept(m.lesson)} title="Keep this look, and make more like it">{session.kept(m.lesson) ? "Design kept" : "Keep design"}</button>
+                  </div>
+                )}
               </div>
             )}
             {!disabled && m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && ( // an answer: make a story of it, explicitly
