@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { Session, cleanDemo, readDemo } from "../../../../libs/canvas-core/src";
 import { handleAnswer } from "./answer";
-import { DIAGRAM_EXAMPLE, PANEL_EXAMPLE, demoWish, playedDemo } from "./demo";
+import { OVERLOAD_WAITS, DIAGRAM_EXAMPLE, PANEL_EXAMPLE, demoWish, playedDemo } from "./demo";
 import { resetSpent } from "./usage";
 
 type Sent = { stream?: boolean; response_format?: unknown; messages: { role: string; content: string }[] };
@@ -25,6 +25,8 @@ const request = (body: unknown) => new Request("http://x/answer", { method: "POS
 const ask = async (question = "How does a tank overflow?") => (await (await handleAnswer(request({ question }))).text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const broken = { ...PANEL_EXAMPLE, tests: [{ name: "wrong", do: ["wait"], expect: "level == 99" }] };
 const { boxes: _b, lines: _l, ...panelOnly } = PANEL_EXAMPLE;
+
+OVERLOAD_WAITS.fill(1); // no real waiting in tests
 
 test("the examples in the prompt pass the check, and a checked demo reads the same again", () => {
   for (const e of [PANEL_EXAMPLE, DIAGRAM_EXAMPLE, panelOnly]) {
@@ -100,7 +102,9 @@ test("a busy AI is not called again, and the call limit counts demo calls", asyn
   sent = []; model(wish("both"), 503, broken, PANEL_EXAMPLE);
   assert.ok((await ask()).at(-1).demo.controls, "an overload does not use up the repair"); assert.equal(sent.length, 4);
   sent = []; model(wish("both"), 503, 503, PANEL_EXAMPLE);
-  assert.ok((await ask()).at(-1).note); assert.equal(sent.length, 3);
+  assert.ok((await ask()).at(-1).demo, "and a third"); assert.equal(sent.length, 4);
+  sent = []; model(wish("both"), 503, 503, 503, PANEL_EXAMPLE);
+  assert.ok((await ask()).at(-1).note); assert.equal(sent.length, 4);
   sent = []; process.env.AI_PROVIDER_CALL_LIMIT = "1"; resetSpent();
   try { model(wish("both"), PANEL_EXAMPLE); assert.ok((await ask()).at(-1).note); assert.equal(sent.length, 1); } finally { delete process.env.AI_PROVIDER_CALL_LIMIT; }
 });
