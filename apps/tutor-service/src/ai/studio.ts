@@ -1,16 +1,18 @@
 // The icon studio: the lesson model decides WHAT each card should show ("idea"); this second call, a dedicated illustrator
-// prompt, designs the picture itself, new for this topic, from simple shapes. Nothing here picks from a stock set.
+// prompt, designs the picture itself, new for this topic, from simple shapes and ready-made pictures of real things (emoji.ts).
 // Code only validates (board.ts cleanPic) and scales. A card whose drawing fails keeps its icon or motion.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { cleanPic, liner, type PicPart } from "../../../../libs/canvas-core/src";
+import { cleanPic, compose, liner, type PicPart } from "../../../../libs/canvas-core/src";
 import { NO_KEY, errorOf, extras, llm, type Llm } from "./key";
 import { provider } from "./usage";
+import { withEmoji } from "./emoji";
 
 export type Card = { id: string; title: string; sub?: string; idea: string };
 
 const SHAPES = `Parts: a thing is made of parts, drawn back to front; each part says its shape, size, colour and WHERE it sits. You never write coordinates; the computer places them. The canvas is 100 x 100.
 {"id":"base","s":"circle","w":70,"fill":"#e8c58a","at":"center"}
 s (shape): circle, ellipse, rect (r rounds the corners), tri (a pointed top), wedge (a slice; "span" degrees wide, point down), leaf, drop (a flame or a water drop), star ("n" points), ring (a hollow circle, an outline), line.
+emoji: a finished, beautifully drawn picture of a real thing, named by one emoji character in "of": {"id":"bee","s":"emoji","of":"🐝","w":44,"at":"center","move":"bob"}. It has its own colours; only w, rot, at and move apply (move: bob, pulse, pop, spin, blink or flow). Nearly every animal, plant, food, person, vehicle, building, tool, device and weather has one.
 w, h: size in canvas units (h defaults to w for circle, rect and star; 0.6 w for the others). "rot": degrees. "fill": "#rrggbb".
 "at": where it sits.
   center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right   on the canvas
@@ -31,12 +33,17 @@ const EX_CANDLE = [{ id: "glow", s: "circle", w: 48, fill: "#fff1c2", at: "top" 
 
 const EX_JUG = [{ id: "glass", s: "rect", w: 34, h: 44, r: 6, fill: "#dceaf7", at: "bottom-right" }, { s: "rect", w: 28, h: 36, r: 4, fill: "#4f9be0", at: "in:glass bottom", move: "fill" }, { id: "jug", s: "rect", w: 40, h: 34, r: 10, rot: 25, fill: "#e5566d", at: "top-left" }, { s: "rect", w: 8, h: 22, r: 4, fill: "#f49aa7", at: "in:jug left" }, { s: "ring", w: 16, color: "#e5566d", at: "left:jug" }, { id: "lip", s: "circle", w: 6, fill: "#4f9be0", at: "in:jug right" }, { s: "drop", w: 7, h: 10, fill: "#4f9be0", n: 3, move: "flow from:lip to:glass" }];
 
-export const STUDIO = `You are the illustrator of a whiteboard tutor. For each card you get a title and an "idea": the one concrete thing a viewer should recognise. Design a flat, friendly studio icon of that thing, new for this card. Never fall back to a generic symbol (a gear, a check mark, a lightbulb, a star) unless the idea is that.
+const EX_BEE = [{ id: "sky", s: "circle", w: 96, fill: "#d9efff", at: "center" }, { id: "hill", s: "ellipse", w: 74, h: 18, fill: "#8cc97a", at: "bottom" }, { id: "flower", s: "emoji", of: "🌻", w: 46, at: "bottom-left" }, { id: "bee", s: "emoji", of: "🐝", w: 36, at: "top-right", move: "bob" }, { s: "circle", w: 4, fill: "#ffc23d", n: 4, move: "flow from:flower to:bee" }];
+
+export const STUDIO = `You are the illustrator of a whiteboard tutor. For each card you get a title and an "idea": the one concrete thing a viewer should recognise. Design a polished, premium spot illustration of that thing, new for this card. The computer adds the light, gradients and shadows to every part, so you design shape, layers and colour. Never fall back to a generic symbol (a gear, a check mark, a lightbulb, a star) unless the idea is that.
 Output JSON Lines, nothing else, no code fences: one object per card, {"id":"<card id>","plan":"<one sentence>","parts":[<parts, back to front>]}.
 "plan" comes first: what the thing is made of, as a short list of parts with their colours ("a tan round base, a red sauce disc inside it, a yellow cheese disc inside that, six dark red pepperoni scattered on the cheese, green basil leaves"). Then "parts" lists exactly those parts.
 ${SHAPES}
 How to design well:
-- Think like an icon designer: one big recognisable silhouette (it fills about 70% of the canvas), then 3 to 6 details that make it THIS thing, nested INSIDE or ON it so it reads as one object, then a lighter highlight or a darker shade shape. 6 to 12 parts.
+- When the main thing, or a thing beside it, has an emoji, use the "emoji" part for it instead of drawing it from shapes: 1 to 3 of them, the main one w 45 to 65. Then build the scene around them with your own shapes: the ground, what flows between them, levels, beams, screens. Draw from shapes only what has no emoji. Never use an emoji that is a letter, a number, a flag or a plain symbol, and never one that only hints at the idea.
+- Think like an icon designer: one big recognisable silhouette (it fills about 70% of the canvas), then 3 to 6 details that make it THIS thing, nested INSIDE or ON it so it reads as one object, then a lighter highlight or a darker shade shape. 9 to 16 parts (4 to 10 with an emoji).
+- Start with a round scene behind it: a circle, w 96, at center, in a soft tint that suits the idea (pale sky, warm cream, deep night blue), and keep everything else inside it. The thing must stand out clearly from that tint.
+- Build depth in layers: something behind (a cloud, a hill, a table edge), the thing itself in the middle, a small detail in front. Give each large part a second, slightly darker or lighter part of the same colour inside it.
 - Pick the viewpoint that reads best: top-down for food on a plate or a table, side view for tools and objects, front view for faces and bodies.
 - Show the action when the idea is an action: the tool and the thing it works on, plus a motion line or two.
 - Natural colours that suit the object (tomato red, cheese yellow, dough beige, wood brown, leaf green, steel grey-blue), 4 to 6 colours per icon, in one friendly style across all cards. No text, no letters, no numbers.
@@ -46,6 +53,7 @@ How to design well:
 The examples below are other topics, only to show the technique: never reuse their parts unless your idea is that object.
 Example, idea "a mug of coffee": ${JSON.stringify({ id: "coffee", plan: "a pale saucer, a red rounded mug on it, a ring handle on the right, a cream ellipse on top of the mug with dark coffee in it, two steam curves", parts: EX_MUG })}
 Example, idea "a lit candle on a dish": ${JSON.stringify({ id: "candle", plan: "a yellow glow behind, a blue dish at the bottom, a tall cream candle with a shaded side, an orange flame with a light core on top", parts: EX_CANDLE })}
+Example with emoji parts, idea "a bee collecting pollen": ${JSON.stringify({ id: "pollen", plan: "a pale sky circle, a green hill, a sunflower emoji on the left, a bee emoji top right, yellow pollen flowing from the flower to the bee", parts: EX_BEE })}
 Example where the motion IS the idea, idea "a jug pouring water into a glass": ${JSON.stringify({ id: "pour", plan: "a pale glass bottom right whose blue water fills up, a red jug tilted top left with a handle, three drops flowing from its lip into the glass", parts: EX_JUG })}`;
 
 // How many colours and shapes a studio picture must have to be kept (a first try below this is redrawn once)
@@ -76,7 +84,7 @@ async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal:
   }
   const text = String((await res.json().catch(() => null))?.choices?.[0]?.message?.content ?? "").replace(/```(?:json)?/g, "");
   for (const line of liner()(text).split("\n")) { // models run the objects together on one line
-    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), pic = cleanPic(o?.parts ?? o?.pic); if (pic && cards.some((c) => c.id === o.id)) found.set(o.id, pic); } catch { /* not a line of ours */ }
+    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), pic = cleanPic(withEmoji(compose(o?.parts ?? o?.pic))); if (pic && cards.some((c) => c.id === o.id)) found.set(o.id, pic); } catch { /* not a line of ours */ }
   }
   return found;
 }
@@ -87,7 +95,7 @@ export async function drawIcons(ai: Llm, lesson: string, cards: Card[], signal: 
   const first = await ask(ai, lesson, cards, "", signal);
   const thin = cards.filter((c) => !enough(first.get(c.id)));
   if (thin.length && !signal.aborted) {
-    const second = await ask(ai, lesson, thin, `\nYour first drawing of these was too plain (few shapes or colours, or nothing moves). Draw each again with 8 to 12 shapes, 4 or more colours, its own details, and 1 to 4 parts with a "move" that shows what the idea does.`, signal);
+    const second = await ask(ai, lesson, thin, `\nYour first drawing of these was too plain (few shapes or colours, or nothing moves). Draw each again, from shapes where an emoji was not available, with 8 to 12 shapes, 4 or more colours, its own details, and 1 to 4 parts with a "move" that shows what the idea does.`, signal);
     for (const [id, pic] of second) if (score(pic) >= score(first.get(id))) first.set(id, pic);
   }
   return first;

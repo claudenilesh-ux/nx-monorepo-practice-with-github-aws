@@ -721,10 +721,11 @@ const SLOT_TYPES = new Set(["box", "log", "icon", "house", "note", "list", "stat
   // eslint-disable-next-line no-control-regex -- strips control characters from AI code lines
 const codeLines = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? v.split("\n") : []).slice(0, 16).map((l) => (typeof l === "string" ? l.replace(/\t/g, "  ").replace(/[\r\u0000-\u0008]/g, "").trimEnd().slice(0, 60) : ""));
 // an art path: SVG path commands only, every point inside the 100 x 100 box (a little bleed allowed)
+export const MAX_PATH = 2400, MAX_PARTS = 40; // one shape's path data, and the shapes in one card's picture
 const PATH = /^[MmLlHhVvQqCcSsTtAaZz0-9eE.,\s-]+$/;
 const artPath = (v: unknown) => {
   const d = typeof v === "string" ? v.trim() : "";
-  if (!d || d.length > 800 || !PATH.test(d) || !/^[Mm]/.test(d)) return "";
+  if (!d || d.length > MAX_PATH || !PATH.test(d) || !/^[Mm]/.test(d)) return "";
   const pts = pathRuns(d).flat();
   return pts.length && pts.every(([px, py]) => Number.isFinite(px) && Number.isFinite(py) && px >= -10 && px <= 110 && py >= -10 && py <= 110) ? d : "";
 };
@@ -770,12 +771,13 @@ function cleanMove(v: unknown, d: string): Move | undefined {
     ...(flow && { dx: cl(o.dx, -110, 110), dy: cl(o.dy, -110, 110) }), ...(turn && { o: [cl((o.o as unknown[])[0], -10, 110), cl((o.o as unknown[])[1], -10, 110)] as [number, number] }) };
 }
 export function cleanPic(v: unknown): PicPart[] | undefined {
-  const parts = compose(v).slice(0, 40).flatMap((x, i) => { // parts that say where they sit are placed first (compose.ts)
+  const parts = compose(v).slice(0, MAX_PARTS).flatMap((x, i) => { // parts that say where they sit are placed first (compose.ts)
     const o = obj(x), d = artPath(primitive(o)), line = o.fill === "none" || o.s === "line", fill = HEX.test(String(o.fill)) ? String(o.fill) : line ? undefined : PIC_FALLBACK[i % 4];
     const color = HEX.test(String(o.color)) ? String(o.color) : fill ?? PIC_FALLBACK[0], move = d && cleanMove(o.move, d);
     return d ? [{ d, color, ...(fill && { fill }), ...(move && { move }) }] : [];
   });
-  parts.filter((p) => p.move).slice(MAX_MOVES).forEach((p) => delete p.move); // a few moving parts read (a ring of blades is several shapes); more is noise
+  let moves = 0, last = ""; // a few moving parts read (a ring of blades is several shapes); more is noise. Shapes that move together about one point are one thing
+  for (const p of parts) if (p.move) { const { v, at, o, dx, dy } = p.move, key = o ? [v, at, o, dx, dy].join() : ""; if (!key || key !== last) moves++; last = key; if (moves > MAX_MOVES) delete p.move; }
   const pts = parts.flatMap((p) => pathRuns(p.d).flat());
   return parts.length >= 2 && Math.max(...pts.map((q) => q[0])) - Math.min(...pts.map((q) => q[0])) >= 25 && Math.max(...pts.map((q) => q[1])) - Math.min(...pts.map((q) => q[1])) >= 25 ? parts : undefined;
 }
