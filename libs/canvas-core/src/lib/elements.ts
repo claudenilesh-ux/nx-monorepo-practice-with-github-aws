@@ -7,6 +7,7 @@ import { drawAnim, type Anim } from "./anim";
 import { pose, type Move } from "./compose";
 import { componentOf, NODE_LOOK, type NodeLook } from "./catalog";
 import { CATALOG_ICONS } from "./catalog-icons";
+import { finished, paintFinished } from "./finish";
 
 export type Kind = "rect" | "diamond" | "ellipse" | "arrow" | "line" | "draw" | "text" | "table" | "note" | "path" | "anim" | "node";
 export type Font = "hand" | "sans" | "code" | "codebold" | "serif" | "rounded" | "marker" | "display" | "italic"; // codebold, italic (serif italic): lesson text only, not in the picker
@@ -204,11 +205,13 @@ export function fromShot(shot: Shot, idp?: string, from?: Icon[]): El[] {
 // ---- drawing ----
 // the canvas-2D calls the renderer uses (a browser CanvasRenderingContext2D satisfies it as it is)
 export type Surface = {
-  save(): void; restore(): void; translate(x: number, y: number): void; scale(x: number, y: number): void; rotate(radians: number): void; clip(): void;
+  save(): void; restore(): void; translate(x: number, y: number): void; scale(x: number, y: number): void; rotate(radians: number): void; clip(path?: unknown): void;
   beginPath(): void; closePath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
   quadraticCurveTo(cx: number, cy: number, x: number, y: number): void; arc(x: number, y: number, r: number, a0: number, a1: number): void;
   stroke(path?: unknown): void; fill(path?: unknown): void; setLineDash(d: number[]): void;
   fillText(text: string, x: number, y: number, maxWidth?: number): void; measureText(text: string): { width: number };
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): { addColorStop(at: number, color: string): void };
+  still?(key: object, draw: () => void): void; // phone only: records what draw paints once for this key and replays it, since each call to Skia is slow
   globalAlpha: number; filter?: string; lineWidth: number; font: string; strokeStyle: unknown; fillStyle: unknown; lineCap: unknown; lineJoin: unknown;
   textAlign: unknown; textBaseline: unknown; shadowColor: unknown; shadowBlur: number; shadowOffsetY: number;
 };
@@ -310,8 +313,8 @@ export function drawEl(ctx: Surface, e: El, pen: Pen, t = 1, sec = 0) {
     const p = pen.path(e.d!); ctx.translate(e.tx!, e.ty!); ctx.scale(e.s!, e.s!); ctx.lineWidth = e.width / e.s!;
     if (e.move) { const q = pose(e.move, sec); ctx.globalAlpha *= q.alpha; ctx.translate(q.ox + q.tx, q.oy + q.ty); if (q.rot) ctx.rotate(q.rot); ctx.scale(q.sx, q.sy); ctx.translate(-q.ox, -q.oy);
       if (q.cut) { const [cx, cy, cw, ch] = q.cut; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + cw, cy); ctx.lineTo(cx + cw, cy + ch); ctx.lineTo(cx, cy + ch); ctx.closePath(); ctx.clip(); } }
-    if (e.fill !== "transparent") { ctx.fillStyle = e.fill; ctx.fill(p); }
-    ctx.stroke(p);
+    const paint = () => { if (finished(e)) paintFinished(ctx, e, p); else { if (e.fill !== "transparent") { ctx.fillStyle = e.fill; ctx.fill(p); } ctx.stroke(p); } };
+    if (ctx.still && e.move && ctx.globalAlpha === 1) ctx.still(e, paint); else paint(); // a moving part is the same paint in another place
   } else if (e.type === "node") drawNode(ctx, e, pen);
   else if (e.type === "text") {
     ctx.fillStyle = e.stroke; ctx.font = font(e.size ?? 28); ctx.textBaseline = "top"; ctx.textAlign = e.center ? "center" : "left";

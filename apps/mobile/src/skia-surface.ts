@@ -1,7 +1,7 @@
 // Core draws with a small Canvas2D-style API (Surface in @tutor/core/elements.ts). Skia has no current path or
 // style state, so this keeps that state and turns each stroke()/fill()/fillText() into one Skia draw call.
 import { Platform } from "react-native";
-import { ClipOp, PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkFont, type SkPath, type SkPathBuilder, type SkTypeface } from "@shopify/react-native-skia";
+import { ClipOp, PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkFont, type SkPath, type SkPathBuilder, type SkPicture, type SkShader, type SkTypeface } from "@shopify/react-native-skia";
 import { STAGE_BLOBS, STAGE_DOODLES, isDark, stageColors, type Font, type Pen, type Surface } from "@nx-learning/canvas-core";
 
 // Font -> the family name a Surface's font string carries; faces() turns it into a typeface
@@ -13,7 +13,7 @@ const SYSTEM: Record<string, string> = Platform.OS === "ios"
 
 const typefaces = new Map<string, SkTypeface>(), skFonts = new Map<string, SkFont>();
 let hand: SkTypeface | null = null;
-export function setHandFace(t: SkTypeface | null) { hand = t; skFonts.clear(); }
+export function setHandFace(t: SkTypeface | null) { hand = t; skFonts.clear(); kept = new WeakMap(); }
 function face(key: string, weight: number): SkTypeface {
   if (key === "hand" && hand) return hand;
   const id = `${key}/${weight}`;
@@ -51,10 +51,31 @@ function covering(f: SkFont, text: string): SkFont {
 const width = (f: SkFont, text: string) => f.getGlyphWidths(f.getGlyphIDs(text)).reduce((a, b) => a + b, 0);
 export const measureText = (css: string, text: string) => width(fontOf(css), text);
 
+// a gradient as the shared painter asks for it; the shader is made once and kept, since a frame asks for the same ones again
+class Shade {
+  private stops: [number, string][] = [];
+  constructor(private ends: number[]) {}
+  addColorStop(at: number, color: string) { this.stops.push([at, color]); }
+  shader(): SkShader {
+    const id = `${this.ends.map((v) => v.toFixed(1))}|${this.stops}`; let made = shades.get(id);
+    if (!made) {
+      if (shades.size > 2000) shades.clear(); // a long session of new stories does not grow for ever
+      const [x0, y0, x1, y1] = this.ends;
+      shades.set(id, (made = Skia.Shader.MakeLinearGradient(Skia.Point(x0, y0), Skia.Point(x1, y1), this.stops.map((v) => Skia.Color(v[1])), this.stops.map((v) => v[0]), TileMode.Clamp)));
+    }
+    return made;
+  }
+}
+const shades = new Map<string, SkShader>();
+
 type State = { globalAlpha: number; lineWidth: number; font: string; strokeStyle: unknown; fillStyle: unknown; lineCap: unknown; lineJoin: unknown; textAlign: unknown; textBaseline: unknown; shadowColor: unknown; shadowBlur: number; shadowOffsetY: number; filter?: string; dash: number[] };
 const KEYS: (keyof State)[] = ["globalAlpha", "lineWidth", "font", "strokeStyle", "fillStyle", "lineCap", "lineJoin", "textAlign", "textBaseline", "shadowColor", "shadowBlur", "shadowOffsetY", "filter", "dash"];
 
-export function skiaSurface(c: SkCanvas): Surface {
+// what does not change from frame to frame, by element (an edit makes a new element, so it is recorded again)
+let kept = new WeakMap<object, SkPicture>();
+
+export function skiaSurface(target: SkCanvas): Surface {
+  let c = target;
   let b: SkPathBuilder = Skia.PathBuilder.Make(), built: SkPath | undefined;
   const path = () => (built ??= b.build()); // build once per beginPath, however many times it is stroked/filled
   const stack: unknown[][] = [];
@@ -63,7 +84,8 @@ export function skiaSurface(c: SkCanvas): Surface {
   const paint = (style: "fill" | "stroke") => {
     const p = Skia.Paint();
     p.setAntiAlias(true);
-    p.setColor(color(style === "fill" ? s.fillStyle : s.strokeStyle));
+    const ink = style === "fill" ? s.fillStyle : s.strokeStyle;
+    p.setColor(color(ink)); if (ink instanceof Shade) p.setShader(ink.shader());
     p.setAlphaf(p.getAlphaf() * Math.max(0, Math.min(1, s.globalAlpha)));
     if (style === "stroke") {
       p.setStyle(PaintStyle.Stroke); p.setStrokeWidth(s.lineWidth);
@@ -82,7 +104,18 @@ export function skiaSurface(c: SkCanvas): Surface {
     translate: (x: number, y: number) => c.translate(x, y),
     scale: (x: number, y: number) => c.scale(x, y),
     rotate: (a: number) => c.rotate((a * 180) / Math.PI, 0, 0), // Skia turns by degrees about a point
-    clip() { c.clipPath(path(), ClipOp.Intersect, true); }, // to the current path, until restore()
+    clip(p?: unknown) { c.clipPath((p as SkPath) ?? path(), ClipOp.Intersect, true); }, // to a path or the current one, until restore()
+    createLinearGradient: (x0: number, y0: number, x1: number, y1: number) => new Shade([x0, y0, x1, y1]),
+    still(key: object, draw: () => void) {
+      let pic = kept.get(key);
+      if (!pic) {
+        const rec = Skia.PictureRecorder(), outer = c, was = KEYS.map((k) => s[k]);
+        c = rec.beginRecording();
+        try { draw(); } finally { c = outer; KEYS.forEach((k, i) => ((s as Record<string, unknown>)[k] = was[i])); }
+        kept.set(key, (pic = rec.finishRecordingAsPicture()));
+      }
+      c.drawPicture(pic);
+    },
     beginPath() { b = Skia.PathBuilder.Make(); built = undefined; },
     closePath() { b.close(); built = undefined; },
     moveTo(x: number, y: number) { b.moveTo(x, y); built = undefined; },

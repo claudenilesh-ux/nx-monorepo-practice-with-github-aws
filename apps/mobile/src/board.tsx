@@ -119,7 +119,8 @@ export default function Board({ session, readOnly = false, paper = "dots", activ
         const b = e.id === hidden ? undefined : born.get(e.id);
         if (b === undefined || !seen(vw, e.x, e.y, e.w, e.h)) return;
         const t = Math.min(1, Math.max(0, (now - b) / (e.enter ? enterSeconds(e) : APPEAR)));
-        if (t > 0) drawEl(ctx, e, skiaPen, e.enter ? t : 1 - (1 - t) ** 3, now - b);
+        if (t >= 1 && !e.move && e.type !== "anim") ctx.still!(e, () => drawEl(ctx, e, skiaPen)); // settled: painted once, then replayed
+        else if (t > 0) drawEl(ctx, e, skiaPen, e.enter ? t : 1 - (1 - t) ** 3, now - b);
         if (t >= 1) drawFlow(ctx, e, now);
       };
       // dark: what sits on a page keeps its own colours, on that page's paper; only the board and the ink around the pages turn
