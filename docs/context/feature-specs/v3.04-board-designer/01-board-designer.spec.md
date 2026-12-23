@@ -103,5 +103,7 @@ Request: "I want more premium icons to be drawn by the system." No icon library 
 - The Rehearse stories have 14 new hand-written scenes in place of the plain shapes.
 - The phone records what does not change and replays it. Volcano board, iPhone 17 Pro simulator, development build:
   55 frames a second before this work, 29 with the new pictures, 59 with the replay.
-- Not done: the prompt that asks the live AI for richer pictures. AI calls are switched off in the local setup
-  (`TUTOR_PROVIDER_CALLS=off`), so it could not be tried.
+- The live AI illustrator's prompt (`studio.ts`) now asks for a round scene, layers and 9 to 16 parts. Tried once on
+  2026-12-23 with four cards on the free Gemini plan (`gemini-3.5-flash-lite`, three calls in all, old and new prompt):
+  4 to 5 parts a picture became 6 to 13. The bee and the drawer read better, the jar and the turnstile changed little.
+  All four stay well below the hand-written scenes.
