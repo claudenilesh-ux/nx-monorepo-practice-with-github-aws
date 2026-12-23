@@ -124,4 +124,6 @@ things, with the AI drawing the rest.
   all 40 now.
 - iPhone 17 Pro simulator, development build, six pictures on the board: 60 frames a second with 75 shapes, 44 of them
   moving, the same as today's pictures with 50 shapes and 9 moving. No physical phone measured.
-- NOT RUN: the new prompt with the live AI. The sample scenes were written by hand in the format the AI is asked for.
+- Live AI, one run approved by the user: four cards, two calls on the free Gemini plan (`gemini-3.5-flash-lite`). It used
+  the library in three of four pictures. The bee is clearly better than today's. The drawer, drawn from shapes, and the
+  turnstile are better but plain. The honey card is odd: a honey pot standing on a glass jar.
