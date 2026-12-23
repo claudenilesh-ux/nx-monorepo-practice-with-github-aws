@@ -9,6 +9,9 @@
   --card-top: var(--edit-top);
   --canvas-left: var(--shell-gap);
   --canvas-right: var(--shell-gap);
+  /* Panels lie over the canvas, so opening one never moves or resizes the drawing. Only the floating header and tools
+     step aside, where there is room for both. */
+  --panel-clear: 0px;
   --overlay-width: 350px;
   position: relative; display: flex; height: 100dvh; overflow: hidden; background: var(--bg-base); color: var(--text-primary);
 }
@@ -28,7 +31,7 @@
 .v2-rail-more { display: flex; flex-direction: column; align-items: center; padding-top: var(--space-2); border-top: var(--border-width) solid var(--border-default); }
 .v2-workspace .v2-rail .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .new-story-toggle, .v2-rail-btn, .v2-rail-more-toggle) { position: relative; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
-  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; transition: background var(--dur-quick) var(--ease-standard), color var(--dur-quick) var(--ease-standard); }
 .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .new-story-toggle, .v2-rail-btn, .v2-rail-more-toggle):hover { background: var(--bg-hover); color: var(--text-primary); }
 .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn, .v2-rail-more-toggle)[aria-expanded="true"] { background: var(--bg-hover); color: var(--text-primary); }
 .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--indicator); }
@@ -46,7 +49,7 @@
 .v2-stage { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
 
 /* Title and actions: cards over the top of the canvas. */
-.v2-top { position: absolute; z-index: 3; top: calc(var(--shell-gap) + var(--inset)); left: calc(var(--canvas-left) + var(--inset)); right: calc(var(--canvas-right) + var(--inset)); pointer-events: none; }
+.v2-top { position: absolute; z-index: 3; top: calc(var(--shell-gap) + var(--inset)); left: calc(var(--canvas-left) + var(--panel-clear) + var(--inset)); right: calc(var(--canvas-right) + var(--inset)); pointer-events: none; }
 .v2-top-row { display: flex; flex-wrap: var(--top-wrap, nowrap); align-items: flex-start; justify-content: space-between; gap: var(--shell-gap); }
 .v2-title, .v2-actions { box-sizing: border-box; min-height: var(--card); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); pointer-events: auto; }
 .v2-title { display: grid; flex: 0 1 var(--title-basis, auto); align-content: center; min-width: 0; padding: var(--space-1) var(--space-3); line-height: 1.3; }
@@ -54,6 +57,7 @@
 /* The Studio's Preview/Canvas and aspect switches sit in the title row, so the canvas gets the row they used to take. */
 .v2-top-tools { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; pointer-events: auto; }
 .v2-top-tools:empty { display: none; }
+.v2-workspace .v2-studio-seg svg { display: none; } /* phones: the icon stands in for the word */
 .v2-workspace .v2-top-tools .v2-studio-seg { min-height: var(--card); --segmented-track: var(--bg-surface); --segmented-selected: var(--bg-hover); --segmented-radius: var(--radius-lg); }
 .v2-subtitle { display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--font-size-xs); }
 .v2-workspace .save-feedback { position: static; height: auto; font-size: inherit; }
@@ -73,7 +77,8 @@
 
 /* Existing editor elements, re-placed. */
 .v2-workspace .editor-workspace { --sidebar-width: inherit; }
-.v2-workspace sic-sidebar { --radius-lg: var(--radius-panel); top: var(--shell-gap); bottom: var(--shell-gap); left: var(--shell-gap); }
+/* above the canvas's own floating controls, which stay where they are */
+.v2-workspace sic-sidebar { z-index: 4; --radius-lg: var(--radius-panel); top: var(--shell-gap); bottom: var(--shell-gap); left: var(--shell-gap); }
 .v2-workspace sic-sidebar .v2-wordmark { display: block; padding: var(--space-3) var(--space-4) 0; line-height: 21px; }
 .v2-workspace .v2-stage .editor-workspace .project-canvas-wrap { inset: var(--shell-gap) var(--canvas-right) var(--shell-gap) var(--canvas-left); border-radius: var(--radius-panel); background: var(--canvas-bg); }
 .v2-workspace .editor-home-surface::before { background-image: radial-gradient(var(--canvas-dot) .85px, transparent .85px); background-size: 24px 24px; }
@@ -92,7 +97,7 @@
 .v2-workspace .project-canvas-wrap .diagram-notice { top: var(--card-top); left: var(--inset); max-width: calc(100% - 2 * var(--inset)); }
 .v2-workspace .project-canvas-wrap .preview-banner { top: var(--edit-top); }
 .v2-workspace .project-canvas-wrap .diagram-message { left: 50%; bottom: calc(var(--inset) + var(--card) + var(--shell-gap)); max-width: calc(100% - 2 * var(--inset)); width: max-content; transform: translateX(-50%); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); }
-.v2-workspace .v2-stage .workspace-notices { top: calc(var(--shell-gap) + var(--card-top)); left: var(--canvas-left); right: var(--canvas-right); max-width: none; text-align: center; pointer-events: none; }
+.v2-workspace .v2-stage .workspace-notices { top: calc(var(--shell-gap) + var(--card-top)); left: calc(var(--canvas-left) + var(--panel-clear)); right: var(--canvas-right); max-width: none; text-align: center; pointer-events: none; }
 .v2-workspace .workspace-notices > * { pointer-events: auto; }
 .v2-workspace .editor-workspace > p { margin: 0; padding-top: calc(var(--shell-gap) + var(--card-top)); text-align: center; }
 .v2-workspace .copilot-panel { top: var(--shell-gap); left: var(--shell-gap); right: auto; bottom: var(--shell-gap); width: min(var(--panel-width), calc(100% - 2 * var(--shell-gap))); height: auto; border-radius: var(--radius-panel); }
@@ -124,8 +129,8 @@
 /* UI-20: the panel resize edge shows only where the panel sits beside the canvas */
 .v2-workspace .v2-panel-resize { display: none; }
 @media (min-width: 1200px) {
-  .v2-workspace.has-sidebar { --canvas-left: calc(var(--sidebar-width) + 2 * var(--shell-gap)); }
-  .v2-workspace:is(.has-panel, :has(.v2-canvas-history)) { --canvas-left: calc(var(--panel-width) + 2 * var(--shell-gap)); }
+  .v2-workspace.has-sidebar { --panel-clear: calc(var(--sidebar-width) + var(--shell-gap)); }
+  .v2-workspace:is(.has-panel, :has(.v2-canvas-history)) { --panel-clear: calc(var(--panel-width) + var(--shell-gap)); }
   /* UI-20: the open panel's edge; drag or arrow keys resize it against the canvas */
   .v2-workspace .v2-panel-resize { display: block; position: absolute; z-index: 6; top: var(--shell-gap); bottom: var(--shell-gap); left: calc(var(--panel-width) + var(--shell-gap)); width: var(--shell-gap); cursor: col-resize; touch-action: none; border-radius: 4px; }
   .v2-workspace .v2-panel-resize::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; border-radius: 2px; background: var(--border-default); transform: translate(-50%, -50%); }
@@ -136,14 +141,11 @@
   .v2-title { min-width: 190px; }
 }
 /* The drawer opens above the title and action cards. */
-@media (max-width: 1199px) {
-  .v2-workspace sic-sidebar { z-index: 4; }
-}
 @media (min-width: 768px) and (max-width: 1199px) {
   /* UI-25 tablet: the story switch gets the title card; the project name stays for screen readers */
   .v2-title:has(.v2-studio-story) > strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* 13.06: History is not modal, so the canvas stays usable beside it. */
-  .v2-workspace:has(.editor-workspace.has-history, .v2-canvas-history) { --canvas-left: calc(var(--overlay-width) + 2 * var(--shell-gap)); }
+  .v2-workspace:has(.editor-workspace.has-history, .v2-canvas-history) { --panel-clear: calc(var(--overlay-width) + var(--shell-gap)); }
   .v2-workspace .copilot-panel { width: min(var(--overlay-width), calc(100% - 2 * var(--shell-gap))); }
   /* Beside History the canvas is too narrow for labelled actions; the hidden labels remain their accessible names. */
   .v2-workspace:has(.editor-workspace.has-history, .v2-canvas-history) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -154,7 +156,7 @@
   .v2-title:has(.v2-studio-story) strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* UI-25 phone: the story switch gets the room; the story count and the aspect switch drop (the preview keeps its aspect) */
   .v2-title:has(.v2-studio-story) { flex: 1 1 auto; min-width: 0; }
-  .v2-workspace .v2-studio-count, .v2-workspace .v2-top-tools [aria-label="Aspect ratio"] { display: none; }
+  .v2-workspace .v2-top-tools [aria-label="Aspect ratio"] { display: none; }
   /* UI-20: the rail is a bottom bar; Share, New story, Export and Save sit behind More */
   .v2-rail { order: 2; flex-direction: row; justify-content: space-around; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
   .v2-mark, .v2-mark-link { display: none; }
@@ -172,6 +174,7 @@
   .v2-workspace .copilot-panel header { padding-block: 7px; }
   /* Icon-only actions; the hidden labels remain their accessible names. */
   .v2-workspace .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .v2-workspace .v2-studio-seg svg { display: block; margin: auto; }
   .v2-workspace .project-canvas-wrap .project-canvas-controls { right: var(--inset); justify-content: center; }
   .v2-workspace .project-canvas-wrap .project-canvas-controls.canvas-edit-controls { left: auto; }
   .v2-workspace .project-canvas-wrap .component-panel { bottom: calc(var(--card) + 2 * var(--inset)); }
@@ -196,6 +199,25 @@
    (unit 06 V2; same specificity as the .diagram-notice rule it overrides). */
 .v2-workspace .v2-tutor-stage .v2-tutor-notice { top: auto; left: auto; right: var(--inset); bottom: calc(var(--inset) + var(--card) + var(--shell-gap)); max-width: min(50%, 320px); text-align: left;
   background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2); }
+/* Chat first: a project opens on its chat, one readable column across the stage. The canvas stays mounted behind it. */
+@media (min-width: 768px) {
+  .v2-workspace.chat-first .copilot-panel { right: var(--shell-gap); width: auto; }
+  .v2-workspace.chat-first :is(.v2-top, .project-canvas-wrap, .project-canvas-wrap *) { visibility: hidden !important; }
+  .v2-workspace.chat-first .v2-tutor-chat { --chat-gutter: max(16px, calc((100% - 760px) / 2)); }
+  .v2-workspace.chat-first .v2-tutor-chat :is(.tutor-messages, form) { padding-inline: var(--chat-gutter); }
+  .v2-workspace.chat-first .v2-tutor-chat .tutor-state { margin-inline-start: var(--chat-gutter); }
+}
+.v2-workspace.chat-first .tutor-welcome h2 { font-size: clamp(28px, 3.4vw, 44px); font-weight: var(--display-weight, 300); letter-spacing: var(--display-tracking, -.035em); }
+.v2-workspace.chat-first .copilot-backdrop { display: none; }
+/* the chat's shape while the project loads */
+.v2-workspace.chat-first .v2-tutor-slot:empty::before { content: ""; display: block; width: min(760px, 100% - 32px); height: 168px; margin: 28px auto; opacity: .7; animation: v2-breathe 1.6s ease-in-out infinite;
+  background: linear-gradient(var(--bg-hover) 0 0) 100% 0 / 38% 40px, linear-gradient(var(--bg-hover) 0 0) 0 72px / 84% 14px, linear-gradient(var(--bg-hover) 0 0) 0 100px / 70% 14px, linear-gradient(var(--bg-hover) 0 0) 0 128px / 52% 14px; background-repeat: no-repeat; }
+@keyframes v2-breathe { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .v2-workspace.chat-first .v2-tutor-slot:empty::before { animation: none; } }
+.v2-workspace .copilot-panel .open-canvas { display: inline-flex; align-items: center; gap: 8px; width: auto; min-height: 40px; padding: 0 16px; border-color: transparent; border-radius: 999px; background: var(--action-primary); color: var(--text-on-action); font: 600 14px var(--font-sans); white-space: nowrap; transition: background var(--dur-quick) var(--ease-standard); }
+.v2-workspace .copilot-panel .open-canvas:hover { background: var(--action-hover); }
+.v2-workspace.chat-first .copilot-panel header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-workspace.chat-first .copilot-panel header .save-feedback:not(:empty)::before { content: ' · '; }
 .v2-workspace .v2-tutor-panel { overflow: hidden; }
 .v2-workspace .v2-tutor-slot { flex: 1; min-height: 0; display: flex; }
 /* V2.03 unit 05: board save notices (conflict, refused) and the browser-board offer reuse the 13.05 card and overlay. */
@@ -228,6 +250,8 @@
   /* a text panel over the stage: blurred so nothing under it competes with its text (UI-23 §4.4, r26) */
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
+[data-look="clear-glass"] .v2-workspace .v2-top-tools .v2-studio-seg { border: 1px solid var(--glass-rim); --segmented-radius: 18px; }
+[data-look="clear-glass"] .v2-workspace .v2-top-tools .v2-studio-seg button { border-radius: 14px; }
 /* Home draws its own greeting where the title card sits */
 [data-look="clear-glass"] .v2-workspace:has(.ph) .v2-top { display: none; }
 @media (max-width: 767px) {

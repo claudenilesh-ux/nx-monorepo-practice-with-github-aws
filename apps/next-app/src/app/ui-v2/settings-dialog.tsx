@@ -45,5 +45,6 @@ export default function SettingsDialog({ open, onClose }: { open: boolean; onClo
       <Toggle id="st-greet" label="Greet me by name" hint="Uses the first name on your account." checked={prefs.greetByName} onChange={(on) => void setPrefs({ greetByName: on })} />
       <Toggle id="st-resume" label="Continue where I left off" hint="From your own projects in this browser." checked={prefs.resume} onChange={(on) => void setPrefs({ resume: on })} />
     </div>
+    <div id="st-developer" className="st-group glass st-developer" /> {/* the open project's development switches (Rehearse) */}
   </Modal>;
 }

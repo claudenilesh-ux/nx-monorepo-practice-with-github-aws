@@ -31,7 +31,7 @@ import Sidebar from "./sidebar.tsx";
 import Splash from "./splash.tsx";
 import Studio from "./studio.tsx";
 import LegacyProject from "./legacy.tsx";
-import { Glass, Icon, Tap } from "./ui.tsx";
+import { Breathe, Glass, Icon, Tap } from "./ui.tsx";
 import { setHandFace } from "./skia-surface.ts";
 import { applyTheme, C, themed, type Appearance, type Paper } from "./theme.ts";
 
@@ -173,9 +173,8 @@ function Project({ project, opening, userId, token, roleNow, access: accessNow, 
       // role, so the cached-role fallback below never applies to it, and before chat, so a chat outage cannot block it):
       // no CanvasStore, no tutor, no chat read or writer
       if (route(true, canvas, "VIEWER").kind === "legacy") return setPhase({ kind: "legacy", n: ++n.current });
-      const chat = await boards.load(project.id, "chat");
-      if (mine !== loads.current) return;
-      const role = (await roleNow()) ?? project.accessRole; // G5: the role as the server says now
+      const [chat, now] = await Promise.all([boards.load(project.id, "chat"), roleNow()]); // together: one wait less on open
+      const role = now ?? project.accessRole; // G5: the role as the server says now
       if (mine !== loads.current) return;
       const r = route(true, canvas, role);
       const ready = (resume?: Offer, kept = false) => setPhase({ kind: "ready", canvas, chat, writable: r.kind === "canvas" && r.writable, state: r.kind === "canvas" ? r.state : canvas.authority.state, resume, kept, n: ++n.current });
@@ -262,7 +261,11 @@ function Project({ project, opening, userId, token, roleNow, access: accessNow, 
             <Tap label="Home" style={s.btn} onPress={onProjects}><Text style={s.btnText}>Home</Text></Tap>
             <Tap label="Retry load" style={[s.btn, s.primary]} onPress={() => void load()}><Text style={[s.btnText, { color: C.onAction }]}>Retry</Text></Tap>
           </View>
-        </> : <Text style={s.message} accessibilityRole="progressbar">Loading canvas…</Text>}
+        </> : <View style={StyleSheet.absoluteFill} accessible accessibilityRole="progressbar" accessibilityLabel="Opening project"><Ground /><Breathe><View style={s.bones}>
+          {/* the chat's shape while it loads: a question, then an answer */}
+          <View style={[s.bone, { width: "48%", height: 44, borderRadius: 22, alignSelf: "flex-end", marginBottom: 14 }]} />
+          {(["62%", "96%", "88%", "92%", "54%"] as const).map((w, i) => <View key={i} style={[s.bone, { width: w, height: i ? 14 : 22 }]} />)}
+        </View></Breathe></View>}
       </View>
     );
   }
@@ -293,7 +296,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
   // a question from Home is asked once: a reload of this project (a new Main) does not ask it again
   const fromHome = !!(opening?.ask || opening?.pic || opening?.doc || opening?.clip);
   const [ask] = useState(() => { if (!fromHome || asked.has(opening!)) return undefined; asked.add(opening!); return opening; });
-  const [screen, setScreen] = useState<Screen>(fromHome ? "chat" : "board"); // an opened project shows its story first; a question from Home, the chat
+  const [screen, setScreen] = useState<Screen>(fromHome || (writable && !opening?.story) ? "chat" : "board"); // a project opens on its chat; Continue (a story) and a member who cannot ask, on the canvas
   const [side, setSide] = useState(false), [settings, setSettings] = useState(false), [history, setHistory] = useState(false), [studio, setStudio] = useState(false), [paging, setPaging] = useState(false);
   const [holding, setHolding] = useState(false); // a finger on the mic: no page swipe
   const [focus, setFocus] = useState<{ key: string; n: number } | undefined>(opening?.story ? { key: opening.story, n: 1 } : undefined); // Continue: the stored story
@@ -366,7 +369,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
   const chat = <Chat session={session} disabled={chatOff} ask={ask?.ask} incoming={ask} top={wide ? 0 : insets.top} bottom={wide ? 0 : kb || insets.bottom} onMenu={() => showSide(true)} onBoard={() => go("board")} onHold={setHolding} />;
   const fade = x.interpolate({ inputRange: [0, sideW], outputRange: [1, 0], extrapolate: "clamp" });
   return (
-    <View style={s.app} onStartShouldSetResponderCapture={(e) => { if (__DEV__) console.log(`[touch] at ${Math.round(e.nativeEvent.pageX)},${Math.round(e.nativeEvent.pageY)} screen=${screen} side=${side} flipTop=${insets.top + 4} w=${width}`); return false; }}>
+    <View style={s.app} onStartShouldSetResponderCapture={(e) => { if (__DEV__) console.log(`[touch] at ${Math.round(e.nativeEvent.pageX)},${Math.round(e.nativeEvent.pageY)} screen=${screen} side=${side} w=${width}`); return false; }}>
       <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
       <Animated.ScrollView ref={pager} horizontal showsHorizontalScrollIndicator={false} bounces={false} directionalLockEnabled
         scrollEnabled={!holding && (side || screen === "chat")} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
@@ -379,7 +382,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
         {/* the sidebar: moved along with the scroll so it stays at the screen's left edge, under the screen */}
         <Animated.View style={{ width: sideW, opacity: fade, transform: [{ translateX: x.interpolate({ inputRange: [0, sideW], outputRange: [0, sideW], extrapolate: "clamp" }) }] }}>
           <Sidebar session={session} project={project.name} onProjects={onProjects} screen={screen} top={insets.top} bottom={insets.bottom}
-            onGo={go} onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => { showSide(false); setSettings(true); }} onHistory={() => { showSide(false); setHistory(true); }} onStudio={() => { showSide(false); setStudio(true); }} onClose={() => showSide(false)} />
+            onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => { showSide(false); setSettings(true); }} onHistory={() => { showSide(false); setHistory(true); }} onStudio={() => { showSide(false); setStudio(true); }} onClose={() => showSide(false)} />
         </Animated.View>
         {/* the screens: rounded like the phone's own corners, so they look the same in place and read as cards when moved */}
         {wide ? (
@@ -401,13 +404,16 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
           </View>
         </>}
       </Animated.ScrollView>
-      {/* chat <-> board: one button above the pager, not inside it (a button inside the paged scroll view lost its
-          touches), in the same place on both screens */}
+      {/* Chat | Canvas: one switch above the pager, not inside it (a button inside the paged scroll view lost its touches),
+          in the same place on both screens. Its thumb follows the page as the finger moves it */}
       {!wide && !side && (
-        <Glass small style={[s.flip, { top: insets.top + 4 }]} radius={27}>
-          <Tap label={screen === "board" ? "Back to the chat" : "Show the board"} style={s.flipTap} onPress={() => go(screen === "board" ? "chat" : "board")}>
-            <Icon name={screen === "board" ? "chat" : "canvas"} size={24} />
-          </Tap>
+        <Glass small style={[s.switch, { top: insets.top + 6 }]} radius={25}>
+          <Animated.View pointerEvents="none" style={[s.thumb, { transform: [{ translateX: x.interpolate({ inputRange: [sideW, sideW + width], outputRange: [0, SEG], extrapolate: "clamp" }) }] }]} />
+          {(["chat", "board"] as const).map((t) => (
+            <Tap key={t} label={t === "chat" ? "Chat" : "Canvas"} selected={screen === t} style={s.seg} onPress={() => { if (screen !== t) go(t); }}>
+              <Icon name={t === "chat" ? "chat" : "canvas"} size={22} color={screen === t ? C.onInverse : C.text} />
+            </Tap>
+          ))}
         </Glass>
       )}
       <Modal visible={settings} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setSettings(false)}>
@@ -430,13 +436,17 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
   );
 }
 
+const SEG = 56; // one half of the Chat | Canvas switch
 const s = themed(() => StyleSheet.create({
   app: { flex: 1, backgroundColor: C.base },
   page: { height: "100%", backgroundColor: C.base, borderRadius: 48, overflow: "hidden", borderCurve: "continuous" },
   scrim: { backgroundColor: "rgba(0,0,0,0.08)" },
   edge: { position: "absolute", left: 0, width: EDGE },
-  flip: { position: "absolute", right: 16, width: 54, height: 54 }, // the chat's 16 pt gutter
-  flipTap: { width: 54, height: 54, borderRadius: 27 },
+  switch: { position: "absolute", alignSelf: "center", width: 2 * SEG + 6, height: 50, padding: 3, flexDirection: "row" },
+  bones: { paddingTop: 150, paddingHorizontal: 16, gap: 14 },
+  bone: { borderRadius: 7, backgroundColor: C.border },
+  thumb: { position: "absolute", left: 3, top: 3, width: SEG, height: 44, borderRadius: 22, backgroundColor: C.inverse },
+  seg: { width: SEG, height: 44, borderRadius: 22 },
   wide: { flex: 1, flexDirection: "row", gap: 10, paddingHorizontal: 10 },
   noteBox: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 10, backgroundColor: C.surface, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: C.border },
   noteText: { textAlign: "center", color: C.muted },

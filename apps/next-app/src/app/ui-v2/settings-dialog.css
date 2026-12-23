@@ -5,6 +5,8 @@
 .st-modal .st-seg > button { flex: 1; border-radius: 999px; }
 .st-modal .st-seg > button[aria-pressed="true"] { color: var(--text-on-action); }
 .st-modal .st-group { border-radius: var(--radius-xl, 20px); padding: 0 var(--space-4); }
+.st-modal .st-developer { margin-top: var(--space-4); }
+.st-modal .st-developer:empty { display: none; }
 .st-modal .st-row { display: flex; align-items: center; gap: var(--space-4); min-height: 64px; padding: var(--space-3) 0; cursor: pointer; }
 .st-modal .st-row + .st-row { border-top: 1px solid var(--border-default); }
 .st-modal .st-row-text { display: grid; gap: 2px; flex: 1; }

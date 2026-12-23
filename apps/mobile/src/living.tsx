@@ -3,9 +3,9 @@
 // lives in @nx-learning/canvas-core (aiState, prefsStore, resumeStore, subjectOf, coverSeed); this file only
 // connects it to React Native, AsyncStorage and Skia.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { Image, StyleSheet, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { BlurMask, Canvas, Circle, Group, LinearGradient, Rect, RoundedRect, Skia, vec } from "@shopify/react-native-skia";
+import { BlurMask, BlurStyle, Canvas, Circle, ClipOp, Group, LinearGradient, Rect, RoundedRect, Skia, TileMode, vec } from "@shopify/react-native-skia";
 import {
   DEFAULT_PREFS, RECEIVING_MS, STORY_LABEL, SUCCESS_MS, aiState, aiStatus, coverSeed, prefsStore, resumeStore, seeded, subjectOf,
   type AiSnapshot, type AiState, type KV, type Prefs,
@@ -13,6 +13,7 @@ import {
 import { tokens } from "@nx-learning/design-tokens";
 import { haptic, setHapticsOn } from "./haptics.ts";
 import { GROUND, isDark } from "./theme.ts";
+import { bake } from "./ui.tsx";
 
 // ---------------------------------------------------------------- local stores (spec 04 §1, §6): AsyncStorage, per user
 
@@ -90,12 +91,22 @@ export function Ground() {
 export function Cover({ id, title, story, width, height, radius }: { id: string; title: string; story?: string; width: number; height: number; radius: number }) {
   const subject = subjectOf(title, story) ?? "neutral", c = tokens.subject[subject], rnd = seeded(coverSeed(id, title));
   const spots = [c.luminous, c.pale, c.highlight, c.luminous].map((color, i) => ({ color, x: rnd() * width, y: (0.25 + rnd() * 0.75) * height, r: (0.3 + rnd() * 0.3) * Math.max(width, height) * (i === 2 ? 0.5 : 1) }));
-  const clip = Skia.RRectXY(Skia.XYWHRect(0, 0, width, height), radius, radius);
+  const clip = Skia.RRectXY(Skia.XYWHRect(0, 0, width, height), radius, radius), blur = Math.max(3, Math.min(width, height) * 0.2);
+  // a list's thumbnails are drawn once and kept as images; the one large card stays live
+  const uri = width <= 64 ? bake(`cover:${id}:${title}:${story ?? ""}:${width}x${height}:${radius}`, width, height, (canvas) => {
+    const paint = Skia.Paint(); paint.setAntiAlias(true);
+    canvas.clipRRect(clip, ClipOp.Intersect, true);
+    paint.setShader(Skia.Shader.MakeLinearGradient(vec(0, 0), vec(width, height), [Skia.Color(c.edge), Skia.Color(c.deep)], null, TileMode.Clamp));
+    canvas.drawRect(Skia.XYWHRect(0, 0, width, height), paint); paint.setShader(null);
+    paint.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, blur, true));
+    spots.forEach((s, i) => { paint.setColor(Skia.Color(s.color)); paint.setAlphaf(i === 2 ? 0.7 : 0.85); canvas.drawCircle(s.x, s.y, s.r, paint); });
+  }) : undefined;
+  if (uri) return <Image source={{ uri }} style={{ width, height, borderRadius: radius }} fadeDuration={0} accessible={false} />;
   return (
     <Canvas style={{ width, height }} pointerEvents="none">
       <Group clip={clip}>
         <Rect x={0} y={0} width={width} height={height}><LinearGradient start={vec(0, 0)} end={vec(width, height)} colors={[c.edge, c.deep]} /></Rect>
-        {spots.map((s, i) => <Circle key={i} cx={s.x} cy={s.y} r={s.r} color={s.color} opacity={i === 2 ? 0.7 : 0.85}><BlurMask blur={Math.max(3, Math.min(width, height) * 0.2)} style="normal" /></Circle>)}
+        {spots.map((s, i) => <Circle key={i} cx={s.x} cy={s.y} r={s.r} color={s.color} opacity={i === 2 ? 0.7 : 0.85}><BlurMask blur={blur} style="normal" /></Circle>)}
       </Group>
     </Canvas>
   );

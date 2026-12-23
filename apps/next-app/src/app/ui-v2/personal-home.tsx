@@ -10,6 +10,8 @@ import { clearResume, readResume, resumeAt, usePrefs } from './personal';
 import './personal-home.css';
 
 export type HomeProject = { id: string; name: string; role: 'OWNER' | 'EDITOR' | 'VIEWER'; updatedAt: string };
+/** Home shows the latest projects; View all opens the whole list, searchable, in pages. */
+const RECENT = 6, PAGE = 10;
 const IDEAS = ['How does a CDN work?', 'Explain photosynthesis for kids'];
 
 /** A project name for a question asked on Home (project names allow letters, numbers, spaces and hyphens). */
@@ -35,7 +37,8 @@ const Up = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" str
 
 export default function PersonalHome({ userId, firstName, projects, status, onOpen, onAsk, onCreate, onRetry, asking }: {
   userId: string; firstName?: string | null; projects: HomeProject[]; status: 'loading' | 'loaded' | 'error';
-  onOpen: (id: string) => void; onAsk: (question: string, with_?: { file?: File; clip?: Blob }) => void; onCreate: () => void; onRetry: () => void; asking: boolean;
+  /** resume: continue the story at its scene, on the canvas */
+  onOpen: (id: string, resume?: boolean) => void; onAsk: (question: string, with_?: { file?: File; clip?: Blob }) => void; onCreate: () => void; onRetry: () => void; asking: boolean;
 }) {
   const prefs = usePrefs();
   const [now] = useState(() => new Date());
@@ -60,6 +63,14 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
     catch { setNote('The microphone is not available. Allow it in the browser, or type instead.'); }
   };
   const empty = status === 'loaded' && !projects.length;
+  const many = projects.length > RECENT + 2; // one or two more rows are not worth a button
+  const [all, setAll] = useState(false), [find, setFind] = useState(''), [page, setPage] = useState(0);
+  const words = find.trim().toLowerCase();
+  const found = useMemo(() => (many && all && words ? projects.filter((p) => p.name.toLowerCase().includes(words)) : projects), [projects, many, all, words]);
+  const pages = Math.max(1, Math.ceil(found.length / PAGE)), at = Math.min(page, pages - 1); // a deleted project can shorten the list under the open page
+  const rows = !many ? projects : all ? found.slice(at * PAGE, (at + 1) * PAGE) : found.slice(0, RECENT);
+  const head = useRef<HTMLDivElement>(null);
+  const turn = (to: number) => { if (to < 0 || to >= pages) return; setPage(to); head.current?.scrollIntoView?.({ block: 'nearest' }); };
 
   return <section className={`ph${empty ? ' is-empty' : ''}`} aria-labelledby="ph-greeting">
     <div className="ph-main">
@@ -72,7 +83,7 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
         <div className="ph-continue-scrim" style={{ '--subject-deep': tokens.subject[subjectOf(resumable.name, resume.story) ?? 'neutral'].deep } as CSSProperties} aria-hidden="true" />
         {resume.scenes > 0 && <span className="ph-tag">Scene {resume.scene + 1} of {resume.scenes}</span>}
         <h2 className="ph-continue-title">{resume.story ?? resumable.name}</h2>
-        <button type="button" className="ph-resume" aria-label={`Resume ${resume.story ?? resumable.name}`} onClick={() => { resumeAt(resume.projectId, resume.scene); onOpen(resume.projectId); }}>Resume</button>
+        <button type="button" className="ph-resume" aria-label={`Resume ${resume.story ?? resumable.name}`} onClick={() => { resumeAt(resume.projectId, resume.scene); onOpen(resume.projectId, true); }}>Resume</button>
       </article>}
       {!!subjects.length && <ul className="ph-subjects" aria-label="Your subjects">
         {subjects.map((s) => <li key={s.subject} className="ph-chip glass-small"><Cover id={s.subject} title={s.label} story={SUBJECTS[s.subject].words[0]} w={24} h={24} className="ph-chip-cover" />{s.label} · {s.count}</li>)}
@@ -86,18 +97,33 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
     </div>
     <div className="ph-side">
       {status === 'error' && <p className="ph-error" role="alert">Unable to load projects. <button type="button" className="ph-link" onClick={onRetry}>Retry</button></p>}
-      {status === 'loading' && <p className="ph-eyebrow" role="status">Loading projects…</p>}
+      {status === 'loading' && !projects.length && <>
+        <p className="ph-eyebrow" role="status">Loading projects…</p>
+        <div className="ph-list glass ph-skeleton" aria-hidden="true">{[0, 1, 2, 3].map((i) => <div key={i} className="ph-row"><i className="ph-thumb" /><span className="ph-row-text"><i /><i /></span></div>)}</div>
+      </>}
       {!!projects.length && <>
-        <div className="ph-list-head"><h2 className="ph-eyebrow">Projects</h2><button type="button" className="ph-link" onClick={onCreate}>New project</button></div>
-        <ul className="ph-list glass">
-          {projects.map((p) => <li key={p.id}>
+        <div ref={head} className="ph-list-head"><h2 className="ph-eyebrow">{many && !all ? 'Recent' : 'Projects'}</h2>
+          {many && <button type="button" className="ph-link" aria-expanded={all} onClick={() => { setAll(!all); setFind(''); setPage(0); }}>{all ? 'Show recent' : `View all ${projects.length}`}</button>}
+          <button type="button" className="ph-link" onClick={onCreate}>New project</button></div>
+        {many && all && <>
+          <input type="search" className="ph-search glass-small" aria-label="Search projects" placeholder="Search projects" autoFocus autoComplete="off" value={find} onChange={(e) => { setFind(e.target.value); setPage(0); }} />
+          <p className={words && !found.length ? 'ph-none' : 'ph-sr'} role="status">{words ? (found.length ? `${found.length} found` : `No project is called “${find.trim()}”.`) : ''}</p>
+        </>}
+        {!!rows.length && <ul className="ph-list glass">
+          {rows.map((p) => <li key={p.id}>
             <button type="button" className="ph-row" onClick={() => onOpen(p.id)}>
               <Cover id={p.id} title={p.name} w={46} h={46} className="ph-thumb" />
               <span className="ph-row-text"><span className="ph-row-title">{p.name}</span><span className="ph-row-meta">{roleLabel(p.role)} · {relativeDay(p.updatedAt, now)}</span></span>
               <Arrow />
             </button>
           </li>)}
-        </ul>
+        </ul>}
+        {many && all && pages > 1 && <nav className="ph-pages" aria-label="Project pages">
+          {/* aria-disabled, not disabled: the button keeps keyboard focus on the first and last page */}
+          <button type="button" className="ph-link" aria-disabled={at === 0} onClick={() => turn(at - 1)}>Previous</button>
+          <span role="status">Page {at + 1} of {pages}</span>
+          <button type="button" className="ph-link" aria-disabled={at === pages - 1} onClick={() => turn(at + 1)}>Next</button>
+        </nav>}
       </>}
     </div>
     <form className="ph-ask" onSubmit={ask}>

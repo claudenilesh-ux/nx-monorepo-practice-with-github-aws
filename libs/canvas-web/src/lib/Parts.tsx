@@ -1,7 +1,7 @@
 "use client";
 // A chat answer as rich parts (core/answer.ts): headings, lists, tables, a flow diagram, number bars, cards, a simulator
 // and a quiz. The parts arrive one by one while the answer streams; the simulator and quiz are played right in the chat.
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { emphasisWord, inline, type Node, type AnswerPart as Part, type QuizPart } from "@nx-learning/canvas-core";
 import DemoCard from "./Demo";
 
@@ -80,8 +80,8 @@ export function QuickCheck({ quizzes, onClose }: { quizzes: QuizPart[]; onClose:
   );
 }
 
-export default function Parts({ parts }: { parts: Part[] }) {
-  return <div className="tp">{parts.map((p, i) => {
+// memo: a part never changes once it has arrived, so a streaming answer renders only its new part
+const PartView = memo(function PartView({ p, i }: { p: Part; i: number }) {
     switch (p.kind) {
       case "h": return i === 0 ? <h3 key={i}><Text text={p.text} /></h3> : <h4 key={i}><Text text={p.text} /></h4>;
       case "p": return <p key={i}><Text text={p.text} /></p>;
@@ -109,5 +109,8 @@ export default function Parts({ parts }: { parts: Part[] }) {
       case "code": return <pre key={i} className="tp-code" data-lang={p.lang}>{p.lines.join("\n")}</pre>;
       case "note": return <div key={i} className={`tp-note ${p.tone}`}>{p.title && <strong>{p.title}</strong>}<p><Text text={p.text} /></p></div>;
     }
-  })}</div>;
+});
+
+export default function Parts({ parts }: { parts: Part[] }) {
+  return <div className="tp">{parts.map((p, i) => <PartView key={i} p={p} i={i} />)}</div>;
 }
