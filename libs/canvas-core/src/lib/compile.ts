@@ -203,7 +203,7 @@ export function recompileLesson(doc: CanvasDocument, key: string, src: Omit<Less
   const first = doc.frames.find((f) => f.lesson === key), b = build({ ...src, key }, first ? { x: first.x, y: first.y } : { x: 0, y: 0 });
   if (!b) return { ok: false, reason: "REPLAY_NOT_EXACT" };
   const r = reconcile(doc, key, src, old, b, targets, old.next, false);
-  const parsed = parseCanvasDocument({ format: 1, elements: r.elements, frames: r.frames, lessons: doc.lessons.map((l) => (l.key === key ? r.lesson : l)) });
+  const parsed = parseCanvasDocument({ ...doc, elements: r.elements, frames: r.frames, lessons: doc.lessons.map((l) => (l.key === key ? r.lesson : l)) });
   if (parsed.ok === false) return { ok: false, reason: "INVALID_RESULT", at: (parsed as { at: string }).at };
   return { ok: true, document: parsed.document, issued: r.issued, retired: r.retired, replaced: r.replaced, detached: r.detached, dropped: b.dropped };
 }
@@ -257,7 +257,7 @@ export function recompileLesson2(doc: CanvasDocument2, key: string, src: Omit<Le
     for (const f of doc.frames) if (!scope.has(f.id) && !same(f, now.get(f.id))) return { ok: false, reason: "SCOPE_WIDENS", at: f.id };
     for (const e of doc.elements) if (!(e.of?.[0] === key && scope.has(place(e, mine))) && !asked.has(e.id) && !same(e, els.get(e.id))) return { ok: false, reason: "SCOPE_WIDENS", at: e.id };
   }
-  const parsed = parseCanvasDocument2({ format: 2, elements: r.elements, frames: r.frames, lessons: doc.lessons.map((l) => (l.key === key ? r.lesson : l)) });
+  const parsed = parseCanvasDocument2({ ...doc, elements: r.elements, frames: r.frames, lessons: doc.lessons.map((l) => (l.key === key ? r.lesson : l)) });
   if (parsed.ok === false) return { ok: false, reason: "INVALID_RESULT", at: (parsed as { at: string }).at };
   const retired = [...r.retired, ...mine.filter((f) => !ids.includes(f.id)).map((f) => f.id)];
   const reset = mine.filter((f) => !ids.includes(f.id) && (f.durationMs !== undefined || f.theme || f.edited)).map((f) => f.id); // F5: under any plan

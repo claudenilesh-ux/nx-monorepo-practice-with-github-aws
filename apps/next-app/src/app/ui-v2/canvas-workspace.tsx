@@ -390,6 +390,6 @@ function PreviewBoard({ document, fonts }: { document: AnyCanvasDocument; fonts:
   const [session] = useState(() => { const s = new CanvasSession({ endpoint: '', fetch: refuse }); s.recover(document); return s; });
   return <TutorFrame fonts={fonts} className="v2-tutor-board v2-canvas-preview">
     <Whiteboard session={session} fonts={fonts} readOnly />
-    <p className="diagram-notice v2-tutor-notice" role="status">Preview. Close it in History to return to the canvas.</p>
+    <p className="diagram-notice v2-tutor-notice" role="status">Preview{document.characters?.length ? ` of the canvas. This version also has ${document.characters.length} ${document.characters.length === 1 ? 'character' : 'characters'}` : ''}. Close it in History to return to the canvas.</p>
   </TutorFrame>;
 }
