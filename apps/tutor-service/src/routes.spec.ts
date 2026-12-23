@@ -235,7 +235,7 @@ describe('C1: provider deadlines, usage records and the story contract', () => {
   });
 
   it('Q5: every route has its approved deadline', () => {
-    expect(Object.fromEntries(Object.entries(ROUTES).map(([op, r]) => [op, r[3]]))).toEqual({ lesson: 90000, answer: 120000, icons: 60000, reference: 20000, speech: 15000, transcribe: 30000, edit: 30000 });
+    expect(Object.fromEntries(Object.entries(ROUTES).map(([op, r]) => [op, r[3]]))).toEqual({ lesson: 90000, answer: 120000, icons: 60000, reference: 20000, speech: 15000, transcribe: 30000, edit: 30000, character: 30000 });
   });
 });
 
@@ -321,5 +321,76 @@ describe('C3.3: POST …/tutor/edit (deterministic by default; the provider only
     expect(((await response.json()) as Edit).refusal?.code).toBe('INVALID_PLAN');
     expect(upstream).toHaveLength(2);
     expect(JSON.stringify(upstream[0].body)).not.toMatch(/history|prefs|notes/);
+  });
+});
+
+describe('V3.05 characters from words', () => {
+  const look = { hair: 'curls', clothes: 'loose', print: 'stripes', pose: 'sign', hat: 'none', ears: 'none', extra: 'round', eyes: 'full', skin: '#8a5638', hairColor: '#1d1a26', top: '#e85a8a', trim: '#fbf3e6', headset: '#ffd166', accent: '#ffc53d', sign: 'Hi' };
+  const from = { name: 'Tess', bg: '#dcd3f0', look };
+  const steps: Record<string, unknown>[] = [];
+  const kept = globalThis.fetch;
+  let spot: Record<string, unknown> | null, answer: unknown, status: number, busy: number, sent: Record<string, any>[], paid: string | undefined, keys: (string | null)[];
+  const ask = async (body: unknown, deadline = 5000) => {
+    const s = await new Promise<typeof server>((ready) => { const x = createApp(tutorRouter({ clerk, resolve, characterKey: paid, deadlines: { character: deadline }, countCharacter: async (who, step) => { steps.push({ user: who.userId, ...step }); return step.step === 'reserve' ? spot : { ok: true }; } })).listen(0, '127.0.0.1', () => ready(x)); });
+    const r = await realFetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/api/v1/projects/${projectId}/tutor/character`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${session()}` } });
+    const json = await r.json() as Record<string, any>;
+    s.closeAllConnections(); s.close();
+    return { status: r.status, ...json } as Record<string, any>;
+  };
+  beforeEach(() => {
+    steps.length = 0; sent = []; status = 200; busy = 0; paid = undefined; keys = [];
+    spot = { allowed: true, left: 29, month: '2026-12', resets: '2027-01-01' };
+    answer = { name: 'Mo', bg: '#cfe3e0', say: 'Big curls.', missing: ['bag'], ...look };
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body))); keys.push(new Headers(init.headers).get('authorization'));
+      if (busy-- > 0) return Response.json({ error: { message: 'overloaded' } }, { status: 503 });
+      if (answer === 'stall') return new Promise((_, no) => init.signal?.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))));
+      return Response.json(status === 200 ? { choices: [{ message: { content: JSON.stringify(answer) } }] } : { error: { message: 'busy' } }, { status });
+    }) as typeof fetch;
+  });
+  afterAll(() => { globalThis.fetch = kept; });
+
+  it('makes one, counts it, and counts only the listed kind of what is missing', async () => {
+    expect(await ask({ words: 'curls and a yellow bag' })).toMatchObject({ status: 200, left: 29, character: { name: 'Mo', missing: ['bag'], look } });
+    expect(steps).toEqual([{ user: 'user_abc123', step: 'reserve', kind: 'new' }, { user: 'user_abc123', step: 'missing', types: ['bag'] }]);
+  });
+  it('a change sends her look and keeps what the answer calls the same', async () => {
+    answer = { ...Object.fromEntries(Object.keys(look).map((k) => [k, 'same'])), bg: 'same', hair: 'pixie', say: 'Short hair.', missing: [] };
+    expect(await ask({ words: 'short hair', from })).toMatchObject({ status: 200, character: { name: 'Tess', bg: '#dcd3f0', look: { ...look, hair: 'pixie' } } });
+    expect(steps).toEqual([{ user: 'user_abc123', step: 'reserve', kind: 'change' }]);
+    expect(JSON.parse(sent[0].messages[1].content)).toMatchObject({ ask: 'short hair', now: { hair: 'curls' } });
+  });
+  it('asks no AI when the month is used up or cannot be counted', async () => {
+    spot = { allowed: false, left: 0, month: '2026-12', resets: '2027-01-01' };
+    expect(await ask({ words: 'curls' })).toMatchObject({ status: 429, error: expect.stringContaining('1 January') });
+    spot = null;
+    expect((await ask({ words: 'curls' })).status).toBe(503);
+    expect(sent).toHaveLength(0);
+  });
+  it('gives the turn back when the AI fails, answers nonsense, changes nothing or takes too long', async () => {
+    const refund = { user: 'user_abc123', step: 'refund', kind: 'new', month: '2026-12' };
+    status = 500; expect((await ask({ words: 'curls' })).status).toBe(502); expect(steps.at(-1)).toEqual(refund);
+    status = 200; answer = { hair: 'x' }; expect((await ask({ words: 'curls' })).status).toBe(502); expect(steps.at(-1)).toEqual(refund);
+    answer = { say: '', missing: [] }; expect((await ask({ words: 'hm', from })).status).toBe(502); expect(steps.at(-1)).toEqual({ ...refund, kind: 'change' });
+    steps.length = 0; answer = 'stall'; expect((await ask({ words: 'curls' }, 50)).status).toBe(504);
+    await new Promise((r) => setTimeout(r, 20)); expect(steps.at(-1)).toEqual(refund);
+  });
+  it('tries once more when the AI is overloaded, counted once', async () => {
+    busy = 1; expect((await ask({ words: 'curls' })).status).toBe(200);
+    expect(sent).toHaveLength(2); expect(steps.filter((s) => s.step === 'reserve')).toHaveLength(1);
+    busy = 2; expect(await ask({ words: 'curls' })).toMatchObject({ status: 502, error: expect.stringContaining('busy') });
+    expect(steps.at(-1)).toMatchObject({ step: 'refund' });
+  });
+  it('refuses pictures until there is a paid key, and bad input, before counting', async () => {
+    expect((await ask({ picture: pic })).status).toBe(403);
+    for (const bad of [{}, { words: ' ' }, { words: 'x'.repeat(501) }, { words: 'x', from: { name: 'A', look: {} } }]) expect((await ask(bad)).status).toBe(400);
+    paid = 'paid-key';
+    expect((await ask({ picture: 'https://x.test/a.png' })).status).toBe(400);
+    expect((await ask({ picture: pic, words: 'x', from })).status).toBe(400);
+    expect(steps).toHaveLength(0);
+    expect((await ask({ picture: pic })).status).toBe(200);
+    expect(sent[0].messages[1].content[1]).toEqual({ type: 'image_url', image_url: { url: pic } });
+    paid = undefined; expect((await ask({ words: 'curls' })).status).toBe(200);
+    expect(keys).toEqual(['Bearer paid-key', 'Bearer server-key']);
   });
 });

@@ -27,6 +27,13 @@ describe('tutor-service configuration', () => {
     expect(() => loadTutorConfig({ ...valid, LLM_BASE_URL: 'https://api.openai.com/v1' }, directory)).toThrow('Invalid LLM_BASE_URL');
     expect(loadTutorConfig({ ...valid, LLM_BASE_URL: 'https://api.groq.com/openai/v1' }, directory).port).toBe(3004);
   });
+  it('V3.05: the paid characters key is a second Gemini key, never the shared one', () => {
+    const gemini = { ...valid, LLM_PROVIDER: 'gemini', LLM_MODEL: 'gemini-x', LLM_API_KEY: 'shared' };
+    expect(loadTutorConfig({ ...gemini }, directory).characterKey).toBeUndefined();
+    expect(loadTutorConfig({ ...gemini, TUTOR_CHARACTER_PAID_KEY: 'paid' }, directory).characterKey).toBe('paid');
+    for (const bad of [{ ...gemini, TUTOR_CHARACTER_PAID_KEY: 'shared' }, { ...gemini, TUTOR_CHARACTER_PAID_KEY: 'gsk_x' }, { ...valid, TUTOR_CHARACTER_PAID_KEY: 'paid' }])
+      expect(() => loadTutorConfig(bad, directory)).toThrow(/^Invalid TUTOR_CHARACTER_PAID_KEY: a second/);
+  });
   it('G2-A: Groq or Gemini at its own URL, with a key and model that match, naming variables only (U03-D11)', () => {
     const gemini = { ...valid, LLM_PROVIDER: 'gemini', LLM_API_KEY: 'AIza-example-gemini', LLM_MODEL: 'gemini-example' };
     expect(loadTutorConfig({ ...gemini }, directory).port).toBe(3004);

@@ -1,7 +1,9 @@
 import type { PrismaClient } from '../../generated/prisma/client';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { isIsolatedKeyId, isLocalDevelopmentKeyId, verifyTutorToken } from '../../../../../libs/diagram-access/src';
+import { getRedis } from '../redis/redis-runtime';
 import { getPrisma } from '../database/prisma';
+import { characterMeter } from './character-meter';
 import { diagramAccessRouter, fingerprint } from './diagram-access';
 import { parseServicePublicKeys } from './notification-access-runtime';
 import { getAccessibleProject } from './projects.service';
@@ -19,11 +21,12 @@ export function tutorPublicKeys(env: NodeJS.ProcessEnv): Record<string, string> 
   return keys;
 }
 
-/** Mounted at /internal/v1/tutor-access: may this user WRITE this project? The same checks as diagram access, its own identity. */
+/** Mounted at /internal/v1/tutor-access: may this user WRITE this project? The same checks as diagram access, its own identity. Also counts AI characters (V3.05 stage 2). */
 export function internalTutorRouter(env: NodeJS.ProcessEnv = process.env, prisma: () => PrismaClient = getPrisma) {
   return diagramAccessRouter({
     keys: tutorPublicKeys(env),
     verify: verifyTutorToken,
+    character: characterMeter(getRedis),
     resolveRole: async (userId, projectId) => (await getAccessibleProject(userId, projectId, prisma())).accessRole,
   });
 }

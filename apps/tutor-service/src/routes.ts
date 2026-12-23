@@ -4,6 +4,7 @@ import { AccessRequest } from '../../../libs/diagram-access/src';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { AUTH_ERRORS, AccessOutcome, ClerkConfig, failWith, projectAccess, userGuard } from '../../../libs/service-auth/src';
 import { handleAnswer } from './ai/answer';
+import { type CountCharacter, handleCharacter } from './ai/character';
 import { handleEdit } from './ai/edit';
 import { handleLesson } from './ai/lesson';
 import { handleReference } from './ai/reference';
@@ -21,7 +22,7 @@ export const fail = failWith(errors);
 const KB = 1024, MB = 1_000_000;
 const S = 1000;
 /**
- * The seven AI routes: handler, body limit (the handler's own checks plus framing), rate bucket (T3) and the one absolute
+ * The AI routes: handler, body limit (the handler's own checks plus framing), rate bucket (T3) and the one absolute
  * deadline of the operation, retries and streams included (C1 Q5; speech is per clip).
  */
 export const ROUTES: Record<string, [Handler, number, 'heavy' | 'light', number]> = {
@@ -32,15 +33,17 @@ export const ROUTES: Record<string, [Handler, number, 'heavy' | 'light', number]
   speech: [handleSpeech, 4 * KB, 'light', 15 * S],
   transcribe: [handleTranscribe, 10.5 * MB, 'light', 30 * S],
   edit: [handleEdit, 32 * KB, 'heavy', 30 * S], // C3.3: 32 KB (EDIT_LIMITS.body)
+  character: [() => Promise.reject(new Error('character needs its caller')), 2 * MB, 'heavy', 30 * S], // V3.05: the router gives it the user
 };
 export const PER_MINUTE = { heavy: 10, light: 60 };
 
 /** deadlines: tests only, shorter deadlines per route (ms) */
 /** editPlanner: C3 §4.8, from the configuration read at start (deterministic unless switched and authorised) */
-type Options = { editPlanner?: EditPlanner; clerk: ClerkConfig & { jwtKey?: string }; resolve: (request: AccessRequest) => Promise<AccessOutcome>; now?: () => number; deadlines?: Partial<Record<string, number>> };
+/** V3.05 stage 2: without countCharacter no AI character is made; without characterKey (paid) none from a picture */
+type Options = { countCharacter?: CountCharacter; characterKey?: string; editPlanner?: EditPlanner; clerk: ClerkConfig & { jwtKey?: string }; resolve: (request: AccessRequest) => Promise<AccessOutcome>; now?: () => number; deadlines?: Partial<Record<string, number>> };
 
 /** POST /api/v1/projects/:projectId/tutor/<op>: CORS, no-store, Clerk session, project WRITE, size, rate limit, handler under its deadline. */
-export function tutorRouter({ clerk, resolve, now, deadlines = {}, editPlanner = 'deterministic' }: Options): Router {
+export function tutorRouter({ clerk, resolve, now, deadlines = {}, editPlanner = 'deterministic', countCharacter = async () => null, characterKey }: Options): Router {
   const router = express.Router();
   const guard = userGuard({ ...clerk, methods: 'POST, OPTIONS' }, fail);
   const access = projectAccess('WRITE', resolve, fail);
@@ -50,10 +53,13 @@ export function tutorRouter({ clerk, resolve, now, deadlines = {}, editPlanner =
   const timedOut = (res: express.Response) => fail(res, 'PROVIDER_TIMEOUT');
   for (const [op, [handler, limit, bucket, deadline]] of Object.entries(ROUTES)) {
     const path = `/api/v1/projects/:projectId/tutor/${op}`;
+    const options = { limit, tooLarge, deadline: deadlines[op] ?? deadline, timedOut, route: op };
     router.options(path, guard[0]);
     router.post(path, ...guard, access,
       (req, res, next) => (Number(req.get('content-length')) > limit ? (res.set('Connection', 'close'), tooLarge(res)) : next()),
-      limits[bucket], bridge(op === 'edit' ? (r) => handleEdit(r, editPlanner) : handler, { limit, tooLarge, deadline: deadlines[op] ?? deadline, timedOut, route: op }));
+      limits[bucket], op === 'character'
+        ? (req, res, next) => bridge((r) => handleCharacter(r, (step) => countCharacter({ userId: res.locals.userId, projectId: String(req.params.projectId), action: 'WRITE' }, step), characterKey), options)(req, res, next)
+        : bridge(op === 'edit' ? (r) => handleEdit(r, editPlanner) : handler, options));
   }
   return router;
 }

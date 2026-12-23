@@ -53,3 +53,28 @@ export function mixCharacters(random: () => number = Math.random): CharacterIdea
     });
   });
 }
+
+// ---- stage 2: an AI picks the parts from words or a picture ----
+
+/** What people ask for that the library cannot show, as a closed list: only these words are ever counted, never what was typed or shown. */
+export const MISSING_PARTS = ["bag", "backpack", "flowers", "phone", "laptop", "cup", "book", "headscarf", "helmet", "cap", "beard", "jewellery", "tattoo", "face mask", "other hair", "other hat", "other glasses", "other clothes", "other print", "other pose", "full body", "man", "child", "animal", "other"] as const;
+export type MissingPart = (typeof MISSING_PARTS)[number];
+export type CharacterReply = CharacterIdea & { missing: MissingPart[] };
+
+const line = (v: unknown, max: number) => (typeof v === "string" ? [...v.replace(/[\p{C}<>]/gu, " ").replace(/\s+/g, " ").trim()].slice(0, max).join("").trim() : "");
+/**
+ * An AI's answer as a character the document accepts. A part or colour it got wrong keeps the one in `from` (her current
+ * look, or the plain start). Undefined when most parts are unusable: that is no answer.
+ */
+export function characterReply(raw: unknown, from?: Pick<Character, "name" | "bg" | "look">): CharacterReply | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>, look: Record<string, string> = { ...(from?.look ?? START) }, slots = Object.keys(CHARACTER_PARTS) as CharacterSlot[];
+  const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined);
+  let good = 0;
+  for (const k of slots) { const v = r[k]; if (typeof v === "string" && Object.keys(CHARACTER_PARTS[k]).includes(v)) { look[k] = v; good++; } }
+  if (good < slots.length / 2) return undefined;
+  for (const k of CHARACTER_COLOURS) look[k] = hex(r[k]) ?? look[k];
+  look.sign = line(r.sign, CHARACTER_LIMITS.sign) || look.sign;
+  const missing = Array.isArray(r.missing) ? MISSING_PARTS.filter((m) => (r.missing as unknown[]).includes(m)) : [];
+  return { name: from?.name ?? (line(r.name, CHARACTER_LIMITS.name) || "New character"), bg: r.bg === "none" ? "none" : hex(r.bg) ?? from?.bg ?? "#dcd3f0", look: look as CharacterLook, say: line(r.say, 160), missing };
+}

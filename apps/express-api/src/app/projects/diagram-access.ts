@@ -7,16 +7,17 @@ import { localCaptureInstalled } from '../config/lifecycle-profile';
 import { getPrisma } from '../database/prisma';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { parseServicePublicKeys } from './notification-access-runtime';
+import { type CharacterMeter, characterStep } from './character-meter';
 import { getAccessibleProject, ProjectError } from './projects.service';
 
 type Key = string | Buffer | KeyObject;
-type Options = { keys: Record<string, Key>; resolveRole: (userId: string, projectId: string) => Promise<string>; projectExists?: (projectId: string) => Promise<boolean>; verify?: (token: string, keys: Record<string, Key>) => AccessRequest | null };
+type Options = { keys: Record<string, Key>; resolveRole: (userId: string, projectId: string) => Promise<string>; projectExists?: (projectId: string) => Promise<boolean>; verify?: (token: string, keys: Record<string, Key>) => AccessRequest | null; /** tutor only: the monthly count of AI characters */ character?: CharacterMeter };
 
 /**
  * Mounted at /internal/v1/diagram-access. Authenticates the Diagram Service before reading the body or any permission.
  * V2.03: also mounted at /internal/v1/tutor-access with the tutor-service's verifier and no /exists route.
  */
-export function diagramAccessRouter({ keys, resolveRole, projectExists, verify = verifyDiagramToken }: Options) {
+export function diagramAccessRouter({ keys, resolveRole, projectExists, verify = verifyDiagramToken, character }: Options) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -53,6 +54,13 @@ export function diagramAccessRouter({ keys, resolveRole, projectExists, verify =
     if ((res.locals.bound as ExistenceRequest).projectId !== request.projectId) { res.sendStatus(401); return; }
     try { res.json({ projectId: request.projectId, exists: await projectExists(request.projectId) }); }
     catch { res.sendStatus(503); }
+  });
+  // The token was made for this user and project after their WRITE check; the body must name the same ones.
+  if (character) router.post('/character', async (req, res) => {
+    const { userId, projectId, action, ...step } = req.body ?? {}, bound: AccessRequest = res.locals.bound;
+    if (bound.userId !== userId || bound.projectId !== projectId || bound.action !== action) { res.sendStatus(401); return; }
+    try { const reply = await characterStep(character, bound.userId, step); if (reply) res.json(reply); else res.sendStatus(400); }
+    catch { res.sendStatus(503); } // Redis off, down or slow: nothing is admitted without being counted
   });
   const errors: ErrorRequestHandler = (error, _req, res, next) => {
     if (res.headersSent) return next(error);

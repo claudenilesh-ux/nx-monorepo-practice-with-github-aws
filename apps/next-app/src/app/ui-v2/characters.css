@@ -18,6 +18,18 @@
 .v2-workspace .v2-ch-card { display: grid; justify-content: center; align-items: end; height: 240px; overflow: hidden; }
 .v2-workspace .v2-ch-card > archloom-character { width: 320px; }
 
+.v2-workspace .v2-ch-ideas li.is-made { border-color: var(--indicator); }
+
+/* words to the AI: above the ideas, and under her parts */
+.v2-workspace .v2-ch-ask > div { display: flex; align-items: center; gap: var(--space-2); }
+.v2-workspace .v2-ch-ask input:not([type="file"]) { flex: 1; min-width: 0; box-sizing: border-box; min-height: var(--control-height); margin: 0; padding: 0 var(--space-3); border: var(--border-width) solid var(--control-border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--font-size-md); }
+.v2-workspace .v2-ch-ask p { min-height: 1.4em; margin: var(--space-1) 0 0; color: var(--text-muted); font-size: var(--font-size-sm, 13px); line-height: 1.4; }
+.v2-workspace .v2-ch-ask p.is-bad { color: var(--state-error); }
+.v2-workspace .v2-ch-ideas .v2-ch-ask { margin-bottom: var(--space-3); }
+.v2-workspace .v2-ch-icon.v2-ch-file { box-sizing: border-box; flex: none; justify-content: center; }
+.v2-workspace .v2-ch-pic { flex: none; width: var(--control-height); height: var(--control-height); padding: 0; overflow: hidden; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-md); cursor: pointer; }
+.v2-workspace .v2-ch-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
 .v2-workspace .v2-ch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .v2-workspace .v2-ch-bar > uic-segmented { margin-left: auto; }
 .v2-workspace .v2-ch-bar > uic-select { max-width: 200px; }
@@ -69,7 +81,7 @@
 }
 @container studio (max-width: 599px) {
   .v2-workspace .v2-ch { padding-inline: var(--space-2); }
-  .v2-workspace :is(.v2-ch-pill, .v2-ch-bar button, .v2-ch-bar input, .v2-ch-row .v2-board-action) { min-height: var(--touch-target, 44px); }
+  .v2-workspace :is(.v2-ch-pill, .v2-ch-bar button, .v2-ch-bar input, .v2-ch-row .v2-board-action, .v2-ch-ask input, .v2-ch-ask button) { min-height: var(--touch-target, 44px); }
   .v2-workspace .v2-ch-icon { width: var(--touch-target, 44px); height: var(--touch-target, 44px); }
   .v2-workspace .v2-ch-colours :is(button, label) { width: 40px; height: 40px; }
   .v2-workspace .v2-ch-ideas ul { grid-template-columns: minmax(0, 1fr); }

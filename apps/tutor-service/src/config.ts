@@ -14,6 +14,8 @@ export interface TutorConfig {
   project: { url: string; key: KeyObject; keyId: string };
   /** C3 §4.8: the /edit planner. A key alone never selects the provider */
   editPlanner: EditPlanner;
+  /** V3.05: a paid Gemini key used for characters only. With it they can be made from a picture: a free plan may keep what it is sent */
+  characterKey?: string;
 }
 export type EditPlanner = 'deterministic' | 'provider';
 /** a recorded D-12 authorisation (C3 §4.8): added by the developer after recording the decision in the tracker */
@@ -33,6 +35,8 @@ export function loadTutorConfig(env: NodeJS.ProcessEnv = process.env, directory 
   if (env.LLM_BASE_URL && env.LLM_BASE_URL !== PROVIDERS[ai]) throw new Error(`Invalid LLM_BASE_URL: only the ${ai} URL is allowed (G2)`);
   if (llmKey && (ai === 'groq') !== llmKey.startsWith('gsk_')) throw new Error(`Invalid LLM_API_KEY: not a ${ai} key for LLM_PROVIDER=${ai}`);
   if (ai === 'gemini' && !env.LLM_MODEL?.trim()) throw new Error('Missing LLM_MODEL: required with LLM_PROVIDER=gemini');
+  const characterKey = env.TUTOR_CHARACTER_PAID_KEY?.trim() || undefined;
+  if (characterKey && (ai !== 'gemini' || characterKey.startsWith('gsk_') || characterKey === llmKey)) throw new Error('Invalid TUTOR_CHARACTER_PAID_KEY: a second Gemini key, from a paid project, with LLM_PROVIDER=gemini');
   const required = (name: string) => {
     const value = env[name];
     if (!value?.trim()) throw new Error(`Missing ${name}`);
@@ -55,5 +59,5 @@ export function loadTutorConfig(env: NodeJS.ProcessEnv = process.env, directory 
   if (planner === 'provider' && !llmKey) throw new Error('Missing LLM_API_KEY: required with TUTOR_EDIT_PLANNER=provider');
   if (planner === 'provider' && !D12.test(env.TUTOR_EDIT_PROVIDER_APPROVAL?.trim() ?? '')) throw new Error('Invalid TUTOR_EDIT_PROVIDER_APPROVAL: a recorded D-12 authorisation is required with TUTOR_EDIT_PLANNER=provider');
   const port = env.PORT ? checked('PORT', (v) => { const n = Number(v); must(Number.isInteger(n) && n > 0 && n < 65536); return n; }) : 3004;
-  return { host: '127.0.0.1', port, clerk: { publishableKey, secretKey, origin }, project: { url, key, keyId }, editPlanner: planner };
+  return { host: '127.0.0.1', port, clerk: { publishableKey, secretKey, origin }, project: { url, key, keyId }, editPlanner: planner, characterKey };
 }
