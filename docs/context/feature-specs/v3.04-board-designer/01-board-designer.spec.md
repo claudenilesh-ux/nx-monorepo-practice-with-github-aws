@@ -92,3 +92,16 @@ Pictures: `evidence/`.
   found, the story keeps its style's own page.
 - New design replaces hand edits to that story. The app says so, and Undo brings them back.
 - An arrow with no clear way between two cards is left out of the drawing and kept in the story.
+
+## 7. Follow-up: premium drawings (2026-12-23)
+
+Request: "I want more premium icons to be drawn by the system." No icon library and no AI call were added.
+
+- The shared engine (`canvas-core` `finish.ts`) shades every solid part of a card's picture and of the built-in icons:
+  a gradient from one light, a soft shadow and a rim of light. It is worked out while painting, so saved stories get it
+  too, and web, phone and exports match.
+- The Rehearse stories have 14 new hand-written scenes in place of the plain shapes.
+- The phone records what does not change and replays it. Volcano board, iPhone 17 Pro simulator, development build:
+  55 frames a second before this work, 29 with the new pictures, 59 with the replay.
+- Not done: the prompt that asks the live AI for richer pictures. AI calls are switched off in the local setup
+  (`TUTOR_PROVIDER_CALLS=off`), so it could not be tried.
