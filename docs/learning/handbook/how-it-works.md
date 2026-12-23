@@ -10,7 +10,7 @@ ARCHLOOM started as a learning app. It is now growing into a tool for **content 
 
 | Status | What it covers |
 | --- | --- |
-| **Works today** | AI chat with diagrams, animated stories, a drawing canvas, AI edits, sharing, version history, and export as PNG, JPG, PDF or MP4. On the web: interactive characters that you can export as SVG code |
+| **Works today** | AI chat with diagrams, animated stories, a drawing canvas, AI edits, sharing, version history, and export as PNG, JPG, PDF or MP4. On the web: interactive characters that you pick or describe in words, and export as SVG code |
 
 ### Everything you can do today
 
@@ -26,7 +26,7 @@ ARCHLOOM started as a learning app. It is now growing into a tool for **content 
 | Go back | **Undo**, or a named version in **History** | App code and the database |
 | Work with others | Share as Editor or Viewer | Project Service |
 | Take it out of the app | Export PNG, JPG or PDF on web and iPhone. MP4 works on the web only | Your own device |
-| Make a character for a website | Characters in the Studio, on the web only. Pick, change, test, then export the code | App code, no AI |
+| Make a character for a website | Characters in the Studio, on the web only. Pick one or describe it in words, change it, test it, then export the code | AI picks the parts, app code draws them |
 
 ## 2. The big picture
 
@@ -67,9 +67,9 @@ ARCHLOOM started as a learning app. It is now growing into a tool for **content 
 {"table": {"head": ["SQL", "NoSQL"], "rows": [["Tables", "Documents"]]}}
 ```
 
-### The 7 AI jobs
+### The 8 AI jobs
 
-The Tutor Service has seven addresses, one for each job. Each has a time limit, so nothing waits forever.
+The Tutor Service has eight addresses, one for each job. Each has a time limit, so nothing waits forever.
 
 | Address | Job | Time limit |
 | --- | --- | --- |
@@ -80,6 +80,7 @@ The Tutor Service has seven addresses, one for each job. Each has a time limit, 
 | `transcribe` | Your voice into text | 30 s |
 | `reference` | Read the style of a design you like | 20 s |
 | `speech` | Text into voice, for videos | 15 s |
+| `character` | Pick or change a character’s parts from your words | 30 s |
 
 The two voice jobs work with Groq only, not with Gemini.
 
@@ -99,8 +100,10 @@ An AI model is good with words but weak at placing things on a page. So the AI n
 - A short story has about 4 steps. A standard one has about 6.
 - For animation, the AI only picks a ready-made movement, for example “data moves from left to right”. Our code moves it.
 - If you stop, or the time limit passes, a half-made story is not saved to the canvas.
+- **Small pictures use a ready-made library too.** The AI is not good at drawing real things such as a bee or a laptop. So it can name one, and our server puts in a finished picture from Fluent Emoji, a free library by Microsoft. The AI draws the rest of the scene.
+- The server turns each library picture into normal shapes. So web, phone and exports draw it like any other shape, and the apps download nothing new.
 
-**Which file does which step?** Step 2 is `lesson.ts`. Step 3 is `board.ts`. Step 4 is `designer.ts`. Step 5 is `review.ts` and `plan.ts`. Step 6 is `compile.ts`. Step 7 is `elements.ts` and `anim.ts`. Step 8 is `studio.ts`.
+**Which file does which step?** Step 2 is `lesson.ts`. Step 3 is `board.ts`. Step 4 is `designer.ts`. Step 5 is `review.ts` and `plan.ts`. Step 6 is `compile.ts`. Step 7 is `elements.ts` and `anim.ts`. Step 8 is `studio.ts` and `emoji.ts`.
 
 ### Interactive characters
 
@@ -110,7 +113,11 @@ A character is different from a story. It lives on a website, looks at the mouse
 
 *How interactive characters work*
 
-- **No AI is used.** The parts are drawn by us, and you mix them. “Show three more” mixes them at random.
+- **AI picks, our code draws.** We drew all the parts. You can choose them by hand, or write “a doctor with a grey bun and round glasses”. The AI answers only with names of parts and colours.
+- **Every AI choice is checked.** A part name that we don’t have is ignored. If more than half of the names are wrong, the whole answer is refused.
+- **You can also change a character in words.** For example: “give her short red hair”. Only those parts change, and one Undo takes it back.
+- **It is honest about missing parts.** If you ask for a backpack, the app says “We don’t have this yet: backpack”.
+- **There is a monthly limit.** Each person gets 30 new AI characters and 300 AI changes. Redis counts before the AI is called, and a failed try is given back. If the count cannot be read, the AI is not called.
 - **We save choices, not drawings.** For example: `"hair": "bob", "top": "#d9572f"`. This keeps the saved data small, and Undo, history and access work as they do for the canvas.
 - **Lip sync is maths.** The browser reads how loud the sound is and which vowel shape it has, then moves the mouth. The sound file is not uploaded or saved.
 - A project can hold up to 40 characters. A Viewer can test and export them, but not change them.
@@ -227,7 +234,7 @@ The main rule is simple: **keep the user’s work, tell the truth, and never gue
 | The internet stops | Your draft stays on the device, and saving is tried again |
 | Two people save the same canvas | The second person chooses: load the latest, or keep mine |
 | Kafka stops | Events wait in the database and are sent later |
-| Redis stops | Only finding a person to share with stops. Everything else works |
+| Redis stops | Finding a person to share with stops, and so do AI characters. Everything else works |
 | An email fails | It is tried up to 3 times. If we cannot know whether it was sent, it is not sent again |
 | The Project Service stops | Other services refuse requests, because they cannot check who has access |
 
@@ -297,7 +304,7 @@ To start everything on your computer, run `npm run dev:archloom -- --local`.
 | Eval | An exam for the AI, with fixed questions and a score |
 | Kafka | A postman that carries messages between services |
 | Outbox | A list of messages kept in the database until Kafka takes them |
-| Redis | A very fast counter. It stops too many share requests |
+| Redis | A very fast counter. It limits share requests and AI characters |
 | Rate limit | How many requests one person can make in a minute |
 | Revision | A number that grows by one after every save |
 | Clerk | The company that handles sign in |
