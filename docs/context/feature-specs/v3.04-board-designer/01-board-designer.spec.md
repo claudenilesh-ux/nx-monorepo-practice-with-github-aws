@@ -127,3 +127,17 @@ things, with the AI drawing the rest.
 - Live AI, one run approved by the user: four cards, two calls on the free Gemini plan (`gemini-3.5-flash-lite`). It used
   the library in three of four pictures. The bee is clearly better than today's. The drawer, drawn from shapes, and the
   turnstile are better but plain. The honey card is odd: a honey pot standing on a glass jar.
+
+## 9. Follow-up: better arranged scenes (2026-12-23)
+
+- The tutor service checks how each picture is arranged (`faults` in `emoji.ts`): the same thing shown twice, a main picture
+  too small, one that runs off the edge, two that cover each other, or one the library cannot give.
+- A picture with a fault is asked for once more, in the same second call that already existed for thin drawings, and the
+  AI is told what was wrong. The better of the two is kept. A batch still makes two calls at most, but more batches will
+  need the second one.
+- The prompt says to show each thing once, to stand things on one ground line, and to put a gate or a queue beside the person.
+- Replayed on the live answers of section 8: the honey card is caught, the other three pass. The turnstile stays plain; the
+  check does not judge how well a thing is drawn.
+- Live AI, one run approved by the user: the four cards of section 8, two calls on the free Gemini plan
+  (`gemini-3.5-flash-lite`). The first answer again had a honey pot beside a drawn jar; the check caught it and the redraw
+  came back as one jar with drops falling in. That picture is right but plain. The other three are about as good as before.
