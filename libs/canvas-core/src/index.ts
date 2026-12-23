@@ -6,6 +6,7 @@ export * from './lib/camera';
 export * from './lib/canvas-session';
 export * from './lib/catalog';
 export * from './lib/catalog-icons';
+export * from './lib/character';
 export * from './lib/compile';
 export * from './lib/compose';
 export * from './lib/demo';

@@ -13,7 +13,7 @@ const sizeOf = (o: object) => { let n = sizes.get(o); if (n === undefined) sizes
 // what a snapshot retains: its arrays (8 bytes a slot) and the objects in them
 const partsOf = (d: AnyCanvasDocument): [object, number][] => {
   const out: [object, number][] = [];
-  for (const list of [d.elements, d.frames, d.lessons] as object[][]) { out.push([list, list.length * SLOT]); for (const o of list) out.push([o, -1]); }
+  for (const list of [d.elements, d.frames, d.lessons, d.characters ?? []] as object[][]) { out.push([list, list.length * SLOT]); for (const o of list) out.push([o, -1]); }
   return out;
 };
 
@@ -29,6 +29,7 @@ export class History<D extends AnyCanvasDocument = CanvasDocument> { // D: forma
   get canUndo() { return this.past.length > 0; }
   get canRedo() { return this.future.length > 0; }
   get last(): D | undefined { return this.past[this.past.length - 1]; }
+  get next(): D | undefined { return this.future[this.future.length - 1]; }
   // every snapshot retained, oldest first (keys and ids in them are never issued again)
   get snapshots(): readonly D[] { return [...this.past, ...[...this.future].reverse()]; }
 

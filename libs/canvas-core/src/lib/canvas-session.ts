@@ -4,6 +4,7 @@
 // Session's, unchanged; its legacy `diagrams`/`edits` stay empty here (transitional subclass, retired in P5).
 // Spec: docs/context/feature-specs/v2.03c-unified-canvas/u2-engine-on-document.spec.md (§2, §7 G1-G5).
 import { startBoard, ownerOf, type Item } from "./board";
+import type { Character } from "./character";
 import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesson2, sameScenes, scriptOf, unedited, type LessonSource } from "./compile";
 import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, SURFACE_KEYS, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
 import { RESET_KEYS, sceneOf, type Base as EditBase, type EditPlan } from "./edit-plan";
@@ -254,8 +255,8 @@ export class CanvasSession extends Session {
       for (let n = 1; this.keys.has(key) || !LESSON_KEY.test(key); n++) key = (Date.now() + n).toString(36); // never a key used before
       const two = this.doc.format === 2, c = compileLesson({ ...src, key }, { x: 0, y: this.below() ?? 0 }, two ? {} : undefined);
       if (!c.ok) return fail(`I could not place this lesson (${(c as { reason: string }).reason}). Nothing on the board changed.`);
-      const joined = { elements: [...this.doc.elements, ...c.elements], frames: [...this.doc.frames, ...c.frames], lessons: [...this.doc.lessons, c.lesson] };
-      const parsed = two ? parseCanvasDocument2({ format: 2, ...joined }) : parseCanvasDocument({ format: 1, ...joined });
+      const joined = { ...this.doc, elements: [...this.doc.elements, ...c.elements], frames: [...this.doc.frames, ...c.frames], lessons: [...this.doc.lessons, c.lesson] };
+      const parsed = two ? parseCanvasDocument2(joined) : parseCanvasDocument(joined);
       if (!parsed.ok) return fail(`I could not place this lesson (${(parsed as { reason: string }).reason}). Nothing on the board changed.`);
       next = share(this.doc, parsed.document);
     }
@@ -411,11 +412,24 @@ export class CanvasSession extends Session {
     this.stop(); this.paintAbort?.abort(); this.messages = []; this.focus = undefined; this.picked = [];
     this.commit(dropLessons(this.doc, () => true)); this.save(); this.changed();
   }
-  // Clear canvas: everything, one undoable entry (the host confirms first; its control is U5)
+  // ---- characters: the same document, save, history and versions as the board ----
+  get characters(): readonly Character[] { return this.doc.characters ?? []; }
+  /** False when nothing changed: locked by an AI edit, or a character the document contract refuses. */
+  setCharacters(characters: Character[]): boolean {
+    if (this.editLocked || json(characters) === json(this.characters)) return false;
+    const next = { ...this.doc, characters }, parsed = parseAnyCanvasDocument(next);
+    if (!parsed.ok) return false;
+    this.commit(share(this.doc, parsed.document)); return true;
+  }
+  /** Undo and redo in the character screen: only while the next step is a character change, never a board change. */
+  get canUndoCharacters() { const d = this.history.last; return !this.editLocked && !!d && json(d.characters) !== json(this.doc.characters); }
+  get canRedoCharacters() { const d = this.history.next; return !this.editLocked && !!d && json(d.characters) !== json(this.doc.characters); }
+
+  // Clear canvas: everything drawn (characters are not on the canvas), one undoable entry (the host confirms first; its control is U5)
   clearCanvas() {
     if (this.busy) return;
     this.epoch++; this.script = undefined; this.paintAbort?.abort(); this.focus = undefined;
-    this.commit(emptyOf(this.doc.format)); this.save();
+    this.commit({ ...emptyOf(this.doc.format), ...(this.doc.characters && { characters: this.doc.characters }) }); this.save();
   }
   stop() { super.stop(); this.epoch++; this.script = undefined; }
 

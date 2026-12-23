@@ -5,6 +5,7 @@ import { MAX_SIDE, canExport, drawFilm, drawPage, motionAllowed, webExporter, ty
 import { drawnFilm, filmOf, sceneIndexAt, scenesOf, storiesOf, type AnyCanvasDocument, type CanvasElement, type CanvasSession, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type Font, type Pen, type SceneInfo } from '@nx-learning/canvas-core';
 import { EDIT_TEXT, EditBanner, EditPanel, SceneMenu, useStudioEdit, type PlanEdit } from './studio-edit';
 import { announcePanel, useOtherPanel } from './workspace-shell';
+import Characters from './characters';
 import { Segmented, Select, type UicChange } from './uic';
 import './creator-studio.css';
 
@@ -90,7 +91,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const key = stories.some((s) => s.key === picked) ? picked : stories.at(-1)?.key; // a removed story falls back to the latest
   const latest = stories.at(-1)?.key;
   const seenLatest = useRef(latest);
-  useEffect(() => { if (latest !== seenLatest.current) { seenLatest.current = latest; if (latest) setPicked(latest); } }, [latest]); // a new story lands: show it
+  useEffect(() => { if (latest !== seenLatest.current) { seenLatest.current = latest; if (latest) { setPicked(latest); setView((v) => (v === 'characters' ? 'preview' : v)); } } }, [latest]); // a new story lands: show it
   const baseFilm = useMemo(() => (key ? filmOf(doc, key) : undefined), [doc, key]);
   const baseScenes = useMemo(() => (key ? scenesOf(doc, key, baseFilm) : []), [doc, key, baseFilm]);
   const story = stories.find((s) => s.key === key);
@@ -98,7 +99,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [still, setStill] = useState(true); // a story at rest shows its whole scene (as on the phone), until play or scrub
-  const [view, setView] = useState<'preview' | 'canvas'>('preview');
+  const [view, setView] = useState<'preview' | 'canvas' | 'characters'>('preview');
   const [aspect, setAspect] = useState<Aspect>(() => aspectOf(baseScenes[0]?.frame));
   const [captions, setCaptions] = useState(true);
   const [drawer, setDrawer] = useState<'scenes' | 'inspector' | null>(null);
@@ -149,6 +150,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
 
   const busy = session.busy; // creating a story, Play on canvas or a chat export: the board shows it
   const showCanvas = (view === 'canvas' && writable) || busy;
+  const canCharacters = writable || !!doc.characters?.length, showCharacters = view === 'characters' && canCharacters && !showCanvas;
   const current = sceneIndexAt(scenes, t), currentId = scenes[current]?.id; // C2a: a scene is its frame id; index is position only
   const rest = still && !playing ? scenes[current] : undefined, drawn = rest ? Math.max(t, rest.start, rest.end - 0.05) : t;
   const seek = (to: number) => { setPlaying(false); setStill(false); setT(Math.max(0, Math.min(duration, to))); };
@@ -164,7 +166,7 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
     const k = ids.map((id) => doc.elements.find((e) => e.id === id)?.of?.[0]).find(Boolean);
     if (k && k !== key && stories.some((s) => s.key === k)) setPicked(k); // an object of another story: show that story
   };
-  const showView = (v: 'preview' | 'canvas') => { setView(v); setPlaying(false); };
+  const showView = (v: typeof view) => { setView(v); setPlaying(false); if (v === 'characters') { setBoardOpen(false); setDrawer(null); } };
   useEffect(() => { if (showCanvas && scenes[current]) board.current?.frame(scenes[current].frame); }, [showCanvas]);
 
   const selected = selectionOf(doc, selection);
@@ -211,21 +213,22 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1" /><rect x="14" y="4" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
   </button>;
   // Preview/Canvas and the aspect ratio. With a header bar slot they sit beside the title, so the preview gets the row.
-  const views = <>{writable ? <Segmented className="v2-studio-seg" role="group" aria-label="View">
-      <button type="button" aria-pressed={!showCanvas} title="Preview" disabled={busy} onClick={() => showView('preview')}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg><span className="nav-label">Preview</span></button>
-      <button type="button" aria-pressed={showCanvas} title="Canvas" onClick={() => showView('canvas')}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z M13.5 7l3.5 3.5" /></svg><span className="nav-label">Canvas</span></button>
+  const views = <>{canCharacters ? <Segmented className="v2-studio-seg" role="group" aria-label="View">
+      <button type="button" aria-pressed={!showCanvas && !showCharacters} title="Preview" disabled={busy} onClick={() => showView('preview')}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg><span className="nav-label">Preview</span></button>
+      {writable && <button type="button" aria-pressed={showCanvas} title="Canvas" onClick={() => showView('canvas')}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z M13.5 7l3.5 3.5" /></svg><span className="nav-label">Canvas</span></button>}
+      <button type="button" aria-pressed={showCharacters} title="Characters" disabled={busy} onClick={() => showView('characters')}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM4 21c0-4 3.5-6.5 8-6.5s8 2.5 8 6.5" /></svg><span className="nav-label">Characters</span></button>
     </Segmented> : <span className="v2-studio-h">Preview</span>}
-    {!showCanvas && !empty && <Segmented className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
+    {!showCanvas && !showCharacters && !empty && <Segmented className="v2-studio-seg" role="group" aria-label="Aspect ratio" title={STUDIO_TEXT.aspectNote}>
       {ASPECTS.map((a) => <button key={a} type="button" aria-pressed={aspect === a} onClick={() => setAspect(a)}>{a}</button>)}
     </Segmented>}</>;
   return <div ref={root} className={`v2-studio${showCanvas ? ' is-canvas' : ''}${boardOpen ? ' has-board' : ''}${hasInspector ? ' has-inspector' : ''}`}><div className="v2-studio-in">
-    {header?.title && stories.length > 0 && createPortal(<span className="v2-studio-story">
+    {header?.title && stories.length > 0 && !showCharacters && createPortal(<span className="v2-studio-story">
       <Select label="Story" value={key ?? ''} heading={`Stories · ${stories.length}`} disabled={edit.stage !== 'none' || edit.busy.kind === 'planning' || edit.busy.kind === 'settling'} onuic-change={(event: UicChange) => chooseStory(event.detail.value)}>
         {stories.map((s, i) => <option key={s.key} value={s.key} data-meta={sceneCount(s.key)}>{s.title}{stories.filter((o) => o.title === s.title).length > 1 ? ` (${i + 1})` : ''}</option>)}
       </Select>
     </span>, header.title)}
-    {header?.start && createPortal(<>{!empty && boardButton}{history}</>, header.start)}
-    {header?.end && (film || doc.elements.length > 0) && createPortal(<button type="button" className="new-story-toggle v2-studio-export-toggle" title="Export" ref={exportButton} onClick={() => onExport({ session, storyKey: story?.key, title: story?.title ?? STUDIO_TEXT.drawingTitle, fonts, aspect, captions, selection })}>
+    {header?.start && createPortal(<>{!empty && !showCharacters && boardButton}{history}</>, header.start)}
+    {header?.end && !showCharacters && (film || doc.elements.length > 0) && createPortal(<button type="button" className="new-story-toggle v2-studio-export-toggle" title="Export" ref={exportButton} onClick={() => onExport({ session, storyKey: story?.key, title: story?.title ?? STUDIO_TEXT.drawingTitle, fonts, aspect, captions, selection })}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
       <span className="nav-label">Export</span></button>, header.end)}
 
@@ -241,15 +244,15 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       {notices}
       {writable && <EditBanner edit={edit} before={doc} narrow={layout === 'narrow'} />}
       <div className="v2-studio-canvas" hidden={!showCanvas}>{canvas({ inspector: drawer === 'inspector' ? sheetEl : inspectorEl, onSelection })}</div>
-      {!showCanvas && (empty
+      {showCharacters ? <Characters session={session} writable={writable} exportSlot={header?.end} /> : !showCanvas && (empty
         ? <div className="v2-studio-empty"><h2>{STUDIO_TEXT.emptyTitle}</h2><p>{writable ? STUDIO_TEXT.emptyWriter : STUDIO_TEXT.emptyViewer}</p>
             {writable && onNewStory && <button type="button" className="v2-board-action primary" onClick={onNewStory}>New story</button>}</div>
         : film && <Stage film={film} view={edit.staged ? edit.view : undefined} t={drawn} aspect={aspect} captions={captions && !rest} pen={pen} redraw={fontsReady} onKey={(k) => (k === ' ' ? toggle() : seek(t + (k === 'ArrowLeft' ? -1 : 1)))} />)}
-      {editing && <div className="v2-studio-cmdbar">{panel(true)}</div>}
+      {editing && !showCharacters && <div className="v2-studio-cmdbar">{panel(true)}</div>}
     </section>
 
     {/* UI-20: no story means nothing to play, so no timeline */}
-    {!empty && <section className="v2-studio-card v2-studio-timeline" aria-label="Timeline">
+    {!empty && !showCharacters && <section className="v2-studio-card v2-studio-timeline" aria-label="Timeline">
       <button type="button" className="v2-studio-play" aria-label={playing ? 'Pause' : 'Play'} disabled={!film} onClick={toggle}>
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">{playing ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}</svg>
       </button>

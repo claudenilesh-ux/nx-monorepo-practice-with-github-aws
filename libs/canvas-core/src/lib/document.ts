@@ -8,6 +8,7 @@ import { cleanItems, ownerOf, PAGE_SHAPES, type Item, type PageShape } from "./b
 import { cleanAnim } from "./anim";
 import { PINS, VERBS } from "./compose";
 import { COMPONENTS, graphErrors } from "./catalog";
+import { CHARACTER_COLOURS, CHARACTER_LIMITS, CHARACTER_PARTS, type Character, type CharacterSlot } from "./character";
 import type { Theme } from "./design";
 
 export const CANVAS_FORMAT = 1;
@@ -47,8 +48,10 @@ export type Lesson = {
   steps: LessonStep[];
   next: number;       // this lesson's identity counter: ids `<key>:<n>` below it were issued once and never again
 };
-export type CanvasDocument = { format: 1; elements: CanvasElement[]; frames: Frame[]; lessons: Lesson[] };
-export type CanvasDocument2 = { format: 2; elements: CanvasElement[]; frames: Frame[]; lessons: Lesson[] };
+// `characters` (both formats): the project's interactive characters. Absent when there are none, so a document without
+// characters reads and serializes exactly as before; a reader from before characters refuses one that has them
+export type CanvasDocument = { format: 1; elements: CanvasElement[]; frames: Frame[]; lessons: Lesson[]; characters?: Character[] };
+export type CanvasDocument2 = { format: 2; elements: CanvasElement[]; frames: Frame[]; lessons: Lesson[]; characters?: Character[] };
 export type AnyCanvasDocument = CanvasDocument | CanvasDocument2;
 export type CanvasReason =
   | "INVALID_DOCUMENT" | "FORMAT_TOO_NEW" | "UNKNOWN_FIELD" | "UNSUPPORTED_KIND" | "INVALID_NUMBER" | "INVALID_TEXT"
@@ -309,17 +312,36 @@ function relate(doc: AnyCanvasDocument) {
   if (bad) fail("INVALID_CONNECTION", `elements[${doc.elements.findIndex((e) => e.id === bad.id)}]`);
 }
 
+const SLOTS = Object.keys(CHARACTER_PARTS) as CharacterSlot[];
+function character(v: unknown, at: string): Character {
+  const o = exact(v, ["id", "name", "bg", "look"], [], at), l = exact(o.look, [...SLOTS, ...CHARACTER_COLOURS, "sign"], [], `${at}.look`), look: Obj = {};
+  const hex = (x: unknown, where: string) => { const s = text(x, CANVAS_LIMITS.color, where); must(HEX6.test(s), "INVALID_DOCUMENT", where); return s; };
+  for (const k of SLOTS) look[k] = oneOf(l[k], Object.keys(CHARACTER_PARTS[k]), `${at}.look.${k}`);
+  for (const k of CHARACTER_COLOURS) look[k] = hex(l[k], `${at}.look.${k}`);
+  // counted as typed characters, as the input's maxLength does; `text` bounds the bytes
+  const words = (x: unknown, max: number, where: string) => { const s = text(x, max * 4, where); must(s.trim().length > 0, "INVALID_TEXT", where); must(s.length <= max, "LIMIT_EXCEEDED", where); return s; };
+  look.sign = words(l.sign, CHARACTER_LIMITS.sign, `${at}.look.sign`);
+  return { id: ID(o.id, `${at}.id`), name: words(o.name, CHARACTER_LIMITS.name, `${at}.name`), bg: o.bg === "none" ? "none" : hex(o.bg, `${at}.bg`), look: look as Character["look"] };
+}
+function charactersOf(v: unknown): Character[] {
+  const all = list(v, CHARACTER_LIMITS.count, "characters").map((x, i) => character(x, `characters[${i}]`)), seen = new Set<string>();
+  all.forEach((c, i) => { must(!seen.has(c.id), "DUPLICATE_ID", `characters[${i}].id`); seen.add(c.id); });
+  return all;
+}
+
 function readDocument(value: unknown): CanvasDocument;
 function readDocument(value: unknown, f: 2): CanvasDocument2;
 function readDocument(value: unknown, f: Format = 1): AnyCanvasDocument {
   if (isObj(value) && typeof value.format === "number" && Number.isInteger(value.format) && value.format > f) fail("FORMAT_TOO_NEW", "format");
-  const o = exact(value, ["format", "elements", "frames", "lessons"], [], "document");
+  const o = exact(value, ["format", "elements", "frames", "lessons"], ["characters"], "document");
   must(o.format === f, "INVALID_DOCUMENT", "format");
+  const characters = own(o, "characters") ? charactersOf(o.characters) : [];
   const doc = {
     format: f,
     elements: list(o.elements, CANVAS_LIMITS.elements, "elements").map((e, i) => element(e, `elements[${i}]`, f)),
     frames: list(o.frames, CANVAS_LIMITS.frames, "frames").map((x, i) => frame(x, `frames[${i}]`, f)),
     lessons: list(o.lessons, CANVAS_LIMITS.lessons, "lessons").map((x, i) => lesson(x, `lessons[${i}]`)),
+    ...(characters.length > 0 && { characters }),
   } as AnyCanvasDocument;
   relate(doc);
   return doc;
@@ -381,7 +403,7 @@ function toFormat2(d: CanvasDocument): Obj | { at: string } {
   const top = new Map<string, number>();
   for (const f of d.frames) { const m = COUNTER_ID.exec(f.id); if (m) top.set(m[1], Math.max(top.get(m[1]) ?? -1, Number(m[2]))); }
   const lessons = d.lessons.map((l) => { const t = top.get(l.key); return t !== undefined && t >= l.next ? { ...l, next: t + 1 } : l; });
-  return { format: 2, elements, frames: d.frames, lessons };
+  return { ...d, format: 2, elements, lessons };
 }
 // any stored or received document as format 2: format 1 is read by the frozen format-1 reader, then upgraded; format 2 is
 // read as is; anything newer is FORMAT_TOO_NEW; anything the readers refuse stays refused (fail closed)
