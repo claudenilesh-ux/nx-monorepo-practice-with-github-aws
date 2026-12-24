@@ -2,7 +2,7 @@
 // create a Session, render `messages` and `scene()`, and call ask() (answers only) or createStory() (the only way a
 // story is drawn, C1). The AI picks every drawing tool (style, slots, items, arrows) itself. Review notes and stated
 // preferences stay in this device's memory; a story request never carries them.
-import { STYLES, asStep, shapeAsked, slotsUsed, startBoard, type BoardPage, type Item, type PageShape } from "./board";
+import { STYLES, asStep, inOrder, shapeAsked, slotsUsed, startBoard, type BoardPage, type Item, type PageShape } from "./board";
 import { fromShot, move, type El } from "./elements";
 import { cleanDesign, themeOf, type Theme } from "./design";
 import { cleanMade, designFor, hashOf, type Made, type Taste } from "./designer";
@@ -440,6 +440,15 @@ export class Session {
       }
     }
     await reading;
+
+    // a process is told in the order it happens, also when the AI wrote a skipped step last
+    if (shown && draft && !abort.signal.aborted) {
+      const old = draft, steps = inOrder(old.lesson.style, old.steps as Obj[]);
+      if (steps.some((s, i) => s !== old.steps[i])) {
+        draft = build({ ...old, steps }); this.restage(old, draft);
+        if (draft.lesson.shots.length === 1) reply.text = [old.header, ...steps].map((s) => String(obj(s).say ?? "").trim()).filter(Boolean).join("\n\n");
+      }
+    }
 
     // every story ends on its key idea: when the model leaves the footer out, its recap sentence becomes the footer
     if (draft && !abort.signal.aborted && draft.steps.length && !draft.steps.some((s) => { const a = obj(s).add; return Array.isArray(a) && a.some((i) => obj(i).type === "footer"); })) {

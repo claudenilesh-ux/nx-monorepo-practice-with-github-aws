@@ -30,6 +30,14 @@ test('lesson checks', async () => {
   assert.deepEqual(emptySlots(['{"board":{"style":"whiteboard","title":"Edit"},"keep":["a"]}', card(0)].join("\n")), [], "edits are left alone");
   assert.deepEqual(emptySlots(['{"board":{"style":"spotlight","title":"Facts"}}', card(0)].join("\n")), [], "one-slot styles are left alone");
   assert.deepEqual(emptySlots([head, card(0)].join("") + card(1)), [2, 3, 4, 5], "objects run together on one line still count");
+  // a process ends where the AI ended it: only a step it skipped is asked for, never slots after the last one
+  const steps = '{"board":{"style":"pipeline","title":"Bread","labels":["Milling","Baking"]}}';
+  assert.deepEqual(emptySlots([steps, ...[0, 1, 2, 4, 5].map(card)].join("\n")), [3]);
+  assert.deepEqual(emptySlots([steps, ...[0, 1, 2, 3, 4].map(card)].join("\n")), []);
+  asked.length = 0;
+  replies.push([steps, ...[0, 1, 2, 4, 5].map(card)].join("\n"), card(3));
+  await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ purpose: "story", question: "How bread is made" }) }))).text();
+  assert.match(asked[1].messages.at(-1)!.content, /Slots \[3\] .*between the ones in the slots before and after it/);
   asked.length = 0;
   replies.push([head, card(0), card(1), '{"type":"footer","text":"Key idea."}'].join("\n"), [card(2), card(3), card(4)].join("\n"));
   const half = await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ purpose: "story", question: "Explain queues" }) }))).text();
