@@ -6,7 +6,19 @@ Ask a question, get a clear lesson, and turn it into an animated visual story yo
 
 ## Product tour
 
-These are captures of the running app on a local development stack, taken on 21 and 22 December 2026 with a test account and sample projects. The AI answers and stories shown are saved sample content, so no model was called for them. Open any image to see it full size.
+These are captures of the running app on a local development stack, taken on 24 December 2026 with a test account and sample projects. The AI answers and stories shown are saved sample content, so no model was called for them. Open any image to see it full size.
+
+### Short videos
+
+Five silent screen recordings of the app. Select a title to play it on GitHub.
+
+| Video | What it shows |
+|---|---|
+| [Create a story](docs/videos/web-create-story.mp4) | A one-line idea becomes an illustrated story in the Studio |
+| [Play a story](docs/videos/web-story-playing.mp4) | A longer story about how a Transformer reads, with captions |
+| [Try the chat playground](docs/videos/web-chat-playground.mp4) | The same file requested twice: a cache miss, then a cache hit |
+| [Design a character](docs/videos/web-character.mp4) | Change hair and clothes, try feelings, play speech, export the code |
+| [Play a story on iPhone](docs/videos/ios-story-playing.mp4) | Clips from the Transformer story in the native app |
 
 ### 1. Sign in without a password
 
@@ -26,11 +38,15 @@ Your projects and one Ask bar that takes text, a picture, a document or your voi
 
 ### 3. Learn in chat
 
-Answers are structured lessons with diagrams, comparisons, code and callouts. A quick check then tests what you learned.
+Answers are structured lessons with diagrams, comparisons, code and callouts. Some include a playground you can run, and a quick check tests what you learned.
 
 | Lesson with a diagram | Quick check |
 |---|---|
 | ![Lesson in chat with an architecture diagram](docs/screenshots/web-chat-light.webp) | ![Quick check with the right answer marked](docs/screenshots/web-quick-check-light.webp) |
+
+| Lesson, dark | Playground after a second request |
+|---|---|
+| ![Lesson in chat, dark](docs/screenshots/web-chat-dark.webp) | ![CDN playground showing a cache hit](docs/screenshots/web-simulator-light.webp) |
 
 ### 4. Turn the answer into a story
 
@@ -46,21 +62,31 @@ The storyboard orders scenes, the canvas edits what is on them, and History keep
 
 | Storyboard | Canvas |
 |---|---|
-| ![Storyboard with two scenes](docs/screenshots/web-storyboard-light.webp) | ![Canvas in the dark theme](docs/screenshots/web-canvas-dark.webp) |
+| ![Storyboard with ten scenes](docs/screenshots/web-storyboard-light.webp) | ![Volcano story on the canvas in the dark theme](docs/screenshots/web-canvas-dark.webp) |
 
 | Version history | Share by role |
 |---|---|
 | ![History with two named versions](docs/screenshots/web-history-light.webp) | ![Share dialog with the Viewer role selected](docs/screenshots/web-share-light.webp) |
 
-### 6. The same product on iPhone
+### 6. Design a character for your website
+
+Describe a character or pick one, then change any part. It follows the pointer, shows feelings, moves its mouth to a sound file, and exports as code you can paste into any page.
+
+![A character changing expression and speaking](docs/screenshots/web-character-playing.webp)
+
+| Pick | Edit | Export |
+|---|---|---|
+| ![Character picker](docs/screenshots/web-characters-pick-light.webp) | ![Changing a character's hair](docs/screenshots/web-characters-edit-light.webp) | ![Export dialog with the character's code](docs/screenshots/web-characters-export-light.webp) |
+
+### 7. The same product on iPhone
 
 A native Expo app, captured on the iPhone 17 Pro simulator in Expo Go.
 
-| Home | Chat | Studio | Home, dark | Settings |
+| Home | Chat | Studio | Home, dark | Canvas, dark |
 |---|---|---|---|---|
-| ![iPhone Home](docs/screenshots/ios-home-light.webp) | ![iPhone chat](docs/screenshots/ios-chat-light.webp) | ![iPhone Studio](docs/screenshots/ios-studio-light.webp) | ![iPhone Home, dark](docs/screenshots/ios-home-dark.webp) | ![iPhone Settings](docs/screenshots/ios-settings-dark.webp) |
+| ![iPhone Home](docs/screenshots/ios-home-light.webp) | ![iPhone chat](docs/screenshots/ios-chat-light.webp) | ![iPhone Studio](docs/screenshots/ios-studio-light.webp) | ![iPhone Home, dark](docs/screenshots/ios-home-dark.webp) | ![iPhone canvas, dark](docs/screenshots/ios-canvas-dark.webp) |
 
-### 7. The web app on a phone screen
+### 8. The web app on a phone screen
 
 | Sign in | Home | Chat | Studio |
 |---|---|---|---|
