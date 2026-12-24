@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, fireEvent, render } from '@testing-library/react';
 import { useState, useSyncExternalStore } from 'react';
-import { CHARACTER_CAST, CHARACTER_PARTS, CanvasSession, EMPTY_DOCUMENT, type AnyCanvasDocument, type Character } from '@nx-learning/canvas-core';
-import Characters, { colourOf } from '../src/app/ui-v2/characters';
-import { characterCode, characterPage } from '../src/app/ui-v2/character-export';
+import { CHARACTER_CAST, CHARACTER_PARTS, CanvasSession, EMPTY_DOCUMENT, characterCode, characterPage, placeColour, type AnyCanvasDocument, type Character } from '@nx-learning/canvas-core';
+import Characters from '../src/app/ui-v2/characters';
 import { choose, uicSelect } from './uic-select';
 
 // Characters, stage 1: the real session and the real engine file (jsdom draws nothing, but the SVG and its settings are there).
@@ -118,11 +117,11 @@ it('exports one piece of code: settings escaped, engine inside, nothing to downl
 
 it('offers a colour only where it changes something she wears', () => {
   const l = made('a', 0).look;
-  expect(colourOf('hat', { ...l, hat: 'none' })).toBeUndefined();
-  expect(colourOf('hat', { ...l, hat: 'beanie' })).toBe('accent');
-  expect(colourOf('print', { ...l, clothes: 'tee', print: 'plain' })).toBeUndefined();
-  expect(colourOf('print', { ...l, clothes: 'coat', print: 'plain' })).toBe('trim');
-  expect(colourOf('back', l)).toBe('bg');
+  expect(placeColour('hat', { ...l, hat: 'none' })).toBeUndefined();
+  expect(placeColour('hat', { ...l, hat: 'beanie' })).toBe('accent');
+  expect(placeColour('print', { ...l, clothes: 'tee', print: 'plain' })).toBeUndefined();
+  expect(placeColour('print', { ...l, clothes: 'coat', print: 'plain' })).toBe('trim');
+  expect(placeColour('back', l)).toBe('bg');
 });
 
 const says = (body: object, status = 200) => ({ ok: status === 200, status, json: async () => body });

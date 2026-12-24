@@ -82,3 +82,11 @@ export async function shareDrawing(doc: AnyCanvasDocument, kind: "png" | "pdf", 
   const { file } = await nativeExport({ title, film: () => drawing }, ask, () => undefined);
   if (file) await shareFile(file);
 }
+
+/** A character as a web page (characterPage), to the share sheet: it opens by itself and needs no other file. */
+export async function sharePage(name: string, html: string): Promise<void> {
+  const out = new File(Paths.cache, name);
+  out.create({ overwrite: true });
+  await out.write(html);
+  await Sharing.shareAsync(out.uri, { mimeType: "text/html", UTI: "public.html", dialogTitle: name });
+}

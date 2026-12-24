@@ -83,6 +83,12 @@ export async function pickPicture(max = 1280): Promise<string | undefined> {
   return out.base64 ? `data:image/jpeg;base64,${out.base64}` : undefined;
 }
 
+// a sound file for a character to speak: played on this phone only, never uploaded or saved
+export async function pickSound(): Promise<{ name: string; uri: string } | undefined> {
+  const got = await DocumentPicker.getDocumentAsync({ type: "audio/*", copyToCacheDirectory: true });
+  return got.canceled ? undefined : got.assets[0];
+}
+
 // a document's text, for a lesson built from the learner's own material (the web's readDoc): PDF (read with PDF.js,
 // loaded only when needed, its worker run in this thread) or plain text / Markdown. undefined: nothing picked.
 // ponytail: a PDF with no text (a scan) is refused, not read as a picture of its first page as on the web

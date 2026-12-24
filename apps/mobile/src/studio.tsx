@@ -17,7 +17,7 @@ import { C, themed } from "./theme.ts";
 import { Icon, Tap, Toggle } from "./ui.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-type Notice = { text: string; error?: boolean; actions?: { label: string; run: () => void }[] };
+export type Notice = { text: string; error?: boolean; actions?: { label: string; run: () => void }[] };
 type Props = { session: CanvasSession; writable: boolean; saving: BoardState; notice?: Notice; planEdit?: PlanEdit; onClose: () => void };
 
 // ---- drawing: one frame of a story at time t, fitted into w x h (the web's drawFilm, without captions) ----
@@ -51,6 +51,8 @@ const secs = (s: number) => `${Math.round(s * 10) / 10} s`;
 const COLOUR = /^#[0-9a-f]{6}$/i;
 const shown = (l: Loss, v: unknown) => v === null || v === undefined ? "removed" : lossProperty(l) === "durationMs" && typeof v === "number" ? `${v / 1000} s`
   : typeof v === "string" && COLOUR.test(v) ? colourName(v) : typeof v === "string" ? (v.length > 30 ? `${v.slice(0, 29)}…` : v) : typeof v === "number" ? String(v) : "custom";
+
+export const saveLabel = (state: BoardState) => state.status === "saving" ? "Saving…" : state.status === "conflict" ? "Changed elsewhere" : state.status === "rejected" || state.status === "error" ? "Not saved" : state.unsafe ? "Unsaved" : "Saved";
 
 export default function Studio({ session, writable, saving, notice, planEdit, onClose }: Props) {
   const { width } = useWindowDimensions(), W = Math.min(width, 700) - 32;
@@ -110,12 +112,11 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
   // the inspector's own change: the member's edit on the board (recorded as theirs, so an AI edit that replaces it asks first)
   const restyle = (patch: Partial<El>) => session.edit(session.scene().els.map((e) => (selection.includes(e.id) ? { ...e, ...patch } : e)));
 
-  const chip = (state: BoardState) => state.status === "saving" ? "Saving…" : state.status === "conflict" ? "Changed elsewhere" : state.status === "rejected" || state.status === "error" ? "Not saved" : state.unsafe ? "Unsaved" : "Saved";
   const story = stories.find((s) => s.key === key);
   const bad = saving.status === "conflict" || saving.status === "rejected" || saving.status === "error";
   // an AI preview that is not applied is not on the saved canvas: the header says so instead of "Saved" (web: "● Preview not applied")
   const previewing = !bad && saving.status !== "saving" && (edit.stage === "staged" || edit.stage === "stale");
-  const label = previewing ? "Not applied" : chip(saving);
+  const label = previewing ? "Not applied" : saveLabel(saving);
   return (
     <View style={s.wrap}>
       <View style={s.head}>

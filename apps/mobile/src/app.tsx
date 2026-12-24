@@ -19,6 +19,7 @@ import { editStory, tutorClient } from "@nx-learning/tutor-api";
 import { useSession } from "@nx-learning/canvas-react";
 import { nativeExport } from "./export.ts";
 import Board from "./board.tsx";
+import Characters from "./characters.tsx";
 import Chat from "./chat.tsx";
 import { API_ORIGIN, CLERK_KEY, DIAGRAM_ORIGIN, TUTOR_ORIGIN, canvasStoreKey, deviceCache, pauseSpeech, setTranscribeRoute, speak, streamingFetch } from "./platform.ts";
 import SignIn from "./auth.tsx";
@@ -297,7 +298,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
   const fromHome = !!(opening?.ask || opening?.pic || opening?.doc || opening?.clip);
   const [ask] = useState(() => { if (!fromHome || asked.has(opening!)) return undefined; asked.add(opening!); return opening; });
   const [screen, setScreen] = useState<Screen>(fromHome || (writable && !opening?.story) ? "chat" : "board"); // a project opens on its chat; Continue (a story) and a member who cannot ask, on the canvas
-  const [side, setSide] = useState(false), [settings, setSettings] = useState(false), [history, setHistory] = useState(false), [studio, setStudio] = useState(false), [paging, setPaging] = useState(false);
+  const [side, setSide] = useState(false), [settings, setSettings] = useState(false), [history, setHistory] = useState(false), [studio, setStudio] = useState(false), [characters, setCharacters] = useState(false), [paging, setPaging] = useState(false);
   const [holding, setHolding] = useState(false); // a finger on the mic: no page swipe
   const [focus, setFocus] = useState<{ key: string; n: number } | undefined>(opening?.story ? { key: opening.story, n: 1 } : undefined); // Continue: the stored story
   const { width } = useWindowDimensions(), wide = width >= 900, sideW = Math.min(width - 72, 330);
@@ -306,10 +307,11 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
   const cbs = useRef({ onUnauthorized, onAccessLost }); cbs.current = { onUnauthorized, onAccessLost };
   const tutor = useMemo(() => ({ baseUrl: TUTOR_ORIGIN, projectId: project.id, getToken: token, fetch: streamingFetch,
     onError: (status: number) => { if (status === 401) cbs.current.onUnauthorized(); else if (status === 403 || status === 404) cbs.current.onAccessLost(); } }), [project.id, token]);
+  const send = useMemo(() => tutorClient(tutor), [tutor]);
   const session = useSession(() => ({
     endpoint: "/api/lesson", answer: "/api/answer", speak, pauseSpeech, storeKey: canvasStoreKey(userId, project.id), store,
     exporter: (lesson, ask, progress) => nativeExport(lesson, ask, progress), // PNG, JPG, PDF to the share sheet; MP4 in the web app
-    fetch: tutorClient(tutor),
+    fetch: send,
   }), CanvasSession as never) as CanvasSession;
   // C3.5: the Studio's planner (POST /api/edit with exactly base, scope, summary and instruction)
   const planEdit = useCallback((request: Parameters<typeof editStory>[1], signal: AbortSignal) => editStory(tutor, request, signal), [tutor]);
@@ -382,7 +384,8 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
         {/* the sidebar: moved along with the scroll so it stays at the screen's left edge, under the screen */}
         <Animated.View style={{ width: sideW, opacity: fade, transform: [{ translateX: x.interpolate({ inputRange: [0, sideW], outputRange: [0, sideW], extrapolate: "clamp" }) }] }}>
           <Sidebar session={session} project={project.name} onProjects={onProjects} screen={screen} top={insets.top} bottom={insets.bottom}
-            onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => { showSide(false); setSettings(true); }} onHistory={() => { showSide(false); setHistory(true); }} onStudio={() => { showSide(false); setStudio(true); }} onClose={() => showSide(false)} />
+            onLesson={(key) => { session.draw(key); setFocus({ key, n: (focus?.n ?? 0) + 1 }); go("board"); }} onPlay={(key) => { go("board"); void session.replay([key]); }} onSettings={() => { showSide(false); setSettings(true); }} onHistory={() => { showSide(false); setHistory(true); }} onStudio={() => { showSide(false); setStudio(true); }}
+            onCharacters={writable || session.characters.length ? () => { showSide(false); setCharacters(true); } : undefined} onClose={() => showSide(false)} />
         </Animated.View>
         {/* the screens: rounded like the phone's own corners, so they look the same in place and read as cards when moved */}
         {wide ? (
@@ -399,7 +402,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
             <Animated.View style={[StyleSheet.absoluteFill, s.scrim, { opacity: fade }]} pointerEvents={side ? "auto" : "none"}><Pressable style={{ flex: 1 }} accessibilityLabel="Close the sidebar" onPress={() => showSide(false)} /></Animated.View>
           </View>
           <View style={[s.page, { width }]}>
-            <Board session={session} readOnly={!writable} paper={paper} active={(screen === "board" || paging) && !studio} top={insets.top} bottom={kb || insets.bottom} onMenu={() => showSide(true)} focus={focus} />
+            <Board session={session} readOnly={!writable} paper={paper} active={(screen === "board" || paging) && !studio && !characters} top={insets.top} bottom={kb || insets.bottom} onMenu={() => showSide(true)} focus={focus} />
             <View style={[s.edge, { top: insets.top + 64, bottom: insets.bottom + 90 }]} {...edge.panHandlers} />
           </View>
         </>}
@@ -425,6 +428,9 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
       </Modal>
       <Modal visible={studio} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setStudio(false)}>
         <Studio session={session} writable={writable} saving={saving} notice={notice} planEdit={planEdit} onClose={() => setStudio(false)} />
+      </Modal>
+      <Modal visible={characters} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setCharacters(false)}>
+        <Characters session={session} writable={writable} saving={saving} notice={notice} tutor={send} onClose={() => setCharacters(false)} />
       </Modal>
       {notice && (
         <View style={[s.noteBox, { bottom: insets.bottom + 96 }]} accessibilityRole={notice.error || notice.actions ? "alert" : undefined}>
