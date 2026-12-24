@@ -6,7 +6,7 @@ Use latest numbered tracker for current status.
 # Archloom Architecture Guide
 Version 1.0 | 29 November 2026 | Learning and architecture reference
 
-This handbook is a snapshot of the Archloom master handoff v2.0 and the subsequent proposed microservices migration. It is not an approved implementation specification. Use it for revision and interviews; use the current repository specifications for implementation. No repository inspection, deployment or live tests were performed for this edition.
+This handbook is a snapshot of the Archloom master handoff v2.0 and the subsequent proposed microservices migration. It is not an approved implementation specification. Use it for reference; use the current repository specifications for implementation. No repository inspection, deployment or live tests were performed for this edition.
 
 ## 01 | The big picture
 **What is Archloom?** A collaborative architecture diagram editor. Users create projects, drag system components onto a canvas, connect them, share access and eventually collaborate in real time and generate diagrams with AI.
@@ -76,7 +76,7 @@ Target microservices: each business service owns its data and deploys independen
 | Simpler transactions, debugging and deployment | Separate deployments, selective scaling, stronger boundaries |
 | Lower initial operational cost | More network failures, security, tracing and consistency work |
 
-**Interview:** Kafka does not make an application a microservice system. Service ownership, deployment independence and well-defined contracts do.
+**Note:** Kafka does not make an application a microservice system. Service ownership, deployment independence and well-defined contracts do.
 
 ## 05 | Nx monorepo and service boundaries
 Nx keeps multiple applications and reusable libraries in one Git repository. A monorepo is a source-code organization choice, not a deployment architecture. Each app may have its own build and Docker image.
@@ -411,7 +411,7 @@ AWS is future scope. A possible low-complexity production design uses container 
 
 **Verification layers:** focused unit tests, isolated PostgreSQL/Kafka integration, TypeScript/lint, affected builds, git diff --check. Chrome DevTools MCP must verify actual UI, console, network, auth and responsive screenshots when browser surfaces change. Report BLOCKED if authenticated runtime or MCP unavailable. Do not repeat broad tests without resolving prerequisites. Feature 12 and 12A remain distinct acceptance scopes.
 
-## 25 | Interview revision: core concepts
+## 25 | Questions and answers: core concepts
 **Q: Nx vs microservices?** Nx manages a repo and build graph. Microservices describe runtime/business boundaries; one Nx monorepo can host many services.
 
 **Q: Why Lit with React and Angular?** Standard web components can be reused across frameworks; adapters and registration handle framework-specific integration.
@@ -432,7 +432,7 @@ AWS is future scope. A possible low-complexity production design uses container 
 
 **Q: DLT vs retry?** Retry handles recoverable failures; DLT holds terminal failures for investigation. Replay requires explicit safety checks.
 
-## 26 | Interview revision: advanced concepts
+## 26 | Questions and answers: advanced concepts
 **Q: Why separate databases?** Each service owns its data and schema evolution. Same physical server is acceptable initially with isolated logical databases and credentials.
 
 **Q: What is eventual consistency?** Other services may update after the source transaction commits. Authoritative access checks protect users during propagation.
