@@ -3,7 +3,7 @@
 // streamed as JSON Lines of parts while the board is prepared by /lesson. Same request shape as /lesson; a standard
 // Request -> Response function, mounted next to it. Each line is checked by cleanPart (core/answer.ts) on the client.
 import { NO_KEY, errorOf, extras, llm, refusal } from "./key";
-import { provider } from "./usage";
+import { patient, provider } from "./usage";
 import { ANSWER, rehearsing } from "./rehearsal";
 import { demoWish, writeDemo, type DemoWish } from "./demo";
 
@@ -153,9 +153,9 @@ export async function handleAnswer(req: Request): Promise<Response> {
     headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
     body: JSON.stringify({ model: ai.model, stream: true, [ai.tokens]: MAX_TOKENS, ...extras(ai), messages }),
     signal: abort.signal,
-  }).catch(() => undefined);
+  });
   const messages = [{ role: "system", content: system }, { role: "user", content: user }];
-  const first = await ask(messages);
+  const first = await patient(() => ask(messages)).catch(() => undefined); // nothing shown yet, so a busy AI is asked again
   if (!first?.ok || !first.body) {
     const err = errorOf(await first?.json().catch(() => null)), said = String(err?.message ?? "").replace(/\s+/g, " ").slice(0, 160);
     console.error("answer failed: AI status", first?.status, err?.type, ai.model); // never the whole response: it can echo parts of the key
@@ -202,7 +202,7 @@ export async function handleAnswer(req: Request): Promise<Response> {
         const whole = text.trim().split("\n"), last = whole.at(-1)!.trim();
         if (!last.endsWith("}") && json(last) === undefined) whole.pop();
         if (!wish && !whole.some((l) => l.trim().startsWith("{") && !isHeading(l))) {
-          const more = await ask([...messages, ...(whole.join("").trim() ? [{ role: "assistant", content: whole.join("\n").trim() }] : []), { role: "user", content: "Continue: write every remaining line of the answer now, one JSON object per line. Do not repeat the lines above." }]);
+          const more = await ask([...messages, ...(whole.join("").trim() ? [{ role: "assistant", content: whole.join("\n").trim() }] : []), { role: "user", content: "Continue: write every remaining line of the answer now, one JSON object per line. Do not repeat the lines above." }]).catch(() => undefined);
           if (more?.ok && more.body) { controller.enqueue(encoder.encode("\n")); text += await relay(more.body, controller); }
         }
         if (wish && !abort.signal.aborted) {

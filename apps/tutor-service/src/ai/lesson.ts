@@ -6,10 +6,9 @@ import { ANIM_GUIDE } from "../../../../libs/canvas-core/src";
 import { ICON_NAMES, STYLES, liner, processSlots, styleOf, type StyleId } from "../../../../libs/canvas-core/src";
 import { rehearsal } from "./rehearsal";
 import { NO_KEY, errorOf, extras, llm, refusal, type Llm } from "./key";
-import { provider } from "./usage";
+import { patient, provider } from "./usage";
 
 // any OpenAI-compatible service works; the default is Groq, which has a free tier
-const retries = () => (process.env.LLM_RETRY_MS ?? "2000,5000").split(",").map(Number); // ms to wait before each retry of an overloaded provider
 const MAX_TOKENS = 12000; // nine animated cards, each with a picture of its own, need room
 
 const TEACH = `You are a tutor who teaches by drawing on a whiteboard while talking.
@@ -211,20 +210,12 @@ export async function handleLesson(req: Request): Promise<Response> {
         if (!key) return fail(NOT_CONNECTED);
         // one model call: streams its lines to the client and returns the whole text; false when it failed (already reported)
         const call = async (messages: unknown[]) => {
-          // a provider that is briefly overloaded (500, 502, 503, 504) is asked again after 2 s, then 5 s, before the learner sees an error
-          let res: Response;
-          const wait = retries();
-          for (let tries = 0; ; tries++) {
-            res = await provider(ai, `${ai.base}/chat/completions`, {
-              method: "POST",
-              headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-              body: JSON.stringify({ model, stream: true, [ai.tokens]: MAX_TOKENS, ...extras(ai), messages }),
-              signal: abort.signal,
-            });
-            if (res.ok || ![500, 502, 503, 504].includes(res.status) || tries >= wait.length) break;
-            await res.body?.cancel();
-            await new Promise((r) => setTimeout(r, wait[tries]));
-          }
+          const res = await patient(() => provider(ai, `${ai.base}/chat/completions`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+            body: JSON.stringify({ model, stream: true, [ai.tokens]: MAX_TOKENS, ...extras(ai), messages }),
+            signal: abort.signal,
+          }));
           if (!res.ok || !res.body) {
             const err = errorOf(await res.json().catch(() => null)), type = err?.type;
             console.error("lesson failed: AI status", res.status, type, model); // never log the whole response: it can echo parts of the key

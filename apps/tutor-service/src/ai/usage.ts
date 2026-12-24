@@ -51,3 +51,17 @@ export async function provider(ai: Pick<Llm, "provider" | "model">, url: string,
   record(outcomeOf(res.status), { status: res.status, ...(tokens && { inputTokens: tokens.prompt_tokens, outputTokens: tokens.completion_tokens }) });
   return res;
 }
+
+const BUSY = [500, 502, 503, 504];
+// ms to wait before each retry; none when calls are switched off here, as that refusal never passes
+const waits = () => (process.env.TUTOR_PROVIDER_CALLS === "off" ? [] : (process.env.LLM_RETRY_MS ?? "2000,5000").split(",").map(Number));
+/** A provider that is briefly overloaded is asked again after 2 s, then 5 s, before the learner sees an error. Lessons and chat answers use it. */
+export async function patient(send: () => Promise<Response>): Promise<Response> {
+  for (const ms of waits()) {
+    const res = await send();
+    if (!BUSY.includes(res.status)) return res;
+    await res.body?.cancel();
+    await new Promise((r) => setTimeout(r, ms));
+  }
+  return send();
+}
