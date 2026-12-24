@@ -4,6 +4,7 @@
 // I14: no chat, notes, prefs or picture data). Pure: no I/O, clock or randomness.
 import { ownerOf, styleOf, type Item } from "./board";
 import { canonical, SCENE_OWNER, STYLE_KEYS, type CanvasDocument2, type CanvasElement, type Frame } from "./document";
+import { backdrops, reads } from "./backdrop";
 import { contrast, type Theme } from "./design";
 import { FONTS, type Font } from "./elements";
 import { BACKGROUNDS, type Background } from "./reel";
@@ -39,7 +40,7 @@ export type ScopeSummary = {
   title: string; kind: "creative" | "whiteboard"; structural: boolean;
   scenes: { id: SceneId; n: number; title: string; durationMs?: number; theme?: Theme; paper?: Colour }[]; // paper (C3.1b addition): the scene's surface, for the contrast check
   items: { id: string; kind: string; fields: Partial<Record<TextField, string>>; scenes: SceneId[] }[];
-  elements?: { id: string; type: string; owner?: string; role: Role; text?: string; style: Partial<Record<StyleKey, unknown>>; edited?: string[] }[];
+  elements?: { id: string; type: string; owner?: string; role: Role; text?: string; style: Partial<Record<StyleKey, unknown>>; edited?: string[]; on?: Colour[] }[]; // on: the colours right behind a text, when not just its scene's paper
 };
 export type EditRequest = { base: Base; scope: Scope; summary: ScopeSummary; instruction: string };
 export type EditRefusal = "EDIT_UNSUPPORTED" | "EDIT_AMBIGUOUS" | "EDIT_CONFLICTING" | "OUT_OF_SCOPE" | "STRUCTURE_UNSUPPORTED" | "LOW_CONTRAST" | "INVALID_PLAN";
@@ -286,10 +287,10 @@ function parseSummary(v: unknown, at: string): ScopeSummary {
       scenes: list(t.scenes, `${a}.scenes`, 200).map((s, k) => id(s, `${a}.scenes[${k}]`)) };
   });
   const elements = o.elements === undefined ? undefined : list(o.elements, `${at}.elements`, 2000).map((x, i) => {
-    const a = `${at}.elements[${i}]`, e = exact(x, ["id", "type", "role", "style"], ["owner", "text", "edited"], a), s = exact(e.style, [], [...PLAN_STYLE], `${a}.style`);
+    const a = `${at}.elements[${i}]`, e = exact(x, ["id", "type", "role", "style"], ["owner", "text", "edited", "on"], a), s = exact(e.style, [], [...PLAN_STYLE], `${a}.style`);
     return { id: id(e.id, `${a}.id`), type: str(e.type, `${a}.type`, 20), ...(e.owner !== undefined && { owner: str(e.owner, `${a}.owner`, 200) }), role: oneOf(e.role, ROLES, `${a}.role`),
       ...(e.text !== undefined && { text: str(e.text, `${a}.text`, EDIT_LIMITS.text, 0) }), style: Object.fromEntries(Object.entries(s).map(([k, y]) => [k, value(y, `${a}.style.${k}`)])),
-      ...(e.edited !== undefined && { edited: list(e.edited, `${a}.edited`, 20).map((k, j) => str(k, `${a}.edited[${j}]`, 20)) }) };
+      ...(e.edited !== undefined && { edited: list(e.edited, `${a}.edited`, 20).map((k, j) => str(k, `${a}.edited[${j}]`, 20)) }), ...(e.on !== undefined && { on: list(e.on, `${a}.on`, 5, 1).map((k, j) => colour(k, `${a}.on[${j}]`)) }) };
   });
   return { title: str(o.title, `${at}.title`, 500, 0), kind: oneOf(o.kind, KINDS, `${at}.kind`), structural: flag(o.structural, `${at}.structural`), scenes, items, ...(elements && { elements }) };
 }
@@ -393,19 +394,25 @@ export function scopeSummary(doc: CanvasDocument2, base: Base, scope: Scope): Su
   const want = isStory(scope) ? undefined : new Set(scope.scenes), picked = isStory(scope) ? undefined : scope.elements && new Set(scope.elements);
   const sceneOfId = new Map(doc.elements.map((e) => [e.id, sceneOf(e, frames)]));
   const spellsTitle = (e: { id: string; text?: string }) => { const t = (e.text ?? "").trim().toLowerCase(), s = sceneOfId.get(e.id); return t.length > 1 && [frames[0].title, s && titles.get(s)].some((x) => (x ?? "").toLowerCase().includes(t)); };
+  const behind = backdrops(doc.elements), papers = new Map(frames.map((f) => [f.id, (f.paper ?? DEFAULT_PAPER).toLowerCase()]));
   const all2 = doc.elements.filter((e) => (picked ? picked.has(e.id) : e.of?.[0] === key && (!want || want.has(sceneOf(e, frames) ?? ""))) && e.of?.[2] !== "pic").map((e) => {
     const style = Object.fromEntries(PLAN_STYLE.flatMap((k) => (e[k] !== undefined ? [[k, e[k]]] : []))) as Partial<Record<StyleKey, unknown>>;
     const owner = e.of?.[0] === key ? e.of[1] : undefined;
-    return { id: e.id, type: e.type, ...(owner !== undefined && { owner }), role: roleOf(e, owner === undefined ? undefined : byOwner.get(owner)), ...(e.type === "text" && e.text !== undefined && { text: e.text.slice(0, EDIT_LIMITS.text) }), style, ...(e.edited && { edited: [...e.edited] }) };
+    const paper = papers.get(sceneOfId.get(e.id) ?? "") ?? DEFAULT_PAPER, on = e.type === "text" ? behind(e, paper) : [paper];
+    return { id: e.id, type: e.type, ...(owner !== undefined && { owner }), role: roleOf(e, owner === undefined ? undefined : byOwner.get(owner)), ...(e.type === "text" && e.text !== undefined && { text: e.text.slice(0, EDIT_LIMITS.text) }), style, ...(e.edited && { edited: [...e.edited] }), ...((on.length > 1 || on[0] !== paper) && { on }) };
   });
   // whole story: elements a plan can name by role, and the texts a request can name by their words (Codex PR 69); when every
   // text does not fit the summary cap, only the texts of a story or page title stay (a board-style page's heading). ponytail:
   // a long story then names body text only in its scene scope; the refusal says so. Scene scope keeps all, for selections
   const make = (texts: (e: (typeof all2)[number]) => boolean): ScopeSummary => ({ title: frames[0].title, kind: creative ? "creative" : "whiteboard", structural: eligibility(doc, key) === "ok", scenes, items,
     elements: all2.filter((e) => !isStory(scope) || e.role !== "other" || (e.type === "text" && texts(e))) });
+  // too big: first without the colours behind each text, which are then taken as the paper (applyOps checks the real ones)
+  const plain = (s: ScopeSummary): ScopeSummary => ({ ...s, elements: s.elements?.map((e) => { const c = { ...e }; delete c.on; return c; }) });
+  const big = (s: ScopeSummary) => utf8(JSON.stringify(s)) > EDIT_LIMITS.summaryBytes;
   let summary = make(() => true);
-  if (isStory(scope) && utf8(JSON.stringify(summary)) > EDIT_LIMITS.summaryBytes) summary = make(spellsTitle);
-  return utf8(JSON.stringify(summary)) > EDIT_LIMITS.summaryBytes ? { ok: false, reason: "SUMMARY_TOO_LARGE" } : { ok: true, summary };
+  if (big(summary)) summary = plain(summary);
+  if (isStory(scope) && big(summary)) { summary = make(spellsTitle); if (big(summary)) summary = plain(summary); }
+  return big(summary) ? { ok: false, reason: "SUMMARY_TOO_LARGE" } : { ok: true, summary };
 }
 
 // ---- C3.1b: the deterministic planner grammar (§6.1) ----
@@ -414,7 +421,7 @@ export function scopeSummary(doc: CanvasDocument2, base: Base, scope: Scope): Su
 type Refusal = { code: EditRefusal; message: string; scenes?: SceneId[] };
 type Req = { base: Base; scope: Scope; summary: ScopeSummary };
 type Sum = ScopeSummary["scenes"][number];
-type Clause = { ops: Op[]; removes?: SceneId; mentions: SceneId[]; modifier?: "replace" | "keep" } | Refusal;
+type Clause = { ops: Op[]; removes?: SceneId; mentions: SceneId[]; modifier?: "replace" | "keep"; note?: string } | Refusal; // note: what the plan leaves alone, told in its summary
 const no = (code: EditRefusal, message: string, scenes?: SceneId[]): Refusal => ({ code, message, ...(scenes && { scenes }) });
 const isRefusal = (c: unknown): c is Refusal => !!c && typeof c === "object" && "code" in c;
 // a planner reason as the refusal a member reads (§4.1)
@@ -446,6 +453,8 @@ function quoteTail(raw: string): string {
   if (colourOf(tail) || /^\d+(?:\.\d+)? ?(?:s|secs?|seconds?|m|mins?|minutes?)$/.test(tail) || fontOf(tail)) return raw;
   return `${m[1]} ${m[2]} ${m[3]} "${m[4].trim()}"`;
 }
+// everyday ways to say "all the text" when a colour is asked for: "the fonts", "all the letters", "the writing"
+const ALL_TEXT = String.raw`(?:all (?:of )?|every )?(?:the |my )?(?:fonts?|texts?|words|letters|lettering|writing)(?:'s)?`;
 const PART = Object.keys(PARTS).sort((a, b) => b.length - a.length).join("|");
 const SCENE_REF = String.raw`(?:scene|page) \d+|this scene|the last scene`;
 const DEFAULT_PAPER = "#ffffff";
@@ -486,7 +495,8 @@ export function parseInstruction(instruction: string, req: Req): EditResponse {
   if (clash) return { refusal: no("EDIT_CONFLICTING", clash) };
   // the guard keeps a selection to restyling: new words redraw the whole card (§4.3)
   if ("scenes" in req.scope && req.scope.elements?.length && ops.some((o) => o.op === "setText" || o.op === "setNarration")) return { refusal: no("EDIT_UNSUPPORTED", "Changing words works on the whole scene: choose the scene instead of Selection, then try again. A selection takes colours, fonts and sizes.") };
-  const plan = { v: 1, base: req.base, scope: req.scope, ops, summary: raw.replace(/\s+/g, " ").slice(0, EDIT_LIMITS.summary) };
+  const note = ok.find((c) => c.note)?.note;
+  const plan = { v: 1, base: req.base, scope: req.scope, ops, summary: `${raw.replace(/\s+/g, " ").slice(0, EDIT_LIMITS.summary - (note ? note.length + 3 : 0))}${note ? ` (${note})` : ""}` };
   const checked = parseEditPlan(plan, req);
   if (checked.ok === false) return { refusal: no(refusalFor(checked.reason), "That edit cannot be applied here.") };
   return { plan: checked.plan };
@@ -523,6 +533,16 @@ function clause(c: string, q: string[], req: Req): Clause {
   // a box by its title, or by the start of it when only one box starts so ("the Paint card" for "Paint the page")
   const box = (n: string) => { const want = norm(n.replace(/(?:'s|’s)$/, "")), bs = req.summary.items.filter((i) => i.kind === "box"), t = (i: (typeof bs)[number]) => norm(String(i.fields.title ?? ""));
     const pre = bs.filter((i) => t(i).startsWith(`${want} `)); return bs.find((i) => t(i) === want) ?? (pre.length === 1 ? pre[0] : undefined); };
+  // the colour (or font) of all the text: "change fonts color to yellow", "make the font colour navy", "use yellow for the
+  // text", "change the colour of the letters to red", "change the fonts to serif"
+  const at = String.raw`(?:(${SCENE_REF})(?:'s)? )?`, verb = "(?:change|set|make|turn|update|paint|colou?r)", tone = String.raw`(#[0-9a-f]{3,8}|[a-z]+(?: [a-z]+)??)`;
+  if ((m = c.match(new RegExp(String.raw`^${verb} ${at}${ALL_TEXT} colou?rs? (?:to |into |as |in )?${tone}$`))) || (m = c.match(new RegExp(String.raw`^${verb} ${at}(?:the )?colou?rs? of ${ALL_TEXT} (?:to |into |as )?${tone}$`)))
+    || ((m = c.match(new RegExp(String.raw`^(?:${verb}|give) ${at}${ALL_TEXT} (?:to |into |in |an? )?${tone}?(?: colou?r)?$`))) && m[2] && (colourOf(m[2]) || fontOf(m[2])))
+    || ((m = c.match(new RegExp(String.raw`^(?:use|apply) ()(?:an? |the )?${tone} (?:colou?r )?(?:(?:for|on|to) )?${ALL_TEXT}$`))) && colourOf(m[2]))) {
+    const face = colourOf(m[2]) ? undefined : fontOf(m[2]);
+    if (!colourOf(m[2]) && !face) return no("EDIT_UNSUPPORTED", "Use a colour name from the list or a hex colour.");
+    c = `make ${m[1] ? `${m[1]} ` : ""}all text ${m[2]}`;
+  }
   // fonts: "use a serif font for the title", "set the heading in a rounded font", "make the heading font marker"
   c = c.replace(/^(use|set) (?:a|an) /, "$1 the ");
   if ((m = c.match(new RegExp(String.raw`^(?:set|put|write) (?:the )?(${PART}) in (?:a |an |the )?(.+?)(?: font)?$`))) && fontOf(m[2])) c = `use the ${m[2]} font for the ${m[1]}`;
@@ -769,10 +789,10 @@ function targets(part: string, ref: string | undefined, req: Req): { ids: string
   let scenes: Sum[];
   if (ref) { const s = sceneRef(ref, req); if (isRefusal(s)) return s; scenes = [s]; }
   else scenes = req.summary.scenes.filter((s) => inScope(req, s.id));
-  // every text of the scope; ponytail: labels on link chips keep their own ink (the summary has no geometry to test what they sit on)
+  // every text of the scope; ponytail: labels on link chips keep their own ink ("make the arrow labels orange" names them)
   if (role === "all") {
     const ids = els.filter((e) => e.type === "text" && !e.owner?.startsWith("link:") && (scenesOfEl(e, req.summary) ?? []).some((s) => scenes.some((x) => x.id === s))).map((e) => e.id);
-    return ids.length ? (ids.length > EDIT_LIMITS.elements ? no("EDIT_UNSUPPORTED", "That is too much text at once. Choose a scene.") : { ids, ...(scenes.length === 1 && { scene: scenes[0] }) }) : no("EDIT_UNSUPPORTED", "There is no text here.");
+    return ids.length ? (ids.length > EDIT_LIMITS.elements && scenes.length > 1 ? no("EDIT_UNSUPPORTED", "That is too much text at once. Choose a scene.") : { ids, ...(scenes.length === 1 && { scene: scenes[0] }) }) : no("EDIT_UNSUPPORTED", "There is no text here.");
   }
   if (role === "links") {
     const ids = els.filter((e) => e.type === "text" && e.owner?.startsWith("link:") && (scenesOfEl(e, req.summary) ?? []).some((s) => scenes.some((x) => x.id === s))).map((e) => e.id);
@@ -806,26 +826,36 @@ function style(part: string, ref: string | undefined, want: Extract<Op, { op: "s
   if (chosen.some((e) => !e)) return no("EDIT_UNSUPPORTED", "Select elements of this story.");
   const text = (want.font !== undefined || want.bold !== undefined || size) && chosen.some((e) => e?.type !== "text");
   if (text) return no("EDIT_UNSUPPORTED", "Fonts, size and bold apply to text only.");
-  // each text element against its own scene's surface (a selection carries no scene of its own)
+  // each text element against what is right behind it, else its own scene's surface (a selection carries no scene of its own)
   const papers = new Map(req.summary.scenes.map((s) => [s.id, s.paper ?? DEFAULT_PAPER]));
-  const papersOf = (e: NonNullable<(typeof chosen)[number]>) => { const ps = t.scene ? [t.scene.paper ?? DEFAULT_PAPER] : (scenesOfEl(e, req.summary) ?? []).map((id) => papers.get(id) ?? DEFAULT_PAPER); return ps.length ? ps : [DEFAULT_PAPER]; };
-  const stroke = want.stroke;
-  if (stroke && chosen.some((e) => e?.type === "text" && papersOf(e).some((p) => contrast(stroke, p) < 3))) {
+  const papersOf = (e: NonNullable<(typeof chosen)[number]>) => { const ps = t.scene ? [t.scene.paper ?? DEFAULT_PAPER] : (scenesOfEl(e, req.summary) ?? []).map((id) => papers.get(id) ?? DEFAULT_PAPER); return e.on ?? (ps.length ? ps : [DEFAULT_PAPER]); };
+  const stroke = want.stroke, low = new Set(stroke ? chosen.flatMap((e) => (e?.type === "text" && !reads(stroke, papersOf(e)) ? [e.id] : [])) : []);
+  // "all the text" lies on several colours: the text where the new one reads takes it, the rest stays as it is and the
+  // preview says so. A named part, or a colour that reads nowhere, is refused
+  const some = PARTS[part] === "all" && low.size > 0 && low.size < chosen.length;
+  if (low.size && !some) {
     // say which named colours would read here, so the next try works
     const all = chosen.flatMap((e) => (e?.type === "text" ? papersOf(e) : []));
-    const ok = Object.entries(NAMED_COLOURS).filter(([, k]) => all.every((p) => contrast(k, p) >= 3)).map(([n]) => n);
-    return no("LOW_CONTRAST", `That colour is hard to read on this background.${ok.length ? ` Colours that read well here: ${ok.join(", ")}.` : ""}`);
+    const ok = Object.entries(NAMED_COLOURS).filter(([, k]) => reads(k, all)).map(([n]) => n);
+    return no("LOW_CONTRAST", `That colour is hard to read on this background.${ok.length ? ` Colours that read well here: ${ok.join(", ")}.` : ' Try one part at a time, such as "make the heading white".'}`);
   }
-  if (!size) return Object.keys(want).length ? { ops: [{ op: "setStyle", target: { elements: ids }, style: want }], mentions } : no("EDIT_AMBIGUOUS", "Say what to change.");
-  // "bigger" ×1.25, "smaller" ×0.8 or a said factor against the summary values, rounded and clamped: one op per resulting size
-  const by = new Map<number, string[]>();
+  if (!size && !Object.keys(want).length) return no("EDIT_AMBIGUOUS", "Say what to change.");
+  // "bigger" ×1.25, "smaller" ×0.8 or a said factor against the summary values, rounded and clamped: one op per resulting
+  // style, at most EDIT_LIMITS.elements of its elements in each
+  const by = new Map<string, { style: typeof want; ids: string[] }>();
   for (const e of chosen) {
-    const cur = e?.style.size;
-    if (typeof cur !== "number") return no("EDIT_UNSUPPORTED", "That text has no size to change.");
-    const n = Math.min(200, Math.max(8, Math.round(cur * (typeof size === "number" ? size : size === "bigger" ? 1.25 : 0.8))));
-    by.set(n, [...(by.get(n) ?? []), e?.id as string]);
+    const own = { ...want }, cur = e?.style.size;
+    if (low.has(e?.id as string)) delete own.stroke;
+    if (size) {
+      if (typeof cur !== "number") return no("EDIT_UNSUPPORTED", "That text has no size to change.");
+      own.size = Math.min(200, Math.max(8, Math.round(cur * (typeof size === "number" ? size : size === "bigger" ? 1.25 : 0.8))));
+    }
+    if (!Object.keys(own).length) continue;
+    const k = JSON.stringify(own), g = by.get(k) ?? { style: own, ids: [] };
+    g.ids.push(e?.id as string); by.set(k, g);
   }
-  return { ops: [...by].map(([n, ids]) => ({ op: "setStyle", target: { elements: ids }, style: { ...want, size: n } }) as Op), mentions };
+  const ops = [...by.values()].flatMap(({ style, ids }) => Array.from({ length: Math.ceil(ids.length / EDIT_LIMITS.elements) }, (_, n): Op => ({ op: "setStyle", target: { elements: ids.slice(n * EDIT_LIMITS.elements, (n + 1) * EDIT_LIMITS.elements) }, style })));
+  return { ops, mentions, ...(some && stroke && { note: `Colours ${chosen.length - low.size} of ${chosen.length} text lines: ${colourName(stroke)} is hard to read on the rest, so they stay as they are.` }) };
 }
 // the same key of the same target asked for two values (R8)
 function conflict(ops: Op[]): string | undefined {
