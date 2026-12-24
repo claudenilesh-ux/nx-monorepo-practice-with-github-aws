@@ -175,6 +175,8 @@ export const clipAt = (f: Film, t: number) => f.clips.find((c) => c.start <= t &
 
 /** V3.03 D1: margin (world units) around drawn content exported as a picture. */
 export const DRAWN_MARGIN = 40;
+/** The moment (seconds) such a picture shows: every shape has finished appearing and animated pictures are filled in. At 0 nothing is. */
+export const DRAWN_AT = 4.5;
 /**
  * V3.03 D1: content drawn by hand, story or not, as a one-page finished film the PNG and PDF exporters draw unchanged:
  * the chosen elements (`ids`; all when omitted) on a page that is their bounding box plus a margin. Undefined when
@@ -187,5 +189,5 @@ export function drawnFilm(doc: AnyCanvasDocument, title: string, ids?: readonly 
   const x1 = Math.min(...els.map((e) => Math.min(e.x, e.x + e.w))), y1 = Math.min(...els.map((e) => Math.min(e.y, e.y + e.h)));
   const x2 = Math.max(...els.map((e) => Math.max(e.x, e.x + e.w))), y2 = Math.max(...els.map((e) => Math.max(e.y, e.y + e.h)));
   const page = { x: x1 - DRAWN_MARGIN, y: y1 - DRAWN_MARGIN, w: x2 - x1 + 2 * DRAWN_MARGIN, h: y2 - y1 + 2 * DRAWN_MARGIN };
-  return { title, pages: [page], els, born: new Map(els.map((e) => [e.id, 0])), clips: [], shots: [{ at: 0, rect: page }], duration: 0 };
+  return { title, pages: [page], els, born: new Map(els.map((e) => [e.id, 0])), clips: [], shots: [{ at: 0, rect: page }], duration: DRAWN_AT };
 }
