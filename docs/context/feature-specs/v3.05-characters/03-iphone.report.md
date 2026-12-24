@@ -40,5 +40,5 @@ Mock: UI-27 V03 ([phone](../../ui-design/mocks/UI-27-V03-phone.png)).
 | D2 | She is drawn as on the web | 9 looks drawn by the phone's painter with Skia's web build in Node (without the words on the sign) | PASS |
 | D3 | The web did not change | `characters.spec.tsx` 11 of 11, `check-characters.spec.ts` 8 of 8, type checks | PASS |
 | D4 | The screen works in the iPhone simulator: pick, change, save, reopen, test, sound, export | iPhone 17 Pro simulator, Expo Go, 24 December 2026: created from words, Hair and Clothes changed, undone, saved and still there after a restart; feelings; `nila-hello.m4a` played with her mouth within 0.01 s of the player's time; the share sheet opened with `nila.html`. Delete was not tried | PASS |
-| D5 | The board, chat and Studio look and work as before | | NOT RUN |
+| D5 | The board, chat and Studio look and work as before | Same simulator: sample stories made from chat, drawn on the board with steps 01 to 07 in order and row names inside their bands; Studio opens and draws the story. Studio edits, playback and exports were not repeated | PARTIAL |
 | D6 | A physical iPhone, Android | | NOT RUN |
