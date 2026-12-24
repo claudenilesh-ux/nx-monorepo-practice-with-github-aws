@@ -292,7 +292,7 @@ function relate(doc: AnyCanvasDocument) {
   });
   for (const l of doc.lessons) {
     const at = `lessons[${doc.lessons.indexOf(l)}]`, shown = new Set<string>(); // links name items of their lesson: cleanItems already checks that
-    const boxes = new Set(l.items.flatMap((it) => (it.type === "box" ? [it.id] : [])));
+    const boxes = new Set(l.items.flatMap((it) => (it.type === "box" || it.type === "scene" ? [it.id] : [])));
     l.pictures.forEach((p, i) => { must(boxes.has(p) && l.pictures.indexOf(p) === i, "INVALID_SEMANTICS", `${at}.pictures[${i}]`); });
     const reveal = (id: string, where: string) => { must(byId.get(id)?.of?.[0] === l.key, "DANGLING_REFERENCE", where); must(!shown.has(id), "DUPLICATE_ID", where); shown.add(id); };
     l.intro.forEach((id, i) => reveal(id, `${at}.intro[${i}]`));

@@ -2,7 +2,8 @@
 // create a Session, render `messages` and `scene()`, and call ask() (answers only) or createStory() (the only way a
 // story is drawn, C1). The AI picks every drawing tool (style, slots, items, arrows) itself. Review notes and stated
 // preferences stay in this device's memory; a story request never carries them.
-import { STYLES, asStep, inOrder, shapeAsked, slotsUsed, startBoard, type BoardPage, type Item, type PageShape } from "./board";
+import { layFor } from "./clip-scene";
+import { STYLES, asStep, drawable, inOrder, shapeAsked, slotsUsed, startBoard, type BoardPage, type Item, type PageShape } from "./board";
 import { fromShot, move, type El } from "./elements";
 import { cleanDesign, themeOf, type Theme } from "./design";
 import { cleanMade, designFor, hashOf, type Made, type Taste } from "./designer";
@@ -404,6 +405,9 @@ export class Session {
     this.messages.push({ role: "user", text: `${STORY_LABEL}${brief || (r.image ? "from my picture" : "from the answer")}`, ...(r.image && { image: r.image }) }, reply);
     this.changed();
 
+    // V3.06: a Creative story is one clip. Its number picks the colours and how each scene is arranged; saved, so it always looks the same afterwards
+    const seed = hashOf(Date.now().toString(36)) % 1_000_000; let scenes = 0;
+    const arrange = (raw: Obj) => { if (this.creative && Array.isArray(raw.add)) for (const i of raw.add.map(obj)) if (i.type !== "footer" && i.type !== "link") i.lay = layFor(seed, scenes++); };
     const queue: Obj[] = [];
     let ended = false, problem = "", wake = () => {};
     const reading = this.read(storyBody(r, this.rehearse), abort.signal, (raw) => { queue.push(obj(raw)); wake(); })
@@ -424,10 +428,11 @@ export class Session {
       if (!queue.length) { if (ended) break; await new Promise<void>((r) => (wake = r)); continue; }
       const raw = queue.shift()!;
       if (typeof raw.error === "string") { problem = raw.error; continue; }
+      arrange(raw);
       if (!draft && (raw.board || typeof raw.say === "string")) {
         // a step with no header line first (seen from picture models): start a plain board titled by the brief
         let header: Obj = raw.board ? raw : { board: { title: brief || "Your picture" } };
-        if (this.creative) header = { ...header, board: { ...obj(header.board), style: "creative" } }; // the chosen style wins over the model's pick
+        if (this.creative) header = { ...header, board: { ...obj(header.board), style: "creative", clip: seed } }; // the chosen style wins over the model's pick
         const theme = themeOf(this.memory.design), y = this.below(), shape = r.shape ?? shapeAsked(brief) ?? this.shape;
         draft = build({ key: Date.now().toString(36), row: this.nextRow(), ...(y !== undefined && { y }), header, steps: [], previous: [], ...(theme && { theme }), ...(shape && { shape }) });
         reply.title = draft.lesson.shots[0]?.title;
@@ -448,6 +453,12 @@ export class Session {
         draft = build({ ...old, steps }); this.restage(old, draft);
         if (draft.lesson.shots.length === 1) reply.text = [old.header, ...steps].map((s) => String(obj(s).say ?? "").trim()).filter(Boolean).join("\n\n");
       }
+    }
+
+    // a clip closes with the object it opened with, unless the AI brought one back itself
+    if (shown && draft && this.creative && !abort.signal.aborted) {
+      const all = [draft.header, ...draft.steps].flatMap((s) => (Array.isArray(obj(s).add) ? (obj(s).add as unknown[]) : [])).map(obj).filter((i) => i.type === "scene"), first = all.find((i) => drawable(i) && (i.idea || i.pic)), end = all.at(-1);
+      if (first && end && first !== end && typeof first.id === "string" && !all.some((i) => i.again)) { end.again = first.id; const old = draft; draft = build({ ...old, steps: old.steps }); this.restage(old, draft); }
     }
 
     // every story ends on its key idea: when the model leaves the footer out, its recap sentence becomes the footer
@@ -521,7 +532,7 @@ export class Session {
   // The saved steps are patched in place, so a Play, a video or a reload shows the pictures too.
   protected async paint(key: string) {
     const lesson = () => this.diagrams.find((d) => d.key === key);
-    const todo = () => [lesson()?.header, ...(lesson()?.steps ?? [])].flatMap((st) => (Array.isArray(obj(st).add) ? (obj(st).add as unknown[]) : [])).map(obj).filter((i) => i.type === "box" && typeof i.id === "string" && typeof i.idea === "string" && i.idea && !i.pic);
+    const todo = () => [lesson()?.header, ...(lesson()?.steps ?? [])].flatMap((st) => (Array.isArray(obj(st).add) ? (obj(st).add as unknown[]) : [])).map(obj).filter((i) => drawable(i) && typeof i.id === "string" && typeof i.idea === "string" && i.idea && !i.pic);
     const url = this.opts.icons ?? this.opts.endpoint.replace(/[^/]*$/, "icons"), signal = (this.paintAbort = new AbortController()).signal;
     const title = lesson()?.lesson.shots[0]?.title ?? "";
     for (const failed = new Set<string>(); !signal.aborted; ) {
@@ -533,7 +544,7 @@ export class Session {
       if (known.length) pics = Object.fromEntries(known.map((i) => [String(i.id), recallIcon(this.memory, String(i.idea))]));
       else try {
         const res = await (this.opts.fetch ?? fetch)(url, { method: "POST", headers: { "content-type": "application/json" }, signal,
-          body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title, sub: i.sub, idea: i.idea })) }) });
+          body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title ?? i.head, sub: i.sub, idea: i.idea })) }) });
         pics = res.ok ? obj(obj(await res.json().catch(() => null)).pics) : {};
       } catch { /* offline or stopped: the cards keep their icon or motion */ }
       if (signal.aborted) break;

@@ -1,6 +1,6 @@
 // Painting the board: the live canvas and the video export draw with these, so a video looks exactly like the app.
 import { STROKES, drawEl, isGround, enterSeconds, drawFlow, easeOut, type El, type Pen } from "@nx-learning/canvas-core";
-import { APPEAR, clipAt, lookAt, sceneAt, type Film, type Rect } from "@nx-learning/canvas-core";
+import { APPEAR, clipAt, drawClip, drawClipPage, lookAt, sceneAt, type Film, type Rect } from "@nx-learning/canvas-core";
 import { REEL, type NodeLook } from "@nx-learning/canvas-core";
 import { isDark, stageColors, STAGE_BLOBS, STAGE_DOODLES } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
@@ -116,6 +116,7 @@ const SANS = "Inter, system-ui, sans-serif";
 // resolution frames it the same. Like a poster, not a camera: one paper background with a faint grid fills the frame,
 // and the whole page sits in the safe area between the watermark and the captions (never cropped, never zoomed in)
 export function drawFilm(ctx: CanvasRenderingContext2D, f: Film, t: number, w: number, h: number, o: FrameOptions) {
+  if (f.clip !== undefined) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawClip(ctx, f, t, w, h, o.pen, o.captions); const k = Math.min(w, h) / 1080; ctx.setTransform(k, 0, 0, k, 0, 0); if (o.watermark) stamp(ctx, o.watermark, w / k - 36, 50, 1); return; }
   const k = Math.min(w, h) / 1080, lw = w / k, lh = h / k, r = lookAt(f, t), cut = sceneAt(f, t);
   const here = f.pages.find((p) => p.x === r.x) ?? f.pages[0], paper = here?.paper ?? "#fbfaf7";
   const stage = (i: number, alpha: number) => { // a scene page's background over the whole frame
@@ -199,6 +200,7 @@ export function drawPage(ctx: CanvasRenderingContext2D, f: Film, p: number, scal
   const r = f.pages[p];
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.fillStyle = r.paper ?? "#fbfaf7"; ctx.fillRect(0, 0, r.w, r.h + (o.watermark ? STRIP : 0));
+  if (f.clip !== undefined) { drawClipPage(ctx, f, p, r.w, r.h, o.pen); if (o.watermark) stamp(ctx, o.watermark, r.w - 16, r.h + STRIP / 2 - 4, 0.55); return; }
   if (r.glow) backdrop(ctx, { x: 0, y: 0, w: r.w, h: r.h }, r.paper ?? "#fbfaf7", r.glow, p);
   else if (r.wash) backdrop(ctx, { x: 0, y: 0, w: r.w, h: r.h }, r.paper ?? "#fbfaf7", r.wash, p, 0, true);
   ctx.setTransform(scale, 0, 0, scale, -r.x * scale, -r.y * scale);

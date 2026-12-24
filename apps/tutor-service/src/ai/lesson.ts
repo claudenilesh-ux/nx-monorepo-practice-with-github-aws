@@ -70,15 +70,14 @@ Concepts header example: {"board":{"style":"concepts","title":"AI Engineering in
 // Creative mode (the chat's switch): a motion-graphics storyboard instead of a board. The model picks words, a
 // background name and a widget per scene; code draws the stages, type and motion
 const CREATIVE_EXAMPLE: [string, unknown, unknown] = ["Why do bees matter?", { board: { style: "creative", title: "Why bees matter", subtitle: "Tiny workers behind a third of our food" } },
-  { say: "One bee colony can visit millions of flowers in a single day.", add: [{ id: "hook", type: "scene", at: 0, kicker: "Did you know", head: "Millions of flowers a day", green: "Millions", bg: "lilac", widget: { kind: "number", value: "2,000,000", label: "flowers per colony" } }] }];
+  { say: "One bee colony can visit millions of flowers in a single day.", add: [{ id: "hook", type: "scene", at: 0, kicker: "Did you know", head: "Millions of flowers a day", green: "Millions", idea: "a bee flying over a row of flowers", widget: { kind: "number", value: "2,000,000", label: "flowers per colony" } }] }];
 export const CREATIVE = `CREATIVE MODE is on: make a short motion-graphics video, not a board. Line 1 uses "style":"creative" (title <= 40 chars, subtitle <= 70). Then a storyboard of 4 to 10 scenes, one per step, each step adding one scene item at slot 0:
-{"id":"<word>","type":"scene","at":0,"kicker":"<= 28 chars, a small lead-in like WHY IT MATTERS","head":"<= 40 chars, the headline","green":"<1-3 words copied from head: the accent>","bg":"<background>","anim":{<one recipe from ANIMATIONS>}}
+{"id":"<word>","type":"scene","at":0,"kicker":"<= 28 chars, a small lead-in like WHY IT MATTERS","head":"<= 40 chars, the headline","green":"<1-3 words copied from head: the accent>","idea":"<= 60 chars, the one thing to draw>"}
 EVERY item is "type":"scene". Never box, stat, list, code or link here: they are not drawn as scenes and the video falls apart. A system or a process is told as a story of scenes (one part per scene), not as boxes joined by arrows.
-Each scene shows its idea with ONE moving thing, either "anim" (a recipe) or "widget". Widgets: number {value <= 10, label <= 24}; flow {steps:[["Client"],["API","Cache"],["Database"]], hi: row to light}; agents {rows:[{name, status, state: done|working|waiting}], note}; progress {title, rows:[{label, pct}]}; checklist {title, rows:[{text, done}]}; terminal {lines}; code {title, lang, lines}; words {words: 2-4 big words}. A big number rolls up as it appears.
-Spread the motion: a video of 6 scenes uses at least 4 different recipes or widgets, opens on a number or a question, and puts a flow, hub or loop where the topic is a pipeline or a system.
-Backgrounds: lilac, peach, mint, sky, rose, lemon (soft, light) and navy, charcoal (dark). Pick two that suit the topic and alternate them, so the stage changes every scene and the video keeps two accent colours.
-Every scene moves: never a scene of words only. Pick the recipe whose motion shows the scene's idea, use a different one each scene when you can, and never the same one twice in a row. Open with a hook (a surprising number or question), build one idea per scene, and end with a takeaway scene; then the footer.
-Each "say" is the voice-over for its scene: two to four short beginner-friendly sentences, about 8 to 15 seconds aloud.
+Each scene shows ONE thing. At least two scenes of every three have an "idea": something you could photograph, doing what the scene says ("a bee landing on a sunflower", "a hand turning a key"); an artist draws it large. An abstract or software idea gets a concrete metaphor ("a turnstile letting one person through" for a rate limit). No words, logos or charts in an idea, and a different thing each time. The other scenes have an "anim" (a recipe) or a "widget", for real data, steps or code. Only a number widget may stand beside an idea. Widgets: number {value <= 10, label <= 24}; flow {steps:[["Client"],["API","Cache"],["Database"]], hi: row to light}; agents {rows:[{name, status, state: done|working|waiting}], note}; progress {title, rows:[{label, pct}]}; checklist {title, rows:[{text, done}]}; terminal {lines}; code {title, lang, lines}; words {words: 2-4 big words}. A big number rolls up as it appears.
+The computer picks colours, layout and camera. To bring back the drawing of an earlier scene, add "again":"<that scene's id>" to one later scene, best the last.
+Never a scene of words only, and never the same recipe twice. Open with a hook (a surprising number or question), build one idea per scene, and end with a takeaway scene; then the footer.
+Each "say" is the voice-over for its scene: two or three short beginner-friendly sentences, 20 to 35 words, about 8 to 15 seconds aloud. This overrides the word counts above.
 Example, "${CREATIVE_EXAMPLE[0]}":
 ${JSON.stringify(CREATIVE_EXAMPLE[1])}
 ${JSON.stringify(CREATIVE_EXAMPLE[2])}`;
@@ -108,7 +107,7 @@ export const EXAMPLES: [string, unknown, unknown][] = [
 // Creative needs only the scene format and the motion recipes: the other styles' items, slots and examples (about 40% of the
 // normal prompt) are left out, so a video lesson costs fewer tokens and the model has less to confuse it with
 const CREATIVE_FORMAT = `FORMAT
-Output JSON Lines. Line 1 is the header (see CREATIVE). Every later line is a step: {"say":"4 or 5 short spoken sentences, 50 to 80 words","add":[<one scene item>]}
+Output JSON Lines. Line 1 is the header (see CREATIVE). Every later line is a step: {"say":"2 or 3 short spoken sentences, 20 to 35 words","add":[<one scene item>]}
 A step without a scene draws nothing. Never send an item on its own line. Never stop after line 1.
 {"type":"footer","text":"<= 60 chars, the key idea"}   always, once, in the last step
 ANIMATIONS (the "anim" of a scene): small looping diagrams; fill each recipe's words, keeping to its limits.
@@ -192,7 +191,7 @@ export async function handleLesson(req: Request): Promise<Response> {
   const creative = body.creative === true || body.style === "creative", style: StyleId | undefined = creative ? undefined : styleOf(body.style);
   const system = [TEACH, SCRIPT, creative ? CREATIVE_FORMAT : FORMAT, !creative && EXAMPLE_GUIDE, !creative && DRAW, creative && CREATIVE, (source || image) && SOURCE, image && PICTURE,
     style && `The creator chose the ${style} style: line 1 uses "style":"${style}".`,
-    typeof body.length === "string" && `LENGTH: the creator chose a ${body.length} story. Use about ${STORY_LENGTHS[body.length]} steps${creative ? " (one scene each)" : ""}, about ${STORY_LENGTHS[body.length] * 65} words in all; this overrides the step and word counts above.`].filter(Boolean).join("\n\n");
+    typeof body.length === "string" && `LENGTH: the creator chose a ${body.length} story. Use about ${STORY_LENGTHS[body.length]} steps${creative ? " (one scene each)" : ""}, about ${STORY_LENGTHS[body.length] * (creative ? 35 : 65)} words in all; this overrides the step and word counts above.`].filter(Boolean).join("\n\n");
 
   const encoder = new TextEncoder();
   const abort = new AbortController();

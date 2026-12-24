@@ -3,11 +3,11 @@
 // edit state is the web's own hook (canvas-react useStudioEdit), so scope, settle, plan, stage, Apply (one history
 // entry, one save), Cancel, Revalidate and the loss confirmation behave exactly as on the web. Nothing is applied
 // until Apply; the preview is drawn from the staged document only. Viewer: watch and play only.
-// ponytail: no captions or narration in the phone preview (the web's preview has captions); add with the voice work.
+// ponytail: no narration in the phone preview, and captions only in clip stories (V3.06); add with the voice work.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { Canvas, ClipOp, PaintStyle, Picture, Skia, type SkCanvas } from "@shopify/react-native-skia";
-import { APPEAR, FILLS, colourName, STROKES, drawEl, drawFlow, enterSeconds, filmOf, lookAt, mustConfirm, pick, sceneIndexAt, scenesOf, storiesOf,
+import { APPEAR, FILLS, clipView, colourName, STROKES, drawClip, drawEl, drawFlow, enterSeconds, filmOf, lookAt, mustConfirm, pick, sceneIndexAt, scenesOf, storiesOf,
   type AnyCanvasDocument, type CanvasSession, type El, type Film, type Loss, type Op, type SceneInfo, type Scope } from "@nx-learning/canvas-core";
 import { EDIT_TEXT, LOSS_TEXT, changeCount, holdNotes, lossLabel, lossProperty, objectName, two, useStudioEdit, type PlanEdit, type ScopeChoice, type StudioEditState } from "@nx-learning/canvas-react";
 import type { BoardState } from "@nx-learning/canvas-sync";
@@ -21,9 +21,13 @@ export type Notice = { text: string; error?: boolean; actions?: { label: string;
 type Props = { session: CanvasSession; writable: boolean; saving: BoardState; notice?: Notice; planEdit?: PlanEdit; onClose: () => void };
 
 // ---- drawing: one frame of a story at time t, fitted into w x h (the web's drawFilm, without captions) ----
-const camOf = (f: Film, t: number, w: number, h: number) => { const r = lookAt(f, t), z = Math.min((w - 12) / r.w, (h - 12) / r.h); return { r, z, ox: w / 2 - (r.x + r.w / 2) * z, oy: h / 2 - (r.y + r.h / 2) * z }; };
-function drawFrame(cv: SkCanvas, f: Film, t: number, w: number, h: number, selected: string[] = []) {
-  const { r, z, ox, oy } = camOf(f, t, w, h), here = f.pages.find((p) => p.x === r.x && p.y === r.y) ?? f.pages[0];
+const camOf = (f: Film, t: number, w: number, h: number) => { if (f.clip !== undefined) return clipView(f, t, w, h); const r = lookAt(f, t), z = Math.min((w - 12) / r.w, (h - 12) / r.h); return { r, z, ox: w / 2 - (r.x + r.w / 2) * z, oy: h / 2 - (r.y + r.h / 2) * z }; };
+function drawFrame(cv: SkCanvas, f: Film, t: number, w: number, h: number, selected: string[] = [], captions = true) {
+  const { r, z, ox, oy } = camOf(f, t, w, h);
+  const ring = Skia.Paint(); ring.setStyle(PaintStyle.Stroke); ring.setStrokeWidth(2 / z); ring.setColor(Skia.Color("#2463eb"));
+  const rings = () => { for (const e of f.els) if (selected.includes(e.id)) cv.drawRect(Skia.XYWHRect(Math.min(e.x, e.x + e.w) - 4 / z, Math.min(e.y, e.y + e.h) - 4 / z, Math.abs(e.w) + 8 / z, Math.abs(e.h) + 8 / z), ring); };
+  if (f.clip !== undefined) { drawClip(skiaSurface(cv), f, t, w, h, skiaPen, captions); cv.save(); cv.translate(ox, oy); cv.scale(z, z); rings(); cv.restore(); return; } // the web's own painter
+  const here = f.pages.find((p) => p.x === r.x && p.y === r.y) ?? f.pages[0];
   const paper = here?.paper ?? "#fbfaf7", fill = Skia.Paint();
   fill.setColor(Skia.Color(paper)); cv.drawRect(Skia.XYWHRect(0, 0, w, h), fill);
   if (here?.glow || here?.wash) backdrop(cv, { x: 0, y: 0, w, h }, paper, (here.glow ?? here.wash) as string, f.pages.indexOf(here), t, !here.glow);
@@ -37,12 +41,11 @@ function drawFrame(cv: SkCanvas, f: Film, t: number, w: number, h: number, selec
     if (k > 0) drawEl(ctx, e, skiaPen, e.enter ? k : 1 - (1 - k) ** 3, t - b);
     if (k >= 1) drawFlow(ctx, e, t);
   }
-  const ring = Skia.Paint(); ring.setStyle(PaintStyle.Stroke); ring.setStrokeWidth(2 / z); ring.setColor(Skia.Color("#2463eb"));
-  for (const e of f.els) if (selected.includes(e.id)) cv.drawRect(Skia.XYWHRect(Math.min(e.x, e.x + e.w) - 4 / z, Math.min(e.y, e.y + e.h) - 4 / z, Math.abs(e.w) + 8 / z, Math.abs(e.h) + 8 / z), ring);
+  rings();
   cv.restore();
 }
-function Frame({ film, t, w, h, selected }: { film: Film; t: number; w: number; h: number; selected?: string[] }) {
-  const pic = useMemo(() => { const rec = Skia.PictureRecorder(), cv = rec.beginRecording(Skia.XYWHRect(0, 0, w, h)); drawFrame(cv, film, t, w, h, selected); return rec.finishRecordingAsPicture(); }, [film, t, w, h, selected]);
+function Frame({ film, t, w, h, selected, captions }: { film: Film; t: number; w: number; h: number; selected?: string[]; captions?: boolean }) {
+  const pic = useMemo(() => { const rec = Skia.PictureRecorder(), cv = rec.beginRecording(Skia.XYWHRect(0, 0, w, h)); drawFrame(cv, film, t, w, h, selected, captions); return rec.finishRecordingAsPicture(); }, [film, t, w, h, selected, captions]);
   return <Canvas style={{ width: w, height: h }} pointerEvents="none"><Picture picture={pic} /></Canvas>;
 }
 
@@ -100,10 +103,11 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
   const goTo = (s?: SceneInfo) => { if (!s) return; seek(s.start + Math.min(0.01, s.end - s.start)); setStill(true); };
 
   // the stage: the scene's shape, at most 300 pt tall; a tap picks an object of the scene shown
-  const fr = scene?.frame, H = fr ? Math.min(300, Math.round((W * fr.h) / fr.w)) : 220;
+  // (a clip fills its frame, so it gets a taller stage in the story's own shape)
+  const fr = scene?.frame, clip = film?.clip !== undefined, H = fr ? Math.min(clip ? 460 : 300, Math.round((W * fr.h) / fr.w)) : 220, FW = fr && clip ? Math.min(W, Math.round((H * fr.w) / fr.h)) : W;
   const tap = (ev: GestureResponderEvent) => {
     if (!film || locked) return;
-    const { r, z, ox, oy } = camOf(film, drawn, W, H), p: [number, number] = [(ev.nativeEvent.locationX - ox) / z, (ev.nativeEvent.locationY - oy) / z];
+    const { r, z, ox, oy } = camOf(film, drawn, FW, H), p: [number, number] = [(ev.nativeEvent.locationX - ox) / z, (ev.nativeEvent.locationY - oy) / z];
     const visible = film.els.filter((e) => { const b = film.born.get(e.id); return b !== undefined && b <= drawn && e.x < r.x + r.w && e.x + e.w > r.x && e.y < r.y + r.h && e.y + e.h > r.y; });
     const e = pick(visible as El[], p, 10 / z);
     setSelection(e ? [e.id] : []);
@@ -138,7 +142,7 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
 
         {/* the stage, and its playback */}
         <View style={s.stage} onStartShouldSetResponder={() => true} onResponderRelease={tap} accessibilityLabel="Story preview. Tap an object to select it.">
-          <Frame film={film} t={drawn} w={W} h={H} selected={selection} />
+          <Frame film={film} t={drawn} w={FW} h={H} selected={selection} />
           {edit.staged && edit.stage !== "applying" && <View style={s.tag}><Text style={s.tagText}>{edit.view === "after" ? "Preview · After" : "Before"}</Text></View>}
         </View>
         <Scrub t={t} duration={duration} scenes={scenes} onSeek={seek} />
@@ -159,10 +163,10 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
         <View style={s.rowBetween}><Text style={s.h}>Scenes · {scenes.length}</Text><Text style={s.muted}>{secs(duration)}</Text></View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
           {scenes.map((x) => {
-            const tw = 132, th = Math.round((tw * x.frame.h) / x.frame.w), on = x.index === current;
+            const th = Math.min(120, Math.round((132 * x.frame.h) / x.frame.w)), tw = clip ? Math.round((th * x.frame.w) / x.frame.h) : 132, on = x.index === current;
             return <View key={x.id} style={[s.thumb, on && s.thumbOn]}>
               <Tap label={`Scene ${two(x.index)}: ${x.title}`} selected={on} style={{ alignItems: "stretch", gap: 6 }} onPress={() => goTo(x)}>
-                <View style={{ borderRadius: 10, overflow: "hidden" }}><Frame film={film} t={x.end > x.start ? x.end - 0.05 : x.start} w={tw} h={Math.min(th, 120)} /></View>
+                <View style={{ borderRadius: 10, overflow: "hidden", alignSelf: "center" }}><Frame film={film} t={x.end > x.start ? x.end - 0.05 : x.start} w={tw} h={th} captions={false} /></View>
                 <Text style={s.thumbTitle} numberOfLines={1}><Text style={{ color: C.muted }}>{two(x.index)} </Text>{x.title}</Text>
                 <Text style={s.muted}>{secs(x.effective)}{x.requestedMs !== undefined ? " · set" : ""}</Text>
               </Tap>

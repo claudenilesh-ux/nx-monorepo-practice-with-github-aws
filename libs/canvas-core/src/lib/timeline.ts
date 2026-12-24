@@ -1,8 +1,8 @@
 // A lesson as a film: when each sentence is said, when each shape appears, where the camera looks. Pure data built from
 // a lesson's saved steps, so any moment can be drawn exactly (video export at any size and frame rate, frame by frame,
 // with no screen recording) on any platform. Durations come from the spoken clips when there are any, else reading pace.
-import { sentences, slotsUsed, startBoard, type Item, type LayoutId, type PageShape } from "./board";
-import { headStep, scriptOf } from "./compile";
+import { clipOf, sentences, slotsUsed, startBoard, type Item, type LayoutId, type PageShape } from "./board";
+import { compileLesson, headStep, scriptOf } from "./compile";
 import { SCENE_OWNER, type AnyCanvasDocument, type CanvasElement, type Frame } from "./document";
 import type { Theme } from "./design";
 import { after, fromShot, move, type El } from "./elements";
@@ -16,6 +16,7 @@ export type Film = {
   born: Map<string, number>; // when each shape starts to appear
   clips: Clip[]; shots: { at: number; rect: Rect; frame?: string }[]; // shots: the page on screen from `at` on (no zooming: always a whole page); frame: its frame id (filmOf)
   duration: number;
+  clip?: number; // V3.06: this story plays as one clip (clip.ts draws it)
 };
 
 export const APPEAR = 0.45, STAGGER = 0.07; // seconds a shape takes to appear, and between shapes of one step
@@ -27,6 +28,11 @@ export const readSeconds = (text: string) => Math.max(1.6, text.split(/\s+/).len
 // speech: seconds of the spoken clip for a sentence (undefined: not spoken, use reading pace)
 // layout: the page laid out for a tall or wide video (see bestFilm)
 export function film(src: FilmSource, speech: (text: string) => number | undefined = () => undefined, layout?: LayoutId): Film {
+  if (clipOf(src.header) !== undefined) { // a clip is drawn from its document only: one pipeline
+    const shape = layout ?? src.shape, c = compileLesson({ key: "clip", header: src.header, steps: src.steps, ...(src.previous && { previous: src.previous }), ...(src.theme && { theme: src.theme }), ...(shape && { shape }) });
+    const made = c.ok ? filmOf({ format: 1, elements: c.elements, frames: c.frames, lessons: [c.lesson] }, "clip", speech) : undefined;
+    if (made) return { ...made, title: src.title };
+  }
   const lesson = startBoard(src.header, src.previous ?? [], [], undefined, 12, src.theme, layout, slotsUsed([src.header, ...src.steps]), src.shape); // the whole lesson is known: a layout for its number of cards // a step on the header line is added here
   const pw = lesson.shots[0]?.w ?? W, at = (p: number) => p * (pw + PAGE_GAP);
   const born = new Map<string, number>(), clips: Clip[] = [], shots: Film["shots"] = [];
@@ -81,7 +87,8 @@ export function filmOf(doc: AnyCanvasDocument, key: string, speech: (text: strin
   if (!l || !frames.length) return undefined;
   const els = lessonScope(doc, key), byId = new Map(els.map((e) => [e.id, e]));
   // Code Reel pages colour caption words (keys): not in the document, so read from the lesson's source when it rebuilds
-  const reel = l.items.some((i) => i.type === "scene") ? scriptOf(doc, key) : undefined;
+  const clip = clipOf(l.header), lag = clip === undefined ? STAGGER : 0.02; // a clip brings the parts of an object in together
+  const reel = clip === undefined && l.items.some((i) => i.type === "scene") ? scriptOf(doc, key) : undefined;
   const keys = reel && startBoard(reel.header, [], [], undefined, 12, reel.theme, undefined, slotsUsed([reel.header, ...reel.steps]), reel.shape);
   if (keys && reel) reel.steps.forEach((s) => keys.add(s));
   const pages: Film["pages"] = frames.map((f, p) => { const k = keys?.shots[p]?.keys; return { x: f.x, y: f.y, w: f.w, h: f.h, ...(f.paper && { paper: f.paper }), ...(f.glow && { glow: f.glow }), ...(f.wash && { wash: f.wash }), ...(k && { keys: k }) }; });
@@ -101,23 +108,23 @@ export function filmOf(doc: AnyCanvasDocument, key: string, speech: (text: strin
     if (!lines.length) return;
     const start = t || LEAD;
     lines.forEach((text, i) => { const d = speech(text) ?? readSeconds(text), s = i ? t : start; clips.push({ text, start: s, end: s + d }); t = s + d + GAP; });
-    t = Math.max(t, start + shapes * STAGGER + APPEAR + GAP);
+    t = Math.max(t, start + shapes * lag + APPEAR + GAP);
   };
   const head = headStep(l), first = head ? sentences(head.say) : [];
   const intro = l.intro.filter((id) => byId.has(id));
   reach(intro);
-  l.intro.forEach((id, i) => { const e = byId.get(id); if (e) born.set(id, (first.length ? LEAD : 0) + (e.enter ? i * STAGGER : 0)); });
+  l.intro.forEach((id, i) => { const e = byId.get(id); if (e) born.set(id, (first.length ? LEAD : 0) + (e.enter ? i * lag : 0)); });
   shots.push({ at: 0, rect: rect(0), frame: frames[0].id });
   if (first.length) { turn(LEAD); tell(first, intro.length); }
   for (const step of l.steps.slice(head ? 1 : 0)) {
     const start = t || LEAD, shown = step.show.filter((id) => byId.has(id));
     let next = start;
-    for (const id of shown) { born.set(id, next); next += after(byId.get(id) as El, STAGGER); }
+    for (const id of shown) { born.set(id, next); next += after(byId.get(id) as El, lag); }
     reach(shown); turn(start);
-    tell(sentences(step.say).length ? sentences(step.say) : [""], (next - start) / STAGGER);
+    tell(sentences(step.say).length ? sentences(step.say) : [""], (next - start) / lag);
   }
   for (const e of els) if (!born.has(e.id)) born.set(e.id, 0);
-  return holdScenes({ title: frames[0].title, pages, els, born, clips: clips.filter((c) => c.text), shots, duration: t + TAIL }, frames);
+  return holdScenes({ title: frames[0].title, pages, els, born, clips: clips.filter((c) => c.text), shots, duration: t + TAIL, ...(clip !== undefined && { clip }) }, frames);
 }
 
 // C2a §7.5 (R-2): a scene runs from its shot to the next one (the last to the film's end, TAIL included). A scene that
