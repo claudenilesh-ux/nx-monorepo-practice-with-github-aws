@@ -131,7 +131,8 @@ function Editor({ tutor, c, can, change, bar, tools, W }: { tutor: typeof fetch;
   const tapped = (e: GestureResponderEvent) => {
     const [x, y] = place(e), hit = painter.at(x + VIEW[0], y + VIEW[1]);
     if (editing) setPart(hit ?? "back");
-    else if (hit === "eyes") her.poke("face"); else if (hit === "hat" && c.look.hat === "flower") her.poke("hat"); // the headset's "listening" waits for the microphone (stage 3)
+    else if (hit === "eyes" || (hit === "extra" && (c.look.extra === "round" || c.look.extra === "square"))) her.poke("face"); // glasses are on her face
+    else if (hit === "hat" && c.look.hat === "flower") her.poke("hat"); // the headset's "listening" waits for the microphone (stage 3)
   };
   return <>
     <View style={[s.row, { alignItems: "center" }]}>
