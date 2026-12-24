@@ -6,7 +6,7 @@ import { cleanAnim, drawAnim, type Anim } from "./anim";
 import { pathRuns, type Font } from "./elements";
 import { PINS, VERBS, compose, type Move } from "./compose";
 import { MORE_ICONS, STUDIO_ICONS } from "./icons";
-import { BACKGROUNDS, REEL, cleanScene, drawScene, type Scene } from "./reel"; // a cycle (elements reads board constants), safe: both only use each other inside functions
+import { BACKGROUNDS, REEL, cleanScene, drawScene, fitWidget, type Scene } from "./reel"; // a cycle (elements reads board constants), safe: both only use each other inside functions
 import type { Theme } from "./design";
 import { cleanMade, drawer, fitPage } from "./designer"; // a cycle, safe like reel's: both only use each other inside functions
 
@@ -650,7 +650,7 @@ export const isDark = (paper?: string) => { const m = paper?.match(/^#([0-9a-f]{
 const LIGHT_INK = "#f3f4f8";
 // a Creative scene: the stage (its background preset, else two that alternate), a small kicker, the headline with the
 // AI's accent phrase (two lines when one would be small), and one widget filling the rest: a moving recipe on a card,
-// or a big number that rolls up
+// a big number that rolls up, or any other Code Reel widget (code, checklist, flow ...)
 function creativeScene(item: Extract<Item, { type: "scene" }>, { x, y, w, h }: Rect, page: Page): Icon[] {
   const bg = BACKGROUNDS[item.bg ?? (page.shot.chapter % 2 ? "lilac" : "peach")], dark = "paper" in bg;
   page.shot.glow = bg.glow; if (dark) page.shot.paper = bg.paper;
@@ -670,9 +670,16 @@ function creativeScene(item: Extract<Item, { type: "scene" }>, { x, y, w, h }: R
     const vs = Math.min(220, rh * 0.55, ((w - 40) / Math.max(1, item.widget.value.length)) / HEAVY_EM), ny = room.top + rh / 2 + vs * 0.3 - (item.widget.label ? vs * 0.11 + 20 : 0);
     out.push(...headline(item.widget.value, x, ny, vs, w - 40, { center: true, ink: bg.glow, hi: bg.glow }));
     if (item.widget.label) out.push(text(item.widget.label.toUpperCase(), x, ny + vs * 0.22 + 40, 26, muted, w - 40, false, true));
+  } else if (item.widget) { // every other widget keeps its own colours, so it sits on a light card; code brings its own window
+    const cw = Math.min(w - 40, 900), pad = item.widget.kind === "code" ? 0 : 24;
+    if (pad) out.push(shape(x, room.top + rh / 2, { d: panel(cw, rh, 22), color: dark ? "#2b3352" : "#e6e1d6", fill: "#fbfaf7" }));
+    out.push(...fitWidget(item.widget, x, room.top + pad, cw - 2 * pad, rh - 2 * pad, sceneCode(item.id)));
   }
   return out;
 }
+// the code window inside a scene is drawn the same as a code item
+const sceneCode = (id: string) => (lines: string[], title: string | undefined, lang: string | undefined, w: number, h: number) =>
+  code({ id, type: "code", at: 0, lines, ...(title && { title }), ...(lang && { lang }) }, R(0, 0, w, h));
 
 function drawSlot(item: Exclude<Item, { type: "link" | "footer" }>, r: Rect, page: Page): Icon[] {
   const { x, y, w, h } = r;
@@ -681,7 +688,7 @@ function drawSlot(item: Exclude<Item, { type: "link" | "footer" }>, r: Rect, pag
     case "code": return code(item, r);
     case "art": return art(item, r);
     case "scene": { // its green words colour the video captions of this page
-      const made = drawScene(item, x, y, w, h, (lines, title, lang, cw, ch) => code({ id: item.id, type: "code", at: 0, lines, ...(title && { title }), ...(lang && { lang }) }, R(0, 0, cw, ch)));
+      const made = drawScene(item, x, y, w, h, sceneCode(item.id));
       page.shot.keys = [...(page.shot.keys ?? []), ...made.keys];
       return made.icons;
     }
