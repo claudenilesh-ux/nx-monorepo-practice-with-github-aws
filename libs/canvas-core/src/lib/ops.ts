@@ -6,7 +6,7 @@
 // (guard.ts) runs after this, never inside it.
 import { ownerOf, type Item } from "./board";
 import { compileLesson, recompileLesson2, sameScenes, scriptOf, type LessonSource } from "./compile";
-import { contrast } from "./design";
+import { backdrops, reads } from "./backdrop";
 import { canonical, fingerprint, parseCanvasDocument2, SCENE_OWNER, STYLE_KEYS, SURFACE_KEYS, type AnyCanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type MadeKey, type SurfaceKey } from "./document";
 import { eligibility, PAGE_ITEM, RESET_KEYS, sceneOf, STRUCTURAL_OPS, TEXT_FIELDS, type EditPlan, type Op, type SceneId, type Scope, type Target, type ThemeKey } from "./edit-plan";
 import type { Kind } from "./elements";
@@ -36,7 +36,6 @@ const STYLE_FOR: Record<keyof PlanStyle, readonly Kind[]> = {
 };
 const DEFAULT_PAPER = "#ffffff";
 const LENGTHENING = new Set<Op["op"]>(["setDuration", "setNarration", "setText", "insertScene", "moveScene", "removeScene"]); // a new scene adds its own time; a reorder moves the closing tail onto another scene
-const MIN_CONTRAST = 3;
 // R9 marks: text, and the stroke-only marks whose ink is all there is of them (a filled shape's outline is not)
 const INKED = new Set<string>(["text", "line", "arrow", "draw", "path"]);
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -176,23 +175,25 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
     }
   });
 
-  // R9: every text ink the plan sets, against its scene's surface after the whole plan (a background op may come later)
+  // R9: every ink the plan sets, against what is behind it after the whole plan (a background op may come later): the
+  // scene's surface, or the band or card it is drawn on
+  const behind = backdrops(d.elements);
   for (const [id, at] of inked) {
     const e = d.elements.find((x) => x.id === id);
-    if (e && HEX.test(e.stroke ?? "") && contrast(e.stroke, frameOf(d, key, e)?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST) no("LOW_CONTRAST", at);
+    if (e && HEX.test(e.stroke ?? "") && !reads(e.stroke, behind(e, frameOf(d, key, e)?.paper ?? DEFAULT_PAPER))) no("LOW_CONTRAST", at);
   }
   // R9: ink the compiler draws anew (new words, a redrawn owner) on a paper the member chose: the preset ink was meant for
   // the generated paper, so on the member's own paper it must still read
   {
     // and a recompile (a theme, new words) never turns an owner's readable ink unreadable on its paper, whoever chose it
     const was = new Map(input.elements.map((e) => [e.id, e.stroke])), frames = framesOf(d, key), frames0 = framesOf(input, key);
-    const paper0 = (e: CanvasElement) => frames0.find((x) => x.id === sceneOf(e, frames0))?.paper ?? DEFAULT_PAPER;
-    const readable = new Set(input.elements.filter((e) => e.of?.[0] === key && INKED.has(e.type) && HEX.test(e.stroke ?? "") && contrast(e.stroke as string, paper0(e)) >= MIN_CONTRAST).map((e) => `${(e.of as [string, string])[1]}|${e.stroke}`));
+    const behind0 = backdrops(input.elements), read0 = (e: CanvasElement) => HEX.test(e.stroke ?? "") && reads(e.stroke, behind0(e, frames0.find((x) => x.id === sceneOf(e, frames0))?.paper ?? DEFAULT_PAPER));
+    const readable = new Set(input.elements.filter((e) => e.of?.[0] === key && INKED.has(e.type) && read0(e)).map((e) => `${(e.of as [string, string])[1]}|${e.stroke}`));
     for (const e of d.elements) {
       if (!e.of || e.of[0] !== key || !INKED.has(e.type) || !HEX.test(e.stroke ?? "") || e.edited?.includes("stroke") || was.get(e.id) === e.stroke) continue;
-      const f = frames.find((x) => x.id === sceneOf(e, frames)), low = contrast(e.stroke as string, f?.paper ?? DEFAULT_PAPER) < MIN_CONTRAST;
+      const f = frames.find((x) => x.id === sceneOf(e, frames)), low = !reads(e.stroke, behind(e, f?.paper ?? DEFAULT_PAPER));
       const before = input.elements.find((x) => x.id === e.id);
-      const lost = before ? HEX.test(before.stroke ?? "") && contrast(before.stroke as string, paper0(before)) >= MIN_CONTRAST : readable.has(`${e.of[1]}|${e.stroke}`); // it read before (a new word: its owner's same ink did)
+      const lost = before ? read0(before) : readable.has(`${e.of[1]}|${e.stroke}`); // it read before (a new word: its owner's same ink did)
       const kept = input.elements.some((x) => x.of?.[0] === key && x.of[1] === e.of?.[1] && x.stroke === e.stroke && sceneOf(x, frames0) === sceneOf(e, frames)); // that ink already there: not made worse
       if (low && ((f?.edited?.includes("paper") && !kept) || lost)) no("LOW_CONTRAST", `elements[${e.id}]`);
     }
@@ -200,17 +201,14 @@ function run(input: CanvasDocument2, plan: EditPlan): OpsResult {
   // a reset ink that was readable and no longer is (compiled ink meant for its own card is not the reset's doing)
   for (const [id, at, was] of reinked) {
     const e = d.elements.find((x) => x.id === id), p = e && (frameOf(d, key, e)?.paper ?? DEFAULT_PAPER);
-    if (e && p && INKED.has(e.type) && HEX.test(e.stroke ?? "") && typeof was === "string" && HEX.test(was) && contrast(was, p) >= MIN_CONTRAST && contrast(e.stroke, p) < MIN_CONTRAST) no("LOW_CONTRAST", at);
+    if (e && p && INKED.has(e.type) && HEX.test(e.stroke ?? "") && typeof was === "string" && HEX.test(was) && reads(was, behind(e, p)) && !reads(e.stroke, behind(e, p))) no("LOW_CONTRAST", at);
   }
   // R9: a new paper never makes the scene's readable text unreadable (text that was already below the floor, such as ink on
   // its own card, is not the paper's doing)
   for (const [id, at, was] of painted) {
     const now = d.frames.find((f) => f.id === id)?.paper ?? DEFAULT_PAPER, frames = framesOf(d, key);
-    // ink on a solid card reads against the card, not the paper (a box's subtitle, a link's label)
-    const onCard = (e: CanvasElement) => d.elements.some((r) => r !== e && (r.type === "rect" || r.type === "note") && HEX.test(r.fill ?? "") && (r.opacity ?? 1) >= 0.9 && sceneOf(r, frames) === id
-      && r.x <= e.x && r.y <= e.y && r.x + r.w >= e.x + e.w && r.y + r.h >= e.y + e.h);
     for (const e of d.elements) if (INKED.has(e.type) && HEX.test(e.stroke ?? "") && (!e.of || e.of[0] === key) && sceneOf(e, frames) === id
-      && contrast(e.stroke, was ?? DEFAULT_PAPER) >= MIN_CONTRAST && contrast(e.stroke, now) < MIN_CONTRAST && !onCard(e)) no("LOW_CONTRAST", at);
+      && reads(e.stroke, behind(e, was ?? DEFAULT_PAPER)) && !reads(e.stroke, behind(e, now))) no("LOW_CONTRAST", at);
   }
   // R11: a valid document, identities kept, losses, and a real change
   const parsed = parseCanvasDocument2(d);

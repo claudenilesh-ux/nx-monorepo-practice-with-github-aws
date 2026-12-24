@@ -74,7 +74,7 @@ export const countable = (text: string) => { const m = text.match(/\d[\d,]*(?:\.
 export const STROKES = ["#1e1e1e", "#e03131", "#2f9e44", "#1971c2", "#f08c00"];
 export const FILLS = ["transparent", "#ffc9c9", "#b2f2bb", "#a5d8ff", "#ffec99"];
 export const DEFAULT: Style = { stroke: STROKES[0], fill: FILLS[0], width: 2, dash: "solid", rough: 1, round: true, opacity: 100 };
-const NOTE = "#fff3a8";
+export const NOTE = "#fff3a8"; // a sticky note with no fill of its own
 
 let counter = 0;
 export const newId = () => `e${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -126,8 +126,9 @@ export const isGround = (e: El) => e.type === "path" && e.w * e.h > 40_000 && /^
 export const pick = (els: El[], p: Pt, tol?: number) => [...els].reverse().find((e) => !isGround(e) && hit(e, p, tol));
 
 // ---- path points (lesson shapes are SVG path strings) ----
-// endpoints of every command, per subpath (curve controls skipped; arcs add their extremes)
-export function pathRuns(d: string): Pt[][] {
+// endpoints of every command, per subpath (curve controls skipped; arcs add their extremes). round: points along each
+// curve instead, for the true outline
+export function pathRuns(d: string, round = false): Pt[][] {
   const runs: Pt[][] = [], tok = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e-?\d+)?/g) ?? [];
   let i = 0, cmd = "M", x = 0, y = 0, run: Pt[] = [];
   const num = () => Number(tok[i++]);
@@ -138,8 +139,15 @@ export function pathRuns(d: string): Pt[][] {
     if (C === "M") { if (run.length > 1) runs.push(run); const nx = num(), ny = num(); x = rel ? x + nx : nx; y = rel ? y + ny : ny; run = [[x, y]]; cmd = rel ? "l" : "L"; continue; }
     if (C === "H") { const n = num(); x = rel ? x + n : n; } else if (C === "V") { const n = num(); y = rel ? y + n : n; }
     else if (C === "L") { const nx = num(), ny = num(); x = rel ? x + nx : nx; y = rel ? y + ny : ny; }
+    else if (C === "Q" && round) { const [cx, cy, ex, ey] = [num(), num(), num(), num()].map((v, k) => (rel ? v + (k % 2 ? y : x) : v)); for (const t of [0.25, 0.5, 0.75]) run.push([(1 - t) ** 2 * x + 2 * t * (1 - t) * cx + t * t * ex, (1 - t) ** 2 * y + 2 * t * (1 - t) * cy + t * t * ey]); x = ex; y = ey; }
     else if (C === "Q") { num(); num(); const nx = num(), ny = num(); x = rel ? x + nx : nx; y = rel ? y + ny : ny; }
+    else if (C === "C" && round) { const [ax, ay, bx, by, ex, ey] = Array.from({ length: 6 }, num).map((v, k) => (rel ? v + (k % 2 ? y : x) : v)); for (const t of [0.25, 0.5, 0.75]) { const u = 1 - t, at = (p: number, a: number, b: number, q: number) => u ** 3 * p + 3 * u * u * t * a + 3 * u * t * t * b + t ** 3 * q; run.push([at(x, ax, bx, ex), at(y, ay, by, ey)]); } x = ex; y = ey; }
     else if (C === "C") { num(); num(); num(); num(); const nx = num(), ny = num(); x = rel ? x + nx : nx; y = rel ? y + ny : ny; }
+    else if (C === "A" && round) { // a half circle bows out by its radius; a corner is cut straight (it only loses the corner itself)
+      const rx = num(), ry = num(); num(); num(); const sweep = num(), a = num(), b = num(), nx = rel ? x + a : a, ny = rel ? y + b : b, dx = nx - x, dy = ny - y, side = sweep ? 1 : -1;
+      if (Math.hypot(dx / rx, dy / ry) > 1.9) for (const t of [0.25, 0.5, 0.75]) { const out = Math.sin(Math.PI * t) * side, along = (1 - Math.cos(Math.PI * t)) / 2; run.push([x + dx * along + (dy / 2) * (rx / ry) * out, y + dy * along - (dx / 2) * (ry / rx) * out]); }
+      x = nx; y = ny;
+    }
     else if (C === "A") { num(); const ry = num(); num(); num(); num(); const nx = num(), ny = num(), mx = rel ? x + nx / 2 : (x + nx) / 2; run.push([mx, y - ry], [mx, y + ry]); x = rel ? x + nx : nx; y = rel ? y + ny : ny; }
     else { i++; continue; }
     run.push([x, y]);
