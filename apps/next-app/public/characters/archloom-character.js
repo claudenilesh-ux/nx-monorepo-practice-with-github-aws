@@ -130,7 +130,7 @@ const decode = async s => {
   return new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes);
 };
 const RATE = 11025, FPS = 50, scale99 = v => Math.round(clamp(v) * 99), median = a => [...a].sort((x, y) => x - y)[a.length >> 1] ?? 0;
-async function analyse(sound) {
+async function analyse(sound, { moods = true } = {}) {
   const buf = await decode(sound), off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * RATE)), RATE), src = off.createBufferSource();
   src.buffer = buf; src.connect(off.destination); src.start();
   const x = (await off.startRendering()).getChannelData(0), W = 330, P = 12, n = Math.ceil(buf.duration * FPS), F = [];
@@ -152,6 +152,7 @@ async function analyse(sound) {
     q.hi = high / (low + high); q.shut = pk[0] < 285 && q.hi < .13; // humming through closed lips: m, n
     if (pk[0] < 285 && q.hi > .3 && pk[1] < 1100) pk.shift(); // that peak was the pitch, not the mouth
     q.f1 = pk.find(h => h < 1100) ?? 450; q.f2 = pk.find(h => h > Math.max(750, q.f1 + 200)) ?? 1500;
+    if (!moods) continue; // the pitch is most of the work, and only the moods use it
     // pitch, for the mood
     let best = 0, lag = 0, zero = 1e-9; for (let j = 0; j < W; j++) zero += (x[q.s + j] || 0) ** 2;
     for (let L = Math.floor(RATE / 420); L < RATE / 75; L++) { let c = 0, z = 1e-9; for (let j = 0; j < W; j++) { const b = x[q.s + j + L] || 0; c += (x[q.s + j] || 0) * b; z += b * b; } c /= Math.sqrt(zero * z); if (c > best + .02) { best = c; lag = L; } }
@@ -163,7 +164,7 @@ async function analyse(sound) {
     q.open = q.voiced && !q.shut ? clamp((q.lv - .1) / .5) ** .7 * (.3 + .7 * clamp((q.f1 - 320) / 480)) : 0;
     q.wide = q.voiced && !q.shut ? clamp((q.f2 - 900) / 1300) : .6;
   }
-  return { fps: FPS, seconds: +buf.duration.toFixed(2), level: sm(q => q.lv).map(scale99), open: sm(q => q.open).map(scale99), wide: sm(q => q.wide).map(scale99), hiss: sm(q => q.hiss).map(scale99), moods: moodsOf(F) };
+  return { fps: FPS, seconds: +buf.duration.toFixed(2), level: sm(q => q.lv).map(scale99), open: sm(q => q.open).map(scale99), wide: sm(q => q.wide).map(scale99), hiss: sm(q => q.hiss).map(scale99), moods: moods ? moodsOf(F) : [] };
 }
 // Simple rules on pitch, loudness and rise. Sound alone can't tell the meaning of the words.
 function moodsOf(F) {

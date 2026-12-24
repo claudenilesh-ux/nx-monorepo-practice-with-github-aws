@@ -136,7 +136,9 @@ export function skiaSurface(target: SkCanvas): Surface {
       const f = covering(fontOf(s.font), text), w = width(f, text), m = f.getMetrics(); // Skia: ascent < 0, descent > 0
       const k = maxWidth && w > maxWidth ? maxWidth / w : 1, tw = w * k;
       const dx = s.textAlign === "center" ? -tw / 2 : s.textAlign === "right" || s.textAlign === "end" ? -tw : 0;
-      const dy = s.textBaseline === "middle" ? -(m.ascent + m.descent) / 2 : s.textBaseline === "top" || s.textBaseline === "hanging" ? -m.ascent : s.textBaseline === "bottom" ? -m.descent : 0;
+      // as in a browser: "top", "middle" and "bottom" are those of the em square, not of the font's own taller line (Avenir's is 1.37 em)
+      const em = f.getSize(), top = (-m.ascent * em) / (m.descent - m.ascent || 1);
+      const dy = s.textBaseline === "middle" ? top - em / 2 : s.textBaseline === "top" || s.textBaseline === "hanging" ? top : s.textBaseline === "bottom" ? top - em : 0;
       // weight the face cannot give (Excalifont has one weight; system faces stop at bold) is drawn as an outline
       const wt = Number(/^(\d{3})\s/.exec(s.font)?.[1] ?? 400), handFace = !!hand && / hand$/.test(s.font);
       const over = wt - (handFace ? 400 : 700), extra = over > 0 ? (over / 500) * f.getSize() * 0.08 : 0;

@@ -1,9 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type ElementType, type FormEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { CHARACTER_CAST, CHARACTER_LIMITS, CHARACTER_PARTS, CHARACTER_SWATCHES, mixCharacters, type CanvasSession, type Character, type CharacterColour, type CharacterIdea, type CharacterLook, type CharacterReply, type CharacterSlot } from '@nx-learning/canvas-core';
+import { CHARACTER_CAST, CHARACTER_FEELINGS, CHARACTER_LIMITS, CHARACTER_PARTS, CHARACTER_PLACES, CHARACTER_SWATCHES, applyAsked, askCharacter, characterCode, characterFileName, characterPage, isLayered, madeText, mixCharacters, newCharacterId, placeColour, placeOf, placeTitle, type CanvasSession, type Character, type CharacterAsked, type CharacterIdea, type CharacterLook, type CharacterPlace } from '@nx-learning/canvas-core';
 import { shrinkImage } from '@nx-learning/canvas-web';
-import { characterCode, characterPage } from './character-export';
 import { Segmented, Select, type UicChange } from './uic';
 import './characters.css';
 
@@ -24,40 +23,14 @@ const loadEngine = () => (engine ??= customElements.get('archloom-character') ? 
   document.head.append(s);
 }));
 
-export const FEELINGS = ['neutral', 'happy', 'curious', 'confused', 'impressed', 'sorry', 'surprised'] as const;
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-type PartId = CharacterSlot | 'back';
-type Part = { title: string; colour?: CharacterColour | 'bg'; label?: string; box?: string; /** where she lights up */ glow?: string };
-const PARTS: Record<PartId, Part> = {
-  hair: { title: 'Hair', colour: 'hairColor', box: '140 5 360 440', glow: '#hairB,#hairF' },
-  eyes: { title: 'Face', colour: 'skin', label: 'Skin colour', box: '200 60 240 250', glow: '#face' },
-  clothes: { title: 'Clothes', colour: 'top', box: '110 290 420 320', glow: '#body' },
-  print: { title: 'Print', colour: 'trim', label: 'Second colour', box: '110 330 420 280', glow: '#body' },
-  pose: { title: 'Pose', box: '60 60 520 550', glow: '#body,[data-v=pose-sign]' },
-  hat: { title: 'Hat', colour: 'accent', box: '180 5 280 240', glow: '#hats,#hit-flower' },
-  ears: { title: 'Ears', colour: 'headset', box: '190 60 260 250', glow: '#hit-headset' },
-  extra: { title: 'Extra', colour: 'accent', box: '190 140 260 310', glow: '[data-v^=extra-]' },
-  back: { title: 'Background', colour: 'bg' },
-};
-const layered = (l: CharacterLook) => l.clothes === 'coat' || l.clothes === 'blazer'; // what shows is the top under it, always plain
-const titleOf = (p: PartId, l: CharacterLook) => (p === 'print' && layered(l) ? 'Under the coat' : PARTS[p].title);
-/** The colour a part offers now: none when it would change nothing she wears. */
-export const colourOf = (p: PartId, l: CharacterLook): CharacterColour | 'bg' | undefined =>
-  p === 'extra' && l.extra === 'necklace' ? 'headset' : (p === 'hat' || p === 'ears') && l[p] === 'none' || p === 'extra' && l.extra !== 'scarf' || p === 'print' && l.print === 'plain' && !layered(l) && l.clothes !== 'hoodie' && l.clothes !== 'kurta' && l.clothes !== 'shirt' ? undefined : PARTS[p].colour;
-
 const EDIT_CSS = ':host([data-edit]) :is(#hairF,#feat){pointer-events:auto}:host([data-edit]) :is(#hairB,#hairF,#face,#feat,#body,.hit,[data-v^=extra-],[data-v=pose-sign]){cursor:pointer}.lit{filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 5px #7aa5ff)}';
 /** The part under the pointer, read through her open shadow root. */
-function partAt(event: Event): PartId | null {
+function partAt(event: Event): CharacterPlace | null {
   for (const n of event.composedPath()) {
     if (!(n instanceof Element) || n.localName === 'archloom-character') return null;
-    const v = n.getAttribute('data-v') ?? '';
-    if (n.id === 'hats' || n.id === 'hit-flower') return 'hat';
-    if (n.id === 'hit-headset') return 'ears';
-    if (v === 'pose-sign') return 'pose';
-    if (v.startsWith('extra-')) return 'extra';
-    if (n.id === 'hairB' || n.id === 'hairF') return 'hair';
-    if (n.id === 'body') return 'clothes';
-    if (n.id === 'face' || n.id === 'hit-face' || n.id === 'feat') return 'eyes';
+    const place = placeOf(n.id, n.getAttribute('data-v') ?? '');
+    if (place) return place;
   }
   return null;
 }
@@ -89,9 +62,8 @@ function Words({ label, value, max, onSave, hideLabel }: { label: string; value:
 }
 
 const PICTURES = process.env.NEXT_PUBLIC_CHARACTER_PICTURES === 'on'; // the tutor service refuses them too, unless it is switched on there
-type Asked = { character: CharacterReply; left: number };
 /** Words (and a picture) to the AI. onDone returns what to say under the box. */
-function Ask({ tutor, label, hint, button, from, pictures, onDone }: { tutor: typeof fetch; label: string; hint: string; button: string; from?: Omit<Character, 'id'>; pictures?: boolean; onDone: (asked: Asked, sent?: Omit<Character, 'id'>) => string }) {
+function Ask({ tutor, label, hint, button, from, pictures, onDone }: { tutor: typeof fetch; label: string; hint: string; button: string; from?: Omit<Character, 'id'>; pictures?: boolean; onDone: (asked: CharacterAsked, sent?: Omit<Character, 'id'>) => string }) {
   const [words, setWords] = useState(''), [picture, setPicture] = useState<string>();
   const [busy, setBusy] = useState(false), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const done = useRef(onDone), running = useRef<AbortController>(undefined);
@@ -103,12 +75,11 @@ function Ask({ tutor, label, hint, button, from, pictures, onDone }: { tutor: ty
     const mine = running.current = new AbortController();
     setBusy(true); setNote({ text: picture ? 'Looking at the picture…' : 'Choosing her parts…' });
     try {
-      const res = await tutor('/api/character', { method: 'POST', signal: mine.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(words.trim() && { words: words.trim() }), ...(picture && { picture }), ...(from && { from }) }) });
-      const json = await res.json().catch(() => null) as (Partial<Asked> & { error?: unknown }) | null;
+      const got = await askCharacter(tutor, { words, picture, from }, mine.signal);
       if (mine.signal.aborted) return;
-      if (!res.ok || !json?.character) setNote({ bad: true, text: typeof json?.error === 'string' ? json.error : 'The AI could not do that. Try again.' });
-      else { const text = done.current(json as Asked, from); setNote({ text }); setWords(''); setPicture(undefined); }
-    } catch { if (!mine.signal.aborted) setNote({ bad: true, text: 'The AI could not be reached. Check your connection and try again.' }); }
+      if ('error' in got) setNote({ bad: true, text: got.error });
+      else { const text = done.current(got, from); setNote({ text }); setWords(''); setPicture(undefined); }
+    } catch { /* stopped: this screen was left */ }
     finally { if (!mine.signal.aborted) setBusy(false); }
   };
   const add = async (file?: File) => { if (file) try { setPicture(await shrinkImage(file, 1024)); setNote(null); } catch { setNote({ bad: true, text: 'That picture could not be opened.' }); } };
@@ -122,8 +93,6 @@ function Ask({ tutor, label, hint, button, from, pictures, onDone }: { tutor: ty
     <p role={note?.bad ? 'alert' : 'status'} className={note?.bad ? 'is-bad' : undefined}>{note?.text}</p>
   </form>;
 }
-const missingText = (missing: readonly string[]) => (missing.length ? ` We don't have this yet: ${missing.join(', ')}.` : '');
-const leftText = (left: number, what: string) => `${left} ${what}${left === 1 ? '' : 's'} left this month.`;
 
 export default function Characters({ session, writable, exportSlot, tutor }: { session: CanvasSession; writable: boolean; /** the header's Export place */ exportSlot?: HTMLElement | null; /** absent: no AI, everything else works */ tutor?: typeof fetch }) {
   const [engineState, setEngineState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -137,7 +106,7 @@ export default function Characters({ session, writable, exportSlot, tutor }: { s
   const exportButton = useRef<HTMLButtonElement>(null);
 
   const add = ({ name, bg, look }: CharacterIdea) => {
-    const id = `ch-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const id = newCharacterId();
     if (session.setCharacters([...all, { id, name, bg, look }])) { setPicked(id); setAdding(false); }
   };
   const change = (next: Character) => session.setCharacters(all.map((x) => (x.id === next.id ? next : x)));
@@ -168,7 +137,7 @@ function Ideas({ tutor, onUse, onCancel, undo }: { tutor?: typeof fetch; onUse: 
     <h2>{tutor ? 'Describe a character, or pick one' : 'Pick a character'}</h2>
     <p>They already move, react and speak. You can change every part afterwards.</p>
     {tutor && <Ask tutor={tutor} label="Describe a character" hint="A doctor with a grey bun and round glasses" button="Create" pictures={PICTURES}
-      onDone={({ character: { missing, ...idea }, left }) => { setMade(idea); return `Here is ${idea.name}.${missingText(missing)} ${leftText(left, 'new character')}`; }} />}
+      onDone={(asked) => { setMade(asked.character); return madeText(asked); }} />}
     <ul>{(made ? [made, ...three.slice(0, 2)] : three).map((i) => <li key={i.name + i.say} className={i === made ? 'is-made' : undefined}>
       <div className="v2-ch-card" style={{ background: i.bg }}><Her plain="" look={JSON.stringify(i.look)} /></div>
       <h3>{i.name}</h3><p>{i.say}</p>
@@ -184,15 +153,15 @@ function Editor({ tutor, c, can, change, bar }: { tutor?: typeof fetch; c: Chara
   const her = useRef<Actor>(null);
   const [test, setTest] = useState(false);
   const editing = can && !test;
-  const [open, setPart] = useState<PartId | null>(null);
+  const [open, setPart] = useState<CharacterPlace | null>(null);
   const part = editing ? open : null;
-  const [over, setOver] = useState<PartId | null>(null);
+  const [over, setOver] = useState<CharacterPlace | null>(null);
   const glow = editing ? over ?? part : null;
-  const part$ = useRef<Partial<Record<PartId, HTMLButtonElement | null>>>({});
+  const part$ = useRef<Partial<Record<CharacterPlace, HTMLButtonElement | null>>>({});
 
   useEffect(() => { const root = her.current?.shadowRoot; if (root && !root.querySelector('#edit-css')) root.append(Object.assign(document.createElement('style'), { id: 'edit-css', textContent: EDIT_CSS })); }, []);
   useEffect(() => {
-    const root = her.current?.shadowRoot, q = glow && PARTS[glow].glow;
+    const root = her.current?.shadowRoot, q = glow && CHARACTER_PLACES[glow].glow;
     root?.querySelectorAll('.lit').forEach((e) => e.classList.remove('lit'));
     if (q) root?.querySelectorAll(q).forEach((e) => e.classList.add('lit'));
   }, [glow, c.look]);
@@ -218,30 +187,28 @@ function Editor({ tutor, c, can, change, bar }: { tutor?: typeof fetch; c: Chara
       <Her ref={her} plain="" data-edit={editing ? '' : undefined} look={JSON.stringify(c.look)}
         onPointerMove={(e: PointerEvent) => { if (editing) setOver(partAt(e.nativeEvent)); }} onPointerLeave={() => setOver(null)}
         onClick={(e: MouseEvent) => { const p = editing && partAt(e.nativeEvent); if (p) setPart(p); }} />
-      {!part && <p className="v2-ch-hint">{editing ? (over ? titleOf(over, c.look) : 'Click any part of her to change it') : `Move over her, or tap her face${c.look.hat === 'flower' ? ' or flower' : ''}`}</p>}
+      {!part && <p className="v2-ch-hint">{editing ? (over ? placeTitle(over, c.look) : 'Click any part of her to change it') : `Move over her, or tap her face${c.look.hat === 'flower' ? ' or flower' : ''}`}</p>}
     </div>
-    {editing ? <div className="v2-ch-row" role="group" aria-label="Parts">{(Object.keys(PARTS) as PartId[]).map((p) => <button key={p} ref={(e) => { part$.current[p] = e; }} type="button" className="v2-ch-pill" aria-pressed={part === p} onClick={() => setPart(part === p ? null : p)}>{titleOf(p, c.look)}</button>)}</div>
+    {editing ? <div className="v2-ch-row" role="group" aria-label="Parts">{(Object.keys(CHARACTER_PLACES) as CharacterPlace[]).map((p) => <button key={p} ref={(e) => { part$.current[p] = e; }} type="button" className="v2-ch-pill" aria-pressed={part === p} onClick={() => setPart(part === p ? null : p)}>{placeTitle(p, c.look)}</button>)}</div>
       : <Try her={her} />}
     {editing && tutor && <Ask tutor={tutor} label={`Change ${c.name} in words`} hint="Give her short red hair and hoops" button="Change" from={{ name: c.name, bg: c.bg, look: c.look }}
-      onDone={({ character: next, left }, was = c) => {
-        // only what the AI changed: a part changed by hand while it worked stays
-        const look = Object.fromEntries(Object.entries(next.look).filter(([k, v]) => v !== was.look[k as keyof CharacterLook]));
-        const some = next.bg !== was.bg || Object.keys(look).length > 0;
-        if (some) change({ ...c, bg: next.bg === was.bg ? c.bg : next.bg, look: { ...c.look, ...look } });
-        return `${some ? 'Changed. Undo takes it back.' : 'Nothing changed.'}${missingText(next.missing)} ${leftText(left, 'change')}`;
+      onDone={(asked, was = c) => {
+        const { next, text } = applyAsked(c, was, asked);
+        if (next) change(next);
+        return text;
       }} />}
-    {part && <section className="v2-ch-part" aria-label={titleOf(part, c.look)}><header><h2>{titleOf(part, c.look)}</h2><button type="button" className="v2-studio-x" aria-label="Close" onClick={close}>✕</button></header>
+    {part && <section className="v2-ch-part" aria-label={placeTitle(part, c.look)}><header><h2>{placeTitle(part, c.look)}</h2><button type="button" className="v2-studio-x" aria-label="Close" onClick={close}>✕</button></header>
       <PartOptions part={part} c={c} change={change} /></section>}
   </div>;
 }
 
-function PartOptions({ part, c, change }: { part: PartId; c: Character; change: (next: Character) => void }) {
-  const p = PARTS[part], colour = colourOf(part, c.look), now = colour === 'bg' ? c.bg : colour && c.look[colour];
+function PartOptions({ part, c, change }: { part: CharacterPlace; c: Character; change: (next: Character) => void }) {
+  const p = CHARACTER_PLACES[part], colour = placeColour(part, c.look), now = colour === 'bg' ? c.bg : colour && c.look[colour];
   const set = (look: Partial<CharacterLook>) => change({ ...c, look: { ...c.look, ...look } });
   const paint = (hex: string) => { if (colour === 'bg') change({ ...c, bg: hex }); else if (colour) set({ [colour]: hex }); };
   return <>
     {part === 'pose' && c.look.pose === 'sign' && <Words label="Words on the sign" value={c.look.sign} max={CHARACTER_LIMITS.sign} onSave={(sign) => set({ sign })} />}
-    {part !== 'back' && !(part === 'print' && layered(c.look)) && <div className="v2-ch-kinds" role="group" aria-label={p.title}>
+    {part !== 'back' && !(part === 'print' && isLayered(c.look)) && <div className="v2-ch-kinds" role="group" aria-label={p.title}>
       {Object.entries(CHARACTER_PARTS[part]).map(([k, name]) => <button key={k} type="button" aria-pressed={c.look[part] === k} onClick={() => set({ [part]: k } as Partial<CharacterLook>)}>
         <Still look={{ ...c.look, [part]: k } as CharacterLook} box={p.box} />{name}</button>)}</div>}
     {colour && now && <div className="v2-ch-colours" role="group" aria-label={p.label ?? 'Colour'}><span>{p.label ?? 'Colour'}</span>
@@ -268,7 +235,7 @@ function Try({ her }: { her: RefObject<Actor | null> }) {
     catch { if (mine === run.current) { el.stop(); setSound({ error: 'That file could not be read. Try MP3, WAV or M4A.' }); } }
   };
   const stop = () => { run.current++; her.current?.stop(); setSound(null); };
-  return <div className="v2-ch-row"><div role="group" aria-label="Feelings">{FEELINGS.map((f) => <button key={f} type="button" className="v2-ch-pill" aria-pressed={feeling === f} onClick={() => { if (her.current) her.current.emotion = f; }}>{cap(f)}</button>)}</div>
+  return <div className="v2-ch-row"><div role="group" aria-label="Feelings">{CHARACTER_FEELINGS.map((f) => <button key={f} type="button" className="v2-ch-pill" aria-pressed={feeling === f} onClick={() => { if (her.current) her.current.emotion = f; }}>{cap(f)}</button>)}</div>
     {sound && 'name' in sound ? <button type="button" className="v2-board-action" onClick={stop}>Stop {sound.name.length > 24 ? `${sound.name.slice(0, 23)}…` : sound.name}</button>
       : <label className="v2-board-action v2-ch-file">Use a sound file<input type="file" accept="audio/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void play(f); }} /></label>}
     {sound && 'error' in sound && <p role="alert">{sound.error}</p>}
@@ -287,7 +254,7 @@ function CharacterExport({ c, onClose }: { c: Character; onClose: () => void }) 
   };
   const download = () => {
     const url = URL.createObjectURL(new Blob([characterPage(c, source ?? '')], { type: 'text/html' })), a = document.createElement('a');
-    a.href = url; a.download = `${c.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'character'}.html`; a.click();
+    a.href = url; a.download = characterFileName(c); a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
   return <dialog ref={ref} className="v2-studio-export v2-ch-export" aria-labelledby="ch-export-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>

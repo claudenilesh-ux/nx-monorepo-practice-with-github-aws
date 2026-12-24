@@ -78,3 +78,81 @@ export function characterReply(raw: unknown, from?: Pick<Character, "name" | "bg
   const missing = Array.isArray(r.missing) ? MISSING_PARTS.filter((m) => (r.missing as unknown[]).includes(m)) : [];
   return { name: from?.name ?? (line(r.name, CHARACTER_LIMITS.name) || "New character"), bg: r.bg === "none" ? "none" : hex(r.bg) ?? from?.bg ?? "#dcd3f0", look: look as CharacterLook, say: line(r.say, 160), missing };
 }
+
+// ---- the editor, one for web and phone: what can be changed, what lights up, what the AI is asked, what is exported ----
+
+export const CHARACTER_FEELINGS = ["neutral", "happy", "curious", "confused", "impressed", "sorry", "surprised"] as const;
+export type CharacterFeeling = (typeof CHARACTER_FEELINGS)[number];
+export type CharacterPlace = CharacterSlot | "back";
+type Place = { title: string; colour?: CharacterColour | "bg"; label?: string; /** the part of the drawing its small pictures show */ box?: string; /** where she lights up (CSS) */ glow?: string };
+export const CHARACTER_PLACES: Record<CharacterPlace, Place> = {
+  hair: { title: "Hair", colour: "hairColor", box: "140 5 360 440", glow: "#hairB,#hairF" },
+  eyes: { title: "Face", colour: "skin", label: "Skin colour", box: "200 60 240 250", glow: "#face" },
+  clothes: { title: "Clothes", colour: "top", box: "110 290 420 320", glow: "#body" },
+  print: { title: "Print", colour: "trim", label: "Second colour", box: "110 330 420 280", glow: "#body" },
+  pose: { title: "Pose", box: "60 60 520 550", glow: "#body,[data-v=pose-sign]" },
+  hat: { title: "Hat", colour: "accent", box: "180 5 280 240", glow: "#hats,#hit-flower" },
+  ears: { title: "Ears", colour: "headset", box: "190 60 260 250", glow: "#hit-headset" },
+  extra: { title: "Extra", colour: "accent", box: "190 140 260 310", glow: "[data-v^=extra-]" },
+  back: { title: "Background", colour: "bg" },
+};
+/** A coat or blazer: what shows is the top under it, always plain. */
+export const isLayered = (l: CharacterLook) => l.clothes === "coat" || l.clothes === "blazer";
+export const placeTitle = (p: CharacterPlace, l: CharacterLook) => (p === "print" && isLayered(l) ? "Under the coat" : CHARACTER_PLACES[p].title);
+/** The colour a part offers now: none when it would change nothing she wears. */
+export const placeColour = (p: CharacterPlace, l: CharacterLook): CharacterColour | "bg" | undefined =>
+  p === "extra" && l.extra === "necklace" ? "headset" : (p === "hat" || p === "ears") && l[p] === "none" || p === "extra" && l.extra !== "scarf" || p === "print" && l.print === "plain" && !isLayered(l) && l.clothes !== "hoodie" && l.clothes !== "kurta" && l.clothes !== "shirt" ? undefined : CHARACTER_PLACES[p].colour;
+/** The part one element of the drawing belongs to (its id and data-v), if it says so itself. */
+export function placeOf(id: string, v: string): CharacterPlace | null {
+  if (id === "hats" || id === "hit-flower") return "hat";
+  if (id === "hit-headset") return "ears";
+  if (v === "pose-sign") return "pose";
+  if (v.startsWith("extra-")) return "extra";
+  if (id === "hairB" || id === "hairF") return "hair";
+  if (id === "body") return "clothes";
+  return id === "face" || id === "hit-face" || id === "feat" ? "eyes" : null;
+}
+
+export const newCharacterId = () => `ch-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export type CharacterAsked = { character: CharacterReply; left: number };
+/** Words (and a picture) to the tutor service. An error is what to tell the person. Throws only when `signal` stopped it. */
+export async function askCharacter(send: typeof fetch, ask: { words?: string; picture?: string; from?: Omit<Character, "id"> }, signal: AbortSignal): Promise<CharacterAsked | { error: string }> {
+  const words = ask.words?.trim();
+  try {
+    const res = await send("/api/character", { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(words && { words }), ...(ask.picture && { picture: ask.picture }), ...(ask.from && { from: ask.from }) }) });
+    const json = (await res.json().catch(() => null)) as (Partial<CharacterAsked> & { error?: unknown }) | null;
+    if (!res.ok || !json?.character) return { error: typeof json?.error === "string" ? json.error : "The AI could not do that. Try again." };
+    return json as CharacterAsked;
+  } catch (e) {
+    if (signal.aborted) throw e;
+    return { error: "The AI could not be reached. Check your connection and try again." };
+  }
+}
+const missingText = (missing: readonly string[]) => (missing.length ? ` We don't have this yet: ${missing.join(", ")}.` : "");
+const leftText = (left: number, what: string) => `${left} ${what}${left === 1 ? "" : "s"} left this month.`;
+export const madeText = ({ character, left }: CharacterAsked) => `Here is ${character.name}.${missingText(character.missing)} ${leftText(left, "new character")}`;
+/** What the AI changed since `was`, put on `now`: a part changed by hand while it worked stays. next is undefined when nothing changed. */
+export function applyAsked(now: Character, was: Omit<Character, "id">, { character: got, left }: CharacterAsked): { next?: Character; text: string } {
+  const look = Object.fromEntries(Object.entries(got.look).filter(([k, v]) => v !== was.look[k as keyof CharacterLook]));
+  const some = got.bg !== was.bg || Object.keys(look).length > 0;
+  return { ...(some && { next: { ...now, bg: got.bg === was.bg ? now.bg : got.bg, look: { ...now.look, ...look } } }), text: `${some ? "Changed. Undo takes it back." : "Nothing changed."}${missingText(got.missing)} ${leftText(left, "change")}` };
+}
+
+const attr = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** The code people paste into a page: her settings and the whole engine, so it needs no other file and no request. */
+export function characterCode(c: Character, engine: string): string {
+  const ground = c.bg === 'none' ? '' : `;background:${c.bg}`;
+  return `<!-- ${c.name.replace(/[<>]|--/g, '')}, made with ARCHLOOM. She follows the pointer by herself.
+     Feeling: document.querySelector("archloom-character").react("happy", 1500)
+     Speech:  document.querySelector("archloom-character").play("hello.mp3")   (after a click, browsers block sound before one) -->
+<archloom-character look="${attr(JSON.stringify(c.look))}" style="max-width:560px${ground}"></archloom-character>
+<script>
+${engine.replace(/<\/(script)/gi, '<\\/$1').trim()}
+</script>
+`;
+}
+/** The same code as a page that opens by itself. */
+export const characterPage = (c: Character, engine: string) =>
+  `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${attr(c.name)}</title></head>\n<body>\n${characterCode(c, engine)}</body>\n</html>\n`;
+export const characterFileName = (c: Character) => `${c.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "character"}.html`;

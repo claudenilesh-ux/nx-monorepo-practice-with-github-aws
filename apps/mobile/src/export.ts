@@ -7,6 +7,7 @@ import { drawEl, drawFlow, drawnFilm, film as makeFilm, pdf, type AnyCanvasDocum
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
 
 const STILL = 2, STRIP = 36, WATERMARK = "Made with Archloom"; // as the web: 2 px per world unit, a strip under each page for the mark
+const STILL_AT = 4.5; // seconds into its motion an animated picture is drawn in a canvas download: at 0 many are still empty
 const MAX_SIDE = 8192; // V3.03 D1: as the web exporter: a larger page is drawn smaller
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "archloom-story";
 const stamp = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14); // a new name each time
@@ -79,6 +80,14 @@ export async function shareDrawing(doc: AnyCanvasDocument, kind: "png" | "pdf", 
   const title = "Canvas drawing", drawing = drawnFilm(doc, title, ids);
   if (!drawing) return;
   const ask: ExportAsk = { kind, width: 1080, height: 1080, fps: 30, quality: "high", captions: false, watermark: true, ratio: [1, 1], res: 1080 }; // a still reads only kind and watermark
-  const { file } = await nativeExport({ title, film: () => drawing }, ask, () => undefined);
+  const { file } = await nativeExport({ title, film: () => ({ ...drawing, duration: STILL_AT }) }, ask, () => undefined);
   if (file) await shareFile(file);
+}
+
+/** A character as a web page (characterPage), to the share sheet: it opens by itself and needs no other file. */
+export async function sharePage(name: string, html: string): Promise<void> {
+  const out = new File(Paths.cache, name);
+  out.create({ overwrite: true });
+  await out.write(html);
+  await Sharing.shareAsync(out.uri, { mimeType: "text/html", UTI: "public.html", dialogTitle: name });
 }

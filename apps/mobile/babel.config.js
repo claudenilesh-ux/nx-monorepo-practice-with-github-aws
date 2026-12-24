@@ -11,6 +11,17 @@ const noComputedImport = ({ types: t }) => ({
     },
   },
 });
+// The character engine is the web's own file, written for a browser. For it alone: the few browser names it reads come
+// from src/character-dom.ts (nothing becomes a global), and the module exports the file's own text, which is what
+// "Export" hands to the user, exactly as on the web.
+const characterEngine = ({ template, types: t }) => ({
+  visitor: {
+    Program(path, state) {
+      path.unshiftContainer("body", template.statement.ast(`const { ${["HTMLElement", "CustomEvent", "AudioBuffer", "OfflineAudioContext", "customElements", "CSS", "matchMedia"].join(", ")} } = require("../../../mobile/src/character-dom.ts").browser;`));
+      path.pushContainer("body", t.expressionStatement(t.assignmentExpression("=", t.memberExpression(t.identifier("module"), t.identifier("exports")), t.objectExpression([t.objectProperty(t.identifier("source"), t.stringLiteral(state.file.code))]))));
+    },
+  },
+});
 module.exports = (api) => {
   api.cache(true);
   return {
@@ -24,6 +35,9 @@ module.exports = (api) => {
         "@babel/plugin-transform-private-methods",
         noComputedImport,
       ],
+    }, {
+      test: (file) => !!file && /next-app[\\/]public[\\/]characters[\\/]archloom-character\.js$/.test(file),
+      plugins: [characterEngine],
     }],
   };
 };
