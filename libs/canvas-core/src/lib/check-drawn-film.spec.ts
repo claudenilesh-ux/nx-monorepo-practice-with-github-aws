@@ -1,6 +1,6 @@
 // V3.03 D1: drawn content as a one-page film for the PNG and PDF exporters.
 import assert from "node:assert/strict";
-import { DRAWN_MARGIN, drawnFilm } from "./timeline";
+import { APPEAR, DRAWN_AT, DRAWN_MARGIN, drawnFilm } from "./timeline";
 import type { CanvasDocument2, CanvasElement } from "./document";
 
 const el = (id: string, x: number, y: number, w: number, h: number): CanvasElement =>
@@ -13,7 +13,8 @@ test("drawnFilm", () => {
   assert.ok(all);
   assert.deepEqual(all.pages, [{ x: 100 - DRAWN_MARGIN, y: 20 - DRAWN_MARGIN, w: 910 + 2 * DRAWN_MARGIN, h: 990 + 2 * DRAWN_MARGIN }], "every element, negative sizes included");
   assert.equal(all.els.length, 3);
-  assert.equal(all.duration, 0);
+  assert.equal(all.duration, DRAWN_AT);
+  assert.ok(DRAWN_AT > APPEAR, "drawn after every shape has appeared, not while it is still invisible");
   assert.ok([...all.born.values()].every((t) => t === 0), "everything shown at once");
 
   const sel = drawnFilm(d, "Board", ["a", "b"]);
