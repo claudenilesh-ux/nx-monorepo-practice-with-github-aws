@@ -191,15 +191,16 @@ function Feelings({ her }: { her: Actor }) {
   return <>{CHARACTER_FEELINGS.map((f) => <Pill key={f} label={cap(f)} on={feeling === f} onPress={() => { her.emotion = f; setFeeling(f); }} />)}</>;
 }
 
+const UNREADABLE = "That file could not be read. Try MP3, WAV or M4A.";
 /** A sound file she speaks. It is read on this phone only: not uploaded and not saved. */
 function Speak({ her }: { her: Actor }) {
   const [sound, setSound] = useState<{ name: string } | { error: string } | null>(null), stop = useRef<() => void>(undefined);
   useEffect(() => () => stop.current?.(), []);
   const play = async () => {
-    const file = await pickSound(); if (!file) return;
+    const file = await pickSound().catch(() => setSound({ error: UNREADABLE })); if (!file) return;
     stop.current?.(); setSound({ name: file.name });
     let player: AudioPlayer | undefined, over = false;
-    const end = (bad?: boolean) => { if (over) return; over = true; stop.current = undefined; player?.remove(); her.stop(); setSound(bad ? { error: "That file could not be read. Try MP3, WAV or M4A." } : null); };
+    const end = (bad?: boolean) => { if (over) return; over = true; stop.current = undefined; player?.remove(); her.stop(); setSound(bad ? { error: UNREADABLE } : null); };
     stop.current = () => end();
     try {
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });

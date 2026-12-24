@@ -63,6 +63,14 @@ test("lip sync, piece by piece: vowels read as they do from the whole file", asy
   assert.ok(wide.ee > wide.oo + 15, `${wide.ee} vs ${wide.oo}`);
 });
 
+test("lip sync keeps time when pieces come before the player starts, at a rate nobody told us", async () => {
+  const slow = voice(750, 1200, 4).filter((_, i) => i % 2 === 0), size = 1897, l = listener(); let all, t = 0; // half of RATE
+  for (let i = 0; i < slow.length; i += size) { t = Math.max(0, i / (RATE / 2) - 0.26); all = l.hear(slow.slice(i, i + size), t); }
+  assert.ok(Math.abs(l.clock.currentTime - t) < 0.05, `${l.clock.currentTime} vs ${t}`);
+  await all; const whole = await engine().analyse(new browser.AudioBuffer(slow, RATE / 2)), off = (k) => mean(whole.open.slice(100, 180).map((v, i) => Math.abs(v - (l.track.open[100 + i + k] ?? 0))));
+  assert.ok(off(0) < 10 && off(0) < off(10) && off(0) < off(-10), `${off(-10)} ${off(0)} ${off(10)}`);
+});
+
 test("she speaks from the track, then rests", async () => {
   const el = her(), clock = { currentTime: 0 }; let stopped = 0;
   Object.assign(el, { track: await heard(voice(750, 1200, 1)), moods: [], mood: -1, t0: 0, ctx: clock, voice: { stop: () => { stopped++; } } }); el.state = "speaking";

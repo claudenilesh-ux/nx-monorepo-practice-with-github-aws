@@ -24,13 +24,19 @@ Mock: UI-27 V03 ([phone](../../ui-design/mocks/UI-27-V03-phone.png)).
 - Sound is analysed in short pieces while it plays, because the phone cannot read a whole MP3 first. Moods are not guessed from it.
 - `EXPO_PUBLIC_CHARACTER_PICTURES=on` shows the picture button; off by default, as on the web.
 
+## Found and fixed in the simulator
+
+- Her mouth ran 0.4 to 0.8 s late: the sample rate was guessed wrong at the start of a file. A new test covers it.
+- A picked file that iOS could not hand over failed without a message. It now says the file could not be read.
+- The part panels opened slowly, because every small picture was drawn first. They are now drawn one at a time.
+
 ## Definition of done
 
 | ID | Requirement | Evidence | Status |
 |---|---|---|---|
-| D1 | The web's engine file runs on the phone code: every part, bad settings, feelings, lip sync | `apps/mobile/scripts/character-engine.test.mjs`, 6 of 6 | PASS |
+| D1 | The web's engine file runs on the phone code: every part, bad settings, feelings, lip sync | `apps/mobile/scripts/character-engine.test.mjs`, 7 of 7 | PASS |
 | D2 | She is drawn as on the web | 9 looks drawn by the phone's painter with Skia's web build in Node (without the words on the sign) | PASS |
 | D3 | The web did not change | `characters.spec.tsx` 11 of 11, `check-characters.spec.ts` 8 of 8, type checks | PASS |
-| D4 | The screen works in the iPhone simulator: pick, change, save, reopen, test, sound, export | | NOT RUN |
+| D4 | The screen works in the iPhone simulator: pick, change, save, reopen, test, sound, export | iPhone 17 Pro simulator, Expo Go, 24 December 2026: created from words, Hair and Clothes changed, undone, saved and still there after a restart; feelings; `nila-hello.m4a` played with her mouth within 0.01 s of the player's time; the share sheet opened with `nila.html`. Delete was not tried | PASS |
 | D5 | The board, chat and Studio look and work as before | | NOT RUN |
 | D6 | A physical iPhone, Android | | NOT RUN |

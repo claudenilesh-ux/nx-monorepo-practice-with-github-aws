@@ -137,23 +137,24 @@ export const engine = () => { if (!made) throw new Error("the character engine i
 const RATES = [8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
 export function listener(rate = 44100) {
   const track: Track = { fps: 50, level: [], open: [], wide: [], hiss: [] };
-  let loud = 0.05, tail = new Float32Array(0), end = 0, first: { t: number; n: number } | undefined, count = 0, queue = Promise.resolve();
+  let loud = 0.05, tail = new Float32Array(0), end = 0, first: { t: number; n: number } | undefined, start: number | undefined, count = 0, queue = Promise.resolve();
   const now = () => performance.now() / 1000;
-  // `at0` seconds of sound had come at `wall`; the phone hands them over about 0.3 s before they are heard: `ahead` measures it
-  let at0 = 0, wall = now(), ahead = 0.2;
+  let heard = 0, wall = now(); // the player was `heard` seconds in at `wall`
   return {
     track,
-    /** the engine's clock: what is heard now, moving on smoothly between pieces and never past what has been analysed */
-    clock: { get currentTime() { return at0 - ahead + Math.min(ahead - 0.05, now() - wall); } },
+    /** the engine's clock: what is heard now, moving on smoothly between pieces and never past what has come */
+    clock: { get currentTime() { return Math.min(heard && heard + now() - wall, end - 0.05); } },
     /** frames: one channel of sound; t: the player's time now, in seconds */
     hear(frames: ArrayLike<number>, t: number) {
-      first ??= { t, n: count };
-      if (t - first.t > 0.6) { const r = (count - first.n) / (t - first.t); rate = RATES.reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a)); }
+      heard = t; wall = now(); start ??= wall;
+      if (t > 0) first ??= { t, n: count }; // some pieces come before the player starts
+      const nearest = (r: number) => RATES.reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a));
+      if (first && t - first.t > 0.6) rate = nearest((count - first.n) / (t - first.t));
+      else if (wall - start > 0.15) rate = nearest(count / (wall - start)); // a first guess: they come about as fast as they are heard
       count += frames.length;
-      ahead += (Math.min(0.6, Math.max(0.2, count / rate - t)) - ahead) * 0.2;
       // the end of the piece before goes first: analyse() looks at 30 ms at a time, and a cut in the middle of it reads as another vowel
-      const before = tail, size = before.length + frames.length, from = end - before.length / rate;
-      end += frames.length / rate; at0 = end; wall = now();
+      const before = tail, size = before.length + frames.length, from = Math.max(0, (count - size) / rate);
+      end = count / rate;
       let e = 0; for (let i = 0; i < frames.length; i++) e += frames[i] ** 2;
       const rms = Math.sqrt(e / Math.max(1, frames.length));
       loud = Math.max(0.02, rms, loud * 0.995); // the loudest lately: quiet speech still opens the mouth, a pause closes it
