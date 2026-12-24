@@ -164,6 +164,19 @@ test('board checks', async () => {
     assert.ok(plain.add({ say: "Hi.", add: [{ id: "a", type: "scene", at: 0, head: "Complete source code.", green: "nope", widget: { kind: "laser" } }] }), "unknown widget: headline only");
     assert.deepEqual(plain.shots[0].keys, ["code"], "a green phrase not in the headline falls back to its last word");
     console.log("code reel: ok");
+    // Creative draws the same widgets: it used to keep only a number, so a code or a list scene played as a headline alone
+    for (const bg of ["peach", "navy"]) for (const layout of [undefined, "portrait", "landscape"] as const) for (const [i, s] of REEL_SCENES.entries()) {
+      const draw = (scene: object) => { const b = startBoard({ board: { style: "creative", title: "T" } }, [], [], undefined, 16, undefined, layout); b.add({ say: "Hi.", add: [{ id: "a", type: "scene", at: 0, ...scene, bg }] }); return b.shots[0]; };
+      const kind = (s.widget as { kind: string }).kind, name = `creative ${kind} ${bg} ${layout ?? "page"}`, shot = draw(s), bare = draw({ ...s, widget: undefined });
+      const icons = shot.lines.flatMap((l) => l.draw ?? []), W0 = shot.w ?? 900, H0 = shot.h ?? 680;
+      assert.ok(icons.length > bare.lines.flatMap((l) => l.draw ?? []).length, `${name} is drawn`);
+      assert.deepEqual(reviewPage(shot, name), [], `${name}: no collisions`);
+      for (const icon of icons) for (const p of icon.parts) if (p.text) {
+        const w = p.text.length * (p.size ?? 0) * icon.s * 0.6;
+        assert.ok(icon.y > 0 && icon.y < H0 && icon.x > -1 && (p.mono !== true || icon.x + (p.left ? w : w / 2) < W0 + 1), `${name} ${i}: "${p.text}" stays on the page`);
+      }
+    }
+    console.log("creative widgets: ok");
   }
   // merged styles: lessons saved or written under an old name still draw, in the style that took its place
   assert.deepEqual(["cheatsheet", "deepdive", "roadmap", "whiteboard", "nope"].map((s) => styleOf(s)), ["whiteboard", "versus", "pipeline", "whiteboard", undefined], "old style names map to the merged ones");
