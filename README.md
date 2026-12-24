@@ -18,7 +18,7 @@ Five silent screen recordings of the app. Select a title to play it on GitHub.
 | [Play a story](docs/videos/web-story-playing.mp4) | A longer story about how a Transformer reads, with captions |
 | [Try the chat playground](docs/videos/web-chat-playground.mp4) | The same file requested twice: a cache miss, then a cache hit |
 | [Design a character](docs/videos/web-character.mp4) | Change hair and clothes, try feelings, play speech, export the code |
-| [Play a story on iPhone](docs/videos/ios-story-playing.mp4) | Clips from the Transformer story in the native app |
+| [Play a story on iPhone](docs/videos/ios-story-playing.mp4) | The first four scenes of the Transformer story in the native app |
 
 ### 1. Sign in without a password
 
