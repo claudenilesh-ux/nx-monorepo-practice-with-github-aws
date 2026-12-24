@@ -1,6 +1,6 @@
 # V3.06: Stories that feel like one smooth clip
 
-- Spec ID: V3.06. Revision: **1** (2026-12-24). Status: **stage 1 approved and built locally (2026-12-24); stages 2 to 4 not approved.** Not checked: a live AI story, the signed-in web app, a real iPhone.
+- Spec ID: V3.06. Revision: **1** (2026-12-24). Status: **stage 1 approved and built locally (2026-12-24); stages 2 to 4 not approved.** Live check: one live AI story ran on free Gemini (6 calls, saved replies replayed after the fixes): it found four defects, now fixed and tested; the drawings were uneven, all by the backup model because gemini-4-hydrogen was busy. Not checked: the signed-in web app, a real iPhone.
 - Baseline: `origin/dev` 4dd6e40. Local only: not committed, not published.
 - Request (2026-12-24): every story shows the same interface; stories should be smooth; how close can the story feature
   get to the example clip, using our SVG building blocks?

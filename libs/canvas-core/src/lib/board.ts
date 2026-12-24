@@ -638,7 +638,7 @@ function draw(item: Item, page: Page, style: Style, marker: boolean): Icon[] {
   const slot = style.slots[item.at], [nw, nh] = SIZE[item.type];
   const r = style.fill ? slot : item.type === "box" && sk?.cards ? R(slot.x, slot.y, Math.min(slot.w, sideRoom(style, slot) - 110), slot.h) : R(slot.x, slot.y, Math.min(nw, slot.w), Math.min(nh, slot.h)), { x, y, w, h } = r; // an animated card is as tall as its slot (room for the picture) but not wider than 200, so arrow labels still fit between cards
   page.placed.set(item.id, r); page.atOf.set(item.id, item.at);
-  if (style.motion && item.type === "scene") return page.clip !== undefined ? clipScene(item, { shot: page.shot, clip: page.clip, pics: page.pics as Map<string, PicPart[]> }) : creativeScene(item, r, page);
+  if (style.motion && item.type === "scene") return page.clip !== undefined ? clipScene(item.idea && !item.pic && !item.widget && !item.anim ? { ...item, anim: cleanAnim(motionFor(item.head)) } : item /* a diagram until its drawing is there, or when it fails; never saved */, { shot: page.shot, clip: page.clip, pics: page.pics as Map<string, PicPart[]> }) : creativeScene(item, r, page);
   if (style.rows && item.type === "box") return card(item, r, page.first + item.at + 1, ROWS[Math.floor(item.at / 3) % ROWS.length]);
   if (style.numbered) { // badge in the top-left corner: the item's place in the whole lesson
     const n = String(page.first + item.at + 1), bx = x - w / 2 + 4, by = y - h / 2 + 4;
@@ -791,7 +791,7 @@ function cleanMove(v: unknown, d: string): Move | undefined {
 }
 export function cleanPic(v: unknown): PicPart[] | undefined {
   const parts = compose(v).slice(0, MAX_PARTS).flatMap((x, i) => { // parts that say where they sit are placed first (compose.ts)
-    const o = obj(x), d = artPath(primitive(o)), line = o.fill === "none" || o.s === "line", fill = HEX.test(String(o.fill)) ? String(o.fill) : line ? undefined : PIC_FALLBACK[i % 4];
+    const o = obj(x), d = artPath(primitive(o)), line = o.fill === "none" || o.s === "line" || (!o.s && o.fill === undefined && HEX.test(String(o.color))) /* a checked picture checked again: its open line stays a line */, fill = HEX.test(String(o.fill)) ? String(o.fill) : line ? undefined : PIC_FALLBACK[i % 4];
     const color = HEX.test(String(o.color)) ? String(o.color) : fill ?? PIC_FALLBACK[0], move = d && cleanMove(o.move, d);
     return d ? [{ d, color, ...(fill && { fill }), ...(move && { move }) }] : [];
   });
@@ -878,7 +878,7 @@ export function cleanItem(raw: unknown, ctx: Ctx): Item | null {
     const scene = cleanScene(r, codeLines);
     if (scene) {
       const own = drawable({ ...r, type }), pic = own ? cleanPic(r.pic) : undefined, idea = own ? clip(r.idea, 60) : "", again = idOf(r.again), lay = Number.isInteger(r.lay) && (r.lay as number) >= 0 && (r.lay as number) < 20_000 ? (r.lay as number) : undefined;
-      item = { id, type, at, ...scene, ...(idea && !pic && !scene.widget && !scene.anim && { anim: cleanAnim(motionFor(scene.head)) }), /* until its drawing is there, or when it fails */ ...(idea && { idea }), ...(pic && { pic }), ...(lay !== undefined && { lay }), ...(again && { again }) };
+      item = { id, type, at, ...scene, ...(idea && { idea }), ...(pic && { pic }), ...(lay !== undefined && { lay }), ...(again && { again }) };
     }
   } else if (type === "art") {
     const paths = (Array.isArray(r.paths) ? r.paths.slice(0, 12) : []).flatMap((x) => { const o = obj(x), d = artPath(o.d); return d ? [{ d, color: isInk(o.color) ? o.color : "ink", ...(isInk(o.fill) && { fill: o.fill }) }] : []; });
@@ -1019,7 +1019,7 @@ export const slotsUsed = (lines: unknown[]) => 1 + Math.max(-1, ...lines.flatMap
 // the saved steps, the review and replays all see the same thing
 export function asStep(step: unknown): Obj {
   const s = obj(step);
-  return !s.say && s.type ? { say: s.type === "footer" ? s.text : s.type === "link" ? `${idOf(s.from)} to ${idOf(s.to)}.` : s.title ?? s.caption ?? s.head, add: [s] } : s;
+  return !s.say && s.type ? { say: s.type === "footer" ? s.text : s.type === "link" ? `${idOf(s.from)} to ${idOf(s.to)}.` : s.title ?? s.caption ?? s.head, add: [s] } : s.add && typeof s.add === "object" && !Array.isArray(s.add) ? { ...s, add: [s.add] } : s; // models sometimes write the one item without its list
 }
 
 export function cleanItems(raw: unknown): Item[] {

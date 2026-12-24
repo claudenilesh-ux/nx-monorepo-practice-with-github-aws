@@ -298,7 +298,7 @@ export class CanvasSession extends Session {
       const r = doc.format === 2 ? recompileLesson2(doc, key, script.src, [...owners, ...returning], { scenes: sameScenes(doc, key) }) : recompileLesson(doc, key, script.src, [...owners, ...returning]);
       if (!r.ok) { this.report(`paint-${key}`, `The pictures could not be added (${(r as { reason: string }).reason}). The cards keep their icons.`); break; }
       this.commit(share(this.doc, r.document));
-      for (const i of ok) seen.set(String(i.id), this.cardRefs(key, String(i.id)));
+      for (const id of [...owners, ...returning]) seen.set(id, this.cardRefs(key, id)); // a returning drawing changed its scene too: ours, not the creator's edit
     }
     if (skipped.length) { this.messages.push({ role: "note", text: `You changed ${skipped.join(", ")} while its picture was being drawn, so it keeps your version.` }); this.changed(false); }
     if (this.script === script) this.script = undefined; // G3: the run is over

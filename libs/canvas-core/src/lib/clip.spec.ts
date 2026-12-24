@@ -1,8 +1,10 @@
 // V3.06 stage 1: a Creative story as one clip (S1, S3, S4, S7, S8 of 01-story-clips.spec.md).
-import { startBoard } from './board';
+import { cleanPic, startBoard } from './board';
+import { CanvasSession } from './canvas-session';
 import { PHRASE_WORDS, clipPalette, clipPlan, contrastOf, layersAt, phrasesOf, deeper, inkOn } from './clip';
 import { ARRANGEMENTS, layFor } from './clip-scene';
 import { compileLesson, scriptOf } from './compile';
+import { EMPTY_DOCUMENT, parseAnyCanvasDocument } from './document';
 import { fromShot } from './elements';
 import { SAMPLES } from './samples';
 import { filmOf, type Film } from './timeline';
@@ -79,6 +81,32 @@ test('a drawing is saved in the document, comes back from it, and a scene still 
   expect(again.ok && again.elements.length).toBe(doc.elements.length);
   expect(filmOf(doc as never, 'k')!.els.filter((e) => (e as { of?: string[] }).of?.[1] === 'crops').some((e) => e.type === 'anim')).toBe(true);
 });
+
+test('a scene with an idea keeps its drawing when it is saved, and an item written without its list is still a scene', () => {
+  const doc = docOf(9, (o) => ({ ...o, widget: undefined, anim: undefined, idea: 'an apple', pic: PIC }));
+  expect(doc.lessons[0].pictures).toHaveLength(5);
+  expect(parseAnyCanvasDocument({ ...EMPTY_DOCUMENT, ...doc })).toMatchObject({ ok: true }); // it was refused (INVALID_SEMANTICS), so no AI drawing ever reached the story
+  const page = startBoard({ board: { style: 'creative', title: 't', clip: 5 } });
+  expect(page.add({ say: 'One.', add: { id: 'a', type: 'scene', at: 0, head: 'One' } })).toBe(true);
+  expect(page.shots).toHaveLength(1);
+});
+
+test('a picture checked twice (by the server, then the app) stays the same: a red route is not filled in', () => {
+  const once = cleanPic([...PIC, { s: 'line', pts: [[20, 80], [35, 30], [80, 20]], curve: true, color: '#ef4444' }])!;
+  expect(once.at(-1)).toEqual({ d: expect.any(String), color: '#ef4444' });
+  expect(cleanPic(once)).toEqual(once);
+});
+
+test('every scene of a new story gets the drawing the AI sent, the last one too, where the first object comes back', async () => {
+  const ids = ['a', 'b', 'c', 'd'], lines = [{ board: { style: 'creative', title: 't' } }, ...ids.map((id, n) => { const i = { id, type: 'scene', at: 0, head: `Scene ${id}`, idea: `thing ${id}` }; return { say: `Scene ${id} is here.`, add: n === 3 ? i : [i] }; })].map((x) => JSON.stringify(x)).join('\n');
+  const s = new CanvasSession({ endpoint: 'http://x/lesson', fetch: (async (url: string, init: { body: string }) => String(url).endsWith('/lesson') ? new Response(lines)
+    : new Response(JSON.stringify({ pics: Object.fromEntries((JSON.parse(init.body).cards as { id: string }[]).map((c) => [c.id, cleanPic(PIC)])) }))) as never });
+  s.recover({ ...EMPTY_DOCUMENT, format: 2 } as never);
+  await s.createStory({ brief: 'four things', style: 'creative' as never });
+  for (let n = 0; n < 40 && (s.doc.lessons[0]?.pictures.length ?? 0) < 4; n++) await new Promise((r) => setTimeout(r, 50));
+  expect([...s.doc.lessons[0].pictures].sort()).toEqual(ids);
+  expect(s.messages.filter((m) => m.role === 'note')).toEqual([]);
+}, 30_000);
 
 test('broken scenes still make a whole story', () => {
   const page = startBoard({ board: { style: 'creative', title: 't', clip: 5 } });

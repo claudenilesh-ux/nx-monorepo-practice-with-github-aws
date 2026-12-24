@@ -407,7 +407,7 @@ export class Session {
 
     // V3.06: a Creative story is one clip. Its number picks the colours and how each scene is arranged; saved, so it always looks the same afterwards
     const seed = hashOf(Date.now().toString(36)) % 1_000_000; let scenes = 0;
-    const arrange = (raw: Obj) => { if (this.creative && Array.isArray(raw.add)) for (const i of raw.add.map(obj)) if (i.type !== "footer" && i.type !== "link") i.lay = layFor(seed, scenes++); };
+    const arrange = (raw: Obj) => { if (this.creative) for (const i of [raw.type ? raw : raw.add ?? []].flat().map(obj)) if (i.type !== "footer" && i.type !== "link") i.lay = layFor(seed, scenes++); };
     const queue: Obj[] = [];
     let ended = false, problem = "", wake = () => {};
     const reading = this.read(storyBody(r, this.rehearse), abort.signal, (raw) => { queue.push(obj(raw)); wake(); })
