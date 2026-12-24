@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { colourName, type AnyCanvasDocument, type Loss, type Op, type Scope, type SceneInfo } from '@nx-learning/canvas-core';
 import { EDIT_TEXT, LOSS_TEXT, holdNotes, lossLabel, lossProperty as prop, objectName as name, two, useStudioEdit as useSharedStudioEdit, type ScopeChoice } from '@nx-learning/canvas-react';
 
@@ -122,12 +122,34 @@ export function EditBanner({ edit, before, narrow }: { edit: StudioEdit; before:
 /** The scene action menu (… on a storyboard card): duration, move, remove (a preview first), insert (the AI command). */
 export function SceneMenu({ edit, scene, count, onClose, onInsert }: { edit: StudioEdit; scene: SceneInfo; count: number; onClose: () => void; onInsert: () => void }) {
   const [seconds, setSeconds] = useState(scene.requestedMs ? String(scene.requestedMs / 1000) : '');
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => { first.current?.focus(); }, []);
+  const first = useRef<HTMLInputElement>(null), menu = useRef<HTMLElement>(null);
+  const trigger = () => menu.current?.closest('li')?.querySelector<HTMLElement>('.v2-studio-more');
+  // The scene list scrolls, so it would cut the menu off: the menu opens in the browser's top layer, by its … button and inside the window
+  useLayoutEffect(() => {
+    const el = menu.current, button = trigger();
+    if (!el || !button) return;
+    const place = () => {
+      const r = button.getBoundingClientRect(), fit = (at: number, size: number, room: number) => `${Math.max(8, Math.min(at, room - size - 8))}px`;
+      el.style.setProperty('--menu-top', fit(r.bottom + 4, el.offsetHeight, window.innerHeight));
+      el.style.setProperty('--menu-left', fit(r.right - el.offsetWidth, el.offsetWidth, window.innerWidth));
+    };
+    // by selector, not by node: on phones the list is also in the hidden panel, so this menu is there twice
+    const outside = (event: PointerEvent) => { if (!(event.target as Element).closest('.v2-studio-menu, .v2-studio-more[aria-expanded="true"]')) onClose(); };
+    el.showPopover?.(); // absent in jsdom
+    place();
+    const size = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place); // its size settles once it has drawn its items
+    size?.observe(el);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    document.addEventListener('pointerdown', outside);
+    return () => { size?.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); document.removeEventListener('pointerdown', outside); };
+  }, []);
+  // next frame: the field cannot take focus until the menu element has drawn its slot
+  useEffect(() => { const later = requestAnimationFrame(() => first.current?.focus()); return () => cancelAnimationFrame(later); }, []);
   const s = Number(seconds), valid = Number.isFinite(s) && s >= 1 && s <= 120;
   const go = (op: Op, scope: Scope, summary: string) => { onClose(); void edit.local(op, scope, summary); };
   const at = two(scene.index), next = edit.scenes[scene.index + 1], prev = edit.scenes[scene.index - 1];
-  return <Menu className="v2-studio-menu" role="menu" aria-label={`Scene ${at} actions`} onuic-close={onClose}>
+  return <Menu ref={menu} popover="manual" className="v2-studio-menu" role="menu" aria-label={`Scene ${at} actions`} onuic-close={() => { trigger()?.focus(); onClose(); }}>
     <form className="v2-studio-menu-form" onSubmit={(event) => { event.preventDefault(); if (valid) go({ op: 'setDuration', scene: scene.id, durationMs: Math.round(s * 1000) }, { scenes: [scene.id] }, `Hold scene ${at} for ${s} s`); }}>
       <label>{EDIT_TEXT.duration} <input ref={first} type="number" inputMode="decimal" min={1} max={120} step={0.5} value={seconds} aria-invalid={seconds !== '' && !valid} onChange={(event) => setSeconds(event.target.value)} /></label>
       <button type="submit" className="v2-board-action" disabled={!valid}>Set</button>
