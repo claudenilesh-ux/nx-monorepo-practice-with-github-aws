@@ -32,7 +32,7 @@ with canvas writes; U6 rollback is MAINTENANCE / forward repair (spec §9 step 5
 ## 3. Reliability and lifecycle status
 
 - **13.07a** (access-client deadline, reader lock): spec `07a-authorization-client-deadline-reliability.spec.md`, D1–D18.
-  Work lives uncommitted in worktree `…/Documents/Interview Learning/…/nx-learning-1307a` (branch
+  Work lives uncommitted in worktree `…/nx-learning-1307a` (branch
   `fix/diagram-access-deadline`, base `e15fb63`, no commits). D1–D13, D16, D18 PASS; **D15 BLOCKED** (DB suites: the
   shared test DB carries the Board migration; disposable Postgres proposed; stale cleanup-role password `28P01`);
   D17 PARTIAL (hosted CI, STRICT review). **Conflict:** the client moved to `libs/service-auth/src/access-client.ts`
