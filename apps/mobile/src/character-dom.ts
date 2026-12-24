@@ -116,7 +116,7 @@ export type Actor = HTMLElement_ & {
   track: Track | null; moods: unknown[]; mood: number; t0: number; ctx: { currentTime: number }; voice: { stop(): void } | null;
 };
 export type Track = { fps: number; level: number[]; open: number[]; wide: number[]; hiss: number[] };
-export type Engine = { new (): Actor; analyse(sound: AudioBuffer_): Promise<Track>; parts: Record<string, string[]> };
+export type Engine = { new (): Actor; analyse(sound: AudioBuffer_, how?: { moods?: boolean }): Promise<Track>; parts: Record<string, string[]> };
 
 let made: Engine | undefined;
 /** The names the engine file reads from the browser. */
@@ -139,16 +139,18 @@ export function listener(rate = 44100) {
   const track: Track = { fps: 50, level: [], open: [], wide: [], hiss: [] };
   let loud = 0.05, tail = new Float32Array(0), end = 0, first: { t: number; n: number } | undefined, count = 0, queue = Promise.resolve();
   const now = () => performance.now() / 1000;
-  let at0 = 0, wall = now(); // `at0` seconds of sound were heard at `wall`
+  // `at0` seconds of sound had come at `wall`; the phone hands them over about 0.3 s before they are heard: `ahead` measures it
+  let at0 = 0, wall = now(), ahead = 0.2;
   return {
     track,
-    /** the engine's clock: what has been heard, moving on smoothly between pieces, a little behind so the track is always ready */
-    clock: { get currentTime() { return Math.min(at0, end) - 0.12 + Math.min(0.12, now() - wall); } },
+    /** the engine's clock: what is heard now, moving on smoothly between pieces and never past what has been analysed */
+    clock: { get currentTime() { return at0 - ahead + Math.min(ahead - 0.05, now() - wall); } },
     /** frames: one channel of sound; t: the player's time now, in seconds */
     hear(frames: ArrayLike<number>, t: number) {
       first ??= { t, n: count };
       if (t - first.t > 0.6) { const r = (count - first.n) / (t - first.t); rate = RATES.reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a)); }
       count += frames.length;
+      ahead += (Math.min(0.6, Math.max(0.2, count / rate - t)) - ahead) * 0.2;
       // the end of the piece before goes first: analyse() looks at 30 ms at a time, and a cut in the middle of it reads as another vowel
       const before = tail, size = before.length + frames.length, from = end - before.length / rate;
       end += frames.length / rate; at0 = end; wall = now();
@@ -162,7 +164,7 @@ export function listener(rate = 44100) {
       for (let i = 0; i < buzz; i++) sound[size + gap + i] = Math.floor(i / half) % 2 ? -loud : loud;
       const n = Math.max(1, Math.round((size / rate) * track.fps)), at = Math.round(from * track.fps), skip = before.length ? 1 : 0, hz = rate;
       queue = queue.then(async () => {
-        const got = await engine().analyse(new AudioBuffer_(sound, hz));
+        const got = await engine().analyse(new AudioBuffer_(sound, hz), { moods: false });
         for (const k of ["level", "open", "wide", "hiss"] as const) for (let i = skip; i < n; i++) track[k][at + i] = got[k][i] ?? 0;
       }).catch(() => undefined);
       return queue;

@@ -160,6 +160,13 @@ function Editor({ tutor, c, can, change, bar, tools, W }: { tutor: typeof fetch;
   </>;
 }
 
+/** One choice's small picture. Each is drawn in a turn of its own, so the panel opens and answers taps before all are ready. */
+function Still({ look, box, w }: { look: CharacterLook; box?: string; w: number }) {
+  const [uri, setUri] = useState<string>(), key = JSON.stringify(look);
+  useEffect(() => { const t = setTimeout(() => setUri(characterStill(JSON.parse(key), box, w, 72))); return () => clearTimeout(t); }, [key, box, w]);
+  return <View style={{ width: w, height: 72 }}>{uri && <Image style={{ width: w, height: 72 }} fadeDuration={0} accessible={false} source={{ uri }} />}</View>;
+}
+
 function PartOptions({ part, c, change, W }: { part: CharacterPlace; c: Character; change: (next: Character) => void; W: number }) {
   const p = CHARACTER_PLACES[part], colour = placeColour(part, c.look), now = colour === "bg" ? c.bg : colour && c.look[colour], w = Math.floor((W - 16) / 3);
   const set = (look: Partial<CharacterLook>) => change({ ...c, look: { ...c.look, ...look } });
@@ -168,7 +175,7 @@ function PartOptions({ part, c, change, W }: { part: CharacterPlace; c: Characte
     {part === "pose" && c.look.pose === "sign" && <><Text style={s.muted}>Words on the sign</Text><Words label="Words on the sign" value={c.look.sign} max={CHARACTER_LIMITS.sign} onSave={(sign) => set({ sign })} /></>}
     {part !== "back" && !(part === "print" && isLayered(c.look)) && <View style={s.wrapRow}>
       {Object.entries(CHARACTER_PARTS[part]).map(([key, name]) => <Tap key={key} label={name} selected={c.look[part] === key} style={[s.kind, { width: w }, c.look[part] === key && { borderColor: C.learning }]} onPress={() => set({ [part]: key } as Partial<CharacterLook>)}>
-        <Image style={{ width: w - 12, height: 72 }} fadeDuration={0} accessible={false} source={{ uri: characterStill({ ...c.look, [part]: key } as CharacterLook, p.box, w - 12, 72) }} />
+        <Still look={{ ...c.look, [part]: key } as CharacterLook} box={p.box} w={w - 12} />
         <Text style={s.kindText} numberOfLines={1} adjustsFontSizeToFit>{name}</Text></Tap>)}</View>}
     {colour && now && <><Text style={s.muted}>{p.label ?? "Colour"}</Text>
       <View style={s.wrapRow}>{CHARACTER_SWATCHES[colour].map((hex, i) => <Tap key={hex} label={hex === "none" ? "No background" : `Colour ${i + 1}`} selected={now === hex} style={[s.swatch, now === hex && { borderColor: C.learning }]} onPress={() => paint(hex)}>
@@ -240,7 +247,7 @@ const s = themed(() => StyleSheet.create({
   wrapRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   well: { borderRadius: 18, overflow: "hidden", alignSelf: "center" },
-  hint: { position: "absolute", top: 8, left: 0, right: 0, alignItems: "center" },
+  hint: { position: "absolute", bottom: 8, left: 0, right: 0, alignItems: "center" },
   hintText: { fontSize: 12, color: C.text, backgroundColor: C.surface, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, overflow: "hidden" },
   idea: { width: 230, borderRadius: 18, overflow: "hidden", backgroundColor: C.surface, borderWidth: 1.5, borderColor: C.border },
   ideaHer: { height: 218, alignItems: "center", justifyContent: "flex-end", overflow: "hidden" },
