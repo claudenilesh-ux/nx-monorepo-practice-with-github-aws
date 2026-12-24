@@ -116,6 +116,20 @@ test("a card's own picture is never left out, however often the design changes",
   for (let i = 0; i < 4; i++) { await x.redesign(); assert.equal(x.doc.lessons[0].pictures.length, 5, `design ${i + 1}`); }
 }, 60_000);
 
+test("a design chosen before the pictures are drawn has room for every one of them", async () => {
+  const s = story("How bread is made", 8), pic = [{ d: "M0 0 H100 V100 H0 Z", fill: "#b5651d" }, { d: "M20 20 H80 V80 H20 Z", fill: "#e8b06a" }];
+  const cards = (extra: object) => s.steps.map((st) => ({ ...st, add: st.add.map((i) => (i.type === "box" ? { ...i, icon: undefined, ...extra } : i)) }));
+  let designed = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const made = await designFor({ header: s.header, steps: cards({ idea: "a loaf" }), seed }, 20_000);
+    if (!made) continue; // no design with the room: the style's own page is used, which shows them all
+    designed++;
+    const shot = drawWith({ header: s.header, steps: cards({ idea: "a loaf", pic }) }, made).shots[0];
+    assert.equal([...shot.icons, ...shot.lines.flatMap((l) => l.draw ?? [])].filter((i) => i.pic).length, 8, `seed ${seed} leaves a picture out`);
+  }
+  assert.ok(designed >= 6, `only ${designed} of 12 have a design`);
+}, 60_000);
+
 test("a saved story reads back exactly, with an arrow the design had no room for and a picture part that has no fill", () => {
   const s = story("Rivers", 6), pic = [{ d: "M0 0 H60 V50 H0 Z", fill: "#e4572e" }, { d: "M5 40 L55 10", fill: "none", color: "#dcefcf" }];
   Object.assign(s.steps[0].add[0], { pic });
