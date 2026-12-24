@@ -31,6 +31,9 @@ Mock: UI-27 V03 ([phone](../../ui-design/mocks/UI-27-V03-phone.png)).
 - The part panels opened slowly, because every small picture was drawn first. They are now drawn one at a time.
 - Whiteboard text sat lower than on the web, so row names touched the cards in a Pipeline story. The phone's painter now places
   text by the em square, as a browser does (`skia-surface.ts`). This moves text on every board and export made on the phone.
+- A canvas download drew animated pictures at second 0, so many panels were empty. The phone now draws them at 4.5 s
+  (`export.ts`). The web's canvas download has the same fault (`drawnFilm`) and is not changed here.
+- A colour changed in the Studio could not be undone, and Redo could wipe it. It is now one undo step (`studio.tsx`).
 
 ## Definition of done
 
@@ -39,6 +42,6 @@ Mock: UI-27 V03 ([phone](../../ui-design/mocks/UI-27-V03-phone.png)).
 | D1 | The web's engine file runs on the phone code: every part, bad settings, feelings, lip sync | `apps/mobile/scripts/character-engine.test.mjs`, 7 of 7 | PASS |
 | D2 | She is drawn as on the web | 9 looks drawn by the phone's painter with Skia's web build in Node (without the words on the sign) | PASS |
 | D3 | The web did not change | `characters.spec.tsx` 11 of 11, `check-characters.spec.ts` 8 of 8, type checks | PASS |
-| D4 | The screen works in the iPhone simulator: pick, change, save, reopen, test, sound, export | iPhone 17 Pro simulator, Expo Go, 24 December 2026: created from words, Hair and Clothes changed, undone, saved and still there after a restart; feelings; `nila-hello.m4a` played with her mouth within 0.01 s of the player's time; the share sheet opened with `nila.html`. Delete was not tried | PASS |
-| D5 | The board, chat and Studio look and work as before | Same simulator: sample stories made from chat, drawn on the board with steps 01 to 07 in order and row names inside their bands; Studio opens and draws the story. Studio edits, playback and exports were not repeated | PARTIAL |
+| D4 | The screen works in the iPhone simulator: pick, change, save, reopen, test, sound, export | iPhone 17 Pro simulator, Expo Go, 24 December 2026: created from words, Hair and Clothes changed, undone, saved and still there after a restart; feelings; `nila-hello.m4a` played with her mouth within 0.01 s of the player's time; the share sheet opened with `nila.html`. Deleted and restored with Undo delete | PASS |
+| D5 | The board, chat and Studio look and work as before | Same simulator: sample stories made from chat, drawn with steps 01 to 07 in order and row names inside their bands. Studio: played, scene length previewed, applied, saved and undone, colour changed and undone. Canvas downloaded as PNG and PDF, both files opened and checked. Not run: AI edits (no live AI calls), moving scenes (refused for this kind of story, as designed) | PASS |
 | D6 | A physical iPhone, Android | | NOT RUN |

@@ -110,7 +110,7 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
   };
   const selected = selection.map((id) => doc.elements.find((e) => e.id === id)).filter(Boolean) as El[];
   // the inspector's own change: the member's edit on the board (recorded as theirs, so an AI edit that replaces it asks first)
-  const restyle = (patch: Partial<El>) => session.edit(session.scene().els.map((e) => (selection.includes(e.id) ? { ...e, ...patch } : e)));
+  const restyle = (patch: Partial<El>) => { session.checkpoint(); session.edit(session.scene().els.map((e) => (selection.includes(e.id) ? { ...e, ...patch } : e))); }; // checkpoint: one undo step
 
   const story = stories.find((s) => s.key === key);
   const bad = saving.status === "conflict" || saving.status === "rejected" || saving.status === "error";
