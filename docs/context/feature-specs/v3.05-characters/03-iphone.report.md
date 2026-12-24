@@ -29,6 +29,8 @@ Mock: UI-27 V03 ([phone](../../ui-design/mocks/UI-27-V03-phone.png)).
 - Her mouth ran 0.4 to 0.8 s late: the sample rate was guessed wrong at the start of a file. A new test covers it.
 - A picked file that iOS could not hand over failed without a message. It now says the file could not be read.
 - The part panels opened slowly, because every small picture was drawn first. They are now drawn one at a time.
+- Whiteboard text sat lower than on the web, so row names touched the cards in a Pipeline story. The phone's painter now places
+  text by the em square, as a browser does (`skia-surface.ts`). This moves text on every board and export made on the phone.
 
 ## Definition of done
 
