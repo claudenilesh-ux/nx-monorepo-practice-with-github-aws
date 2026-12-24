@@ -229,6 +229,22 @@ describe('C3.5 scene menu', () => {
     expect(session.doc.frames[1].durationMs).toBe(6000); // not applied
     expect(requests).toHaveLength(0); // the member's own plan: no planner call
   });
+  it('opens in the top layer, so the scrolling list cannot cut it off; closes on a press outside, not inside', async () => {
+    const showPopover = jest.fn();
+    Object.assign(HTMLElement.prototype, { showPopover }); // jsdom has none
+    try {
+      const view = await open();
+      await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Storyboard' })); });
+      const dots = view.getByRole('button', { name: 'Scene 01 actions' });
+      await act(async () => { fireEvent.click(dots); });
+      expect(view.getByRole('menu').getAttribute('popover')).toBe('manual');
+      expect(showPopover).toHaveBeenCalled();
+      await act(async () => { fireEvent.pointerDown(view.getByRole('menuitem', { name: 'Move down' })); fireEvent.pointerDown(dots); });
+      expect(view.queryByRole('menu')).toBeTruthy();
+      await act(async () => { fireEvent.pointerDown(document.body); });
+      expect(view.queryByRole('menu')).toBeNull();
+    } finally { delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover; }
+  });
   it('Move down stages a whole-story moveScene preview', async () => {
     const view = await open();
     await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Storyboard' })); }); // UI-20: the storyboard starts closed

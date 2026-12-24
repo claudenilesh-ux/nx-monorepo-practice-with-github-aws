@@ -233,16 +233,12 @@
   background: var(--bg-surface); color: var(--text-muted); font: inherit; font-weight: 800; line-height: 1; cursor: pointer; }
 .v2-workspace .v2-studio-more[aria-expanded="true"] { color: var(--text-primary); border-color: var(--control-border); }
 .v2-workspace .v2-studio-more:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
-.v2-workspace .v2-studio-menu { position: absolute; z-index: 5; top: calc(100% - 4px); right: 0; --menu-width: 236px; }
+.v2-workspace .v2-studio-menu { position: fixed; inset: var(--menu-top, 8px) auto auto var(--menu-left, 8px); --menu-width: 264px; width: var(--menu-width); max-height: calc(100dvh - 16px); margin: 0; overflow: auto; }
 .v2-workspace .v2-studio-menu-form { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 var(--space-3); }
-.v2-workspace .v2-studio-menu-form label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.v2-workspace .v2-studio-menu-form label { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
 .v2-workspace .v2-studio-menu-form input { width: 64px; min-height: 28px; padding: 0 6px; font: inherit; }
 .v2-workspace .v2-studio-menu .v2-studio-note { margin: 2px 8px 6px; font-size: 11px; }
-.v2-workspace .v2-studio-scene-list li.is-menu { z-index: 5; }
 
-@container studio (max-width: 879px) {
-  .v2-workspace .v2-studio-in .v2-studio-scene-list:has(.is-menu) { overflow: visible; }
-}
 @container studio (max-width: 599px) {
   .v2-workspace .v2-studio-banner { max-height: 70%; margin-inline: var(--space-2); }
   .v2-workspace .v2-studio-acts { width: 100%; margin-left: 0; }
@@ -254,7 +250,7 @@
   .v2-workspace .v2-studio-more { min-height: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-more { min-width: var(--touch-target, 44px); }
   .v2-workspace .v2-studio-scene-list li:has(.v2-studio-more) .v2-studio-scene > span { padding-right: calc(var(--touch-target, 44px) + 4px); }
-  .v2-workspace .v2-studio-menu { position: fixed; z-index: 8; inset: auto var(--inset) var(--inset); width: auto; }
+  .v2-workspace .v2-studio-menu { inset: auto var(--inset) var(--inset); width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .v2-workspace .v2-studio-spin { animation: none; }

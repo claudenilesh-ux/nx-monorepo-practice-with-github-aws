@@ -190,14 +190,14 @@ export default function CreatorStudio({ session, fonts, writable, exporting, onE
       : selection.some((id) => doc.elements.find((e) => e.id === id && ['text', 'note', 'rect', 'diamond', 'ellipse'].includes(e.type))) && <p className="v2-studio-note">{STUDIO_TEXT.textHint}</p>}
   </>;
   const storyboard = <ol className="v2-studio-scene-list" aria-label="Scenes">
-    {film && scenes.map((s) => <li key={s.id} data-scene={s.id} className={menu === s.id ? 'is-menu' : undefined}>
+    {film && scenes.map((s) => <li key={s.id} data-scene={s.id}>
       <button type="button" className="v2-studio-scene" aria-current={s.id === currentId ? 'true' : undefined} onClick={() => goTo(s)}
         aria-label={`Scene ${two(s.index)}: ${s.title}, ${clock(s.start)} to ${clock(s.end)}${timing(s)}`}>
         <Thumb film={film} index={s.index} pen={pen} redraw={fontsReady} />
         <span><b>{two(s.index)} {s.title}</b><small>{clock(s.start)} – {clock(s.end)}{timing(s)}</small></span>
       </button>
       {editing && edit.format2 && edit.stage === 'none' && <button type="button" className="v2-studio-more" aria-haspopup="menu" aria-expanded={menu === s.id} aria-label={`Scene ${two(s.index)} actions`}
-        onClick={() => setMenu((m) => (m === s.id ? null : s.id))}>…</button>}
+        onClick={() => setMenu((m) => (m === s.id ? null : s.id))}>⋯</button>}
       {menu === s.id && <SceneMenu edit={edit} scene={s} count={scenes.length} onClose={() => setMenu(null)} onInsert={() => insertAfter(s)} />}
     </li>)}
   </ol>;
