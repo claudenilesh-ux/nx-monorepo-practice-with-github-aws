@@ -187,6 +187,12 @@ function headline(head: string, green: string | undefined, width: number, maxSiz
   }
 }
 
+// a widget scaled to fit w by h (at most twice its natural size), centred under (x, top)
+export function fitWidget(wd: Widget, x: number, top: number, w: number, h: number, code: Parameters<typeof widget>[1]): Icon[] {
+  const b = widget(wd, code), k = Math.min(2, h / b.h, w / b.w);
+  return b.icons.map((i) => ({ ...i, x: x + i.x * k, y: top + h / 2 + i.y * k, s: i.s * k }));
+}
+
 // a scene in its slot (x, y: centre). Returns the icons and the green words, which the captions colour
 export function drawScene(s: Scene, x: number, y: number, w: number, h: number, code: Parameters<typeof widget>[1]): { icons: Icon[]; keys: string[] } {
   const top = y - h / 2, out: Icon[] = [];
@@ -200,10 +206,7 @@ export function drawScene(s: Scene, x: number, y: number, w: number, h: number, 
     for (const [r, g] of runs) { if (r.trim()) out.push(t(r, cx, cy - size * 0.18, size, g ? REEL.green : REEL.ink, { left: true, bold: g })); cx += r.length * size * EM; }
   }
   const keys = rows.flatMap((runs) => runs.filter(([, g]) => g).flatMap(([r]) => r.toLowerCase().match(/[\p{L}\p{N}+]+/gu) ?? []));
-  if (s.widget) { // scaled into the room left under the headline, never wider than a phone column
-    const room = { top: cy + 36, bottom: top + h - 10 }, b = widget(s.widget, code);
-    const k = Math.min(2, (room.bottom - room.top) / b.h, Math.min(w * 0.86, 820) / b.w), wy = (room.top + room.bottom) / 2;
-    for (const i of b.icons) out.push({ ...i, x: x + i.x * k, y: wy + i.y * k, s: i.s * k });
-  }
+  // scaled into the room left under the headline, never wider than a phone column
+  if (s.widget) out.push(...fitWidget(s.widget, x, cy + 36, Math.min(w * 0.86, 820), top + h - 10 - (cy + 36), code));
   return { icons: out, keys };
 }

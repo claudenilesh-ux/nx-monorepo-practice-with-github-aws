@@ -191,7 +191,7 @@
 .v2-workspace .v2-studio-cmdbar { padding: var(--space-2) var(--space-3); border-top: var(--border-width) solid var(--border-default); }
 
 /* the preview banner above the stage */
-.v2-workspace .v2-studio-banner { display: grid; gap: var(--space-2); max-height: 60%; margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-3); overflow: auto; border: var(--border-width) solid var(--accent-copilot); border-radius: var(--radius-md);
+.v2-workspace .v2-studio-banner { display: grid; gap: var(--space-2); max-height: 60%; margin: calc(var(--card) + var(--shell-gap)) var(--space-3) 0; /* below the floating title and view cards */ padding: var(--space-2) var(--space-3); overflow: auto; border: var(--border-width) solid var(--accent-copilot); border-radius: var(--radius-md);
   background: var(--bg-surface); box-shadow: var(--glass-shadow); }
 .v2-workspace .v2-studio-banner.is-saved { border-color: var(--state-success); }
 .v2-workspace .v2-studio-banner.is-unsaved { border-color: var(--state-error); }
@@ -199,6 +199,7 @@
 .v2-workspace .v2-studio-banner:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .v2-workspace .v2-studio-banner-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
   position: sticky; top: calc(-1 * var(--space-2)); z-index: 1; padding-block: var(--space-1); background: var(--bg-surface); } /* Cancel and Apply stay in view while the losses scroll */
+.v2-workspace .v2-studio-banner ~ .v2-studio-stage { padding-top: var(--space-3); } /* the banner already clears the cards */
 .v2-workspace .v2-studio-tag { padding: 2px 8px; border-radius: 999px; background: var(--accent-copilot); color: var(--text-on-copilot); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .v2-workspace .v2-studio-tag.is-applying { background: var(--text-muted); }
 .v2-workspace .v2-studio-tag.is-saved { background: var(--state-success); }
@@ -243,7 +244,7 @@
   .v2-workspace .v2-studio-in .v2-studio-scene-list:has(.is-menu) { overflow: visible; }
 }
 @container studio (max-width: 599px) {
-  .v2-workspace .v2-studio-banner { max-height: 70%; margin: var(--space-2) var(--space-2) 0; }
+  .v2-workspace .v2-studio-banner { max-height: 70%; margin-inline: var(--space-2); }
   .v2-workspace .v2-studio-acts { width: 100%; margin-left: 0; }
   .v2-workspace .v2-studio-acts .v2-board-action { flex: 1; }
   .v2-workspace .v2-studio-losses th:nth-child(2), .v2-workspace .v2-studio-losses td:nth-child(2) { display: none; }
