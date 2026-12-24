@@ -131,6 +131,19 @@ test('answer checks', async () => {
     assert.equal((await ask({ question: "Explain Kafka." })).trim(), '{"h":"Kafka"}', "a failed second call ends the answer with what arrived");
     assert.equal(sent.length, 2, "the second call is never retried");
 
+    // a busy provider (free plans refuse in bursts): the first call is asked again, at most twice, before the learner sees an error
+    process.env.LLM_RETRY_MS = "1,1";
+    const statuses = (...codes: number[]) => { sent.length = 0; const good = model('{"p":"A payment is charged once."}'); globalThis.fetch = (async (url: string, init: RequestInit) => { const c = codes[sent.length] ?? 200; if (c === 200) return good(url, init); sent.push({ messages: [] }); return new Response("{}", { status: c }); }) as unknown as typeof fetch; };
+    const reply = () => handleAnswer(new Request("http://x/api/answer", { method: "POST", body: JSON.stringify({ question: "How is a payment charged once?" }) }));
+    statuses(503, 503);
+    assert.match(await (await reply()).text(), /charged once/, "a busy provider is asked again and the answer arrives"); assert.equal(sent.length, 3);
+    statuses(503, 503, 503, 503);
+    assert.equal((await reply()).status, 502, "still busy after two retries: an error"); assert.equal(sent.length, 3, "bounded");
+    for (const refused of [429, 401]) { statuses(refused); assert.equal((await reply()).status, 502); assert.equal(sent.length, 1, `${refused} is not retried: asking again only spends calls`); }
+    process.env.TUTOR_PROVIDER_CALLS = "off"; process.env.LLM_RETRY_MS = "60000"; statuses();
+    assert.equal((await reply()).status, 502, "calls switched off: refused at once, no waiting"); assert.equal(sent.length, 0);
+    delete process.env.TUTOR_PROVIDER_CALLS; delete process.env.LLM_RETRY_MS;
+
     // quizzes (AC.01 R4, R5): "no quiz" always wins; asked keeps all; unasked only for a learner, as a real check
     const two = '{"quiz":{"q":"What does a vaccine teach?","options":["To make you sick","What a germ looks like"],"answer":1}}';
     const three = '{"quiz":{"q":"What do plants release?","options":["Carbon dioxide","Sugar","Oxygen"],"answer":2}}';
@@ -211,7 +224,7 @@ test('answer checks', async () => {
     process.env.AI_PROVIDER_CALL_LIMIT = "three"; resetSpent();
     await ask({ question: "Explain Kafka." });
     assert.equal(sent.length, 1, "an invalid limit fails closed");
-  } finally { globalThis.fetch = realFetch; delete process.env.LLM_API_KEY; delete process.env.AI_PROVIDER_CALL_LIMIT; resetSpent(); }
+  } finally { globalThis.fetch = realFetch; for (const k of ["LLM_API_KEY", "AI_PROVIDER_CALL_LIMIT", "LLM_RETRY_MS", "TUTOR_PROVIDER_CALLS"]) delete process.env[k]; resetSpent(); }
   console.log("answer parts: ok");
 });
 
