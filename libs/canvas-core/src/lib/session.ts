@@ -260,7 +260,7 @@ export class Session {
     if (!spoken) return this.tick(readTime(say), signal);
     const cap = new AbortController(), end = () => cap.abort(); // the 30 s cap is cleared as soon as speech ends
     signal.addEventListener("abort", end);
-    await Promise.race([spoken.catch(() => {}), this.tick(Math.min(30000, readTime(say) + 4000), cap.signal)]); // speech that never reports its end (simulator) costs a few seconds, not 30
+    await Promise.race([spoken.catch(() => undefined), this.tick(Math.min(30000, readTime(say) + 4000), cap.signal)]); // speech that never reports its end (simulator) costs a few seconds, not 30
     end(); signal.removeEventListener("abort", end);
     await this.tick(0, signal);
   }
@@ -409,7 +409,7 @@ export class Session {
     const seed = hashOf(Date.now().toString(36)) % 1_000_000; let scenes = 0;
     const arrange = (raw: Obj) => { if (this.creative) for (const i of [raw.type ? raw : raw.add ?? []].flat().map(obj)) if (i.type !== "footer" && i.type !== "link") i.lay = layFor(seed, scenes++); };
     const queue: Obj[] = [];
-    let ended = false, problem = "", wake = () => {};
+    let ended = false, problem = "", wake = (): void => undefined;
     const reading = this.read(storyBody(r, this.rehearse), abort.signal, (raw) => { queue.push(obj(raw)); wake(); })
       .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please try again."; })
       .finally(() => { ended = true; wake(); });
