@@ -38,9 +38,10 @@ it('rewords auth-chain refusals for the canvas and reports them; passes the AI\'
   const limited = await reply(429, { error: { code: 'RATE_LIMITED', message: 'x' } }, { 'retry-after': '42' });
   expect(await limited.json()).toEqual({ error: 'Too many requests. Try again in 42 seconds.' });
   expect(limited.status).toBe(429);
+  expect(await (await reply(429, { error: { code: 'DAILY_LIMIT', message: 'x' } }, { 'retry-after': '3600' })).json()).toEqual({ error: "You have used today's AI requests. You get more tomorrow." });
   expect(await (await reply(403, { error: { code: 'FORBIDDEN', message: 'x' } })).json()).toEqual({ error: refusalText(403) });
   expect(await (await reply(502, { error: 'The AI is busy.' })).json()).toEqual({ error: 'The AI is busy.' });
-  expect(seen).toEqual([[429, 'RATE_LIMITED'], [403, 'FORBIDDEN']]);
+  expect(seen).toEqual([[429, 'RATE_LIMITED'], [429, 'DAILY_LIMIT'], [403, 'FORBIDDEN']]);
 });
 
 it('C1 Q5: a 504 from the tutor says the AI took too long and nothing changed', () => {

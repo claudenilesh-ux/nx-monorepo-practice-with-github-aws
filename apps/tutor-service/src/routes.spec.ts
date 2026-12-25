@@ -107,6 +107,29 @@ it('rate limits each user per bucket and says when to retry', async () => {
   expect((await post('icons', {}, {}, 'user_rate')).status).not.toBe(429); // the light bucket is separate
 });
 
+it('gives each person a daily number of AI requests, and none when they cannot be counted', async () => {
+  const asked: unknown[] = [];
+  let reply: Record<string, unknown> | null = { allowed: true, resets: 60 };
+  const count = async (request: unknown, step: unknown) => { asked.push([request, step]); return reply; };
+  const s = createApp(tutorRouter({ clerk, resolve, dailyLimit: 30, countCharacter: count })).listen(0, '127.0.0.1');
+  await new Promise((ready) => s.once('listening', ready));
+  const ask = (op: string) => realFetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/api/v1/projects/${projectId}/tutor/${op}`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json', authorization: `Bearer ${session('user_daily')}` } });
+  try {
+    expect((await ask('answer')).status).toBe(400); // counted, then refused by the handler itself
+    await ask('icons');
+    const request = { userId: 'user_daily', projectId, action: 'WRITE' };
+    expect(asked).toEqual([[request, { step: 'day', bucket: 'heavy', limit: 30 }], [request, { step: 'day', bucket: 'light', limit: 300 }]]);
+    upstream.length = 0;
+    reply = { allowed: false, resets: 3600 };
+    const over = await ask('lesson');
+    expect([over.status, over.headers.get('retry-after'), await code(over)]).toEqual([429, '3600', 'DAILY_LIMIT']);
+    reply = null;
+    const uncounted = await ask('lesson');
+    expect([uncounted.status, await code(uncounted)]).toEqual([503, 'ACCESS_UNAVAILABLE']);
+    expect(upstream).toHaveLength(0);
+  } finally { s.closeAllConnections(); s.close(); }
+});
+
 it('answers the CORS preflight for the web origin only', async () => {
   const ok = await realFetch(`${base}/api/v1/projects/${projectId}/tutor/lesson`, { method: 'OPTIONS', headers: { origin } });
   expect(ok.status).toBe(204);

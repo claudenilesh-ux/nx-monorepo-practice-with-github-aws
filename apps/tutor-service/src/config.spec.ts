@@ -27,6 +27,20 @@ describe('tutor-service configuration', () => {
     expect(() => loadTutorConfig({ ...valid, LLM_BASE_URL: 'https://api.openai.com/v1' }, directory)).toThrow('Invalid LLM_BASE_URL');
     expect(loadTutorConfig({ ...valid, LLM_BASE_URL: 'https://api.groq.com/openai/v1' }, directory).port).toBe(3004);
   });
+  it('a live release needs production keys, a public https origin, production mode and a daily limit, and nothing half-way', () => {
+    const live = { ...valid, NODE_ENV: 'production', ARCHLOOM_RELEASE: 'live', TUTOR_DAILY_LIMIT: '30', TUTOR_CORS_ORIGIN: 'https://app.example.com',
+      TUTOR_CLERK_PUBLISHABLE_KEY: `pk_live_${Buffer.from('clerk.example.com$').toString('base64')}`, TUTOR_CLERK_SECRET_KEY: 'sk_live_example' };
+    expect(loadTutorConfig({ ...live } as NodeJS.ProcessEnv, directory).dailyLimit).toBe(30);
+    expect(loadTutorConfig({ ...valid }, directory).dailyLimit).toBeUndefined();
+    const refused: [Record<string, string>, string][] = [
+      [{ TUTOR_DAILY_LIMIT: '' }, 'Missing TUTOR_DAILY_LIMIT'], [{ TUTOR_DAILY_LIMIT: '0' }, 'Invalid TUTOR_DAILY_LIMIT'], [{ TUTOR_DAILY_LIMIT: '1e3' }, 'Invalid TUTOR_DAILY_LIMIT'],
+      [{ NODE_ENV: 'development' }, 'NODE_ENV=production'], [{ RUN_DATABASE_TESTS: '0' }, 'no test mode'],
+      [{ TUTOR_CLERK_PUBLISHABLE_KEY: valid.TUTOR_CLERK_PUBLISHABLE_KEY, TUTOR_CLERK_SECRET_KEY: 'sk_test_example' }, 'Clerk production keys'],
+      ...['http://app.example.com', 'https://localhost', 'https://app.example.com:8443', 'https://10.0.0.1', 'https://app.localhost', 'https://app.internal'].map((o): [Record<string, string>, string] => [{ TUTOR_CORS_ORIGIN: o }, 'public https origin']),
+    ];
+    for (const [change, message] of refused) expect(() => loadTutorConfig({ ...live, ...change } as NodeJS.ProcessEnv, directory)).toThrow(message);
+    for (const value of ['Live', 'production', '1']) expect(() => loadTutorConfig({ ...valid, ARCHLOOM_RELEASE: value }, directory)).toThrow('Invalid ARCHLOOM_RELEASE');
+  });
   it('V3.05: the paid characters key is a second Gemini key, never the shared one', () => {
     const gemini = { ...valid, LLM_PROVIDER: 'gemini', LLM_MODEL: 'gemini-x', LLM_API_KEY: 'shared' };
     expect(loadTutorConfig({ ...gemini }, directory).characterKey).toBeUndefined();

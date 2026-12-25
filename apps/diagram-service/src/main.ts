@@ -1,5 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/client';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { liveRelease } from '../../../libs/service-auth/src';
 import { resolveDiagramAccess } from './access-client';
 import { loadAccessConfig } from './access-config';
 import { assertModeAccess, canvasDocumentEnabled, canvasWriteFormat, persistenceMode } from './activation';
@@ -28,7 +30,7 @@ const writeFormat = canvasWriteFormat(process.env); // validated before listenin
 if (canvas && !mode) throw new Error('ARCHLOOM_CANVAS_DOCUMENT needs DIAGRAM_PERSISTENCE');
 if (mode) {
   const access = loadAccessConfig();
-  assertModeAccess(mode, access);
+  assertModeAccess(mode, access, liveRelease(process.env, access.clerk));
   const { clerk, project } = access;
   const resolve = (request: Parameters<typeof resolveDiagramAccess>[0]) => resolveDiagramAccess(request, project);
   app.use(diagramRouter({ clerk, resolve, store: createDiagramStore(prisma, expectedIdentity(url)) }));

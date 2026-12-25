@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { TUTOR_RESOLVE_PATH, isIsolatedKeyId, isKeyId, isLocalDevelopmentKeyId, signingKey } from '../../../libs/diagram-access/src';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { ClerkConfig, assertLoopbackUrl, isPublishableKey } from '../../../libs/service-auth/src';
+import { ClerkConfig, assertLoopbackUrl, isPublishableKey, liveRelease } from '../../../libs/service-auth/src';
 import { PROVIDERS, provider } from './ai/key';
 
 export interface TutorConfig {
@@ -16,6 +16,8 @@ export interface TutorConfig {
   editPlanner: EditPlanner;
   /** V3.05: a paid Gemini key used for characters only. With it they can be made from a picture: a free plan may keep what it is sent */
   characterKey?: string;
+  /** AI requests one person may make per UTC day (TUTOR_DAILY_LIMIT); unset: no daily limit, local development only */
+  dailyLimit?: number;
 }
 export type EditPlanner = 'deterministic' | 'provider';
 /** a recorded D-12 authorisation (C3 §4.8): added by the developer after recording the decision in the tracker */
@@ -23,12 +25,12 @@ const D12 = /^D-12-[0-9]{8}-[a-z0-9-]{1,40}$/;
 
 /**
  * Everything the service needs, validated before it listens; there is no partial or unauthenticated mode. G2: local
- * development only, Groq or Gemini (G2-A). Errors name the variable, never its value. Process variables win over .env.local.
+ * development, or the live release (liveRelease), Groq or Gemini (G2-A). Errors name the variable, never its value. Process variables win over .env.local.
  * LLM_API_KEY may be missing: the AI routes then answer that the AI is not connected (rehearsal still works).
  */
 export function loadTutorConfig(env: NodeJS.ProcessEnv = process.env, directory = resolve(process.cwd(), 'apps/tutor-service')): TutorConfig {
   config({ path: resolve(directory, '.env.local'), processEnv: env, quiet: true });
-  if (env.NODE_ENV === 'production') throw new Error('tutor-service runs in local development only (NODE_ENV=production)');
+  if (env.NODE_ENV === 'production' && env.ARCHLOOM_RELEASE !== 'live') throw new Error('tutor-service runs in local development only (NODE_ENV=production)');
   // G2-A: Groq or Gemini, each at its one fixed URL; a key is never sent to the other company
   if (env.LLM_PROVIDER && !Object.hasOwn(PROVIDERS, env.LLM_PROVIDER)) throw new Error('Invalid LLM_PROVIDER: groq or gemini');
   const ai = provider(env), llmKey = env.LLM_API_KEY?.trim();
@@ -53,11 +55,14 @@ export function loadTutorConfig(env: NodeJS.ProcessEnv = process.env, directory 
   const url = checked('TUTOR_ACCESS_URL', (v) => { assertLoopbackUrl(v, TUTOR_RESOLVE_PATH); return v; });
   const keyId = checked('TUTOR_SIGNING_KEY_ID', (v) => { must(isKeyId(v) && !isIsolatedKeyId(v) && !isLocalDevelopmentKeyId(v)); return v; });
   const key = checked('TUTOR_SIGNING_KEY', signingKey);
+  const daily = env.TUTOR_DAILY_LIMIT?.trim() || undefined;
+  if (daily !== undefined && !/^[1-9]\d{0,3}$/.test(daily)) throw new Error('Invalid TUTOR_DAILY_LIMIT: 1 to 9999');
+  if (liveRelease(env, { publishableKey, secretKey, origin }) && !daily) throw new Error('Missing TUTOR_DAILY_LIMIT: required for a live release');
   // C3 §4.8: read once at start, fails closed; never a silent fallback to the other planner
   const planner = env.TUTOR_EDIT_PLANNER?.trim() || 'deterministic';
   if (planner !== 'deterministic' && planner !== 'provider') throw new Error('Invalid TUTOR_EDIT_PLANNER');
   if (planner === 'provider' && !llmKey) throw new Error('Missing LLM_API_KEY: required with TUTOR_EDIT_PLANNER=provider');
   if (planner === 'provider' && !D12.test(env.TUTOR_EDIT_PROVIDER_APPROVAL?.trim() ?? '')) throw new Error('Invalid TUTOR_EDIT_PROVIDER_APPROVAL: a recorded D-12 authorisation is required with TUTOR_EDIT_PLANNER=provider');
   const port = env.PORT ? checked('PORT', (v) => { const n = Number(v); must(Number.isInteger(n) && n > 0 && n < 65536); return n; }) : 3004;
-  return { host: '127.0.0.1', port, clerk: { publishableKey, secretKey, origin }, project: { url, key, keyId }, editPlanner: planner, characterKey };
+  return { host: '127.0.0.1', port, clerk: { publishableKey, secretKey, origin }, project: { url, key, keyId }, editPlanner: planner, characterKey, ...(daily && { dailyLimit: Number(daily) }) };
 }

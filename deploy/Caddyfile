@@ -1,0 +1,37 @@
+# The only program that listens on the internet. It gets and renews the https certificate itself.
+# ARCHLOOM_DOMAIN comes from the caddy service's environment (deploy/README.md), for example app.example.com.
+{$ARCHLOOM_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 12MB
+	}
+
+	# Only these paths reach a service. /internal/* must never be added: the services trust loopback callers there.
+	@internal path /internal/*
+	respond @internal 404
+
+	@diagram path_regexp ^/api/projects/[^/]+/(canvas|board|diagram)(/|$)
+	handle @diagram {
+		reverse_proxy 127.0.0.1:3003
+	}
+	@projects path_regexp ^/api/projects(/|$)
+	handle @projects {
+		reverse_proxy [::1]:3001
+	}
+	@tutor path_regexp ^/api/v1/projects/[^/]+/tutor/
+	handle @tutor {
+		reverse_proxy 127.0.0.1:3004 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy localhost:3000
+	}
+}

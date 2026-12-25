@@ -1,0 +1,10 @@
+# Added to compose.yaml on the live server (COMPOSE_FILE in archloom.service): the data stores come back after a crash or reboot.
+services:
+  postgres:
+    restart: unless-stopped
+  kafka:
+    restart: unless-stopped
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m # the default takes well over 1 GB, too much beside everything else on 4 GB
+  redis:
+    restart: unless-stopped

@@ -35,6 +35,12 @@ describe('persistence activation gate', () => {
     for (const keyId of ['isolated-test-1', 'diagram-dev', 'local-development', 'x-local-development-1']) expect(check({ keyId })).toThrow('local-development signing key');
     expect(() => assertModeAccess(LOCAL, { clerk: { publishableKey: 'pk_live_x', secretKey: 'sk_live_x' }, project: local })).toThrow('Clerk development keys');
   });
+  it('a live release runs the local profile with production keys, and never the isolated one', () => {
+    const access = { clerk: { publishableKey: 'pk_live_x', secretKey: 'sk_live_x' }, project: { url: 'http://[::1]:3001/internal/v1/diagram-access/resolve', keyId: 'local-development-live-1' } };
+    expect(() => assertModeAccess(LOCAL, access, true)).not.toThrow();
+    expect(() => assertModeAccess(LOCAL, { ...access, project }, true)).toThrow('development Project Service');
+    expect(() => assertModeAccess(ISOLATED, { ...access, project }, true)).toThrow('isolated persistence');
+  });
   it.each([
     ['a live pair', { publishableKey: 'pk_live_x', secretKey: 'sk_live_x' }],
     ['a live publishable key', { publishableKey: 'pk_live_x' }],
