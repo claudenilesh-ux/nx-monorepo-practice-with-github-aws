@@ -6,6 +6,7 @@ import { cleanAnim, drawAnim, type Anim } from "./anim";
 import { pathRuns, type Font } from "./elements";
 import { PINS, VERBS, compose, type Move } from "./compose";
 import { MORE_ICONS, STUDIO_ICONS } from "./icons";
+import { clipFoot, clipPage, clipScene } from "./clip-scene"; // the same kind of cycle as reel
 import { BACKGROUNDS, REEL, cleanScene, drawScene, fitWidget, type Scene } from "./reel"; // a cycle (elements reads board constants), safe: both only use each other inside functions
 import type { Theme } from "./design";
 import { cleanMade, drawer, fitPage } from "./designer"; // a cycle, safe like reel's: both only use each other inside functions
@@ -222,7 +223,7 @@ const rough = (w: number, h: number, r = 12) => {
 };
 // written text; shrinks to fit width (P.em: average letter width in em for the look's font)
 export const MONO_EM = 0.6, SERIF_EM = 0.42, HEAVY_EM = 0.62; // serif: Instrument Serif italic, narrow; heavy: bold sans
-const text = (value: string, x: number, y: number, size: number, color = P.ink, width = Infinity, left = false, mono = false, serif = false): Icon => {
+export const text = (value: string, x: number, y: number, size: number, color = P.ink, width = Infinity, left = false, mono = false, serif = false): Icon => {
   const face = !mono && !serif ? sk?.face : undefined, em = mono ? MONO_EM : serif ? SERIF_EM : face ? FACE_EM[face] : P.em, s = Math.min(size, Math.floor(width / (Math.max(1, value.length) * em))), w = value.length * s * em;
   return at([{ d: `M${left ? 0 : -w / 2} 0 h${Math.max(1, w)}`, text: value, size: s, color, left, ...(mono && { mono }), ...(serif && { serif }), ...(face && { face }) }], x, y);
 };
@@ -263,7 +264,7 @@ const wrap = (s: string, chars: number, max: number) => {
   if (rows.length > max && max > 0) rows[max - 1] += "…"; // show that something was cut
   return rows.slice(0, max);
 };
-const shape = (x: number, y: number, ...parts: Part[]) => at(parts, x, y);
+export const shape = (x: number, y: number, ...parts: Part[]) => at(parts, x, y);
 // a skin draws a straight rule, not the wobbly hand underline
 const flat = (x1: number, x2: number, y: number, color: string) => shape(0, 0, { d: `M${x1} ${y} L${x2} ${y}`, color });
 const underline = (x1: number, x2: number, y: number, color: string) => sk ? flat(x1, x2, y, color) : shape(0, 0, { d: `M${x1} ${y} ${stroke(x1, y, x2, y, -5)}`, color });
@@ -342,7 +343,7 @@ const ROMAN = ["i", "ii", "iii", "iv", "v", "vi"];
 // picture whose height is ph, centred on (x, y)
 const picture = (name: IconName, x: number, y: number, ph: number) => { const s = ph / 145; return at(pics(name), x, y + 15.5 * s, s); };
 // paths of any size, scaled so their own bounds fill a size x size square centred on (cx, cy)
-const fitted = (paths: PicPart[], cx: number, cy: number, size: number): Icon => {
+export const fitted = (paths: PicPart[], cx: number, cy: number, size: number): Icon => {
   const pts = paths.flatMap((p) => pathRuns(p.d).flat()), bx = Math.min(...pts.map((q) => q[0])), by = Math.min(...pts.map((q) => q[1]));
   const bw = Math.max(10, Math.max(...pts.map((q) => q[0])) - bx), bh = Math.max(10, Math.max(...pts.map((q) => q[1])) - by), k = size / Math.max(bw, bh);
   return at(paths, cx - (bx + bw / 2) * k, cy - (by + bh / 2) * k, k);
@@ -436,7 +437,7 @@ export function tokens(line: string, hash: boolean): [string, string][] {
   }
   return out;
 }
-const panel = (w: number, h: number, r: number) => `M${-w / 2 + r} ${-h / 2} H${w / 2 - r} Q${w / 2} ${-h / 2} ${w / 2} ${-h / 2 + r} V${h / 2 - r} Q${w / 2} ${h / 2} ${w / 2 - r} ${h / 2} H${-w / 2 + r} Q${-w / 2} ${h / 2} ${-w / 2} ${h / 2 - r} V${-h / 2 + r} Q${-w / 2} ${-h / 2} ${-w / 2 + r} ${-h / 2} Z`;
+export const panel = (w: number, h: number, r: number) => `M${-w / 2 + r} ${-h / 2} H${w / 2 - r} Q${w / 2} ${-h / 2} ${w / 2} ${-h / 2 + r} V${h / 2 - r} Q${w / 2} ${h / 2} ${w / 2 - r} ${h / 2} H${-w / 2 + r} Q${-w / 2} ${h / 2} ${-w / 2} ${h / 2 - r} V${-h / 2 + r} Q${-w / 2} ${-h / 2} ${-w / 2 + r} ${-h / 2} Z`;
 function code(item: Extract<Item, { type: "code" }>, { x, y, w, h }: Rect): Icon[] {
   const bar = Math.min(40, Math.max(24, h * 0.1)), pad = Math.max(14, w * 0.045), room = h - bar - 2 * pad, MIN = 10;
   // more lines than fit at the smallest readable size: show what fits, then how many are left (never spill out of the window)
@@ -602,13 +603,14 @@ function arrow(a: Placed, b: Placed, label: string | undefined, obstacles: Rect[
 const SIZE = { box: [200, 120], log: [270, 130], icon: [190, 180], note: [250, 90], list: [270, 170], stat: [200, 110], code: [280, 190], art: [190, 180], scene: [860, 580] };
 // first: how many slots earlier pages had, so numbering continues across pages
 // marks: things arrows must stay clear of besides cards (lane titles, arrow labels); atOf: the slot of each placed id
-type Page = { shot: Shot; placed: Map<string, Placed>; used: Set<number>; num: number; hub?: string; bySlot: Map<number, string>; first: number; marks: Rect[]; atOf: Map<string, number>; wires: Map<string, Rect[]> };
+type Page = { shot: Shot; placed: Map<string, Placed>; used: Set<number>; num: number; hub?: string; bySlot: Map<number, string>; first: number; marks: Rect[]; atOf: Map<string, number>; wires: Map<string, Rect[]>; clip?: number; pics?: Map<string, PicPart[]> }; // clip, pics: a clip story's seed, and its drawn objects by scene id (V3.06)
 
 // the room a card has sideways: the distance to the nearest slot beside it on the same row (arrow labels need 110 of it between two cards)
 const sideRoom = (style: Style, slot: Rect) => Math.min(slot.w + 100, ...style.slots.filter((o) => o !== slot && Math.abs(o.y - slot.y) < slot.h / 2).map((o) => Math.abs(o.x - slot.x)));
 
 function draw(item: Item, page: Page, style: Style, marker: boolean): Icon[] {
   if (item.type === "footer") {
+    if (page.clip !== undefined) return clipFoot(item.text, page.shot, page.clip);
     // one line at full size, else two lines (still big) rather than one small one
     const pw = style.w ?? W, fy = style.foot ?? 592;
     if (style.bare) { // a reel's closing line: centred mono words, no highlighter (wraps to two lines like the rest)
@@ -636,7 +638,7 @@ function draw(item: Item, page: Page, style: Style, marker: boolean): Icon[] {
   const slot = style.slots[item.at], [nw, nh] = SIZE[item.type];
   const r = style.fill ? slot : item.type === "box" && sk?.cards ? R(slot.x, slot.y, Math.min(slot.w, sideRoom(style, slot) - 110), slot.h) : R(slot.x, slot.y, Math.min(nw, slot.w), Math.min(nh, slot.h)), { x, y, w, h } = r; // an animated card is as tall as its slot (room for the picture) but not wider than 200, so arrow labels still fit between cards
   page.placed.set(item.id, r); page.atOf.set(item.id, item.at);
-  if (style.motion && item.type === "scene") return creativeScene(item, r, page);
+  if (style.motion && item.type === "scene") return page.clip !== undefined ? clipScene(item.idea && !item.pic && !item.widget && !item.anim ? { ...item, anim: cleanAnim(motionFor(item.head)) } : item /* a diagram until its drawing is there, or when it fails; never saved */, { shot: page.shot, clip: page.clip, pics: page.pics as Map<string, PicPart[]> }) : creativeScene(item, r, page);
   if (style.rows && item.type === "box") return card(item, r, page.first + item.at + 1, ROWS[Math.floor(item.at / 3) % ROWS.length]);
   if (style.numbered) { // badge in the top-left corner: the item's place in the whole lesson
     const n = String(page.first + item.at + 1), bx = x - w / 2 + 4, by = y - h / 2 + 4;
@@ -678,7 +680,7 @@ function creativeScene(item: Extract<Item, { type: "scene" }>, { x, y, w, h }: R
   return out;
 }
 // the code window inside a scene is drawn the same as a code item
-const sceneCode = (id: string) => (lines: string[], title: string | undefined, lang: string | undefined, w: number, h: number) =>
+export const sceneCode = (id: string) => (lines: string[], title: string | undefined, lang: string | undefined, w: number, h: number) =>
   code({ id, type: "code", at: 0, lines, ...(title && { title }), ...(lang && { lang }) }, R(0, 0, w, h));
 
 function drawSlot(item: Exclude<Item, { type: "link" | "footer" }>, r: Rect, page: Page): Icon[] {
@@ -789,7 +791,7 @@ function cleanMove(v: unknown, d: string): Move | undefined {
 }
 export function cleanPic(v: unknown): PicPart[] | undefined {
   const parts = compose(v).slice(0, MAX_PARTS).flatMap((x, i) => { // parts that say where they sit are placed first (compose.ts)
-    const o = obj(x), d = artPath(primitive(o)), line = o.fill === "none" || o.s === "line", fill = HEX.test(String(o.fill)) ? String(o.fill) : line ? undefined : PIC_FALLBACK[i % 4];
+    const o = obj(x), d = artPath(primitive(o)), line = o.fill === "none" || o.s === "line" || (!o.s && o.fill === undefined && HEX.test(String(o.color))) /* a checked picture checked again: its open line stays a line */, fill = HEX.test(String(o.fill)) ? String(o.fill) : line ? undefined : PIC_FALLBACK[i % 4];
     const color = HEX.test(String(o.color)) ? String(o.color) : fill ?? PIC_FALLBACK[0], move = d && cleanMove(o.move, d);
     return d ? [{ d, color, ...(fill && { fill }), ...(move && { move }) }] : [];
   });
@@ -825,6 +827,11 @@ function asScene(r: Obj): Obj {
   if (r.type === "note" && !r.widget) return { ...base, head: Array.isArray(r.lines) ? r.lines.join(" ") : r.head, widget: undefined };
   return { ...base, kicker: r.kicker ?? r.tag ?? r.sub, ...(r.type === "box" && !r.anim && { anim: motionFor(String(head ?? "")) }) };
 }
+
+// an item the icon studio may draw a picture for: a card, or a scene whose widget (a list, code ...) is not its picture already
+export const drawable = (i: Obj) => i.type === "box" || (i.type === "scene" && (!i.widget || obj(i.widget).kind === "number"));
+// the number a Creative story made as one clip carries in its header (V3.06); undefined for every other story
+export const clipOf = (header: unknown): number | undefined => { const b = obj(obj(header).board), v = b.clip; return styleOf(b.style) === "creative" && Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1_000_000 ? (v as number) : undefined; };
 
 export function cleanItem(raw: unknown, ctx: Ctx): Item | null {
   let r = obj(raw);
@@ -869,7 +876,10 @@ export function cleanItem(raw: unknown, ctx: Ctx): Item | null {
     if (lines.some(Boolean)) item = { id, type, at, lines, ...(title && { title }), ...(lang && { lang }) };
   } else if (type === "scene") {
     const scene = cleanScene(r, codeLines);
-    if (scene) item = { id, type, at, ...scene };
+    if (scene) {
+      const own = drawable({ ...r, type }), pic = own ? cleanPic(r.pic) : undefined, idea = own ? clip(r.idea, 60) : "", again = idOf(r.again), lay = Number.isInteger(r.lay) && (r.lay as number) >= 0 && (r.lay as number) < 20_000 ? (r.lay as number) : undefined;
+      item = { id, type, at, ...scene, ...(idea && { idea }), ...(pic && { pic }), ...(lay !== undefined && { lay }), ...(again && { again }) };
+    }
   } else if (type === "art") {
     const paths = (Array.isArray(r.paths) ? r.paths.slice(0, 12) : []).flatMap((x) => { const o = obj(x), d = artPath(o.d); return d ? [{ d, color: isInk(o.color) ? o.color : "ink", ...(isInk(o.fill) && { fill: o.fill }) }] : []; });
     const caption = clip(r.caption ?? r.title, 24), pattern = PATTERNS.includes(r.pattern as Pattern) ? (r.pattern as Pattern) : undefined;
@@ -904,6 +914,8 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
   const made = h.made && !style.motion && !style.bare ? cleanMade(h.made) : undefined, mw = layout === "landscape" ? 1900 : W, mh = shaped ? Math.round(mw * RATIO[shaped]) : layout === "portrait" ? TALL : layout === "landscape" ? 1000 : 900;
   const fitted = made && fitPage(made, mw, mh), pencil = made && fitted && drawer(made, fitted);
   if (fitted) { for (const k of ["rows", "frames", "glow", "numbered"] as const) delete style[k]; Object.assign(style, { w: mw, h: mh, fill: true, slots: fitted.slots.map((q) => R(q.x, q.y, q.w, q.h)) }); }
+  const clipped = id === "creative" ? clipOf(header) : undefined, pics = new Map<string, PicPart[]>();
+  if (clipped !== undefined) Object.assign(style, clipPage(layout));
   const pw = style.w ?? W;
   const title = clip(h.title, 40) || style.name, subtitle = clip(h.subtitle, 70), labels = many(h.labels, 3, 44), accent = clip(h.accent, 30);
   const kept = hd.keep ?? h.keep, keep = new Set(Array.isArray(kept) ? kept.map(idOf) : []); // models sometimes nest keep inside board
@@ -928,7 +940,7 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
     shots.push(shot);
     ctx.used = new Set(); ctx.here = new Set();
     const marks = (style.frames ?? []).flatMap((r, i) => labels[i] ? [frameTitle(r, labels[i])] : []);
-    return { shot, placed: new Map(), used: ctx.used, num: 1, bySlot: new Map(), first: (pages - 1) * style.slots.length, marks, atOf: new Map(), wires: new Map() };
+    return { shot, placed: new Map(), used: ctx.used, num: 1, bySlot: new Map(), first: (pages - 1) * style.slots.length, marks, atOf: new Map(), wires: new Map(), ...(clipped !== undefined && { clip: clipped, pics }) };
   };
   let page = open();
   const sketchOf = (item: Item): Icon[] => {
@@ -1007,7 +1019,7 @@ export const slotsUsed = (lines: unknown[]) => 1 + Math.max(-1, ...lines.flatMap
 // the saved steps, the review and replays all see the same thing
 export function asStep(step: unknown): Obj {
   const s = obj(step);
-  return !s.say && s.type ? { say: s.type === "footer" ? s.text : s.type === "link" ? `${idOf(s.from)} to ${idOf(s.to)}.` : s.title ?? s.caption ?? s.head, add: [s] } : s;
+  return !s.say && s.type ? { say: s.type === "footer" ? s.text : s.type === "link" ? `${idOf(s.from)} to ${idOf(s.to)}.` : s.title ?? s.caption ?? s.head, add: [s] } : s.add && typeof s.add === "object" && !Array.isArray(s.add) ? { ...s, add: [s.add] } : s; // models sometimes write the one item without its list
 }
 
 export function cleanItems(raw: unknown): Item[] {

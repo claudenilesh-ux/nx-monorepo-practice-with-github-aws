@@ -9,6 +9,9 @@ import { SAMPLES } from "../../../../libs/canvas-core/src"; // samples live in t
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { isStyle } from "../../../../libs/canvas-core/src";
 
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { compose } from "../../../../libs/canvas-core/src";
+import { withEmoji } from "./emoji";
 import { storyAbout } from "./rehearsal-stories";
 
 // a reply as the model writes it: loose JSON, checked later by the real pipeline
@@ -51,10 +54,25 @@ const TRANSFORMER: Reply = { style: "creative", title: "How a Transformer reads"
   { say: "Attention lets every word weigh every other word.", add: [{ type: "footer", text: "Every word weighs every other word" }] },
 ] };
 
+// Creative with drawings, as the illustrator would send them (studio.ts format: emoji parts and plain shapes, never an AI call here)
+type Part = Record<string, unknown>;
+const draw = (...parts: Part[]) => withEmoji(compose(parts));
+const em = (of: string, w: number, x: number, y: number, move?: string): Part => ({ s: "emoji", of, w, x, y, ...(move && { move }) });
+const BEES: Record<string, () => unknown[]> = {
+  hook: () => draw({ s: "ellipse", w: 90, h: 16, x: 50, y: 90, fill: "#7cbf6b" }, em("🌻", 42, 26, 66), em("🌷", 26, 52, 76), em("🌼", 24, 74, 78), em("🐝", 34, 68, 32, "bob")),
+  carry: () => draw({ s: "ellipse", w: 90, h: 14, x: 50, y: 90, fill: "#7cbf6b" }, { ...em("🌻", 40, 22, 68), id: "from" }, { ...em("🌷", 38, 80, 70), id: "to" }, { s: "circle", w: 4, fill: "#ffc23d", n: 5, move: "flow from:from to:to" }, em("🐝", 40, 50, 34, "bob")),
+  crops: () => draw({ s: "ellipse", w: 92, h: 14, x: 50, y: 88, fill: "#c98f5a" }, em("🍎", 46, 34, 62), em("🍓", 32, 68, 70), em("🥑", 30, 62, 34, "bob"), em("🐝", 20, 86, 20, "bob")),
+  help: () => draw({ s: "ellipse", w: 90, h: 16, x: 50, y: 90, fill: "#7cbf6b" }, em("🏡", 52, 46, 54), em("🌷", 22, 16, 80), em("🌻", 26, 80, 74), em("🐝", 20, 80, 26, "bob")),
+};
+const creativeAbout = (q: string): Reply => { const s = storyAbout(q); return s ? asClip(s as Reply) : pictured(SAMPLES.creative as Reply); };
+const pictured = (r: Reply): Reply => ({ ...r, steps: r.steps.map((s) => ({ ...s, add: s.add.map((i) => { const o = i as Part, d = BEES[String(o.id)]?.(); if (!d) return i; const n = { ...o, pic: d }; if ((o.widget as Part | undefined)?.kind !== "number") delete (n as Part).widget; delete (n as Part).anim; return n; }) })) });
+// a rehearsal board story told as scenes: the same words and drawings, one scene a card
+const asClip = (r: Reply): Reply => ({ ...r, style: "creative", steps: r.steps.map((s) => ({ ...s, add: s.add.filter((i) => (i as Part).type !== "link").map((i) => (i as Part).type === "footer" ? i : { ...(i as Part), at: 0 }) })) });
+
 export function rehearsal(question: string, creative: boolean, asked: boolean): string[] | undefined {
   if (!asked || !rehearsing()) return undefined; // asked: the Settings "Rehearse" switch is on
   const q = question.toLowerCase(), style = Object.keys(SAMPLES).find((id) => q.includes(id) && isStyle(id));
-  const board = (q.includes("transformer") || q.includes("attention") ? TRANSFORMER : q.includes("instagram") ? (creative ? INSTAGRAM_CREATIVE : INSTAGRAM) : creative ? SAMPLES.creative : style ? SAMPLES[style as keyof typeof SAMPLES] : storyAbout(q) ?? SAMPLES.whiteboard) as Reply;
+  const board = (q.includes("transformer") || q.includes("attention") ? TRANSFORMER : q.includes("instagram") ? (creative ? INSTAGRAM_CREATIVE : INSTAGRAM) : creative ? creativeAbout(q) : style ? SAMPLES[style as keyof typeof SAMPLES] : storyAbout(q) ?? SAMPLES.whiteboard) as Reply;
   const { steps, ...head } = board, [first, ...rest] = steps;
   return [JSON.stringify({ board: { ...head, style: board.style ?? style ?? "whiteboard" }, say: first.say, add: first.add }), ...rest.map((s) => JSON.stringify(s))];
 }

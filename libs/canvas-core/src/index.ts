@@ -7,6 +7,7 @@ export * from './lib/canvas-session';
 export * from './lib/catalog';
 export * from './lib/catalog-icons';
 export * from './lib/character';
+export { JOIN, PHRASE_WORDS, clipPalette, clipPlan, clipView, contrastOf, drawClip, drawClipPage, layersAt, phrasesOf } from './lib/clip';
 export * from './lib/compile';
 export * from './lib/compose';
 export * from './lib/demo';

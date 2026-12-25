@@ -3,7 +3,7 @@
 // both, and Play and export are built from the document as drawn. Streaming, narration, memory, review and design are
 // Session's, unchanged; its legacy `diagrams`/`edits` stay empty here (transitional subclass, retired in P5).
 // Spec: docs/context/feature-specs/v2.03c-unified-canvas/u2-engine-on-document.spec.md (§2, §7 G1-G5).
-import { startBoard, ownerOf, type Item } from "./board";
+import { drawable, startBoard, ownerOf, type Item } from "./board";
 import type { Character } from "./character";
 import { changedOwners, compileLesson, headStep, recompileLesson, recompileLesson2, sameScenes, scriptOf, unedited, type LessonSource } from "./compile";
 import { canonical, LESSON_KEY, MADE_KEYS, parseAnyCanvasDocument, SURFACE_KEYS, parseCanvasDocument, parseCanvasDocument2, SCENE_OWNER, serializeAnyCanvasDocument, type AnyCanvasDocument, type CanvasDocument, type CanvasDocument2, type CanvasElement, type Frame, type Lesson, type MadeKey } from "./document";
@@ -273,7 +273,7 @@ export class CanvasSession extends Session {
     if (!script || !l) return;
     const url = this.opts.icons ?? this.opts.endpoint.replace(/[^/]*$/, "icons"), signal = (this.paintAbort = new AbortController()).signal;
     const title = this.framesOf(key)[0]?.title ?? "", epoch = this.epoch, skipped: string[] = [];
-    const cards = () => [script.src.header, ...script.src.steps].flatMap((st) => (Array.isArray(obj(st).add) ? (obj(st).add as unknown[]) : [])).map(obj).filter((i) => i.type === "box" && typeof i.id === "string" && typeof i.idea === "string" && i.idea && !i.pic);
+    const cards = () => [script.src.header, ...script.src.steps].flatMap((st) => (Array.isArray(obj(st).add) ? (obj(st).add as unknown[]) : [])).map(obj).filter((i) => drawable(i) && typeof i.id === "string" && typeof i.idea === "string" && i.idea && !i.pic);
     const seen = new Map(cards().map((i) => [String(i.id), this.cardRefs(key, String(i.id))])); // each card as painting began
     const live = () => this.script === script && this.epoch === epoch && !signal.aborted;
     for (const failed = new Set<string>(); live(); ) {
@@ -285,7 +285,7 @@ export class CanvasSession extends Session {
       if (known.length) pics = Object.fromEntries(known.map((i) => [String(i.id), recallIcon(this.memory, String(i.idea))]));
       else try {
         const res = await (this.opts.fetch ?? fetch)(url, { method: "POST", headers: { "content-type": "application/json" }, signal,
-          body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title, sub: i.sub, idea: i.idea })) }) });
+          body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title ?? i.head, sub: i.sub, idea: i.idea })) }) });
         pics = res.ok ? obj(obj(await res.json().catch(() => null)).pics) : {};
       } catch { /* offline or stopped: the cards keep their icon or motion */ }
       while ((this.busy || this.editLocked) && live()) await wait(500, signal); // a Play or a staged AI edit: the pictures land after it
@@ -294,11 +294,11 @@ export class CanvasSession extends Session {
       for (const i of batch) { failed.add(String(i.id)); if (Array.isArray(pics[String(i.id)]) && !ok.includes(i)) skipped.push(String(i.title ?? i.id)); }
       if (!ok.length) continue;
       for (const i of ok) { i.pic = pics[String(i.id)]; delete i.anim; delete i.icon; if (!known.length) this.memory = rememberIcon(this.memory, String(i.idea), i.pic as never); }
-      const doc = this.doc, owners = ok.map((i) => String(i.id));
-      const r = doc.format === 2 ? recompileLesson2(doc, key, script.src, owners, { scenes: sameScenes(doc, key) }) : recompileLesson(doc, key, script.src, owners);
+      const doc = this.doc, owners = ok.map((i) => String(i.id)), returning = script.src.steps.flatMap((st) => (Array.isArray(obj(st).add) ? (obj(st).add as unknown[]) : [])).map(obj).filter((i) => typeof i.again === "string" && owners.includes(i.again)).map((i) => String(i.id)); // scenes where a drawn object comes back
+      const r = doc.format === 2 ? recompileLesson2(doc, key, script.src, [...owners, ...returning], { scenes: sameScenes(doc, key) }) : recompileLesson(doc, key, script.src, [...owners, ...returning]);
       if (!r.ok) { this.report(`paint-${key}`, `The pictures could not be added (${(r as { reason: string }).reason}). The cards keep their icons.`); break; }
       this.commit(share(this.doc, r.document));
-      for (const i of ok) seen.set(String(i.id), this.cardRefs(key, String(i.id)));
+      for (const id of [...owners, ...returning]) seen.set(id, this.cardRefs(key, id)); // a returning drawing changed its scene too: ours, not the creator's edit
     }
     if (skipped.length) { this.messages.push({ role: "note", text: `You changed ${skipped.join(", ")} while its picture was being drawn, so it keeps your version.` }); this.changed(false); }
     if (this.script === script) this.script = undefined; // G3: the run is over

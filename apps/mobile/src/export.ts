@@ -3,7 +3,7 @@
 import { ClipOp, ImageFormat, Skia, type SkCanvas } from "@shopify/react-native-skia";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { drawEl, drawFlow, drawnFilm, film as makeFilm, pdf, type AnyCanvasDocument, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type FilmSource } from "@nx-learning/canvas-core";
+import { drawClipPage, drawEl, drawFlow, drawnFilm, film as makeFilm, pdf, type AnyCanvasDocument, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type FilmSource } from "@nx-learning/canvas-core";
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
 
 const STILL = 2, STRIP = 36, WATERMARK = "Made with Archloom"; // as the web: 2 px per world unit, a strip under each page for the mark
@@ -20,6 +20,8 @@ function page(cv: SkCanvas, f: Film, p: number, y: number, mark: boolean) {
   const r = f.pages[p], k = scaleOf(f), { w, h } = size(f, p, mark, k), paper = Skia.Paint();
   paper.setColor(Skia.Color(r.paper ?? "#fbfaf7"));
   cv.drawRect(Skia.XYWHRect(0, y, w, h), paper);
+  if (f.clip !== undefined) { cv.save(); cv.translate(0, y); cv.scale(k, k); drawClipPage(skiaSurface(cv), f, p, r.w, r.h, skiaPen); cv.restore(); } // V3.06: the web's own painter
+  else {
   if (r.glow || r.wash) { cv.save(); cv.translate(0, y); cv.scale(k, k); backdrop(cv, { x: 0, y: 0, w: r.w, h: r.h }, r.paper ?? "#fbfaf7", (r.glow ?? r.wash) as string, p, 0, !r.glow); cv.restore(); } // the web's stage, still (t = 0)
   cv.save(); cv.translate(0, y); cv.scale(k, k); cv.translate(-r.x, -r.y);
   cv.clipRect(Skia.XYWHRect(r.x, r.y, r.w, r.h), ClipOp.Intersect, true);
@@ -29,6 +31,7 @@ function page(cv: SkCanvas, f: Film, p: number, y: number, mark: boolean) {
     drawFlow(ctx, e, f.duration);
   }
   cv.restore();
+  }
   if (!mark) return;
   const ctx2 = skiaSurface(cv);
   ctx2.font = `600 ${24 * k * 0.55}px sans`; ctx2.textAlign = "right"; ctx2.textBaseline = "middle";

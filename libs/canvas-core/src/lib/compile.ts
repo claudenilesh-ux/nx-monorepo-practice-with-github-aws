@@ -72,7 +72,7 @@ function build(src: LessonSource, origin: { x: number; y: number }): Built | und
     if (!names.has(g)) { const holder = /^c(.+)$/.exec(p.el.group)?.[1], base = `${src.key}:${(holder && ownerOf.get(holder)) ?? p.owner}`, k = taken.get(base) ?? 0; taken.set(base, k + 1); names.set(g, k ? `${base}.${k}` : base); }
     p.el = { ...p.el, group: names.get(g) };
   }
-  const items = lesson.items.map((i) => { if (i.type !== "box" || !i.pic) return i; const r = { ...i }; delete r.pic; return r; }) as Item[]; // the picture lives in its path elements
+  const items = lesson.items.map((i) => { if ((i.type !== "box" && i.type !== "scene") || !i.pic) return i; const r = { ...i }; delete r.pic; return r; }) as Item[]; // the picture lives in its path elements
   return { parts, intro, steps, items, frames, dropped };
 }
 
@@ -372,7 +372,7 @@ export function scriptOf(doc: AnyCanvasDocument, key: string): LessonSource | un
   const itemOf = (o: string): Item | undefined => {
     if (o === "footer") return footer ? { type: "footer", text: footer } : undefined;
     const i = byOwner.get(o);
-    if (!i || i.type !== "box" || !l.pictures.includes(i.id)) return i;
+    if (!i || (i.type !== "box" && i.type !== "scene") || !l.pictures.includes(i.id)) return i;
     const pic = pictureOf(doc, key, i.id);
     return pic && { ...i, pic: pic.map((p) => ({ ...p, fill: p.fill ?? "none" })) }; // said out loud: the builder gives a part with no fill a colour
   };
