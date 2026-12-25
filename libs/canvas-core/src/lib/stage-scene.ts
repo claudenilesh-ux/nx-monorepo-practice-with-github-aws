@@ -131,7 +131,7 @@ export function drawStage(c: Surface, pen: Pen, a: StageAnim, r: Box, sec: numbe
   const set = () => place(b, where, T, { seed: setSeed(a), signs: a.signs }); // a place comes back as it was, also in a later scene
   keeper(c, a, "")("place", set);
   c.restore();
-  if (words > 0) { const g = c.createLinearGradient(0, r.y, 0, r.y + r.h * 0.34), n = parseInt(T.wall.slice(1), 16), at = (v: number) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${v.toFixed(3)})`; g.addColorStop(0, at(0.94 * words)); g.addColorStop(0.6, at(0.82 * words)); g.addColorStop(1, at(0)); b.b(r.x - r.w, r.y - r.h * 0.5, r.w * 3, r.h * 0.84, 0, g); } // behind the people, so no head is ever greyed
+  if (words > 0) { const g = c.createLinearGradient(0, r.y, 0, r.y + r.h * 0.34), n = parseInt(T.wall.slice(1), 16), at = (v: number) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${v.toFixed(3)})`; g.addColorStop(0, at(0.97 * words)); g.addColorStop(0.64, at(0.95 * words)); /* the headline ends here: a dark board behind it must not show through */ g.addColorStop(1, at(0)); b.b(r.x - r.w, r.y - r.h * 0.5, r.w * 3, r.h * 0.84, 0, g); } // behind the people, so no head is ever greyed
   enter();
   // what is with the people: a cart is pushed, a case follows, a car drives by behind, the rest stands beside them
   const first = k.at[0] ?? k.cam, walking = a.who[0]?.act === "walk", spread = Math.min(k.half, 700);

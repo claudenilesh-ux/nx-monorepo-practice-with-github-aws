@@ -2,10 +2,10 @@
 // and the lesson stream puts each step's pictures in place without changing the order of its lines.
 import assert from "node:assert/strict";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { cleanPic, primitive } from "../../../../libs/canvas-core/src";
+import { channels, cleanPic, primitive } from "../../../../libs/canvas-core/src";
 import { STUDIO, STUDIO_TIME, drawIcons, wakeStudio } from "./studio";
 import { meant } from "./meant";
-import { faults, readyFor, readyIn, withEmoji } from "./emoji";
+import { dye, faults, readyFor, readyIn, withEmoji } from "./emoji";
 
 // every shape kind gives a path the board accepts
 
@@ -57,6 +57,13 @@ test('studio checks', async () => {
     assert.match(faults(block, ready).join(" "), /ready picture \(🧳 luggage\)/);
     assert.deepEqual(faults([{ s: "emoji", of: "🧳", w: 60, at: "center" }], ready), []);
     assert.deepEqual(faults([{ ...block[0], move: "fill" }], ready), [], "a level has to be drawn");
+  }
+
+  // green coffee beans are green: the library has them in brown only
+  {
+    const beans = [{ s: "emoji", of: "🫘", w: 50, at: "center" }], fills = (words: string) => withEmoji(compose(dye(beans, words))).map((p) => channels(String(p.fill)));
+    assert.ok(fills("a rack of green coffee beans").every(([r, g, b]) => g >= r && g >= b) && new Set(fills("green beans").map(String)).size > 1, "dyed, still shaded");
+    assert.deepEqual(fills("dark beans on a green rack"), fills("beans"), "another thing's colour changes nothing");
   }
 
   // seen live: a story about a suitcase drew parcels. What the words never name becomes what they do name

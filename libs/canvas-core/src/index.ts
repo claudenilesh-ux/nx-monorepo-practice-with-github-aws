@@ -49,3 +49,4 @@ export type { Part as AnswerPart } from './lib/answer';
 export * from './lib/living';
 export * from './lib/personal';
 export * from './lib/haptics';
+export { channels, mixed } from "./lib/colour";

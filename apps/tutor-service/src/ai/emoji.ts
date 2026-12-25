@@ -3,7 +3,7 @@
 // becomes plain path parts, so the board, the phone and every export draw, light and move it as they do the AI's own shapes.
 import { readFileSync } from "node:fs";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { MAX_PARTS, MAX_PATH, compose } from "../../../../libs/canvas-core/src";
+import { MAX_PARTS, MAX_PATH, channels, compose, mixed } from "../../../../libs/canvas-core/src";
 
 type Obj = Record<string, unknown>;
 type Piece = { fill: string; path: Seg[] };
@@ -149,6 +149,19 @@ export const readyIn = (idea: string) => { const own = readyFor(idea); return ow
 /** The same as the illustrator is told it, so it does not build them from blocks: ["🧳 luggage"]. */
 export const readyFor = (words: string) => named(words).slice(0, 4).map((n) => `${n.of} ${n.name}`);
 
+const DYES: Record<string, string> = { green: "#5fa052", red: "#d6453d", yellow: "#f0c02e", orange: "#ee8a2c", blue: "#3f86d8", purple: "#8a5cc4", pink: "#ec7fa9", brown: "#8a5a3a" };
+const light = (c: string) => { const [r, g, b] = channels(c); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+// a library colour in another dye, as light or dark as it was, so the shading stays
+const dyed = (fill: string, dye: string) => { const full = fill.length === 4 ? `#${[...fill.slice(1)].map((x) => x + x).join("")}` : fill, l = light(full), d = light(dye); return l < d ? mixed("#000000", dye, l / d) : mixed(dye, "#ffffff", (l - d) / (1 - d)); };
+/** Library pictures come in one colour. When the words give the thing another (green coffee beans), its emoji part is dyed so. */
+export function dye(parts: unknown, words: string): unknown {
+  if (!Array.isArray(parts)) return parts;
+  return parts.map((p) => {
+    const last = p?.s === "emoji" ? nameOf(p.of)?.split("-").pop() : undefined, said = last && new RegExp(`\\b(${Object.keys(DYES).join("|")})\\s+(?:[a-z]+\\s+)?${last}\\b`, "i").exec(words)?.[1].toLowerCase();
+    return said ? { ...p, dye: DYES[said] } : p;
+  });
+}
+
 const MOVES = ["pop", "pulse", "spin", "bob", "blink", "flow"]; // a whole picture can do these as one; levels and hinges need a shape of their own
 /** Placed parts (compose.ts), with every {"s":"emoji"} replaced by the library picture's own shapes. One that is unknown or no longer fits is left out. */
 export function withEmoji(parts: Obj[]): Obj[] {
@@ -163,7 +176,7 @@ export function withEmoji(parts: Obj[]): Obj[] {
     const paths = drawn.map(({ path }) => written(path.map(([cmd, ...v]): Seg => [cmd, ...v.flatMap((n, i) => (i % 2 ? [] : spot(n, v[i + 1])))])));
     if (paths.some((d) => d.length > MAX_PATH)) return []; // whole or not at all
     room -= drawn.length;
-    return drawn.map(({ fill }, i) => ({ s: "path", fill, color: fill, d: paths[i], ...(move && { move }) }));
+    return drawn.map(({ fill: own }, i) => { const fill = typeof o.dye === "string" ? dyed(own, o.dye) : own; return { s: "path", fill, color: fill, d: paths[i], ...(move && { move }) }; });
   });
 }
 

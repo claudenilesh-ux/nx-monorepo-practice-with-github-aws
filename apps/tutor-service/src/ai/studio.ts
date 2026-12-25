@@ -5,7 +5,7 @@
 import { cleanPic, compose, liner, type PicPart } from "../../../../libs/canvas-core/src";
 import { NO_KEY, errorOf, extras, llm, type Llm } from "./key";
 import { provider } from "./usage";
-import { faults, readyFor, readyIn, withEmoji } from "./emoji";
+import { dye, faults, readyFor, readyIn, withEmoji } from "./emoji";
 
 export type Card = { id: string; title: string; sub?: string; say?: string; idea: string }; // say: what the viewer hears and reads while the picture shows
 
@@ -103,7 +103,7 @@ async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal:
   }
   const text = String(json?.choices?.[0]?.message?.content ?? "").replace(/```(?:json)?/g, "");
   for (const line of liner()(text).split("\n")) { // models run the objects together on one line
-    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), parts = o?.parts ?? o?.pic, pic = cleanPic(withEmoji(compose(parts))), card = cards.find((c) => c.id === o.id); if (pic && card) found.set(o.id, { pic, faults: faults(parts, readyIn(card.idea)) }); } catch { /* not a line of ours */ }
+    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), card = cards.find((c) => c.id === o.id), parts = dye(o?.parts ?? o?.pic, `${card?.idea}. ${card?.title}`), pic = cleanPic(withEmoji(compose(parts))); if (pic && card) found.set(o.id, { pic, faults: faults(parts, readyIn(card.idea)) }); } catch { /* not a line of ours */ }
   }
   return found;
 }
