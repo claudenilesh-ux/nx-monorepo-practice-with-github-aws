@@ -2,6 +2,8 @@ import express, { ErrorRequestHandler, RequestHandler } from "express";
 import { clerkClient, clerkMiddleware, getAuth } from "@clerk/express";
 import { isPublishableKey } from "@clerk/shared/keys";
 import { requiredValue } from "@nx-learning/config";
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
+import { liveRelease } from "../../../../../libs/service-auth/src/config";
 import { loadExpressLocal } from "../config/load-local";
 import {
   createProject,
@@ -42,6 +44,7 @@ export function projectsRouter() {
     publishableKey.split("_")[1] !== secretKey.split("_")[1]
   )
     throw new Error("Invalid Clerk configuration");
+  liveRelease(process.env, { publishableKey, secretKey, origin });
   const router = express.Router();
   router.use((req, res, next) => {
     res.set("Cache-Control", "no-store");

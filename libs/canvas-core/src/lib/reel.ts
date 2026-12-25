@@ -135,11 +135,12 @@ function widget(wd: Widget, code: (lines: string[], title: string | undefined, l
       const cw = 480, rh = 40, n = wd.rows.length, top = wd.title ? 54 : 26, h = top + n * rh + 10;
       icons.push(card(0, 0, cw, h));
       if (wd.title) icons.push(t(wd.title, -cw / 2 + 24, -h / 2 + 34, 15, REEL.muted, { left: true }));
-      wd.kind === "progress" ? wd.rows.forEach((r, i) => {
+      if (wd.kind === "progress") wd.rows.forEach((r, i) => {
         const y = -h / 2 + top + rh * (i + 0.5), bx = 10, bw = 150;
         icons.push(t(r.label, -cw / 2 + 24, y + 5, 16, REEL.ink, { left: true, max: 200 }), card(bx + bw / 2, y, bw, 10, "#e4e4e4", "#e4e4e4", 5),
           ...(r.pct > 0 ? [card(bx + (bw * r.pct) / 200, y, Math.max(10, (bw * r.pct) / 100), 10, REEL.green, REEL.green, 5)] : []), t(`${r.pct}%`, cw / 2 - 24 - 4 * 14 * EM, y + 5, 14, REEL.ink, { left: true, bold: true }));
-      }) : wd.rows.forEach((r, i) => {
+      });
+      else wd.rows.forEach((r, i) => {
         const y = -h / 2 + top + rh * (i + 0.5), bx = -cw / 2 + 36;
         icons.push(card(bx, y, 22, 22, r.done ? REEL.green : "#c8c8c8", r.done ? REEL.green : REEL.card, 5), t(r.text, bx + 24, y + 6, 17, r.done ? REEL.ink : REEL.muted, { left: true, max: cw - 90 }));
         if (r.done) icons.push(at([{ d: "M-5 0 l3.5 4 l7 -8", color: "#fff" }], bx, y));

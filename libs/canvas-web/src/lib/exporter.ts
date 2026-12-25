@@ -52,7 +52,7 @@ export function webExporter(fonts: Record<Font, string>, speechUrl: string, send
     if (!(await canExport(ask.width, ask.height))) throw new Error(`this browser cannot make a ${ask.width} × ${ask.height} video. Try a smaller size.`);
     let clips: Map<string, AudioBuffer> | undefined, note = "";
     if (ask.voice) { // the voice is optional: without it the video is timed at reading pace
-      try { clips = await speakAll(speechUrl, (drawn ? drawn.film() : makeFilm(source as FilmSource)).clips.map((c) => c.text), ask.voice, signal, () => {}, send); }
+      try { clips = await speakAll(speechUrl, (drawn ? drawn.film() : makeFilm(source as FilmSource)).clips.map((c) => c.text), ask.voice, signal, () => undefined, send); }
       catch (e) { if (signal.aborted) throw e; note = ` No voice-over: ${e instanceof Error ? e.message : "the voice is not available."}`; }
     }
     // Session: the page is laid out again for this frame's shape, so it fills a wide or tall video without cropping.

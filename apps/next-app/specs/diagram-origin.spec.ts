@@ -23,6 +23,15 @@ describe('diagramOrigin', () => {
     ['no origin', { NEXT_PUBLIC_DIAGRAM_API_URL: '' }],
     ['one origin for both services', { NEXT_PUBLIC_API_URL: origin }],
   ])('stays off with %s', (_name, patch) => { enable(patch); expect(diagramOrigin()).toBeNull(); });
+  // The public release: one https origin for every service, production Clerk keys.
+  const live = { NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'live', NEXT_PUBLIC_DIAGRAM_API_URL: 'https://app.example.com', NEXT_PUBLIC_API_URL: 'https://app.example.com', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_live_x' };
+  it('is on for the complete live configuration', () => { enable(live); expect(diagramOrigin()).toBe('https://app.example.com'); });
+  it.each([
+    ['a development Clerk key', { NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_x' }],
+    ['plain http', { NEXT_PUBLIC_DIAGRAM_API_URL: 'http://app.example.com', NEXT_PUBLIC_API_URL: 'http://app.example.com' }],
+    ['a loopback address', { NEXT_PUBLIC_DIAGRAM_API_URL: 'https://localhost', NEXT_PUBLIC_API_URL: 'https://localhost' }],
+    ['two origins', { NEXT_PUBLIC_API_URL: 'https://api.example.com' }],
+  ])('live stays off with %s', (_name, patch) => { enable({ ...live, ...patch }); expect(diagramOrigin()).toBeNull(); });
   // 13.07 R8: the ordinary local-development profile, bound to exactly the development pair.
   const local = { NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'local-development', NEXT_PUBLIC_DIAGRAM_API_URL: 'http://localhost:3003', NEXT_PUBLIC_API_URL: 'http://localhost:3001' };
   it('is on for the complete local development configuration', () => { enable(local); expect(diagramOrigin()).toBe('http://localhost:3003'); });

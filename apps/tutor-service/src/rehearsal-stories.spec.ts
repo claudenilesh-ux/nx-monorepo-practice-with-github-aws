@@ -1,3 +1,4 @@
+// eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { cleanPic } from "../../../libs/canvas-core/src";
 import { storyAbout } from "./ai/rehearsal-stories";
 

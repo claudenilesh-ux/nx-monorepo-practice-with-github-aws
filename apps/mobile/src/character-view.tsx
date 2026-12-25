@@ -8,6 +8,7 @@ import { engine, type Actor, type Node } from "./character-dom.ts";
 import { bake, useMotion } from "./ui.tsx";
 
 /** The engine's own text, for Export. */
+// eslint-disable-next-line @nx/enforce-module-boundaries -- one engine file, shared with the web
 export const { source: ENGINE_SOURCE } = require("../../next-app/public/characters/archloom-character.js") as { source: string };
 
 export const VIEW = [-70, 5, 807, 605] as const; // the engine's viewBox

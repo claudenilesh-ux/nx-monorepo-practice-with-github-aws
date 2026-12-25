@@ -370,5 +370,5 @@ class ArchloomCharacter extends HTMLElement {
   }
 }
 ArchloomCharacter.analyse = analyse; ArchloomCharacter.parts = PARTS;
-customElements.get("archloom-character") || customElements.define("archloom-character", ArchloomCharacter);
+if (!customElements.get("archloom-character")) customElements.define("archloom-character", ArchloomCharacter);
 })();

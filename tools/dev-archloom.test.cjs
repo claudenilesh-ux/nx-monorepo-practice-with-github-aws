@@ -11,7 +11,7 @@ process.env.ARCHLOOM_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'archloom
 const exited = child => new Promise(resolve => (child.exitCode !== null || child.signalCode !== null) ? resolve(child.exitCode) : child.once('exit', resolve));
 
 function pipelineEnv(dir, log) {
-  fs.writeFileSync(path.join(dir,'docker'),'#!/bin/sh\necho "docker $* REDIS_PASSWORD=${REDIS_PASSWORD:+present}" >> "$TEST_LOG"\ncase "$*" in *" redis"*) [ "$TEST_REDIS_FAILS" = 1 ] \&\& exit 1;; esac\nexit 0\n',{mode:0o755});
+  fs.writeFileSync(path.join(dir,'docker'),'#!/bin/sh\necho "docker $* REDIS_PASSWORD=${REDIS_PASSWORD:+present}" >> "$TEST_LOG"\ncase "$*" in *" redis"*) [ "$TEST_REDIS_FAILS" = 1 ] && exit 1;; esac\nexit 0\n',{mode:0o755});
   fs.writeFileSync(path.join(dir,'nx'),'#!/bin/sh\necho "nx $* HOST=${HOST:-unset} MODE=${NOTIFICATION_DELIVERY_MODE:-unset} KEY=${NOTIFICATION_SMTP_PASSWORD:+present} CORS=${CORS_ORIGIN:-unset} NODE_OPTIONS=$NODE_OPTIONS REDIS=${REDIS_PASSWORD:+present}" >> "$TEST_LOG"\ncase "$*" in "run notification-service:build"|"run express-api:outbox-build"|"run express-api:lifecycle-build"|"run diagram-service:build") exit 0;; "run diagram-service:deletion-worker"*) echo "worker CLEANUP=${DIAGRAM_CLEANUP_DATABASE_URL:-unset} API=${DIAGRAM_DATABASE_URL:-unset} PROJECT=${DATABASE_URL:-unset}" >> "$TEST_LOG"; if [ "$TEST_FAIL_WORKER" = 1 ]; then exit 4; fi; echo DIAGRAM_DELETION_WORKER_READY;; "consumer notification-service"*) if [ "$TEST_FAIL_CONSUMER" = 1 ]; then exit 3; fi; echo CONSUMER_READY;; esac\ntrap \'echo stopped >> "$TEST_LOG"; exit 0\' TERM INT\nwhile :; do sleep 1; done\n',{mode:0o755});
   const preload = `const Module=require('module');const original=Module._load;Module._load=function(name,...args){
     if(name==='@swc-node/register' || name==='@confluentinc/kafka-javascript') return {};
@@ -315,6 +315,38 @@ test('diagram persistence is off by default, checked completely before any app, 
     assert.equal(read(refused.log), '');
   }
   fs.rmSync(dir, { recursive:true, force:true });
+});
+
+test('--live takes no other option and starts nothing without a build made for its own address', async () => {
+  for (const flags of [['--live', '--local'], ['--live', '--live-email']]) {
+    const refused = await startStack(flags);
+    assert.equal(await exited(refused.child), 1);
+    assert.equal(fs.existsSync(refused.log), false);
+    await refused.finish();
+  }
+  const stack = await startStack(['--live'], { CORS_ORIGIN:'https://not-the-built-address.example.com' });
+  try {
+    assert.equal(await exited(stack.child), 1);
+    assert.match(stack.output.text, /LIVE_BUILD_MISSING/);
+    assert.doesNotMatch(fs.readFileSync(stack.log, 'utf8'), /^nx /m);
+  } finally { await stack.finish(); }
+});
+
+test('the live web server sends every service path to its own service, and never an internal one', () => {
+  const caddy = fs.readFileSync('deploy/Caddyfile', 'utf8');
+  const rules = [...caddy.matchAll(/@(\w+) path_regexp (\S+)\n\thandle @\1 \{\n\t\treverse_proxy (\S+)/g)].map(([, , pattern, to]) => [new RegExp(pattern), to]);
+  const to = url => rules.find(([pattern]) => pattern.test(url))?.[1] ?? 'web';
+  const source = file => fs.readFileSync(file, 'utf8');
+  const id = '345f7565-345f-41aa-8d02-452243fd1c00';
+  for (const name of ['canvas', 'board', 'diagram']) {
+    const route = source(`apps/diagram-service/src/${name}-routes.ts`).match(/_PATH = '([^']+)'/)[1].replace(':projectId', id);
+    for (const end of ['', '/versions']) assert.equal(to(route + end), '127.0.0.1:3003', route + end);
+  }
+  assert.match(source('apps/tutor-service/src/routes.ts'), /`\/api\/v1\/projects\/:projectId\/tutor\/\$\{op\}`/);
+  assert.equal(to(`/api/v1/projects/${id}/tutor/lesson`), '127.0.0.1:3004');
+  for (const url of ['/api/projects', '/api/projects/shared', `/api/projects/${id}`, `/api/projects/${id}/collaborators/${id}`]) assert.equal(to(url), '[::1]:3001', url);
+  for (const url of ['/', '/sign-in', `/p/${id}`, '/internal/v1/tutor-access/resolve', '/api/projectsx']) assert.equal(to(url), 'web', url);
+  assert.match(caddy, /@internal path \/internal\/\*\n\trespond @internal 404/);
 });
 
 test('does not start applications when database readiness fails', async () => {

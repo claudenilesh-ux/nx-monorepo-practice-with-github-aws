@@ -1,10 +1,10 @@
 // V3.06 stage 1: a Creative story as one clip (S1, S3, S4, S7, S8 of 01-story-clips.spec.md).
 import { cleanPic, startBoard } from './board';
-import { CanvasSession } from './canvas-session';
+import { CanvasSession, EMPTY_DOCUMENT } from './canvas-session';
 import { PHRASE_WORDS, clipPalette, clipPlan, contrastOf, layersAt, phrasesOf, deeper, inkOn } from './clip';
 import { ARRANGEMENTS, layFor } from './clip-scene';
 import { compileLesson, scriptOf } from './compile';
-import { EMPTY_DOCUMENT, parseAnyCanvasDocument } from './document';
+import { parseAnyCanvasDocument } from './document';
 import { fromShot } from './elements';
 import { SAMPLES } from './samples';
 import { filmOf, type Film } from './timeline';

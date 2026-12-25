@@ -28,12 +28,13 @@ interface ModeAccess { clerk: Pick<AccessConfig['clerk'], 'publishableKey' | 'se
 
 /**
  * Stricter than loadAccessConfig. Clerk: both keys must be development keys in either mode, so no production session is
- * ever accepted. Isolated: never the development Project Service, and a reserved isolated-test- key that a Project Service
+ * ever accepted; only a live release (liveRelease has checked its production keys) runs the local profile without them. Isolated: never the development Project Service, and a reserved isolated-test- key that a Project Service
  * accepts only in its isolated test profile. Local development: exactly the launcher's Project Service and a reserved
  * local-development- key, so a signing identity of one profile is never valid in the other.
  */
-export function assertModeAccess(mode: PersistenceMode, { clerk, project }: ModeAccess): void {
-  if (!clerk.publishableKey.startsWith('pk_test_') || !clerk.secretKey.startsWith('sk_test_')) {
+export function assertModeAccess(mode: PersistenceMode, { clerk, project }: ModeAccess, live = false): void {
+  if (live && mode !== LOCAL) throw new Error('A live release cannot use isolated persistence');
+  if (!live && (!clerk.publishableKey.startsWith('pk_test_') || !clerk.secretKey.startsWith('sk_test_'))) {
     throw new Error('Diagram persistence requires Clerk development keys');
   }
   const port = new URL(project.url).port;

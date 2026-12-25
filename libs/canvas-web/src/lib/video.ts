@@ -75,7 +75,7 @@ export async function exportVideo(f: Film, o: ExportOptions, progress: (share: n
     video.close();
     if (audio && o.audio) { await audio.add(o.audio); audio.close(); }
     await output.finalize();
-  } catch (e) { await output.cancel().catch(() => {}); throw e; }
+  } catch (e) { await output.cancel().catch(() => undefined); throw e; }
   progress(1);
   return new Blob([output.target.buffer!], { type: "video/mp4" });
 }
