@@ -1,6 +1,7 @@
 // V3.06 stage 2: places and people in a clip story.
 import { compileLesson } from './compile';
 import { parseAnyCanvasDocument } from './document';
+import { cleanScene } from './reel';
 import { STAGE_GUIDE, castOf, cleanAsk, cleanStage, stageOf, standing } from './stage-scene';
 import { PLACE_NAMES, PROP_NAMES } from './staging';
 
@@ -13,6 +14,9 @@ const stages = (doc: { elements: unknown[] }) => (doc.elements as { anim?: { kin
 
 test('what the AI writes is checked: unknown names go, a stage with nothing on it is no stage', () => {
   expect(cleanAsk({ place: 'moonbase', who: [{ as: 'Mia', act: 'explode', mood: 'odd', holds: 'car' }], props: ['cart', 'cart', 'gun', 'tree', 'bench'] })).toEqual({ who: [{ as: 'Mia', act: 'stand', mood: 'calm' }], props: ['cart', 'tree'] });
+  // seen live: a suitcase to hold was lost, and a car stood in the airport
+  expect(cleanAsk({ place: 'airport', who: [{ as: 'Leo', act: 'wave', mood: 'happy', holds: 'suitcase' }], props: ['car'] })).toEqual({ place: 'airport', who: [{ as: 'Leo', act: 'wave', mood: 'happy' }], props: ['suitcase'] });
+  expect(cleanAsk({ place: 'street', props: ['car'] })?.props).toEqual(['car']);
   for (const v of [undefined, 'home', {}, { place: 'moonbase' }, { place: 'map', stops: ['One'] }, { who: 7, props: 'x' }]) expect(v && (v as { who?: unknown }).who ? cleanAsk(v)?.place : cleanAsk(v)).toBeUndefined();
 });
 
@@ -48,4 +52,9 @@ test('nobody stands in front of the lamp at home, where its shade would sit on t
     if (at.some((d) => Math.abs(d) < 165)) near.push(seed);
   }
   expect(near).toEqual([]);
+});
+
+test('a number card sent without its kind is still a number; a home has one lamp', () => {
+  expect(cleanScene({ head: 'Roasting', widget: { value: 400, label: 'degrees' } }, () => [])?.widget).toEqual({ kind: 'number', value: '400', label: 'degrees' });
+  expect(cleanAsk({ place: 'home', props: ['lamp', 'plant'] })?.props).toEqual(['plant']);
 });

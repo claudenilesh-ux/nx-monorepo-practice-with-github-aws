@@ -274,6 +274,7 @@ export class CanvasSession extends Session {
     const url = this.opts.icons ?? this.opts.endpoint.replace(/[^/]*$/, "icons"), signal = (this.paintAbort = new AbortController()).signal;
     const title = this.framesOf(key)[0]?.title ?? "", epoch = this.epoch, skipped: string[] = [];
     const cards = () => [script.src.header, ...script.src.steps].flatMap((st) => (Array.isArray(obj(st).add) ? (obj(st).add as unknown[]) : [])).map(obj).filter((i) => drawable(i) && typeof i.id === "string" && typeof i.idea === "string" && i.idea && !i.pic);
+    const said = (i: Obj) => obj(script.src.steps.find((st) => (Array.isArray(obj(st).add) ? (obj(st).add as unknown[]) : []).includes(i))).say; // the caption beside it
     const seen = new Map(cards().map((i) => [String(i.id), this.cardRefs(key, String(i.id))])); // each card as painting began
     const live = () => this.script === script && this.epoch === epoch && !signal.aborted;
     for (const failed = new Set<string>(); live(); ) {
@@ -285,7 +286,7 @@ export class CanvasSession extends Session {
       if (known.length) pics = Object.fromEntries(known.map((i) => [String(i.id), recallIcon(this.memory, String(i.idea))]));
       else try {
         const res = await (this.opts.fetch ?? fetch)(url, { method: "POST", headers: { "content-type": "application/json" }, signal,
-          body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title ?? i.head, sub: i.sub, idea: i.idea })) }) });
+          body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title ?? i.head, sub: i.sub, say: said(i), idea: i.idea })) }) });
         pics = res.ok ? obj(obj(await res.json().catch(() => null)).pics) : {};
       } catch { /* offline or stopped: the cards keep their icon or motion */ }
       while ((this.busy || this.editLocked) && live()) await wait(500, signal); // a Play or a staged AI edit: the pictures land after it

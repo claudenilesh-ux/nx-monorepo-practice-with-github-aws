@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { cleanPic, primitive } from "../../../../libs/canvas-core/src";
 import { STUDIO, STUDIO_TIME, drawIcons, wakeStudio } from "./studio";
-import { withEmoji } from "./emoji";
+import { meant } from "./meant";
+import { faults, readyFor, readyIn, withEmoji } from "./emoji";
 
 // every shape kind gives a path the board accepts
 
@@ -41,6 +42,31 @@ test('studio checks', async () => {
     assert.equal(compose([{ id: "a", s: "circle", w: 9, at: "in:b" }, { id: "b", s: "circle", w: 9, at: "in:a" }, core]).length, 1, "two parts waiting for each other are skipped, the rest is drawn");
     assert.deepEqual(compose("nope"), [], "junk gives nothing");
     assert.ok(cleanPic([{ id: "a", s: "circle", w: 70, fill: "#e8c58a", at: "center" }, { s: "circle", w: 12, fill: "#c0392b", at: "scatter:a", n: 5 }])?.length === 6, "a composition becomes a picture");
+  }
+
+  // the things a card names, as ready pictures: the illustrator is told of them, and asked again when it builds one from blocks
+  {
+    assert.deepEqual(readyFor("a suitcase under a red scanner beam"), ["🧳 luggage"]);
+    assert.deepEqual(readyFor("a bee flying to the hive with an umbrella"), ["🐝 honeybee", "☂ umbrella"], "a verb (to fly) names nothing");
+    assert.deepEqual(readyFor("suitcases rolling onto the plane"), ["✈ airplane"]);
+    assert.deepEqual(readyFor("a vintage manual coffee grinder with dark beans"), [], "a coffee grinder is no cup of coffee");
+    assert.deepEqual(readyIn("a vintage manual coffee grinder with dark beans pouring out"), ["🫘 beans"], "but its beans can be shown");
+    assert.deepEqual(readyIn("a suitcase on a belt with a key"), readyFor("a suitcase on a belt with a key"));
+    assert.deepEqual(readyFor("a turnstile letting people through"), []);
+    const block = [{ id: "bag", s: "rect", w: 60, fill: "#334455", at: "center" }], ready = readyFor("a suitcase on a belt");
+    assert.match(faults(block, ready).join(" "), /ready picture \(🧳 luggage\)/);
+    assert.deepEqual(faults([{ s: "emoji", of: "🧳", w: 60, at: "center" }], ready), []);
+    assert.deepEqual(faults([{ ...block[0], move: "fill" }], ready), [], "a level has to be drawn");
+  }
+
+  // seen live: a story about a suitcase drew parcels. What the words never name becomes what they do name
+  {
+    const step = (say: string, item: object) => JSON.stringify({ say, add: [{ id: "a", type: "scene", head: "Scanned", ...item }] }), of = (line: string) => JSON.parse(line).add[0], TITLE = "How your suitcase flies";
+    assert.equal(of(meant(step("Lasers read the tag on every bag.", { idea: "a laser beam scanning a moving box" }), TITLE)).idea, "a laser beam scanning a suitcase");
+    assert.deepEqual(of(meant(step("A worker tags the bag.", { stage: { place: "airport", who: [{ as: "Leo", holds: "parcel" }], props: ["parcel", "desk"] } }), TITLE)).stage, { place: "airport", who: [{ as: "Leo", holds: "suitcase" }], props: ["suitcase", "desk"] });
+    assert.deepEqual(of(meant(step("Leo waits.", { stage: { who: [{ as: "Leo", holds: "parcel" }], props: ["parcel"] } }), "Why we sleep")).stage, { who: [{ as: "Leo" }], props: [] });
+    assert.equal(of(meant(step("Heat turns them brown.", {}), "Coffee")).idea, "Scanned", "a scene of words only is drawn from its headline");
+    for (const same of [step("The courier brings it.", { idea: "a box on a bike" }), "{broken box", '{"type":"footer","text":"box"}']) assert.equal(meant(same, "How your suitcase flies"), same);
   }
 
   // motion: parts name a verb, the composer ties it to every shape the part became, the board keeps it, the renderer poses it
@@ -112,7 +138,7 @@ test('studio checks', async () => {
   }) as typeof fetch;
   const ai = { key: "k", base: "http://x", model: "m", provider: "x", tokens: "max_tokens" } as const;
   const abort = new AbortController();
-  const got = await drawIcons(ai, "Pizza", [{ id: "dough", title: "Dough", idea: "a ball of dough" }, { id: "sauce", title: "Sauce", idea: "a spoon of sauce" }], abort.signal);
+  const got = await drawIcons(ai, "Pizza", [{ id: "dough", title: "Dough", idea: "a ball of dough" }, { id: "sauce", title: "Sauce", idea: "a ladle of sauce" /* no ready picture */ }], abort.signal);
   assert.equal(calls.length, 2, "one retry");
   assert.ok(calls[1].includes('"id":"dough"') && !calls[1].includes('"id":"sauce"'), "only the thin card is redrawn");
   assert.equal(got.get("dough")?.length, 8, "the richer drawing replaces the thin one");

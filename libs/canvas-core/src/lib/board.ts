@@ -831,7 +831,7 @@ function asScene(r: Obj): Obj {
 }
 
 // an item the icon studio may draw a picture for: a card, or a scene whose widget (a list, code ...) is not its picture already
-export const drawable = (i: Obj) => i.type === "box" || (i.type === "scene" && (!i.widget || obj(i.widget).kind === "number"));
+export const drawable = (i: Obj) => i.type === "box" || (i.type === "scene" && (!i.widget || (obj(i.widget).kind ?? "number") === "number"));
 // the number a Creative story made as one clip carries in its header (V3.06); undefined for every other story
 export const clipOf = (header: unknown): number | undefined => { const b = obj(obj(header).board), v = b.clip; return styleOf(b.style) === "creative" && Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1_000_000 ? (v as number) : undefined; };
 

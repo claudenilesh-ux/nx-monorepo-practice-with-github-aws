@@ -5,9 +5,9 @@
 import { cleanPic, compose, liner, type PicPart } from "../../../../libs/canvas-core/src";
 import { NO_KEY, errorOf, extras, llm, type Llm } from "./key";
 import { provider } from "./usage";
-import { faults, withEmoji } from "./emoji";
+import { faults, readyFor, readyIn, withEmoji } from "./emoji";
 
-export type Card = { id: string; title: string; sub?: string; idea: string };
+export type Card = { id: string; title: string; sub?: string; say?: string; idea: string }; // say: what the viewer hears and reads while the picture shows
 
 const SHAPES = `Parts: a thing is made of parts, drawn back to front; each part says its shape, size, colour and WHERE it sits. You never write coordinates; the computer places them. The canvas is 100 x 100.
 {"id":"base","s":"circle","w":70,"fill":"#e8c58a","at":"center"}
@@ -35,11 +35,12 @@ const EX_JUG = [{ id: "glass", s: "rect", w: 34, h: 44, r: 6, fill: "#dceaf7", a
 
 const EX_BEE = [{ id: "sky", s: "circle", w: 96, fill: "#d9efff", at: "center" }, { id: "hill", s: "ellipse", w: 74, h: 18, fill: "#8cc97a", at: "bottom" }, { id: "flower", s: "emoji", of: "🌻", w: 46, at: "bottom-left" }, { id: "bee", s: "emoji", of: "🐝", w: 36, at: "top-right", move: "bob" }, { s: "circle", w: 4, fill: "#ffc23d", n: 4, move: "flow from:flower to:bee" }];
 
-export const STUDIO = `You are the illustrator of a whiteboard tutor. For each card you get a title and an "idea": the one concrete thing a viewer should recognise. Design a polished, premium spot illustration of that thing, new for this card. The computer adds the light, gradients and shadows to every part, so you design shape, layers and colour. Never fall back to a generic symbol (a gear, a check mark, a lightbulb, a star) unless the idea is that.
+export const STUDIO = `You are the illustrator of a whiteboard tutor. For each card you get a title and an "idea": the one concrete thing a viewer should recognise at a glance, with the sound off. "say" is the caption beside it: the picture shows the very thing the caption talks about. If the caption says suitcase and the idea says bag or box, draw a suitcase. "ready" lists finished pictures of things the card names: when one is the main thing, use it as the main picture. Design a polished, premium spot illustration of that thing, new for this card. The computer adds the light, gradients and shadows to every part, so you design shape, layers and colour. Never fall back to a generic symbol (a gear, a check mark, a lightbulb, a star) unless the idea is that.
 Output JSON Lines, nothing else, no code fences: one object per card, {"id":"<card id>","plan":"<one sentence>","parts":[<parts, back to front>]}.
 "plan" comes first: what the thing is made of, as a short list of parts with their colours ("a tan round base, a red sauce disc inside it, a yellow cheese disc inside that, six dark red pepperoni scattered on the cheese, green basil leaves"). Then "parts" lists exactly those parts.
 ${SHAPES}
 How to design well:
+- Ask yourself: would a ten-year-old name this thing in one second? A grey block with an orange bar is not "a mechanical arm". When a machine is hard to recognise, show the familiar thing it works on, large, and only hint at the machine (big coffee beans with small brown crumbs falling below them for a grinder, a red beam across a suitcase, an arrow of moving dots towards the plane).
 - When the main thing, or a thing beside it, has an emoji, use the "emoji" part for it instead of drawing it from shapes: 1 to 3 of them, the main one w 45 to 65. Then build the scene around them with your own shapes: the ground, what flows between them, levels, beams, screens. Draw from shapes only what has no emoji. Never use an emoji that is a letter, a number, a flag or a plain symbol, and never one that only hints at the idea.
 - Show each thing once: an emoji and your own drawing of the same thing never go together. When its level must rise or fall (a jar filling, a battery draining), draw it from shapes and leave its emoji out.
 - Arrange like a stage: standing things share one ground line, the one that acts faces or moves towards the one it acts on, and nothing important covers another thing. A gate, a door or a queue sits beside the person, not behind them.
@@ -49,7 +50,7 @@ How to design well:
 - Pick the viewpoint that reads best: top-down for food on a plate or a table, side view for tools and objects, front view for faces and bodies.
 - Show the action when the idea is an action: the tool and the thing it works on, plus a motion line or two.
 - Natural colours that suit the object (tomato red, cheese yellow, dough beige, wood brown, leaf green, steel grey-blue), 4 to 6 colours per icon, in one friendly style across all cards. No text, no letters, no numbers.
-- Make it move: give 1 to 4 parts a "move" that shows what the idea DOES on this card (sand drains while the pile fills, a fan spins, requests flow from the phone to the server, a gauge needle swings, a queue fills). Choose the verb from the idea, never from the examples; the big silhouette usually stays still. The main motion must carry the meaning (things travel with flow, levels with fill or drain, progress with grow, turning machines with spin); pop, pulse and blink are only for small extras.
+- Make it move: give 1 to 4 parts a "move" that shows what the idea DOES on this card (sand drains while the pile fills, a fan spins, requests flow from the phone to the server, a gauge needle swings, a queue fills). Choose the verb from the idea, never from the examples; the big silhouette usually stays still. fill, drain and grow hide part of the shape, so use them only for levels, bars and beams, never for a solid thing like an arm, a door or a box. The main motion must carry the meaning (things travel with flow, levels with fill or drain, progress with grow, turning machines with spin); pop, pulse and blink are only for small extras.
 - An abstract idea gets a concrete metaphor that acts it out (rate limiting: a turnstile letting one person through; caching: a drawer handing out a file; a circuit breaker: a switch that flips open).
 - Every card in the message gets a different picture and a different motion.
 The examples below are other topics, only to show the technique: never reuse their parts unless your idea is that object.
@@ -61,6 +62,7 @@ Example where the motion IS the idea, idea "a jug pouring water into a glass": $
 // How many colours and shapes a studio picture must have to be kept (a first try below this is redrawn once)
 const GOOD_SHAPES = 5;
 const enough = (pic?: PicPart[]) => !!pic && pic.length >= GOOD_SHAPES && new Set(pic.map((p) => p.fill ?? p.color)).size >= 3 && pic.some((p) => p.move);
+const ready = (c: Card) => [...new Set([...readyIn(c.idea), ...readyFor(`${c.title}. ${c.say ?? ""}`)])].slice(0, 4);
 type Try = { pic: PicPart[]; faults: string[] };
 const score = (t?: Try) => (t ? t.pic.length + (t.pic.some((p) => p.move) ? 100 : 0) - 50 * t.faults.length : -Infinity); // a moving picture beats a busier still one, a well arranged one beats both
 
@@ -85,7 +87,7 @@ async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal:
     headers: { authorization: `Bearer ${ai.key}`, "content-type": "application/json" },
     body: JSON.stringify({ model, [ai.tokens]: Math.min(4 * room, room * cards.length + room), ...extras({ ...ai, model }), ...(model.includes("gpt-oss") && { reasoning_effort: "low" }), messages: [
       { role: "system", content: STUDIO },
-      { role: "user", content: `Lesson: ${lesson}\nCards to draw:\n${cards.map((c) => JSON.stringify({ id: c.id, title: c.title, ...(c.sub && { sub: c.sub }), idea: c.idea })).join("\n")}${hint}` }] }),
+      { role: "user", content: `Lesson: ${lesson}\nCards to draw:\n${cards.map((c) => JSON.stringify({ id: c.id, title: c.title, ...(c.sub && { sub: c.sub }), ...(c.say && { say: c.say }), idea: c.idea, ...(ready(c).length && { ready: ready(c) }) })).join("\n")}${hint}` }] }),
   }).catch(() => null);
   const json = res?.ok ? await res.json().catch(() => null) : null; // the time can also run out while the answer comes in
   if (!json && strong && !signal.aborted) { // busy, over its free limit, withdrawn or too slow
@@ -101,7 +103,7 @@ async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal:
   }
   const text = String(json?.choices?.[0]?.message?.content ?? "").replace(/```(?:json)?/g, "");
   for (const line of liner()(text).split("\n")) { // models run the objects together on one line
-    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), parts = o?.parts ?? o?.pic, pic = cleanPic(withEmoji(compose(parts))); if (pic && cards.some((c) => c.id === o.id)) found.set(o.id, { pic, faults: faults(parts) }); } catch { /* not a line of ours */ }
+    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), parts = o?.parts ?? o?.pic, pic = cleanPic(withEmoji(compose(parts))), card = cards.find((c) => c.id === o.id); if (pic && card) found.set(o.id, { pic, faults: faults(parts, readyIn(card.idea)) }); } catch { /* not a line of ours */ }
   }
   return found;
 }
@@ -127,7 +129,7 @@ export async function handleIcons(req: Request): Promise<Response> {
   const body = await req.json().catch(() => null);
   const cards: Card[] = (Array.isArray(body?.cards) ? body.cards.slice(0, 6) : []).flatMap((c: Record<string, unknown>) => {
     const id = clip(c?.id, 20), idea = clip(c?.idea, 80);
-    return id && idea ? [{ id, title: clip(c.title, 30), ...(clip(c.sub, 70) && { sub: clip(c.sub, 70) }), idea }] : [];
+    return id && idea ? [{ id, title: clip(c.title, 30), ...(clip(c.sub, 70) && { sub: clip(c.sub, 70) }), ...(clip(c.say, 240) && { say: clip(c.say, 240) }), idea }] : [];
   });
   const ai = llm();
   if (!cards.length) return Response.json({ pics: {} });

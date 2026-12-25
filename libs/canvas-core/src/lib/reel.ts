@@ -45,7 +45,7 @@ const word = (max: number) => (x: unknown) => clip(x, max) || undefined;
 export function cleanScene(r: Obj, codeLines: (v: unknown) => string[]): Scene | null {
   const head = clip(r.head ?? r.title, 48);
   if (!head) return null;
-  const kicker = clip(r.kicker, 32), green = clip(r.green, 40), w = obj(r.widget), kind = w.kind;
+  const kicker = clip(r.kicker, 32), green = clip(r.green, 40), w = obj(r.widget), kind = w.kind ?? (w.value !== undefined ? "number" : undefined); // a number card sent without its kind left the scene empty
   let widget: Widget | undefined;
   if (kind === "number") { const value = clip(w.value, 10); if (value) widget = { kind, value, ...(clip(w.label, 24) && { label: clip(w.label, 24) }), ...(w.star === true && { star: true }) }; }
   else if (kind === "terminal" || kind === "tree") { const lines = list(w.lines, kind === "tree" ? 6 : 5, word(44)); if (lines.length) widget = { kind, lines }; }
