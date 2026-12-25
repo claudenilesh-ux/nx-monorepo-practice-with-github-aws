@@ -172,10 +172,10 @@ export class Painter {
   }
 }
 
-/** Her, alive, `width` wide. `glow` lights up a part. The view reports where it was tapped in her drawing's own numbers. */
-export function CharacterView({ her, width, glow }: { her: Actor; width: number; glow?: CharacterPlace | null }) {
+/** Her, alive, `width` wide. `glow` lights up a part; `quiet` leaves out the voice wave. The view reports where it was tapped in her drawing's own numbers. */
+export function CharacterView({ her, width, glow, quiet }: { her: Actor; width: number; glow?: CharacterPlace | null; quiet?: boolean }) {
   const { reduceMotion } = useMotion(), k = width / VIEW[2], height = width * VIEW[3] / VIEW[2];
-  const painter = useMemo(() => new Painter(her), [her]), lit = useRef(glow); lit.current = glow;
+  const painter = useMemo(() => new Painter(her, quiet), [her, quiet]), lit = useRef(glow); lit.current = glow;
   const frame = () => { const rec = Skia.PictureRecorder(), cv = rec.beginRecording(Skia.XYWHRect(0, 0, width, height)); cv.scale(k, k); cv.translate(-VIEW[0], -VIEW[1]); painter.draw(cv, lit.current); return rec.finishRecordingAsPicture(); };
   const [picture, setPicture] = useState<SkPicture>(), draw = useRef(frame); draw.current = frame;
   useEffect(() => { her.calm = { matches: reduceMotion }; }, [her, reduceMotion]);
