@@ -1,0 +1,23 @@
+[Unit]
+Description=ARCHLOOM (all services, live release)
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+User=archloom
+WorkingDirectory=/srv/archloom
+Environment=COMPOSE_PROJECT_NAME=archloom
+Environment=COMPOSE_FILE=compose.yaml:deploy/compose.live.yaml
+ExecStart=/usr/bin/node tools/dev-archloom.cjs --live
+# One service stopping stops them all, and systemd starts them again together.
+Restart=always
+RestartSec=10
+# The launcher gives its services up to 65 s to finish open work.
+TimeoutStopSec=80
+KillMode=mixed
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

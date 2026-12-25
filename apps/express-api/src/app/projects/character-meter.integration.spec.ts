@@ -23,6 +23,7 @@ suite('the monthly count of AI characters against the local Compose Redis', () =
   });
   afterAll(async () => {
     for (const kind of ['new', 'change']) for (const month of ['2031-12', '2032-01']) await redis.del(`archloom:characters:${kind}:${month}:${user}`);
+    for (const key of ['heavy:2032-02-01', 'light:2032-02-01', 'heavy:2032-02-02']) await redis.del(`archloom:characters:day:${key}:${user}`);
     await redis.close();
   });
 
@@ -35,6 +36,16 @@ suite('the monthly count of AI characters against the local Compose Redis', () =
     expect(await meter.reserve(user, 'new')).toMatchObject({ allowed: true, left: 0 });
     at = new Date('2032-01-01T00:00:00Z');
     expect(await meter.reserve(user, 'new')).toMatchObject({ allowed: true, left: CHARACTER_MONTH.new - 1, resets: '2032-02-01' });
+  });
+
+  it('gives exactly the day\'s AI requests when asked at once, per person, and a fresh day', async () => {
+    at = new Date('2032-02-01T23:00:00Z');
+    const all = await Promise.all(Array.from({ length: 20 }, () => meter.day(user, 'heavy', 5)));
+    expect(all.filter((r) => r.allowed)).toHaveLength(5);
+    expect(await meter.day(user, 'heavy', 5)).toEqual({ allowed: false, resets: 3600 });
+    expect(await meter.day(user, 'light', 50)).toMatchObject({ allowed: true });
+    at = new Date('2032-02-02T00:00:00Z');
+    expect(await meter.day(user, 'heavy', 5)).toMatchObject({ allowed: true, resets: 24 * 3600 });
   });
 
   it('a refund never goes below nothing used', async () => {

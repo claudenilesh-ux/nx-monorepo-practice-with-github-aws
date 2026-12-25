@@ -5,10 +5,13 @@ import { RedisCommandError, type RedisService } from '../redis/redis-client';
 /** AI characters a person may ask for in a calendar month (UTC): made from words or a picture, and changes asked in words. */
 export const CHARACTER_MONTH = { new: 30, change: 300 } as const;
 type Kind = keyof typeof CHARACTER_MONTH;
+type Bucket = 'heavy' | 'light';
 export type CharacterMeter = {
   reserve: (userId: string, kind: Kind) => Promise<{ allowed: boolean; left: number; month: string; resets: string }>;
   refund: (userId: string, kind: Kind, month: string) => Promise<void>;
   missing: (types: string[]) => Promise<void>;
+  /** one AI request of the day (UTC); `resets`: seconds until the next day */
+  day: (userId: string, bucket: Bucket, limit: number) => Promise<{ allowed: boolean; resets: number }>;
 };
 
 // One atomic step, so two requests at once cannot both take the last one. `#!lua`: a full Redis refuses it before it runs.
@@ -47,14 +50,19 @@ export function characterMeter(redis: () => Pick<RedisService, 'eval'> | undefin
     },
     async refund(userId, kind, month) { await run(REFUND, `${kind}:${month}:${userId}`, []); },
     async missing(types) { if (types.length) await run(COUNT, 'missing', types); },
+    async day(userId, bucket, limit) {
+      const at = now(), left = await run(RESERVE, `day:${bucket}:${at.toISOString().slice(0, 10)}:${userId}`, [String(limit), String(2 * 24 * 3600)]);
+      return { allowed: left >= 0, resets: Math.ceil((Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1) - at.getTime()) / 1000) };
+    },
   };
 }
 
-/** One step the tutor-service asks for; undefined when it is not one of the three. */
+/** One step the tutor-service asks for; undefined when it is not one of the four. */
 export async function characterStep(meter: CharacterMeter, userId: string, body: Record<string, unknown>): Promise<object | undefined> {
-  const { step, kind, month, types } = body, isKind = kind === 'new' || kind === 'change';
+  const { step, kind, month, types, bucket, limit } = body, isKind = kind === 'new' || kind === 'change';
   if (step === 'reserve' && isKind) return meter.reserve(userId, kind);
   if (step === 'refund' && isKind && typeof month === 'string' && /^\d{4}-\d{2}$/.test(month)) { await meter.refund(userId, kind, month); return { ok: true }; }
   if (step === 'missing' && Array.isArray(types) && types.length <= MISSING_PARTS.length && types.every((t) => (MISSING_PARTS as readonly unknown[]).includes(t))) { await meter.missing([...new Set(types as string[])]); return { ok: true }; }
+  if (step === 'day' && (bucket === 'heavy' || bucket === 'light') && Number.isInteger(limit) && Number(limit) >= 1 && Number(limit) <= 99990) return meter.day(userId, bucket, Number(limit));
   return undefined;
 }

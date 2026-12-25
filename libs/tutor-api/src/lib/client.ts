@@ -23,7 +23,8 @@ export type TutorClientOptions = {
 };
 
 /** What the learner reads for a refusal by the auth chain in front of the AI (the AI's own errors are already words). */
-export function refusalText(status: number, retryAfter?: string | null): string {
+export function refusalText(status: number, retryAfter?: string | null, code?: string): string {
+  if (code === 'DAILY_LIMIT') return "You have used today's AI requests. You get more tomorrow.";
   if (status === 401) return 'Your session has expired. Sign in again.';
   if (status === 403 || status === 404) return 'You no longer have edit access to this project.';
   if (status === 413) return 'That is too large to send.';
@@ -56,7 +57,7 @@ export function tutorClient({ baseUrl, projectId, getToken, fetch: send = global
     if (!body || typeof body.error !== 'object' || body.error === null) return response;
     const code = String((body.error as { code?: unknown }).code ?? '');
     onError?.(response.status, code);
-    return new Response(JSON.stringify({ error: refusalText(response.status, response.headers.get('retry-after')) }), { status: response.status, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ error: refusalText(response.status, response.headers.get('retry-after'), code) }), { status: response.status, headers: { 'content-type': 'application/json' } });
   };
 }
 

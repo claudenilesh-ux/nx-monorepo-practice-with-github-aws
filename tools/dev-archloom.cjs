@@ -12,6 +12,14 @@ if (['status', 'start', 'stop', 'restart'].includes(args[0])) {
   lifecycle.control(args[0], args.slice(1)).then(code => { process.exitCode = code; }, error => { console.error(error.message); process.exitCode = 1; });
   return;
 }
+// `--live` runs the public one-server release (deploy/README.md): the same processes, databases and loopback ports as
+// --local --diagram-persistence --tutor, from finished builds (deploy/build.sh), with production Clerk keys and one https origin.
+const live = args.includes('--live');
+if (live) {
+  if (args.length > 1) { console.error('--live takes no other option.'); process.exit(1); }
+  args.push('--local', '--diagram-persistence', '--tutor');
+  Object.assign(process.env, { ARCHLOOM_RELEASE:'live', NODE_ENV:'production' });
+}
 // `--local` starts the whole local stack. Email is mock unless --live-email is given; --notifications and --mock-email
 // are accepted for compatibility (--notifications alone now means the default mock delivery, never real email).
 const liveEmail = args.includes('--live-email');
@@ -42,6 +50,30 @@ function start(command, args, env, capture = false) {
     if (stopping && children.size === 0) { clearTimeout(forceTimer); process.exitCode = exitCode; }
   });
   return child;
+}
+// What `nx <target>` runs, started directly from its build in a live release: no build tool runs on the server.
+const BUILT = {
+  'serve express-api': 'dist/apps/express-api/main.js',
+  'serve notification-service': 'dist/apps/notification-service/src/main.js',
+  'consumer notification-service': 'dist/apps/notification-service/src/consumer.js',
+  'delivery notification-service': 'dist/apps/notification-service/src/delivery-runtime.js',
+  'failure-publisher notification-service': 'dist/apps/notification-service/src/failure-runtime.js',
+  'run express-api:outbox': 'dist/apps/express-api-outbox/main.js',
+  'run express-api:lifecycle-publisher': 'dist/apps/express-api-lifecycle/main.js',
+  'run diagram-service:deletion-worker': 'dist/apps/diagram-service/src/deletion-worker.js',
+  'serve diagram-service': 'dist/apps/diagram-service/src/main.js',
+  'serve tutor-service': 'dist/apps/tutor-service/src/main.js',
+};
+const startApp = (nxArgs, env, capture) => live ? start(process.execPath, [BUILT[nxArgs.slice(0, 2).join(' ')]], env, capture) : start('nx', nxArgs, env, capture);
+const build = (target, env) => live ? undefined : runOnce('nx', ['run', target], env); // a live release was built before it starts
+/** The one browser origin: the local web app, or the public address in a live release (the Project Service's CORS_ORIGIN). */
+const webOrigin = project => live ? project.CORS_ORIGIN : 'http://localhost:3000';
+function assertLiveBuild(project) {
+  const { readFileSync } = require('node:fs');
+  let built;
+  try { built = readFileSync('dist/live-origin', 'utf8').trim(); } catch { /* reported below */ }
+  if (!built || built !== project.CORS_ORIGIN || !Object.values(BUILT).every(existsSync)) throw new Error('LIVE_BUILD_MISSING');
+  if (!project.REDIS_PASSWORD) throw new Error('LIVE_REDIS_MISSING');
 }
 function signalChild(child, signal) {
   try { process.kill(process.platform === 'win32' ? child.pid : -child.pid, signal); } catch { /* Already exited. */ }
@@ -78,14 +110,16 @@ function startApps(env, httpsOrigin) {
   const frontend = notifications ? { ...env } : env;
   if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key.startsWith('REDIS_') || key.startsWith('DIAGRAM_') || key.startsWith('TUTOR_') || key.startsWith('LLM_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
   // Always set, so a value left in the frontend's .env.local can never switch persistence on without the services.
-  if (notifications) frontend.NEXT_PUBLIC_DIAGRAM_PERSISTENCE = diagramPersistence ? 'local-development' : '';
-  if (diagramPersistence) Object.assign(frontend, { NEXT_PUBLIC_API_URL:'http://localhost:3001', NEXT_PUBLIC_DIAGRAM_API_URL:'http://localhost:3003' });
-  if (notifications) frontend.NEXT_PUBLIC_TUTOR_API_URL = tutor ? 'http://localhost:3004' : '';
+  if (notifications) frontend.NEXT_PUBLIC_DIAGRAM_PERSISTENCE = live ? 'live' : diagramPersistence ? 'local-development' : '';
+  if (diagramPersistence) Object.assign(frontend, { NEXT_PUBLIC_API_URL:live ? env.CORS_ORIGIN : 'http://localhost:3001', NEXT_PUBLIC_DIAGRAM_API_URL:live ? env.CORS_ORIGIN : 'http://localhost:3003' });
+  if (notifications) frontend.NEXT_PUBLIC_TUTOR_API_URL = live ? env.CORS_ORIGIN : tutor ? 'http://localhost:3004' : '';
   if (!externalFrontend) {
-    if (httpsOrigin) start('nx', ['dev', 'next-app', '--hostname=localhost', `--port=${new URL(httpsOrigin).port || '443'}`, '--experimental-https', `--experimental-https-key=${certificateKey}`, `--experimental-https-cert=${certificate}`], withSystemCa(frontend));
+    // hostname must be `localhost`: with an IP address Next.js sends the sign-in rewrite back to itself and answers 500
+    if (live) start(process.execPath, ['node_modules/next/dist/bin/next', 'start', 'apps/next-app', '--hostname=localhost', '--port=3000'], frontend);
+    else if (httpsOrigin) start('nx', ['dev', 'next-app', '--hostname=localhost', `--port=${new URL(httpsOrigin).port || '443'}`, '--experimental-https', `--experimental-https-key=${certificateKey}`, `--experimental-https-cert=${certificate}`], withSystemCa(frontend));
     else start('nx', notifications ? ['dev', 'next-app', '--hostname=localhost'] : ['dev', 'next-app'], frontend);
   }
-  start('nx', ['serve', 'express-api'], notifications ? { ...env, HOST:'::1' } : env.ARCHLOOM_DATABASE_PROFILE === 'cloud' ? { ...env, NX_LOAD_DOT_ENV_FILES: 'false' } : env);
+  startApp(['serve', 'express-api'], notifications ? { ...env, HOST:'::1' } : env.ARCHLOOM_DATABASE_PROFILE === 'cloud' ? { ...env, NX_LOAD_DOT_ENV_FILES: 'false' } : env);
   // opt-in Wi-Fi mode for a physical phone: off unless ARCHLOOM_LAN=1; the services themselves stay on loopback
   if (process.env.ARCHLOOM_LAN === '1') require('./lan-bridge.cjs').startBridges(process.env).catch(error => { console.error(`LAN mode: ${error.message}`); stop(1); });
 }
@@ -175,7 +209,7 @@ function prepareTutor(project) {
   let config;
   try { config = require('../apps/tutor-service/src/config.ts').loadTutorConfig(tutorEnv); } catch (error) { fail(`invalid configuration (${String(error.message).split(':')[0]})`); }
   const endpoint = new URL(config.project.url);
-  if (config.port !== 3004 || (project.PORT || '3001') !== '3001' || endpoint.hostname !== '[::1]' || endpoint.port !== '3001' || config.clerk.origin !== 'http://localhost:3000' || config.clerk.publishableKey !== project.CLERK_PUBLISHABLE_KEY) fail('ports, access URL, browser origin or Clerk instance do not match the local stack');
+  if (config.port !== 3004 || (project.PORT || '3001') !== '3001' || endpoint.hostname !== '[::1]' || endpoint.port !== '3001' || config.clerk.origin !== webOrigin(project) || config.clerk.publishableKey !== project.CLERK_PUBLISHABLE_KEY) fail('ports, access URL, browser origin or Clerk instance do not match the local stack');
   try {
     const keys = JSON.parse(project.TUTOR_SERVICE_PUBLIC_KEYS || '{}');
     const spki = key => createPublicKey(key).export({ type:'spki', format:'pem' });
@@ -193,9 +227,9 @@ async function prepareDiagramPersistence(project, Client) {
   const diagram = { ...base, DIAGRAM_PERSISTENCE:'local-development', NX_LOAD_DOT_ENV_FILES:'false' };
   const runtime = check('invalid Diagram Service database configuration', () => require('../apps/diagram-service/src/config.ts').loadRuntimeConfig(diagram));
   const access = check('invalid Diagram Service authorization configuration', () => require('../apps/diagram-service/src/access-config.ts').loadAccessConfig(diagram));
-  check('Clerk development keys, the development Project Service and a local-development signing key are required', () => require('../apps/diagram-service/src/activation.ts').assertModeAccess('local-development', access));
+  check('Clerk development keys, the development Project Service and a local-development signing key are required', () => require('../apps/diagram-service/src/activation.ts').assertModeAccess('local-development', access, live && require('../libs/service-auth/src/config.ts').liveRelease(process.env, access.clerk)));
   const endpoint = new URL(access.project.url);
-  if (runtime.port !== 3003 || (project.PORT || '3001') !== '3001' || endpoint.hostname !== '[::1]' || access.clerk.origin !== 'http://localhost:3000' || access.clerk.publishableKey !== project.CLERK_PUBLISHABLE_KEY) fail('ports, access URL, browser origin or Clerk instance do not match the local stack');
+  if (runtime.port !== 3003 || (project.PORT || '3001') !== '3001' || endpoint.hostname !== '[::1]' || access.clerk.origin !== webOrigin(project) || access.clerk.publishableKey !== project.CLERK_PUBLISHABLE_KEY) fail('ports, access URL, browser origin or Clerk instance do not match the local stack');
   check('the Project Service does not hold exactly the matching local-development public key', () => {
     const keys = JSON.parse(project.DIAGRAM_SERVICE_PUBLIC_KEYS || '{}');
     const spki = key => createPublicKey(key).export({ type:'spki', format:'pem' });
@@ -288,6 +322,7 @@ async function startNotifications() {
   if (process.env.RUN_DATABASE_TESTS !== undefined || (process.env.NOTIFICATION_DELIVERY_MODE && process.env.NOTIFICATION_DELIVERY_MODE !== mode) || Object.keys(process.env).some(key => key.startsWith('NOTIFICATION_TEST_'))) throw new Error('Unsafe runtime configuration');
   for (const key of Object.keys(project)) if (isProviderKey(key)) delete project[key];
   validateProjectDevelopmentTarget(project);
+  if (live) assertLiveBuild(project);
   const notificationUrl = loadRuntimeConfig(notification);
   if (notification.NOTIFICATION_DELIVERY_MODE !== mode || Object.keys(notification).some(key => key.startsWith('NOTIFICATION_TEST_'))) throw new Error('Unsafe notification configuration');
   if (['NOTIFICATION_ACCESS_URL','NOTIFICATION_SIGNING_KEY_ID','NOTIFICATION_SIGNING_KEY','NOTIFICATION_SNAPSHOT_KEY'].some(key => !notification[key])) throw new Error('Notification access settings are missing');
@@ -354,7 +389,7 @@ async function startNotifications() {
   // Blank rather than deleted: each process reloads .env.local, which fills in missing keys only.
   for (const key of Object.keys(notificationNonDelivery)) if (isProviderKey(key)) notificationNonDelivery[key] = '';
   if (mockEmail) for (const key of Object.keys(notification)) if (isProviderKey(key)) notification[key] = '';
-  await runOnce('nx', ['run','notification-service:build'], notificationNonDelivery);
+  await build('notification-service:build', notificationNonDelivery);
   let httpsOrigin;
   if (!mockEmail) {
     const {readSmtpConfiguration} = require('../apps/notification-service/src/smtp-adapter.ts');
@@ -367,35 +402,35 @@ async function startNotifications() {
     }
   }
   if (stopping) return;
-  await runOnce('nx', ['run','express-api:outbox-build'], project);
+  await build('express-api:outbox-build', project);
   if (persistence) {
-    await runOnce('nx', ['run','express-api:lifecycle-build'], project);
-    await runOnce('nx', ['run','diagram-service:build'], persistence.build);
+    await build('express-api:lifecycle-build', project);
+    await build('diagram-service:build', persistence.build);
   }
-  if (tutorEnv) await runOnce('nx', ['run','tutor-service:build'], tutorEnv);
+  if (tutorEnv) await build('tutor-service:build', tutorEnv);
   if (stopping) return;
   if (bindingReady) project.ARCHLOOM_LOCAL_DELIVERY_BINDING='1';
   startApps(project, httpsOrigin);
   if (httpsOrigin) console.log(`Archloom application: ${httpsOrigin}/editor`);
-  start('nx', ['serve','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
-  const consumer = start('nx', ['consumer','notification-service','--excludeTaskDependencies'], notificationNonDelivery, true);
+  startApp(['serve','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
+  const consumer = startApp(['consumer','notification-service','--excludeTaskDependencies'], notificationNonDelivery, true);
   whenReady(consumer, 'CONSUMER_READY', 'Notification consumer', () => {
-    start('nx', ['run','express-api:outbox','--excludeTaskDependencies'], project);
-    start('nx', ['delivery','notification-service','--excludeTaskDependencies'], httpsOrigin ? withSystemCa(notification) : notification);
-    start('nx', ['failure-publisher','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
+    startApp(['run','express-api:outbox','--excludeTaskDependencies'], project);
+    startApp(['delivery','notification-service','--excludeTaskDependencies'], httpsOrigin ? withSystemCa(notification) : notification);
+    startApp(['failure-publisher','notification-service','--excludeTaskDependencies'], notificationNonDelivery);
   });
-  if (tutorEnv) start('nx', ['serve','tutor-service','--excludeTaskDependencies'], tutorEnv);
+  if (tutorEnv) startApp(['serve','tutor-service','--excludeTaskDependencies'], tutorEnv);
   if (!persistence) return;
   // R9: the diagram API starts only after the deletion worker consumes; the Project Service already captures deletions.
-  const worker = start('nx', ['run','diagram-service:deletion-worker','--excludeTaskDependencies'], persistence.worker, true);
+  const worker = startApp(['run','diagram-service:deletion-worker','--excludeTaskDependencies'], persistence.worker, true);
   whenReady(worker, 'DIAGRAM_DELETION_WORKER_READY', 'Diagram deletion worker', () => {
-    start('nx', ['run','express-api:lifecycle-publisher','--excludeTaskDependencies'], project);
-    start('nx', ['serve','diagram-service','--excludeTaskDependencies'], persistence.diagram);
+    startApp(['run','express-api:lifecycle-publisher','--excludeTaskDependencies'], project);
+    startApp(['serve','diagram-service','--excludeTaskDependencies'], persistence.diagram);
   });
 }
 const appEnv = { ...process.env };
-function modeLabel() { return args.includes('--local') ? `${liveEmail ? 'local, live email' : 'local, mock email'}${diagramPersistence ? ', diagram persistence' : ''}${tutor ? ', tutor' : ''}` : 'cloud'; }
-const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend', '--diagram-persistence', '--tutor'];
+function modeLabel() { return live ? 'live' : args.includes('--local') ? `${liveEmail ? 'local, live email' : 'local, mock email'}${diagramPersistence ? ', diagram persistence' : ''}${tutor ? ', tutor' : ''}` : 'cloud'; }
+const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend', '--diagram-persistence', '--tutor', '--live'];
 if (args.some(arg => !known.includes(arg)) || (args.includes('--local') && args.includes('--cloud')) || (!args.includes('--local') && args.some(arg => ['--notifications', '--mock-email', '--live-email', '--external-frontend'].includes(arg))) || (liveEmail && args.includes('--mock-email')) || (externalFrontend && !liveEmail) || (diagramPersistence && (!args.includes('--local') || liveEmail)) || (tutor && (!args.includes('--local') || liveEmail))) {
   console.error('Choose either --local or --cloud. --live-email and --external-frontend require --local (--external-frontend also requires --live-email). --diagram-persistence and --tutor require --local without --live-email.');
   process.exit(1);
@@ -435,8 +470,8 @@ if (cloud || (process.env.ARCHLOOM_SKIP_LOCAL_DATABASE === '1' && !args.includes
       startLocalRedis(composeEnv).then(() => {
       if (stopping) return;
       if (notifications) startNotifications().catch(error => {
-        const safe = new Set(['INVALID_SMTP_CONFIGURATION','Notification access settings are missing','Local live delivery migration is missing','Local live notification migration is missing','Invalid Kafka configuration','INVALID_APP_ORIGIN','Local HTTPS certificate is missing']);
-        console.error(safe.has(error?.message) || error?.message?.startsWith('Diagram persistence preflight:') ? `Notification preflight failed: ${error.message}` : 'Notification preflight failed. Verify local identities, schema, topics and runtime configuration.'); stop(1);
+        const safe = new Set(['INVALID_SMTP_CONFIGURATION','Notification access settings are missing','Local live delivery migration is missing','Local live notification migration is missing','Invalid Kafka configuration','INVALID_APP_ORIGIN','Local HTTPS certificate is missing','LIVE_BUILD_MISSING','LIVE_REDIS_MISSING']);
+        console.error(safe.has(error?.message) || error?.message?.startsWith('Diagram persistence preflight:') || error?.message?.startsWith('Tutor service preflight:') ? `Notification preflight failed: ${error.message}` : 'Notification preflight failed. Verify local identities, schema, topics and runtime configuration.'); stop(1);
       });
       else startApps(appEnv);
       });
