@@ -997,17 +997,23 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
   if (hd.say) api.add(hd); // models sometimes put the first step on the header line
   return api;
 }
-// models sometimes run the JSON objects together on one line: end a line after every top-level object (strings are skipped)
+// models sometimes run the JSON objects together on one line: end a line after every top-level object (strings are skipped).
+// They also sometimes forget one closing bracket, which used to lose the whole scene: the missing one is added when an outer one closes
 export function liner() {
-  let depth = 0, str = false, esc = false;
+  const open: string[] = []; // the closers still owed, innermost last; a list around the objects is not counted
+  let str = false, esc = false;
   return (text: string) => {
     let out = "";
     for (const ch of text) {
-      out += ch;
       if (str) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') str = false; }
       else if (ch === '"') str = true;
-      else if (ch === "{") depth++;
-      else if (ch === "}" && depth > 0 && --depth === 0) out += "\n";
+      else if (ch === "{" || (ch === "[" && open.length)) open.push(ch === "{" ? "}" : "]");
+      else if ((ch === "}" || ch === "]") && open.includes(ch)) {
+        while (open[open.length - 1] !== ch) out += open.pop();
+        open.pop();
+        if (ch === "}" && !open.length) { out += "}\n"; continue; }
+      }
+      out += ch;
     }
     return out;
   };

@@ -61,6 +61,12 @@ test('board checks', async () => {
   // run-together objects, split across stream chunks, with braces and quotes inside strings
   const lineUp = liner(), chunks = ['{"a":{"b":1}}{"say":"x } {', ' \\"q\\" {"}', '{"c":2}\n'];
   assert.deepEqual(chunks.map(lineUp).join("").split("\n").filter(Boolean).map((l) => JSON.parse(l)), [{ a: { b: 1 } }, { say: 'x } { "q" {' }, { c: 2 }]);
+  const parsed = (text: string) => liner()(text).split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+  // seen live: one closing brace forgotten after a nested stage lost the last scene of a story
+  const [last] = parsed('{"say":"Done.","add":[{"id":"load","type":"scene","stage":{"place":"airport","who":[{"as":"Leo"}],"props":["car"]}],"again":"drop"}\n');
+  assert.equal(last.add[0].stage.place, "airport", "a scene with a forgotten brace is kept");
+  assert.deepEqual(parsed('{"a":[1,2}{"b":"]}"}'), [{ a: [1, 2] }, { b: "]}" }], "a forgotten square bracket is added");
+  assert.deepEqual(liner()('[{"a":1},{"b":[2]}]').split("\n"), ['[{"a":1}', ',{"b":[2]}', "]"], "objects in one list still get a line each");
   console.log("board checks passed");
 
   // camera direction: each drawing step points at what it drew; the closing footer points back at the whole page
