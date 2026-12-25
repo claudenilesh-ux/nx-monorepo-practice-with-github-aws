@@ -56,7 +56,7 @@ test('draw checks', async () => {
   // text never runs past its box: fillText gets the box width as maxWidth (a wider real font squeezes, not overflows)
   {
     const calls: (number | undefined)[] = [];
-    const surf = new Proxy({}, { get: (_, k) => k === "fillText" ? (_t: string, _x: number, _y: number, m?: number) => calls.push(m) : k === "measureText" ? () => ({ width: 0 }) : () => {}, set: () => true }) as Parameters<typeof drawEl>[0];
+    const surf = new Proxy({}, { get: (_, k) => k === "fillText" ? (_t: string, _x: number, _y: number, m?: number) => calls.push(m) : k === "measureText" ? () => ({ width: 0 }) : () => undefined, set: () => true }) as Parameters<typeof drawEl>[0];
     drawEl(surf, el({ type: "text", text: "Key idea: AI is everywhere it is deployed intelligence", w: 400, h: 30 }), { fonts: FONTS, path: (d) => d });
     assert.deepEqual(calls, [400], "footer-like text is capped to its box width");
   }

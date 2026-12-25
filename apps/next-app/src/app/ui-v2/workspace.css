@@ -158,15 +158,17 @@
   .v2-title:has(.v2-studio-story) { flex: 1 1 auto; min-width: 0; }
   .v2-workspace .v2-top-tools [aria-label="Aspect ratio"] { display: none; }
   /* UI-20: the rail is a bottom bar; Share, New story, Export and Save sit behind More */
-  .v2-rail { order: 2; flex-direction: row; justify-content: space-around; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
+  .v2-rail { order: 2; flex-direction: row; justify-content: space-around; gap: 0; width: auto; margin: 0 var(--shell-gap) var(--shell-gap); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-panel); }
   .v2-mark, .v2-mark-link { display: none; }
-  .v2-rail-group { flex-direction: row; }
+  .v2-rail-group { flex-direction: row; gap: 0; } /* no gaps: seven 44px buttons fit a 360px phone */
   .v2-rail-more ~ .v2-settings-toggle { display: none; }
   .v2-workspace .v2-rail button.v2-settings-in-more { display: grid; }
   .v2-rail-more { position: relative; padding: 0; border: 0; }
   .v2-workspace .v2-rail .v2-rail-more > .v2-rail-more-toggle { display: grid; }
   .v2-rail-more-items { position: absolute; z-index: 9; right: 0; bottom: calc(100% + var(--space-2)); display: none; padding: var(--space-1); background: var(--bg-surface); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--glass-shadow); }
   .v2-rail-more.is-open .v2-rail-more-items { display: flex; flex-direction: column; }
+  /* The glass rail is its own layer, under the page beside it: raised while More is open, so its menu is not hidden behind the chat or the Ask bar. */
+  .v2-rail:has(.v2-rail-more.is-open) { position: relative; z-index: 7; }
   .v2-workspace.has-sidebar .v2-sidebar-toggle::before, .v2-workspace .v2-rail .v2-home-toggle.is-current::before,
   .v2-workspace .v2-rail :is(.history-toggle, .copilot-toggle, .v2-rail-btn)[aria-expanded="true"]::before { left: 10px; right: 10px; top: auto; bottom: -4px; width: auto; height: 3px; }
   /* Keep the canvas attribution above the full-width zoom bar. */

@@ -269,7 +269,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
           </Enter>
         ))}
       </ScrollView>
-      <Fade at="bottom" height={bottom + 26} />
+      <Fade at="bottom" height={bottom + 90} solid={bottom + 44} />{/* covers the Ask bar row, so no message shows below or beside it */}
       <Fade at="top" height={top + 78} solid={top + 52} />{/* covers the header row, so text scrolls away under the buttons */}
       <View style={[s.top, { top }]} pointerEvents="box-none">
         <Glass small style={s.topBtn} radius={27}><Tap label="Open the sidebar" style={s.topTap} onPress={onMenu}><Icon name="menu" size={24} color={C.text} /></Tap></Glass>
@@ -321,7 +321,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
           {busy
             ? <Tap label="Stop" style={[s.go, SHADOW]} onPress={() => { haptic("chat.stop"); session.stop(); stopSpeaking(); }}><Icon name="stop" size={16} color={C.onAccent} fill={C.onAccent} /></Tap>
             : text.trim() || att || !VOICE
-              ? <Tap label="Send" disabled={!text.trim() && !att} style={[s.go, SHADOW, !text.trim() && !att && { opacity: 0.5 }]} onPress={() => send()}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap>
+              ? <View style={s.goBack}>{/* opaque: a faded Send must not show the message under it */}<Tap label="Send" disabled={!text.trim() && !att} style={[s.go, SHADOW, !text.trim() && !att && { opacity: 0.5 }]} onPress={() => send()}><Icon name="send" size={20} color={C.onAccent} width={2} /></Tap></View>
               : <Tap label="Voice mode" style={[s.go, s.voiceBtn, SHADOW]} onPress={() => { setSaid(""); setVoice("ready"); }}><Icon name="voice" size={22} color={C.onInverse} width={2} /></Tap>}
         </View>
       </View>}
@@ -415,6 +415,7 @@ const s = themed(() => StyleSheet.create({
   thumb: { width: 44, height: 44, borderRadius: 10 },
   status: { color: C.muted, fontSize: 13, paddingHorizontal: 12 },
   input: { flex: 1, minHeight: 56, maxHeight: 140, paddingHorizontal: 4, paddingTop: 17, paddingBottom: 15, fontSize: 17, lineHeight: 22, color: C.text },
+  goBack: { borderRadius: 28, backgroundColor: C.surface },
   go: { width: 56, height: 56, minWidth: 56, minHeight: 56, borderRadius: 28, backgroundColor: C.accent },
   micOn: { backgroundColor: C.learning, transform: [{ scale: 1.15 }] },
   micOff: { backgroundColor: C.error, transform: [{ scale: 1.15 }] },
