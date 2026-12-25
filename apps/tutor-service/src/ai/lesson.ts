@@ -1,9 +1,10 @@
 // Lesson handler: a standard Request -> Response function, so it mounts in a Next route, Expo Router API route,
 // Express (via a fetch adapter) or any edge runtime. Streams JSON Lines from an OpenAI-compatible model.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { ANIM_GUIDE } from "../../../../libs/canvas-core/src";
+import { ANIM_GUIDE, STAGE_GUIDE } from "../../../../libs/canvas-core/src";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { ICON_NAMES, STYLES, liner, processSlots, styleOf, type StyleId } from "../../../../libs/canvas-core/src";
+import { meant } from "./meant";
 import { rehearsal } from "./rehearsal";
 import { NO_KEY, errorOf, extras, llm, refusal, type Llm } from "./key";
 import { patient, provider } from "./usage";
@@ -73,8 +74,11 @@ const CREATIVE_EXAMPLE: [string, unknown, unknown] = ["Why do bees matter?", { b
   { say: "One bee colony can visit millions of flowers in a single day.", add: [{ id: "hook", type: "scene", at: 0, kicker: "Did you know", head: "Millions of flowers a day", green: "Millions", idea: "a bee flying over a row of flowers", widget: { kind: "number", value: "2,000,000", label: "flowers per colony" } }] }];
 export const CREATIVE = `CREATIVE MODE is on: make a short motion-graphics video, not a board. Line 1 uses "style":"creative" (title <= 40 chars, subtitle <= 70). Then a storyboard of 4 to 10 scenes, one per step, each step adding one scene item at slot 0:
 {"id":"<word>","type":"scene","at":0,"kicker":"<= 28 chars, a small lead-in like WHY IT MATTERS","head":"<= 40 chars, the headline","green":"<1-3 words copied from head: the accent>","idea":"<= 60 chars, the one thing to draw>"}
-EVERY item is "type":"scene". Never box, stat, list, code or link here: they are not drawn as scenes and the video falls apart. A system or a process is told as a story of scenes (one part per scene), not as boxes joined by arrows.
-Each scene shows ONE thing. At least two scenes of every three have an "idea": something you could photograph, doing what the scene says ("a bee landing on a sunflower", "a hand turning a key"); an artist draws it large. An abstract or software idea gets a concrete metaphor ("a turnstile letting one person through" for a rate limit). No words, logos or charts in an idea, and a different thing each time. The other scenes have an "anim" (a recipe) or a "widget", for real data, steps or code. Only a number widget may stand beside an idea. Widgets: number {value <= 10, label <= 24}; flow {steps:[["Client"],["API","Cache"],["Database"]], hi: row to light}; agents {rows:[{name, status, state: done|working|waiting}], note}; progress {title, rows:[{label, pct}]}; checklist {title, rows:[{text, done}]}; terminal {lines}; code {title, lang, lines}; words {words: 2-4 big words}. A big number rolls up as it appears.
+EVERY item is "type":"scene". Never box, stat, list, code or link here: they are not drawn. A system or a process is told as a story of scenes (one part per scene), not as boxes joined by arrows.
+Each scene shows ONE thing. At least two scenes of every three have an "idea" or a "stage" (below). An idea is something you could photograph, doing what the scene says ("a bee landing on a sunflower", "a hand turning a key"); an artist draws it large. Use the noun of the "say" (a suitcase, not "a moving box") and a thing with its own emoji where you can (beans, not a grinder). An abstract or software idea gets a concrete metaphor ("a turnstile letting one person through" for a rate limit). No words, logos or charts in an idea, and a different thing each time. The other scenes have an "anim" (a recipe) or a "widget", for real data, steps or code. flow, agents, terminal and code are for software topics only. Only a number widget may stand beside an idea. Widgets: number {value <= 10, label <= 24}; flow {steps:[["Client"],["API","Cache"],["Database"]], hi: row to light}; agents {rows:[{name, status, state: done|working|waiting}], note}; progress {title, rows:[{label, pct}]}; checklist {title, rows:[{text, done}]}; terminal {lines}; code {title, lang, lines}; words {words: 2-4 big words}.
+${STAGE_GUIDE}
+Use a stage in a third to a half of the scenes, where somebody does something somewhere; a story about people opens and ends on one, with the same person. A topic with nobody in it (planets, cells) needs none. Invent places, people and events from THIS question; never the same opening for every topic, and no place more than twice. A stage may also have an "idea" when its object is not a prop: only the object, it stands beside the person. No "anim" with a stage, and no widget but a number.
+Example: {"id":"walk","type":"scene","at":0,"kicker":"The last mile","head":"Sam walks it to her","green":"Sam","stage":{"place":"street","signs":["BOOKS"],"who":[{"as":"Sam","act":"walk","mood":"happy"}],"props":["cart"]}}
 The computer picks colours, layout and camera. To bring back the drawing of an earlier scene, add "again":"<that scene's id>" to one later scene, best the last.
 Never a scene of words only, and never the same recipe twice. Open with a hook (a surprising number or question), build one idea per scene, and end with a takeaway scene; then the footer.
 Each "say" is the voice-over for its scene: two or three short beginner-friendly sentences, 20 to 35 words, about 8 to 15 seconds aloud. This overrides the word counts above.
@@ -111,7 +115,7 @@ Output JSON Lines. Line 1 is the header (see CREATIVE). Every later line is a st
 A step without a scene draws nothing. Never send an item on its own line. Never stop after line 1.
 {"type":"footer","text":"<= 60 chars, the key idea"}   always, once, in the last step
 ANIMATIONS (the "anim" of a scene): small looping diagrams; fill each recipe's words, keeping to its limits.
-${ANIM_GUIDE}`;
+${ANIM_GUIDE.replace(/^.*"kind":"belt".*\n/m, "") /* plain circles and triangles on a belt: nobody could tell what they were */}`;
 
 const EXAMPLE_GUIDE = `EXAMPLES: one per style, a typical question, then its line 1 and first step. Pick the style by the kind of question; copy how little is written on the cards, never the words. Their "say" is cut short here: a real step says 4 or 5 sentences, 50 to 80 words.
 ${EXAMPLES.filter((e) => e !== CREATIVE_EXAMPLE).map(([q, head, step]) => `"${q}"\n${JSON.stringify(head)}\n${JSON.stringify(step)}`).join("\n")}`;
@@ -229,6 +233,12 @@ export async function handleLesson(req: Request): Promise<Response> {
           const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
           let buffer = "", text = "", refused = false, stopped = false;
           const lineUp = liner();
+          let part = "", title = ""; // a Creative story goes out line by line, its pictures checked against its words
+          const pass = (some: string, end = false) => {
+            if (!creative) return send(some);
+            const all = (part + some).split("\n"); part = end ? "" : (all.pop() as string);
+            for (const l of all) { title ||= /"board"/.test(l) ? /"title"\s*:\s*"([^"]*)"/.exec(l)?.[1] ?? "" : ""; send(`${meant(l, title)}\n`); }
+          };
           for (;;) {
             const { value, done } = await reader.read();
             if (done) break;
@@ -239,10 +249,11 @@ export async function handleLesson(req: Request): Promise<Response> {
               const data = JSON.parse(line.slice(6)), choice = data.choices?.[0];
               if (data.error) { console.error("lesson failed: stream error", data.error.type ?? data.error.code); stopped = true; }
               if (choice?.finish_reason && choice.finish_reason !== "stop") console.error("lesson stopped:", choice.finish_reason);
-              if (choice?.delta?.content) { text += choice.delta.content; send(lineUp(choice.delta.content)); }
+              if (choice?.delta?.content) { text += choice.delta.content; pass(lineUp(choice.delta.content)); }
               if (choice?.delta?.refusal || choice?.finish_reason === "content_filter") refused = true;
             }
           }
+          pass("", true);
           if (stopped) send(`\n${JSON.stringify({ error: "The AI stopped early (busy). Ask again in a moment." })}\n`);
           if (refused) send(`\n${JSON.stringify({ error: "I can't teach that one. Try another topic." })}\n`);
           return stopped || refused ? false : text;

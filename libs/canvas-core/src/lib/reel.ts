@@ -5,6 +5,7 @@
 // around (0, 0) at its natural size, then scaled into the room left under the headline.
 import { at, type Icon } from "./shapes";
 import { cleanAnim, type Anim } from "./anim";
+import type { StageAsk } from "./stage-scene";
 import type { PicPart } from "./board";
 
 export const REEL = { paper: "#f2f1ed", ink: "#1d1d1f", muted: "#8b8b8b", green: "#1f7a3a", blue: "#1f6fd1", purple: "#7b4fd0", red: "#d33a3a", amber: "#d6a21e", card: "#ffffff", edge: "#e2e0da" };
@@ -31,7 +32,7 @@ export const BACKGROUNDS = {
   navy: { glow: "#74c0fc", paper: "#0e1630" }, charcoal: { glow: "#ffa94d", paper: "#18181c" },
 } as const satisfies Record<string, { glow: string; paper?: string }>;
 export type Background = keyof typeof BACKGROUNDS;
-export type Scene = { kicker?: string; head: string; green?: string; widget?: Widget; anim?: Anim; bg?: Background; idea?: string; pic?: PicPart[]; lay?: number; again?: string }; // from anim on: Creative only. idea, pic: what to draw and its drawing; lay: how a clip arranges the scene (clip-scene.ts); again: the earlier scene whose object comes back
+export type Scene = { kicker?: string; head: string; green?: string; widget?: Widget; anim?: Anim; bg?: Background; idea?: string; pic?: PicPart[]; lay?: number; again?: string; stage?: StageAsk }; // from anim on: Creative only. idea, pic: what to draw and its drawing; lay: how a clip arranges the scene (clip-scene.ts); again: the earlier scene whose object comes back
 export const WIDGETS = ["number", "terminal", "tree", "agents", "flow", "progress", "checklist", "link", "live", "words", "code"] as const;
 
 // ---- checking what the AI sent ----
@@ -44,7 +45,7 @@ const word = (max: number) => (x: unknown) => clip(x, max) || undefined;
 export function cleanScene(r: Obj, codeLines: (v: unknown) => string[]): Scene | null {
   const head = clip(r.head ?? r.title, 48);
   if (!head) return null;
-  const kicker = clip(r.kicker, 32), green = clip(r.green, 40), w = obj(r.widget), kind = w.kind;
+  const kicker = clip(r.kicker, 32), green = clip(r.green, 40), w = obj(r.widget), kind = w.kind ?? (w.value !== undefined ? "number" : undefined); // a number card sent without its kind left the scene empty
   let widget: Widget | undefined;
   if (kind === "number") { const value = clip(w.value, 10); if (value) widget = { kind, value, ...(clip(w.label, 24) && { label: clip(w.label, 24) }), ...(w.star === true && { star: true }) }; }
   else if (kind === "terminal" || kind === "tree") { const lines = list(w.lines, kind === "tree" ? 6 : 5, word(44)); if (lines.length) widget = { kind, lines }; }

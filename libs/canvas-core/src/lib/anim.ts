@@ -3,8 +3,10 @@
 // so the same lesson can be played live or rendered frame by frame (video export) with identical results.
 // Draws on the same Surface as elements.ts (browser canvas as it is; a Skia wrapper on React Native). No DOM here.
 import type { Font, Surface } from "./elements";
+import { cleanStage, type StageAnim } from "./stage-scene";
 
 export type Anim =
+  | StageAnim // a staged scene of a clip story: drawn by drawEl (it needs paths), never offered as a recipe
   | { kind: "stack"; box: string; chips: string[] }
   | { kind: "cluster"; groups: string[]; probe: string; near: number }
   | { kind: "retrieve"; to: string; out: string }
@@ -86,6 +88,7 @@ const num = (v: unknown, lo: number, hi: number, dflt: number) => (typeof v === 
 export function cleanAnim(raw: unknown): Anim | undefined {
   const r = obj(raw);
   switch (r.kind) {
+    case "stage": return cleanStage(r);
     case "stack": return { kind: "stack", box: str(r.box, 16, "context"), chips: strs(r.chips ?? r.items, 4, 13, ["one", "two", "three"]) };
     case "cluster": { const groups = strs(r.groups, 3, 12, ["a · b", "c · d", "e · f"]); return { kind: "cluster", groups, probe: str(r.probe, 9, "new"), near: num(r.near, 0, groups.length - 1, 0) }; }
     case "retrieve": return { kind: "retrieve", to: str(r.to, 14, "prompt"), out: str(r.out, 14, "answer") };
@@ -206,7 +209,7 @@ function poly(p: Pen, pts: [number, number][], fill: string) {
 }
 const faded = (p: Pen, k: number, draw: () => void) => { if (k <= 0) return; const a = p.ctx.globalAlpha; p.ctx.globalAlpha = a * k; draw(); p.ctx.globalAlpha = a; };
 
-const RECIPES: { [K in AnimKind]: (p: Pen, a: Extract<Anim, { kind: K }>, t: number) => void } = {
+const RECIPES: { [K in Exclude<AnimKind, "stage">]: (p: Pen, a: Extract<Anim, { kind: K }>, t: number) => void } = {
   stack(p, a, t) { // chips fly from the left into the container, stack in order, hold, then start over
     const u = loopOf(t, 7), fade = 1 - seg(u, 0.92, 1);
     box(p, 120, 8, 96, 148, 8, PAPER, INK, 1.4); write(p, a.box, 168, 22, 8, INK);
@@ -597,10 +600,11 @@ const RECIPES: { [K in AnimKind]: (p: Pen, a: Extract<Anim, { kind: K }>, t: num
   },
 };
 
-export const ANIM_KINDS = Object.keys(RECIPES) as AnimKind[];
+export const ANIM_KINDS = Object.keys(RECIPES) as Exclude<AnimKind, "stage">[];
 
 // draw recipe `a` inside x, y, w, h at time t (seconds since it appeared); alpha: how far the card has faded in
 export function drawAnim(ctx: Surface, a: Anim, r: { x: number; y: number; w: number; h: number }, t: number, fonts: Record<Font, string>, alpha = 1) {
+  if (a.kind === "stage") return;
   const s = Math.min(r.w / DW, r.h / DH);
   ctx.save();
   ctx.globalAlpha = alpha;

@@ -4,6 +4,7 @@
 import { HEAVY_EM, fitted, headWidth, headline, isDark, panel, sceneCode, shape, text, type Item, type PicPart } from "./board";
 import { clipPalette, deeper, inkOn, mixed } from "./clip";
 import { fitWidget } from "./reel";
+import { picSpot, stageGround, stageOf, type castOf } from "./stage-scene";
 import type { Icon, Shot } from "./shapes";
 
 type SceneItem = Extract<Item, { type: "scene" }>;
@@ -59,7 +60,18 @@ export function clipFoot(value: string, shot: Shot, clip: number): Icon[] {
   return rows.flatMap((r, i) => headline(r, W / 2, H * 0.895 + s * 0.35 + (i - (rows.length - 1) / 2) * s * 1.22, s, room, { center: true, ink, hi: shot.glow ?? clipPalette(clip, false).glow }));
 }
 
-export function clipScene(item: SceneItem, page: { shot: Shot; clip: number; pics: Map<string, PicPart[]> }): Icon[] {
+// a scene with a place or people: the stage is the whole page, the words stand in the haze at its top, and the AI's own drawing stands in it
+function stagedScene(item: SceneItem, page: Parameters<typeof clipScene>[1]): Icon[] {
+  const lay = item.lay ?? layFor(page.clip, page.shot.chapter - 1), W = page.shot.w as number, H = page.shot.h as number, stage = stageOf(item.stage as NonNullable<SceneItem["stage"]>, { seed: page.clip, dice: Math.floor(lay / ARRANGEMENTS) % 2000, pic: !!item.pic, cast: page.cast });
+  const { paper } = stageGround(stage), glow = clipPalette(page.clip, (page.clip % 3 === 2) !== stage.night).glow, ink = inkOn(paper), tall = H > W * 1.2; page.shot.paper = paper; page.shot.glow = glow;
+  const out: Icon[] = [shape(0, 0, { d: `M0 0 H${W} V${H} H0 Z`, anim: stage })];
+  if (item.pic) { page.pics.set(item.id, item.pic); const at = picSpot(stage, W, H); out.push({ ...fitted(item.pic, at.x, at.y, at.size), pic: true }); }
+  const number = item.widget?.kind === "number" ? item.widget : undefined;
+  out.push(...words(item, [0.06 * W, 0.045 * H, 0.88 * W, (tall ? 0.15 : 0.17) * H], false, ink, glow, number)); return out;
+}
+
+export function clipScene(item: SceneItem, page: { shot: Shot; clip: number; pics: Map<string, PicPart[]>; cast: ReturnType<typeof castOf> }): Icon[] {
+  if (item.stage) return stagedScene(item, page);
   const lay = item.lay ?? layFor(page.clip, page.shot.chapter - 1), kind = lay % ARRANGEMENTS, dice = Math.floor(lay / ARRANGEMENTS) % 2000, { paper, glow } = clipPalette(page.clip, lay >= 10000), ink = inkOn(paper);
   page.shot.paper = paper; page.shot.glow = glow;
   const W = page.shot.w as number, H = page.shot.h as number, short = Math.min(W, H), at = (H > W * 1.2 ? TALL : W > H * 1.2 ? WIDE : SQUARE)[kind], jit = (n: number, by: number) => ((((dice * (n * 2 + 7)) % 101) / 100 - 0.5) * 2 * by);

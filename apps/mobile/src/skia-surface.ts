@@ -157,7 +157,7 @@ export function skiaSurface(target: SkCanvas): Surface {
 const parsed = new Map<string, SkPath>();
 export const skiaPen: Pen = {
   fonts: FONT_KEYS,
-  path: (d) => { let p = parsed.get(d); if (!p) parsed.set(d, (p = Skia.Path.MakeFromSVGString(d) ?? Skia.Path.Make())); return p; },
+  path: (d) => { let p = parsed.get(d); if (!p && parsed.size > 3000) parsed.clear(); /* a person who moves is a new path every frame */ if (!p) parsed.set(d, (p = Skia.Path.MakeFromSVGString(d) ?? Skia.Path.Make())); return p; },
 };
 
 // The stage behind a Spotlight or card page (the web's frame.ts backdrop, drawn with Skia shaders). glow: the full

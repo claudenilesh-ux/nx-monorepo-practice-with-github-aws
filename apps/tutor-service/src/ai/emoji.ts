@@ -3,7 +3,7 @@
 // becomes plain path parts, so the board, the phone and every export draw, light and move it as they do the AI's own shapes.
 import { readFileSync } from "node:fs";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { MAX_PARTS, MAX_PATH, compose } from "../../../../libs/canvas-core/src";
+import { MAX_PARTS, MAX_PATH, channels, compose, mixed } from "../../../../libs/canvas-core/src";
 
 type Obj = Record<string, unknown>;
 type Piece = { fill: string; path: Seg[] };
@@ -12,6 +12,7 @@ type Seg = [cmd: "M" | "L" | "C" | "Z", ...at: number[]]; // absolute, in units 
 const read = (file: string) => JSON.parse(readFileSync(require.resolve(`@iconify-json/fluent-emoji-flat/${file}.json`), "utf8"));
 let library: { chars: Record<string, string>; icons: Record<string, { body: string }> } | undefined; // 9 MB: read once, when first asked for
 const cache = new Map<string, Piece[] | undefined>();
+let byName: Map<string, string> | undefined;
 
 // an arc as cubic curves (SVG 1.1 appendix F.6), a quarter turn each at most
 function arc(x1: number, y1: number, rx: number, ry: number, deg: number, large: number, sweep: number, x2: number, y2: number): Seg[] {
@@ -127,6 +128,40 @@ const nameOf = (of: unknown) => {
   return [code, bare].map((c) => library!.chars[c.join("-")]).find(Boolean);
 };
 
+// everyday words the library files under another name
+const ALSO: Record<string, string> = { suitcase: "luggage", baggage: "luggage", parcel: "package", box: "package", plane: "airplane", aircraft: "airplane", jet: "airplane", car: "automobile", phone: "mobile-phone", smartphone: "mobile-phone", computer: "desktop-computer", truck: "delivery-truck", lorry: "delivery-truck", van: "delivery-truck", bee: "honeybee", tag: "label", padlock: "locked", letter: "envelope", clock: "alarm-clock", bulb: "light-bulb", lightbulb: "light-bulb", lightning: "high-voltage", tree: "deciduous-tree", plant: "potted-plant", boat: "sailboat", bin: "wastebasket", coffee: "hot-beverage", earth: "globe-showing-europe-africa", globe: "globe-showing-europe-africa", heart: "red-heart" };
+const NOUN = /\b(?:an?|the|of|your|its|his|her|their|each|every|this|that|one|two|three)\s+(?=((?:[a-z]+\s+){0,4}[a-z]+))/g; // "flying to the hive" names no fly
+/** The things these words name that the library has a picture of, first named first. loose: also before a plain verb ("your suitcase flies"), so sometimes the first half of a "coffee grinder". */
+export function named(words: string, loose = false): { said: string; of: string; name: string }[] {
+  nameOf("x"); // reads the library
+  const codes = (byName ??= new Map(Object.entries(library!.chars).map(([code, name]) => [name, code]))), out = new Map<string, { said: string; of: string; name: string }>();
+  for (const [, run] of words.toLowerCase().matchAll(NOUN)) {
+    const w = run.split(/\s+(?:on|in|at|to|of|with|and|or|by|for|from|under|over|into|onto|an?|the)\b/)[0].split(/\s+/).flatMap((x) => (codes.has(x) || ALSO[x] ? [x] : [x.replace(/s$/, "")]));
+    for (let i = 0; i < w.length; i++) for (const n of [3, 2, 1]) {
+      const said = w.slice(i, i + n).join("-"), name = ALSO[said] ?? said, code = i + n <= w.length && (loose || i + n === w.length || /(?:ing|ed)$/.test(w[i + n])) ? codes.get(name) : undefined; // the thing itself: a coffee grinder is no coffee
+      if (code && pieces(name)) { if (!out.has(name)) out.set(name, { said: said.replace(/-/g, " "), of: String.fromCodePoint(...code.split("-").map((c) => parseInt(c, 16))), name: name.replace(/-/g, " ") }); break; }
+    }
+  }
+  return [...out.values()];
+}
+/** What an idea can show with a ready picture: the thing itself, else what it works on (a coffee grinder with dark beans: the beans). */
+export const readyIn = (idea: string) => { const own = readyFor(idea); return own.length ? own : readyFor(idea.split(/\s+(?:on|in|at|to|of|with|and|or|by|for|from|under|over|into|onto|through)\s+/).map((x) => `the ${x}`).join(". ")); };
+/** The same as the illustrator is told it, so it does not build them from blocks: ["🧳 luggage"]. */
+export const readyFor = (words: string) => named(words).slice(0, 4).map((n) => `${n.of} ${n.name}`);
+
+const DYES: Record<string, string> = { green: "#5fa052", red: "#d6453d", yellow: "#f0c02e", orange: "#ee8a2c", blue: "#3f86d8", purple: "#8a5cc4", pink: "#ec7fa9", brown: "#8a5a3a" };
+const light = (c: string) => { const [r, g, b] = channels(c); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+// a library colour in another dye, as light or dark as it was, so the shading stays
+const dyed = (fill: string, dye: string) => { const full = fill.length === 4 ? `#${[...fill.slice(1)].map((x) => x + x).join("")}` : fill, l = light(full), d = light(dye); return l < d ? mixed("#000000", dye, l / d) : mixed(dye, "#ffffff", (l - d) / (1 - d)); };
+/** Library pictures come in one colour. When the words give the thing another (green coffee beans), its emoji part is dyed so. */
+export function dye(parts: unknown, words: string): unknown {
+  if (!Array.isArray(parts)) return parts;
+  return parts.map((p) => {
+    const last = p?.s === "emoji" ? nameOf(p.of)?.split("-").pop() : undefined, said = last && new RegExp(`\\b(${Object.keys(DYES).join("|")})\\s+(?:[a-z]+\\s+)?${last}\\b`, "i").exec(words)?.[1].toLowerCase();
+    return said ? { ...p, dye: DYES[said] } : p;
+  });
+}
+
 const MOVES = ["pop", "pulse", "spin", "bob", "blink", "flow"]; // a whole picture can do these as one; levels and hinges need a shape of their own
 /** Placed parts (compose.ts), with every {"s":"emoji"} replaced by the library picture's own shapes. One that is unknown or no longer fits is left out. */
 export function withEmoji(parts: Obj[]): Obj[] {
@@ -141,12 +176,12 @@ export function withEmoji(parts: Obj[]): Obj[] {
     const paths = drawn.map(({ path }) => written(path.map(([cmd, ...v]): Seg => [cmd, ...v.flatMap((n, i) => (i % 2 ? [] : spot(n, v[i + 1])))])));
     if (paths.some((d) => d.length > MAX_PATH)) return []; // whole or not at all
     room -= drawn.length;
-    return drawn.map(({ fill }, i) => ({ s: "path", fill, color: fill, d: paths[i], ...(move && { move }) }));
+    return drawn.map(({ fill: own }, i) => { const fill = typeof o.dye === "string" ? dyed(own, o.dye) : own; return { s: "path", fill, color: fill, d: paths[i], ...(move && { move }) }; });
   });
 }
 
-/** What is wrong with how an illustrator's parts are arranged, each as one sentence it can act on. Empty: nothing found. */
-export function faults(parts: unknown): string[] {
+/** What is wrong with how an illustrator's parts are arranged, each as one sentence it can act on. Empty: nothing found. ready: pictures of what the idea names (readyFor). */
+export function faults(parts: unknown, asked: string[] = []): string[] {
   const raw = (Array.isArray(parts) ? parts : []).filter((p): p is Obj => !!p && typeof p === "object"), out: string[] = [];
   const ready = compose(raw).filter((o) => o.s === "emoji"), num = (v: unknown) => Number(v) || 0;
   const missing = [...new Set(ready.map((o) => o.of))].filter((of) => !withEmoji([{ s: "emoji", of, x: 50, y: 50, w: 50 }]).length);
@@ -156,6 +191,8 @@ export function faults(parts: unknown): string[] {
     const words = nameOf(of)?.split("-") ?? [], twin = raw.find((p) => p.s !== "emoji" && Math.max(num(p.w), num(p.h)) >= 25 && words.includes(String(p.id ?? "").toLowerCase().replace(/[\d_-]+$/, "")));
     if (twin) out.push(`${of} and your own "${twin.id}" show the same thing twice: keep one. If its level must rise or fall, draw it from shapes and leave the emoji out; if not, keep only the emoji, w 60.`);
   }
+  const level = raw.some((p) => /^(fill|drain)/.test(String(p.move ?? ""))); // a jar that empties has to be drawn
+  if (asked.length && !level && !shown.some((o) => asked.some((r) => nameOf(r.split(" ")[0]) === nameOf(o.of)))) out.push(`The idea names something with a ready picture (${asked.join(", ")}), but yours does not use it: make it the main picture, w 50 to 65, and build the rest around it.`);
   if (shown.length && Math.max(...shown.map((o) => num(o.w))) < 34) out.push("The main emoji is too small to recognise: give it w 45 to 65.");
   if (shown.some((o) => [o.x, o.y].some((v) => num(v) - num(o.w) / 2 < -4 || num(v) + num(o.w) / 2 > 104))) out.push("An emoji runs off the edge: move it inwards or make it smaller.");
   const still = shown.filter((o) => (o.move as Obj | undefined)?.v !== "flow");

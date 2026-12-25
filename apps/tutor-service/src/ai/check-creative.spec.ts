@@ -55,7 +55,7 @@ test('creative checks', async () => {
   globalThis.fetch = (async (_u: unknown, o: { body: string }) => { prompts.push(JSON.parse(o.body).messages[0].content); return new Response("data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } }); }) as typeof fetch;
   for (const creative of [false, true]) await (await handleLesson(new Request("http://x/api/lesson", { method: "POST", body: JSON.stringify({ purpose: "story", question: "bees", creative }) }))).text();
   assert.ok(!prompts[0].includes("CREATIVE MODE") && !prompts[0].includes('"style":"creative"') && prompts[1].includes(CREATIVE), "Creative prompt only with the switch");
-  assert.ok(prompts[1].length < prompts[0].length * 0.6 && prompts[1].length < 11000, `the Creative prompt stays small (${prompts[1].length} chars): no other style's items or examples`);
+  assert.ok(prompts[1].length < prompts[0].length * 0.6 && prompts[1].length < 13000 /* places and people (V3.06) added about 1,700 */, `the Creative prompt stays small (${prompts[1].length} chars of ${Math.floor(prompts[0].length * 0.6)}): no other style's items or examples`);
   assert.ok(prompts[1].includes('"kind":"stack"') && prompts[1].includes('"type":"footer"') && !prompts[1].includes("EXAMPLES: one per style"), "Creative keeps the motion recipes and footer, drops the style examples");
   // rehearsal (no AI): canned replies play through the real route, and cost no tokens
   prompts.length = 0;

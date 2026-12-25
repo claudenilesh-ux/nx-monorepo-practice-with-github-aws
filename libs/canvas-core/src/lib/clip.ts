@@ -2,14 +2,13 @@
 // a flat world in the story's own colours moves behind it at its own speed, and captions are short phrases. A film is a
 // clip only when its story says so (`board.clip` in the header), so older stories play exactly as before. Web, MP4 and
 // iPhone all draw with drawClip, so they cannot differ. Pure: the same film and time always give the same picture.
-import { isDark } from "./board";
+import { channels, hex, isDark, mixed } from "./colour";
 import { drawEl, drawFlow, enterSeconds, easeOut, spring, type El, type Pen, type Surface } from "./elements";
+import { drawStage, stageFocus, stageGround, type StageAnim } from "./stage-scene";
 import type { Clip, Film, Rect } from "./timeline";
+export { mixed };
 
 // ---- colours: one palette for each story ----
-const channels = (hex: string) => { const n = parseInt(hex.slice(1, 7), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
-const hex = (c: number[]) => `#${c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("")}`;
-export const mixed = (a: string, b: string, k: number) => { const x = channels(a), y = channels(b); return hex(x.map((v, i) => v + (y[i] - v) * k)); };
 const hsl = (h: number, s: number, l: number) => { const k = (n: number) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = (n: number) => 255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))); return hex([f(0), f(8), f(4)]); };
 const lum = (c: string) => { const [r, g, b] = channels(c).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 export const contrastOf = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -55,12 +54,13 @@ type Pose = { cx: number; cy: number; z: number }; // the page point in the midd
 type Key = Pose & { at: number };
 export type Join = "into" | "pull" | "left" | "right" | "up";
 type Run = { els: El[]; done: number; word: boolean }; // shapes in a row that stand still once they have all arrived (done): the phone records them once and replays them
-type SceneOf = { page: number; at: number; end: number; thing?: Rect; keys: Key[]; join: Join; els: El[]; group: Set<El>; from: Map<El, number>; runs: Map<El, Run>; paper: string; glow: string };
+type SceneOf = { page: number; at: number; end: number; thing?: Rect; keys: Key[]; join: Join; els: El[]; group: Set<El>; from: Map<El, number>; runs: Map<El, Run>; paper: string; glow: string; stage?: StageAnim; ground: string }; // stage: the scene plays in a place, which fills the page; ground: what the captions stand on
 export type ClipPlan = { scenes: SceneOf[]; phrases: Phrase[] };
 export const JOIN = 1; // seconds the camera takes from one scene into the next
 const IN = 0.8; // seconds an object takes to arrive
 const TRAVEL = 1.3; // seconds between two views of one scene
 const plans = new WeakMap<Film, ClipPlan>();
+const staged = (e: El) => (e.anim?.kind === "stage" ? e.anim : undefined);
 const ofEl = (e: El) => (e as { of?: string[] }).of;
 const bounds = (els: El[]): Rect | undefined => { if (!els.length) return undefined; const x = Math.min(...els.map((e) => e.x)), y = Math.min(...els.map((e) => e.y)); return { x, y, w: Math.max(...els.map((e) => e.x + e.w)) - x, h: Math.max(...els.map((e) => e.y + e.h)) - y }; };
 
@@ -71,20 +71,20 @@ export function clipPlan(f: Film): ClipPlan {
   f.shots.forEach((s, i) => {
     const page = Math.max(0, f.pages.findIndex((p) => p.x === s.rect.x && p.y === s.rect.y)), p = f.pages[page], end = f.shots[i + 1]?.at ?? f.duration, L = end - s.at;
     const els = f.els.filter((e) => { const cx = e.x + e.w / 2, cy = e.y + e.h / 2; return cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.h; });
-    const things = els.filter((e) => ofEl(e)?.[2] === "pic" || e.type === "anim"), thing = bounds(things);
+    const things = els.filter((e) => ofEl(e)?.[2] === "pic" || (e.type === "anim" && !staged(e))), stage = els.map(staged).find((x) => x), focus = stage && stageFocus(stage, p), drawn = bounds(things), both = drawn && focus && stage.place !== "phone" ? bounds([...things, focus as El]) : undefined, thing = both ?? drawn ?? focus; // a person beside the drawing is never cut by a close view
     const whole: Pose = { cx: p.x + p.w / 2, cy: p.y + p.h / 2, z: 1 };
-    const drawing = things.some((e) => e.type !== "anim"); // a drawing may fill the frame and more; a diagram has words, so it is never cut
-    const near = (more: number, dx: number): Pose => { if (!thing) return { ...whole, z: 1.04 }; const fit = Math.min((p.w * (drawing ? 1.02 : 0.9)) / thing.w, (p.h * 0.74) / thing.h), z = drawing ? Math.min(1.75, Math.max(1.14, fit)) * more : (fit < 1.1 ? 1.04 : Math.min(1.5, fit)); if (!drawing) dx = 0; return { z, cx: thing.x + thing.w * (0.5 + dx), cy: thing.y + thing.h / 2 + (0.05 * p.h) / z }; };
+    const drawing = !!stage || things.some((e) => e.type !== "anim"); // a drawing may fill the frame and more; a diagram has words, so it is never cut
+    const near = (more: number, dx: number): Pose => { if (!thing) return { ...whole, z: 1.04 }; const fit = Math.min((p.w * (drawing ? 1.02 : 0.9)) / thing.w, (p.h * 0.74) / thing.h); let z = drawing ? Math.min(1.75, Math.max(1.14, fit)) * more : (fit < 1.1 ? 1.04 : Math.min(1.5, fit)); if (!drawing) dx = 0; if (both) { dx = 0; z = Math.min(z, Math.max(1.05, (p.w * (more > 1.1 ? 1 : 0.94)) / thing.w)); } return { z, cx: thing.x + thing.w * (0.5 + dx), cy: thing.y + thing.h / 2 + (0.05 * p.h) / z }; };
     // the views: whole, close, a detail, whole ... never the same one for more than 4 s, and whole again before the scene ends
     const foot = Math.min(...els.filter((e) => ofEl(e)?.[1] === "footer").map((e) => f.born.get(e.id) ?? Infinity)); // the closing line is read on the whole page
     const keys: Key[] = [{ ...whole, at: s.at }], last = Math.min(L - 1.6, foot - s.at - 0.4), side = i % 2 ? 1 : -1;
     if (last >= 2.4) { const room = last - 2, n = Math.max(1, Math.round(room / 3.4)), views = [near(1, 0), near(1.16, 0.1 * side), whole, near(1.08, -0.1 * side)]; for (let k = 0; k < n; k++) keys.push({ ...views[k % 4], at: s.at + 2 + (room * k) / n }); keys.push({ ...whole, at: s.at + last }); }
     const was = scenes[i - 1], order: Join[] = ["into", "right", "pull", "up", "left"], start = ((f.clip ?? 0) + i * 2) % 5;
-    const join = [0, 1, 2, 3, 4].map((k) => order[(start + k) % 5]).find((j) => (j !== "into" || was?.thing) && (j !== "pull" || thing) && j !== was?.join) ?? "right";
+    const join = [0, 1, 2, 3, 4].map((k) => order[(start + k) % 5]).find((j) => (j !== "into" || (was?.thing && (!was.stage || was.group.size || was.stage.place === "phone"))) && (j !== "pull" || (thing && !stage)) && j !== was?.join) ?? "right";
     // the object arrives as one thing; the words follow. Coming out of the last scene's object, or pulling back from this one, it is already there
     const from = new Map<El, number>(), there = i > 0 && (join === "into" || join === "pull"), group = new Set(things);
     let n = 0;
-    for (const e of els) { const b = f.born.get(e.id); if (b === undefined) continue; if (b < s.at || b - s.at > 4 || ofEl(e)?.[1] === "footer") from.set(e, b); else if (group.has(e)) from.set(e, there ? s.at - 1 : s.at + 0.1); else from.set(e, s.at + (e.type === "text" ? 0.35 + 0.07 * n++ : there ? -1 : 0)); }
+    for (const e of els) { const b = f.born.get(e.id); if (b === undefined) continue; if (b < s.at || b - s.at > 4 || ofEl(e)?.[1] === "footer") from.set(e, b); else if (staged(e)) from.set(e, s.at); else if (group.has(e)) from.set(e, stage || there ? s.at - 1 : s.at + 0.1); else from.set(e, s.at + (e.type === "text" ? 0.35 + 0.07 * n++ : there ? -1 : 0)); }
     const runs = new Map<El, Run>(), wordOf = (e: El) => !!thing && !group.has(e) && e.type === "text" && ofEl(e)?.[1] !== "footer";
     let run: Run | undefined;
     for (const e of els) {
@@ -92,7 +92,7 @@ export function clipPlan(f: Film): ClipPlan {
       if (!run || run.word !== wordOf(e)) runs.set(e, (run = { els: [], done: 0, word: wordOf(e) }));
       run.els.push(e); run.done = Math.max(run.done, b + (group.has(e) ? IN : e.enter ? enterSeconds(e) : 0.45));
     }
-    scenes.push({ page, at: s.at, end, thing, keys, join, els, group, from, runs, paper: p.paper ?? LIGHT, glow: p.glow ?? "#4f46e5" });
+    scenes.push({ page, at: s.at, end, thing, keys, join, els, group, from, runs, paper: p.paper ?? LIGHT, glow: p.glow ?? "#4f46e5", ...(stage && { stage }), ground: stage ? stageGround(stage).ground : tint(p.paper ?? LIGHT) });
   });
   const shown = new Set(scenes.map((s) => norm(s.els.filter((e) => ofEl(e)?.[1] === "footer").map((e) => e.text ?? "").join("")))); // the closing line stands on the page already
   const phrases = f.clips.filter((c) => !shown.has(norm(c.text.replace(/\s/g, "")))).flatMap((c) => {
@@ -155,13 +155,15 @@ function shape(ctx: Surface, e: El, pen: Pen, b: number, t: number) {
 }
 function scenePart(ctx: Surface, l: Layer, r: Rect, w: number, h: number, pen: Pen, t: number) {
   const z = Math.min(w / r.w, h / r.h) * l.z, { group, from, thing } = l.scene;
-  ctx.save(); ctx.translate(w / 2 + l.sx * w, h / 2 + l.sy * h); ctx.scale(z, z); ctx.translate(-l.cx, -l.cy);
+  ctx.save(); if (l.scene.stage) { const x = l.sx * w, y = l.sy * h; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); ctx.clip(); } // a place ends at the edge of its own frame, also while the camera travels to the next
+  ctx.translate(w / 2 + l.sx * w, h / 2 + l.sy * h); ctx.scale(z, z); ctx.translate(-l.cx, -l.cy);
   const read = 1 - Math.min(1, Math.max(0, (l.z - 1.08) / 0.04)); // close to the object its words make room, so none is ever cut at the edge
   const { els, runs } = l.scene;
   for (let i = 0; i < els.length; i++) {
     const e = els[i], run = ctx.still && ctx.globalAlpha === 1 ? runs.get(e) : undefined;
     if (run && t >= run.done && (!run.word || read >= 1)) { ctx.still?.(run, () => run.els.forEach((x) => drawEl(ctx, x, pen, 1, 0))); i += run.els.length - 1; continue; }
     const b = from.get(e); if (b === undefined || b > t) continue;
+    if (staged(e)) { drawStage(ctx, pen, staged(e) as StageAnim, r, t - b, thing && l.scene.stage?.place !== "phone" ? read : 1); continue; }
     if (!group.has(e) || !thing) { const word = !!thing && e.type === "text" && ofEl(e)?.[1] !== "footer"; if (word && read <= 0) continue; ctx.save(); if (word) ctx.globalAlpha *= read; shape(ctx, e, pen, b, t); ctx.restore(); continue; }
     const p = Math.min(1, (t - b) / IN), s = p < 1 ? 0.72 + 0.28 * spring(p) : 1, cx = thing.x + thing.w / 2, cy = thing.y + thing.h / 2; // the parts of an object come in together, about its middle
     ctx.save(); if (p < 1) { ctx.globalAlpha *= Math.min(1, p * 5); ctx.translate(cx * (1 - s), cy * (1 - s)); ctx.scale(s, s); }
@@ -170,7 +172,7 @@ function scenePart(ctx: Surface, l: Layer, r: Rect, w: number, h: number, pen: P
   ctx.restore();
 }
 function caption(ctx: Surface, p: Phrase, s: SceneOf, w: number, h: number, pen: Pen, t: number) {
-  const k = Math.min(w, h) / 1080, ground = tint(s.paper), y0 = h * 0.74, ink = inkOn(s.paper);
+  const k = Math.min(w, h) / 1080, ground = s.ground, y0 = h * 0.74, ink = inkOn(s.paper);
   const fade = ctx.createLinearGradient(0, y0, 0, h * 0.83), [r, g, b] = channels(ground);
   fade.addColorStop(0, `rgba(${r},${g},${b},0)`); fade.addColorStop(1, `rgba(${r},${g},${b},0.96)`); // whatever the camera brings behind the words, they stay readable
   ctx.fillStyle = fade; ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(w, y0); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
@@ -196,6 +198,7 @@ export function drawClip(ctx: Surface, f: Film, t: number, w: number, h: number,
     if (l.hole !== undefined) { ctx.beginPath(); ctx.arc(w / 2, h / 2, (Math.hypot(w, h) / 2) * l.hole, 0, Math.PI * 2); ctx.clip(); }
     if (l.alpha < 1) ctx.globalAlpha *= l.alpha;
     if (!sliding) { ctx.fillStyle = l.scene.paper; fullRect(ctx, w, h); ctx.fill(); }
+    if (l.scene.stage) { scenePart(ctx, l, rect(l), w, h, pen, t); ctx.restore(); continue; }
     ctx.save(); if (sliding) ctx.globalAlpha *= l === top ? share : 1 - share; world(ctx, l, rect(l), w, h, seed, t); ctx.restore();
     scenePart(ctx, l, rect(l), w, h, pen, t);
     ctx.restore();

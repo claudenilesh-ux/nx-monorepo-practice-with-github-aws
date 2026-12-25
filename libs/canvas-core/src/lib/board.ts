@@ -6,6 +6,9 @@ import { cleanAnim, drawAnim, type Anim } from "./anim";
 import { pathRuns, type Font } from "./elements";
 import { PINS, VERBS, compose, type Move } from "./compose";
 import { MORE_ICONS, STUDIO_ICONS } from "./icons";
+import { castOf, cleanAsk } from "./stage-scene";
+import { isDark } from "./colour";
+export { isDark };
 import { clipFoot, clipPage, clipScene } from "./clip-scene"; // the same kind of cycle as reel
 import { BACKGROUNDS, REEL, cleanScene, drawScene, fitWidget, type Scene } from "./reel"; // a cycle (elements reads board constants), safe: both only use each other inside functions
 import type { Theme } from "./design";
@@ -603,7 +606,7 @@ function arrow(a: Placed, b: Placed, label: string | undefined, obstacles: Rect[
 const SIZE = { box: [200, 120], log: [270, 130], icon: [190, 180], note: [250, 90], list: [270, 170], stat: [200, 110], code: [280, 190], art: [190, 180], scene: [860, 580] };
 // first: how many slots earlier pages had, so numbering continues across pages
 // marks: things arrows must stay clear of besides cards (lane titles, arrow labels); atOf: the slot of each placed id
-type Page = { shot: Shot; placed: Map<string, Placed>; used: Set<number>; num: number; hub?: string; bySlot: Map<number, string>; first: number; marks: Rect[]; atOf: Map<string, number>; wires: Map<string, Rect[]>; clip?: number; pics?: Map<string, PicPart[]> }; // clip, pics: a clip story's seed, and its drawn objects by scene id (V3.06)
+type Page = { shot: Shot; placed: Map<string, Placed>; used: Set<number>; num: number; hub?: string; bySlot: Map<number, string>; first: number; marks: Rect[]; atOf: Map<string, number>; wires: Map<string, Rect[]>; clip?: number; pics?: Map<string, PicPart[]>; cast?: ReturnType<typeof castOf> }; // clip, pics: a clip story's seed, and its drawn objects by scene id (V3.06)
 
 // the room a card has sideways: the distance to the nearest slot beside it on the same row (arrow labels need 110 of it between two cards)
 const sideRoom = (style: Style, slot: Rect) => Math.min(slot.w + 100, ...style.slots.filter((o) => o !== slot && Math.abs(o.y - slot.y) < slot.h / 2).map((o) => Math.abs(o.x - slot.x)));
@@ -638,7 +641,7 @@ function draw(item: Item, page: Page, style: Style, marker: boolean): Icon[] {
   const slot = style.slots[item.at], [nw, nh] = SIZE[item.type];
   const r = style.fill ? slot : item.type === "box" && sk?.cards ? R(slot.x, slot.y, Math.min(slot.w, sideRoom(style, slot) - 110), slot.h) : R(slot.x, slot.y, Math.min(nw, slot.w), Math.min(nh, slot.h)), { x, y, w, h } = r; // an animated card is as tall as its slot (room for the picture) but not wider than 200, so arrow labels still fit between cards
   page.placed.set(item.id, r); page.atOf.set(item.id, item.at);
-  if (style.motion && item.type === "scene") return page.clip !== undefined ? clipScene(item.idea && !item.pic && !item.widget && !item.anim ? { ...item, anim: cleanAnim(motionFor(item.head)) } : item /* a diagram until its drawing is there, or when it fails; never saved */, { shot: page.shot, clip: page.clip, pics: page.pics as Map<string, PicPart[]> }) : creativeScene(item, r, page);
+  if (style.motion && item.type === "scene") return page.clip !== undefined ? clipScene(item.idea && !item.stage && !item.pic && !item.widget && !item.anim ? { ...item, anim: cleanAnim(motionFor(item.head)) } : item /* a diagram until its drawing is there, or when it fails; never saved */, { shot: page.shot, clip: page.clip, pics: page.pics as Map<string, PicPart[]>, cast: page.cast ?? castOf(undefined, page.clip) }) : creativeScene(item, r, page);
   if (style.rows && item.type === "box") return card(item, r, page.first + item.at + 1, ROWS[Math.floor(item.at / 3) % ROWS.length]);
   if (style.numbered) { // badge in the top-left corner: the item's place in the whole lesson
     const n = String(page.first + item.at + 1), bx = x - w / 2 + 4, by = y - h / 2 + 4;
@@ -648,7 +651,6 @@ function draw(item: Item, page: Page, style: Style, marker: boolean): Icon[] {
 }
 
 // a dark page colour (Creative's navy and charcoal stages): words on it are drawn light
-export const isDark = (paper?: string) => { const m = paper?.match(/^#([0-9a-f]{6})$/i); if (!m) return false; const n = parseInt(m[1], 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 110; };
 const LIGHT_INK = "#f3f4f8";
 // a Creative scene: the stage (its background preset, else two that alternate), a small kicker, the headline with the
 // AI's accent phrase (two lines when one would be small), and one widget filling the rest: a moving recipe on a card,
@@ -829,7 +831,7 @@ function asScene(r: Obj): Obj {
 }
 
 // an item the icon studio may draw a picture for: a card, or a scene whose widget (a list, code ...) is not its picture already
-export const drawable = (i: Obj) => i.type === "box" || (i.type === "scene" && (!i.widget || obj(i.widget).kind === "number"));
+export const drawable = (i: Obj) => i.type === "box" || (i.type === "scene" && (!i.widget || (obj(i.widget).kind ?? "number") === "number"));
 // the number a Creative story made as one clip carries in its header (V3.06); undefined for every other story
 export const clipOf = (header: unknown): number | undefined => { const b = obj(obj(header).board), v = b.clip; return styleOf(b.style) === "creative" && Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1_000_000 ? (v as number) : undefined; };
 
@@ -877,8 +879,8 @@ export function cleanItem(raw: unknown, ctx: Ctx): Item | null {
   } else if (type === "scene") {
     const scene = cleanScene(r, codeLines);
     if (scene) {
-      const own = drawable({ ...r, type }), pic = own ? cleanPic(r.pic) : undefined, idea = own ? clip(r.idea, 60) : "", again = idOf(r.again), lay = Number.isInteger(r.lay) && (r.lay as number) >= 0 && (r.lay as number) < 20_000 ? (r.lay as number) : undefined;
-      item = { id, type, at, ...scene, ...(idea && { idea }), ...(pic && { pic }), ...(lay !== undefined && { lay }), ...(again && { again }) };
+      const own = drawable({ ...r, type }), pic = own ? cleanPic(r.pic) : undefined, idea = own ? clip(r.idea, 60) : "", again = idOf(r.again), stage = own && !scene.anim && (!scene.widget || scene.widget.kind === "number") ? cleanAsk(r.stage) : undefined, lay = Number.isInteger(r.lay) && (r.lay as number) >= 0 && (r.lay as number) < 20_000 ? (r.lay as number) : undefined;
+      item = { id, type, at, ...scene, ...(idea && { idea }), ...(pic && { pic }), ...(lay !== undefined && { lay }), ...(again && { again }), ...(stage && { stage }) };
     }
   } else if (type === "art") {
     const paths = (Array.isArray(r.paths) ? r.paths.slice(0, 12) : []).flatMap((x) => { const o = obj(x), d = artPath(o.d); return d ? [{ d, color: isInk(o.color) ? o.color : "ink", ...(isInk(o.fill) && { fill: o.fill }) }] : []; });
@@ -940,7 +942,7 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
     shots.push(shot);
     ctx.used = new Set(); ctx.here = new Set();
     const marks = (style.frames ?? []).flatMap((r, i) => labels[i] ? [frameTitle(r, labels[i])] : []);
-    return { shot, placed: new Map(), used: ctx.used, num: 1, bySlot: new Map(), first: (pages - 1) * style.slots.length, marks, atOf: new Map(), wires: new Map(), ...(clipped !== undefined && { clip: clipped, pics }) };
+    return { shot, placed: new Map(), used: ctx.used, num: 1, bySlot: new Map(), first: (pages - 1) * style.slots.length, marks, atOf: new Map(), wires: new Map(), ...(clipped !== undefined && { clip: clipped, pics, cast: castOf(h.cast, clipped) }) };
   };
   let page = open();
   const sketchOf = (item: Item): Icon[] => {
@@ -995,17 +997,23 @@ export function startBoard(header: unknown, previous: Item[] = [], shots: Shot[]
   if (hd.say) api.add(hd); // models sometimes put the first step on the header line
   return api;
 }
-// models sometimes run the JSON objects together on one line: end a line after every top-level object (strings are skipped)
+// models sometimes run the JSON objects together on one line: end a line after every top-level object (strings are skipped).
+// They also sometimes forget one closing bracket, which used to lose the whole scene: the missing one is added when an outer one closes
 export function liner() {
-  let depth = 0, str = false, esc = false;
+  const open: string[] = []; // the closers still owed, innermost last; a list around the objects is not counted
+  let str = false, esc = false;
   return (text: string) => {
     let out = "";
     for (const ch of text) {
-      out += ch;
       if (str) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') str = false; }
       else if (ch === '"') str = true;
-      else if (ch === "{") depth++;
-      else if (ch === "}" && depth > 0 && --depth === 0) out += "\n";
+      else if (ch === "{" || (ch === "[" && open.length)) open.push(ch === "{" ? "}" : "]");
+      else if ((ch === "}" || ch === "]") && open.includes(ch)) {
+        while (open[open.length - 1] !== ch) out += open.pop();
+        open.pop();
+        if (ch === "}" && !open.length) { out += "}\n"; continue; }
+      }
+      out += ch;
     }
     return out;
   };

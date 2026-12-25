@@ -77,7 +77,7 @@ function shape(o: Obj, cx: number, cy: number, w: number, h: number, rot: number
     case "ellipse": return { s: "ellipse", x: cx, y: cy, rx: w / 2, ry: h / 2, rot, ...keep };
     case "ring": return { s: "circle", x: cx, y: cy, r: w / 2, fill: "none", color: o.color ?? o.fill };
     case "rect": return { s: "rect", x: cx - w / 2, y: cy - h / 2, w, h, r: n(o.r), rot, ...keep };
-    case "emoji": return { s: "emoji", of: o.of, x: cx, y: cy, w, rot }; // a ready-made picture: the tutor service puts its shapes here
+    case "emoji": return { s: "emoji", of: o.of, x: cx, y: cy, w, rot, ...(typeof o.dye === "string" && { dye: o.dye }) }; // a ready-made picture: the tutor service puts its shapes here
     case "tri": return poly([at(cx, cy - h / 2), at(cx + w / 2, cy + h / 2), at(cx - w / 2, cy + h / 2)], o);
     case "star": { const pts: [number, number][] = [], k = clampN(Math.round(n(o.n, 5)), 4, 8); for (let i = 0; i < k * 2; i++) { const a = (i * Math.PI) / k - Math.PI / 2, r = i % 2 ? w * 0.22 : w / 2; pts.push(at(cx + Math.cos(a) * r, cy + Math.sin(a) * r)); } return poly(pts, o); }
     case "wedge": { // a slice of a circle of diameter w, point at the bottom of the box, opening upward; span degrees wide
