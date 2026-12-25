@@ -71,16 +71,21 @@ const TEXT = {
 
 // signed out: the sign-in; signed in: the projects, then the opened project in the app's own pager
 function Gate() {
-  const { isLoaded, isSignedIn, getToken, userId } = useAuth();
-  const { signOut } = useClerk();
-  const { user } = useUser();
-  const insets = useSafeAreaInsets();
   // appearance: the member's choice (kept on the device), "system" follows the phone; one for every screen
   const [look, setLook] = useState<Appearance>("system"), system = useColorScheme();
   useEffect(() => { void AsyncStorage.getItem("tutor.appearance").then((v) => v === "light" || v === "dark" ? setLook(v) : undefined); }, []);
   const choose = useCallback((v: Appearance) => { setLook(v); void AsyncStorage.setItem("tutor.appearance", v); }, []);
-  applyTheme(look === "dark" || (look === "system" && system === "dark"));
+  const dark = look === "dark" || (look === "system" && system === "dark");
+  applyTheme(dark);
   useEffect(() => DeviceLook.setColorScheme(look === "system" ? "auto" : look), [look]); // glass blur, keyboard and alerts follow the choice too, not only the phone
+  // the bar of every screen without its own; the splash's comes later, so it wins while it plays
+  return <><StatusBar barStyle={dark ? "light-content" : "dark-content"} /><Screens look={look} choose={choose} /></>;
+}
+function Screens({ look, choose }: { look: Appearance; choose: (v: Appearance) => void }) {
+  const { isLoaded, isSignedIn, getToken, userId } = useAuth();
+  const { signOut } = useClerk();
+  const { user } = useUser();
+  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<Item>(), [prefs, setPrefs] = useState(false), [opening, setOpening] = useState<Opening>();
   useEffect(() => { void loadPrefs(isSignedIn ? userId : null); }, [isSignedIn, userId]); // V3.01: Motion, Haptics, greeting, Continue (spec 04 §6)
   const email = user?.primaryEmailAddress?.emailAddress;

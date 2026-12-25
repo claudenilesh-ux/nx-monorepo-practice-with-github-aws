@@ -1,131 +1,218 @@
-// The opening. A soft colour field (three blurred blobs drifting on paper), the app mark, then a tiny whiteboard
-// draws itself: three cards pop in, a pen nib traces the arrows between them and underlines the idea. The name and
-// line rise in and the app fades through. On the first launch three short glass cards introduce what the app does.
-import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+// The opening, design A "Through the arch" (UI-28). The ARCHLOOM mark stands on ink, its arch opens into a doorway onto
+// story worlds (the app's own places and people, drawn live by canvas-core), and the camera goes through the doorway into
+// the app underneath. The whole of it plays the first time; later openings go straight from the mark into the app; with
+// Reduce Motion the mark is shown still. A new person then gets three welcome cards.
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { AccessibilityInfo, Animated, Easing, Image, StatusBar, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Rect, RoundedRect, Skia, vec } from "@shopify/react-native-skia";
-import { C, isDark, themed } from "./theme.ts";
-import { Glass, Icon, Tap, type IconName } from "./ui.tsx";
+import { Canvas, ClipOp, PaintStyle, Picture, Skia, StrokeCap, type SkCanvas, type SkPicture } from "@shopify/react-native-skia";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CHARACTER_CAST, brush, person, place, tonesOf, type PlaceName, type Showing, type Who } from "@nx-learning/canvas-core";
+import { tokens } from "@nx-learning/design-tokens";
+import { CharacterView, newActor } from "./character-view.tsx";
+import { Ground } from "./living.tsx";
+import { skiaPen, skiaSurface } from "./skia-surface.ts";
+import { C, M, themed } from "./theme.ts";
+import { Icon, SHADOW, Tap, bake, useMotion } from "./ui.tsx";
 
-const SEEN = "tutor:intro-seen";
-const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
-const back = (t: number) => { const x = Math.min(1, Math.max(0, t)), c = 1.7; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; }; // a little overshoot
+const SEEN = "archloom:welcome-seen"; // a new key: whoever saw the old "Whiteboard Tutor" intro gets this one once
+const mk = tokens.mark, INK = Skia.Color(mk.ink), WARP = Skia.Color(mk.warp), WEFT = Skia.Color(mk.weft);
+const at = (t: number, from: number, to: number, ease: (x: number) => number) => ease(Math.min(1, Math.max(0, (t - from) / (to - from))));
+const out = (x: number) => 1 - (1 - x) ** 4, inOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2), into = (x: number) => x ** 3;
+const draw = (d: string) => Skia.Path.MakeFromSVGString(d) ?? Skia.Path.Make();
+const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 
-const ARROWS = ["M92 68 L113 68 M106 61 L113 68 L106 75", "M187 68 L208 68 M201 61 L208 68 L201 75"];
-const LINE = "M40 132 C 90 120, 150 142, 200 126 S 250 124, 262 130";
-const contour = Skia.ContourMeasureIter(Skia.Path.MakeFromSVGString(LINE)!, false, 1).next()!; // to place the nib along the curve
+// ---- the worlds behind the doorway ----
+const TRAVELLER: Who = { hair: "short", wear: "jacket", build: "man", skin: "#c98a5e", hairColor: "#2c1f24", top: "#2f5d8c", legs: "#3a3f55", shoes: "#e8573f", bag: "#d98a2b", beard: true };
+const WALKER: Who = { hair: "ponytail", wear: "hoodie", build: "woman", skin: "#e9b48c", hairColor: "#5a2f22", top: "#e07a5f", legs: "#3d405b", shoes: "#2f3a56" };
+type World = { place: PlaceName; signs: string[]; seed: number; x: number; pace: number; who: Who; show: Omit<Showing, "tones" | "sec"> };
+const WORLDS: World[] = [
+  { place: "home", signs: [], seed: 3, x: 960, pace: 0, who: TRAVELLER, show: { view: "front", act: "wave", mood: "happy" } },
+  { place: "street", signs: ["BOOKS", "CAFE", "FLOWERS"], seed: 12, x: 1080, pace: 240, who: WALKER, show: { view: "side", act: "walk", mood: "happy" } },
+  { place: "airport", signs: ["GATES 1-9"], seed: 44, x: 1240, pace: 240, who: TRAVELLER, show: { view: "side", act: "walk", mood: "happy" } },
+];
+const PT = 0.3; // points per unit of a place
+const rooms = new Map<PlaceName, SkPicture>(); // a place never moves: recorded once, then replayed
+function world(cv: SkCanvas, w: World, x: number, floor: number, sec: number, k = PT) {
+  const T = tonesOf(w.seed);
+  let room = rooms.get(w.place);
+  if (!room) { const rec = Skia.PictureRecorder(); place(brush(skiaSurface(rec.beginRecording()), skiaPen), w.place, T, { seed: w.seed, signs: w.signs }); rooms.set(w.place, (room = rec.finishRecordingAsPicture())); }
+  cv.save(); cv.translate(x, floor); cv.scale(k, k);
+  const px = w.x + w.pace * sec;
+  cv.save(); cv.translate(-px, 0); cv.drawPicture(room); cv.restore();
+  cv.translate(0, 90); cv.scale(1.12, 1.12);
+  person(brush(skiaSurface(cv), skiaPen), w.who, { ...w.show, sec, tones: T });
+  cv.restore();
+}
 
-// the whole opening as one picture of time t (seconds)
-function Scene({ t, w, h }: { t: number; w: number; h: number }) {
-  const k = Math.min(w - 40, 340) / 300, ox = (w - 300 * k) / 2, oy = h * 0.38;
-  const cards: [number, string][] = [[20, C.accent], [115, C.learning], [210, C.mint]];
-  const p = (t - 0.5) / 1.6; // the sketch's own clock, 0-1
-  const u = ease((p - 0.68) / 0.3), [nib] = contour.getPosTan(u * contour.length()); // the nib rides the underline
-  const drift = (i: number) => ({ x: Math.sin(t * 0.6 + i * 2) * 18, y: Math.cos(t * 0.5 + i) * 14 });
-  const mark = back((t - 0.05) / 0.5);
+// ---- the arch: one picture of time t (seconds), in a 402 x 874 pt box fitted to the screen ----
+const END = { full: 4.1, short: 1.6 }, THROUGH = { full: 3.25, short: 0.75 }; // through: when the camera starts to move
+const STILL = 1.75; // the full opening's moment that Reduce Motion shows
+function arch(t: number, w: number, h: number, short: boolean): SkPicture {
+  const rec = Skia.PictureRecorder(), cv = rec.beginRecording(Skia.XYWHRect(0, 0, w, h));
+  const u = Math.min(w / 402, h / 874), mode = short ? "short" : "full", go = THROUGH[mode];
+  const far = Math.max(w / u / 402, h / u / 874); // a wider or taller screen than the box: the doorway grows further to clear it
+  const p = short ? 0 : at(t, 0.8, 1.7, inOut), z = mix(1, (short ? 45 : 5) * far, at(t, go, go + 0.75, into)), cx = 201, cy = mix(388, 400, p);
+  const Y = (y: number) => cy + (y - cy) * z, s = 17 * z, W = mix(62, 236, p) * z, top = Y(mix(363, 150, p)), foot = Y(mix(450, 566, p)), sill = Y(mix(417, 520, p));
+  const over = (wide: number, base: number, crown: number) => `M${cx - wide / 2} ${base}V${crown + wide / 2}a${wide / 2} ${wide / 2} 0 0 1 ${wide} 0V${base}`;
+  const door = draw(`${over(W - s, sill, top + s / 2)}Z`);
+  const line = (d: string, color: Float32Array, width: number, cap = StrokeCap.Round, alpha = 1) => {
+    const q = Skia.Paint(); q.setAntiAlias(true); q.setStyle(PaintStyle.Stroke); q.setStrokeWidth(width); q.setStrokeCap(cap); q.setColor(color); q.setAlphaf(alpha); cv.drawPath(draw(d), q);
+  };
+  cv.translate((w - 402 * u) / 2, (h - 874 * u) / 2); cv.scale(u, u);
+  cv.save(); cv.clipPath(door, ClipOp.Difference, true); cv.drawColor(INK); cv.restore(); // ink around the doorway
+
+  const closed = 1 - at(t, go, go + 0.4, inOut); // what the doorway shows gives way to the app underneath
+  if (closed > 0) {
+    const veil = Skia.Paint(); veil.setAlphaf(closed);
+    cv.save(); cv.clipPath(door, ClipOp.Intersect, true); cv.saveLayer(veil); cv.drawColor(INK);
+    const open = at(t, 0.85, 1.3, out);
+    if (!short && open > 0) {
+      const lit = Skia.Paint(), i = at(t, 1.75, 2.3, inOut) + at(t, 2.55, 3.1, inOut); // each world pushes the last one out
+      lit.setAlphaf(open); cv.saveLayer(lit);
+      WORLDS.forEach((one, n) => {
+        if (Math.abs(n - i) >= 1) return;
+        const left = 76 + (n - i) * 250;
+        cv.save(); cv.clipRect(Skia.XYWHRect(left, 100, 250.5, 460), ClipOp.Intersect, true); world(cv, one, left + 125, 464, t - 0.8); cv.restore();
+      });
+      cv.restore();
+    }
+    cv.restore(); cv.restore();
+  }
+  // the mark: the weft goes over the left leg and under the right one
+  const L = cx - W / 2 - mix(23, 40, p) * z, x = mix(L, cx + W / 2 + mix(6, 40, p) * z, at(t, 0.25, 0.8, inOut)), leg = cx - W / 2, woven = t > 0.25;
+  if (woven) line(`M${L} ${sill}H${x}`, WEFT, s);
+  line(over(W, foot, top), WARP, s, StrokeCap.Round, at(t, 0, 0.3, out));
+  if (woven && x > leg - s / 2) line(`M${leg - s * 0.52} ${sill}H${Math.min(x, leg + s * 0.52)}`, INK, s * 1.8, StrokeCap.Butt);
+  if (woven) line(`M${L} ${sill}H${Math.min(x, cx + W / 2 - s)}`, WEFT, s);
+  return rec.finishRecordingAsPicture();
+}
+
+type Look = { full: boolean; still: boolean };
+// plays one opening on one clock. A busy moment at start-up slows the clock, so nothing is skipped
+function Arch({ look, words, onEnd }: { look: Look; words: RefObject<Animated.Value>; onEnd: () => void }) {
+  const { width: w, height: h } = useWindowDimensions(), [pic, setPic] = useState<SkPicture>(), [drawn, setDrawn] = useState(false), size = useRef({ w, h }), end = useRef(onEnd);
+  size.current = { w, h }; end.current = onEnd;
+  const { full, still } = look;
+  useEffect(() => {
+    if (still) { setPic(arch(full ? STILL : 0.74, w, h, !full)); words.current.setValue(full ? 1 : 0); const done = setTimeout(() => end.current(), full ? 1400 : 700); return () => clearTimeout(done); }
+    let raf = 0, t = 0, last = 0, frames = 0, first = 0; const mode = full ? "full" : "short";
+    const tick = (now: number) => {
+      if (last) t += Math.min(0.1, (now - last) / 1000); else first = now;
+      last = now; frames++; if (t > 0.4) setDrawn(true);
+      if (t >= END[mode]) { if (__DEV__) console.log(`[splash] ${mode}: ${frames} frames in ${((now - first) / 1000).toFixed(1)} s`); end.current(); return; }
+      setPic(arch(t, size.current.w, size.current.h, !full));
+      words.current.setValue(full ? at(t, 1.3, 1.9, out) * (1 - at(t, THROUGH.full - 0.15, THROUGH.full + 0.2, out)) : 0);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [full, still]);
+  // ink behind it until the canvas surely shows its first frame, or the app would flash through
+  return <>{!drawn && <View style={[StyleSheet.absoluteFill, { backgroundColor: mk.ink }]} />}<Canvas style={StyleSheet.absoluteFill} pointerEvents="none">{pic && <Picture picture={pic} />}</Canvas></>;
+}
+
+export default function Splash({ onDone }: { onDone: () => void }) {
+  const { width: w, height: h } = useWindowDimensions(), u = Math.min(w / 402, h / 874);
+  const [look, setLook] = useState<Look>(), [step, setStep] = useState<"arch" | "welcome">("arch");
+  const words = useRef(new Animated.Value(0)), fade = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    let gone = false; // both answers have a fallback: a phone that cannot read them still opens
+    void Promise.all([AsyncStorage.getItem(SEEN).catch(() => null), AccessibilityInfo.isReduceMotionEnabled().catch(() => false)]).then(([seen, still]) => { if (!gone) setLook({ full: !seen, still }); });
+    return () => { gone = true; };
+  }, []);
+  const leave = (duration: number, then: () => void) => Animated.timing(fade, { toValue: 0, duration, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(then);
+  const ended = () => { const next = () => (look?.full ? setStep("welcome") : onDone()); if (look?.still) leave(M.reducedDur, next); else next(); };
   return (
-    <Canvas style={StyleSheet.absoluteFill}>
-      <Rect x={0} y={0} width={w} height={h}><LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={isDark() ? ["#161c2e", "#0f1320"] : ["#fffdf8", "#f3f5ff"]} /></Rect>
-      {[[0.15, 0.18, 150, isDark() ? "#3a1f2b" : "#ffd6d6"], [0.9, 0.3, 170, isDark() ? "#1d2a4d" : "#dbe6ff"], [0.6, 0.85, 190, isDark() ? "#173326" : "#d8f3df"]].map(([x, y, r, c], i) => (
-        <Circle key={i} cx={(x as number) * w + drift(i).x} cy={(y as number) * h + drift(i).y} r={r as number} color={c as string} opacity={0.9}><BlurMask blur={60} style="normal" /></Circle>
-      ))}
-      <Group transform={[{ translateX: w / 2 }, { translateY: oy - 110 }, { scale: Math.max(0.01, mark) }]}>
-        <RoundedRect x={-32} y={-32} width={64} height={64} r={18} color={C.inverse} />
-        <Path path="M-14 12 L-4 9 L13 -8 L7 -14 L-10 3 Z M4 -11 L10 -5" style="stroke" strokeWidth={3} strokeJoin="round" strokeCap="round" color={C.onInverse} />
-        <Path path="M-16 18 C -6 14, 6 20, 16 16" style="stroke" strokeWidth={3} strokeCap="round" color={C.accent} end={ease((t - 0.35) / 0.35)} />
-      </Group>
-      <Group transform={[{ translateX: ox }, { translateY: oy }, { scale: k }]}>
-        {cards.map(([x, c], i) => {
-          const a = back((p - i * 0.14) / 0.28);
-          return (
-            <Group key={i} opacity={Math.min(1, Math.max(0, a))} transform={[{ translateX: x + 35 }, { translateY: 68 }, { scale: Math.max(0.01, a) }, { translateX: -35 }, { translateY: -28 }]}>
-              <RoundedRect x={0} y={4} width={70} height={56} r={14} color="rgba(23,36,84,0.08)"><BlurMask blur={6} style="normal" /></RoundedRect>
-              <RoundedRect x={0} y={0} width={70} height={56} r={14} color={C.surface} />
-              <RoundedRect x={0} y={0} width={70} height={56} r={14} color={c} style="stroke" strokeWidth={2.5} />
-              <RoundedRect x={14} y={16} width={42} height={6} r={3} color={c} />
-              <RoundedRect x={14} y={30} width={28} height={6} r={3} color={c} opacity={0.4} />
-            </Group>
-          );
-        })}
-        {ARROWS.map((d, i) => <Path key={d} path={d} style="stroke" strokeWidth={2.5} strokeCap="round" strokeJoin="round" color={C.text} end={ease((p - 0.42 - i * 0.1) / 0.14)} />)}
-        <Path path={LINE} style="stroke" strokeWidth={5} strokeCap="round" color={C.accent} end={u} />
-        {u > 0 && u < 1 && <Circle cx={nib.x} cy={nib.y} r={5} color={C.text} />}
-      </Group>
-    </Canvas>
+    <>
+      {look?.full && <Welcome onDone={onDone} front={step === "welcome"} />}
+      {step === "arch" && (
+        <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 11, opacity: fade }, !look && { backgroundColor: mk.ink }]} accessible accessibilityLabel="ARCHLOOM" accessibilityViewIsModal>
+          <StatusBar barStyle="light-content" />
+          {look && <Arch look={look} words={words} onEnd={ended} />}
+          <Animated.View pointerEvents="none" style={[s.words, { top: h / 2 + 213 * u, opacity: words.current, transform: [{ translateY: words.current.interpolate({ inputRange: [0, 1], outputRange: [look?.still ? 0 : M.move.md, 0] }) }] }]}>
+            <Text style={s.name} maxFontSizeMultiplier={1.1}>ARCHLOOM</Text>
+            <Text style={s.tag} maxFontSizeMultiplier={1.2}>Ask anything. Step inside the answer.</Text>
+          </Animated.View>
+        </Animated.View>
+      )}
+    </>
   );
 }
 
-const SLIDES: [IconName, string, string, string][] = [
-  ["chat", "Ask anything", "Type a question, say it, or snap a photo of your notes.", C.learning],
-  ["draw", "Watch it drawn", "Your lesson appears on a whiteboard step by step, and the camera follows along.", C.accent],
-  ["select", "Make it yours", "Move, restyle and add to every shape. The tutor learns how you like to learn.", C.mint],
+// ---- the welcome cards: the first opening only, waiting behind the doorway ----
+const CARDS = [
+  { title: "Ask anything", text: "Type it, say it, or add a photo of your notes." },
+  { title: "Watch it become a story", text: "Your answer turns into moving scenes with people and places." },
+  { title: "Make it yours", text: "Change any scene, drawing or character, then share it." },
 ];
+const TESS = CHARACTER_CAST.find((c) => c.name === "Tess") ?? CHARACTER_CAST[0];
 
-export default function Splash({ onDone }: { onDone: () => void }) {
-  const { width: w, height: h } = useWindowDimensions();
-  const [t, setT] = useState(0);
-  const [intro, setIntro] = useState<number | null>(null);
-  const rise = useRef(new Animated.Value(0)).current, fade = useRef(new Animated.Value(1)).current, card = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => { // the drawing runs on the JS thread for 2.4 s; the words and fades on the native driver
-    const t0 = Date.now(); let raf = 0;
-    const tick = () => { const s = (Date.now() - t0) / 1000; setT(s); if (s < 6) raf = requestAnimationFrame(tick); }; // the blobs keep drifting under the intro cards
-    raf = requestAnimationFrame(tick);
-    Animated.timing(rise, { toValue: 1, duration: 800, delay: 1500, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    const done = setTimeout(async () => { if (await AsyncStorage.getItem(SEEN)) leave(); else { setIntro(0); show(); } }, 2700);
-    return () => { cancelAnimationFrame(raf); clearTimeout(done); };
-  }, []);
-  const show = () => { card.setValue(0); Animated.spring(card, { toValue: 1, useNativeDriver: true, damping: 16, stiffness: 160 }).start(); };
-  const leave = () => Animated.timing(fade, { toValue: 0, duration: 420, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => onDone());
-  const finish = () => { void AsyncStorage.setItem(SEEN, "1"); leave(); };
-  const next = () => { if (intro === null) return; if (intro < SLIDES.length - 1) { setIntro(intro + 1); show(); } else finish(); };
-
-  const up = (a: Animated.Value, d = 18) => ({ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [d, 0] }) }] });
-  const slide = intro !== null ? SLIDES[intro] : undefined;
+function Welcome({ onDone, front }: { onDone: () => void; front: boolean }) {
+  const { width, height } = useWindowDimensions(), insets = useSafeAreaInsets(), { dur, move } = useMotion();
+  const [i, setI] = useState(0), [box, setBox] = useState({ w: 0, h: 0 });
+  const enter = useRef(new Animated.Value(1)).current, fade = useRef(new Animated.Value(1)).current;
+  const last = i === CARDS.length - 1, card = CARDS[i];
+  const finish = () => { void AsyncStorage.setItem(SEEN, "1").catch(() => undefined); Animated.timing(fade, { toValue: 0, duration: dur("gentle"), easing: Easing.bezier(...M.ease.exit), useNativeDriver: true }).start(onDone); };
+  const next = () => { if (last) return finish(); setI(i + 1); enter.setValue(0); Animated.timing(enter, { toValue: 1, duration: dur("gentle"), easing: Easing.bezier(...M.ease.enter), useNativeDriver: true }).start(); };
+  const rise = { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [move("md"), 0] }) }] };
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 10, opacity: fade, transform: [{ scale: fade.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1] }) }] }]}>
-      <Scene t={t} w={w} h={h} />
-      <Animated.View style={[s.words, { top: h * 0.38 + Math.min(w - 40, 340) * 0.5 + 10 }, up(rise)]}>
-        <Text style={s.name} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}>Whiteboard Tutor</Text>
-        <Text style={s.tag} maxFontSizeMultiplier={1.15}>Ask anything. Watch it drawn.</Text>
-      </Animated.View>
-      {slide && (
-        <Animated.View style={[s.cardWrap, up(card, 50)]}>
-          <Glass strong radius={30} style={s.card}>
-            <View style={s.cardTop}>
-              <View style={[s.cardIcon, { backgroundColor: slide[3] }]}><Icon name={slide[0]} size={26} color={slide[3] === C.accent ? C.onAccent : C.onStatus} width={2} /></View>
-              {intro! < SLIDES.length - 1 && <Tap label="Skip the intro" onPress={finish}><Text style={s.skip}>Skip</Text></Tap>}
-            </View>
-            <Text style={s.cardTitle} maxFontSizeMultiplier={1.2}>{slide[1]}</Text>
-            <Text style={s.cardText} maxFontSizeMultiplier={1.25}>{slide[2]}</Text>
-            <View style={s.cardFoot}>
-              <View style={s.dots}>{SLIDES.map((_, i) => <View key={i} style={[s.dot, i === intro && { width: 24, backgroundColor: C.inverse }]} />)}</View>
-              <Tap label={intro === SLIDES.length - 1 ? "Get started" : "Next"} style={s.next} onPress={next}>
-                <Text style={s.nextText} maxFontSizeMultiplier={1.15}>{intro === SLIDES.length - 1 ? "Get started" : "Next"}</Text>
-              </Tap>
-            </View>
-          </Glass>
+    <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 10, opacity: fade, backgroundColor: C.base }]} accessibilityViewIsModal={front}>
+      <Ground />
+      <View style={[s.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16, maxWidth: width > height ? 640 : 480 }]}>
+        <View style={s.top}>{!last && <Tap label="Skip the welcome" onPress={finish}><Text style={s.skip}>Skip</Text></Tap>}</View>
+        <Animated.View style={[s.art, { backgroundColor: i === 2 ? TESS.bg : C.surface }, rise]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {box.h > 0 && (i === 0 ? <Question /> : i === 1 ? <Story w={box.w} h={box.h} /> : <Person w={box.w} h={box.h} />)}
         </Animated.View>
-      )}
+        <Animated.View style={[s.copy, rise]}>
+          <Text style={s.title} accessibilityRole="header" maxFontSizeMultiplier={1.4}>{card.title}</Text>
+          <Text style={s.text} maxFontSizeMultiplier={1.6}>{card.text}</Text>
+        </Animated.View>
+        <View style={s.foot}>
+          <View style={s.dots} accessible accessibilityLabel={`Card ${i + 1} of ${CARDS.length}`}>{CARDS.map((_, n) => <View key={n} style={[s.dot, n === i && s.dotOn]} />)}</View>
+          <Tap label={last ? "Get started" : "Next"} style={s.next} onPress={next}><Text style={s.nextText} maxFontSizeMultiplier={1.3}>{last ? "Get started" : "Next"}</Text></Tap>
+        </View>
+      </View>
     </Animated.View>
   );
 }
 
+const Question = () => <View style={s.asks}><Text style={s.other} maxFontSizeMultiplier={1.2}>How does coffee reach my cup?</Text><View style={s.ask}><Text style={s.askText} numberOfLines={1} adjustsFontSizeToFit>Why does thunder come late?</Text><View style={s.send}><Icon name="send" size={22} color={C.onAccent} width={2.2} /></View></View><Text style={s.other} maxFontSizeMultiplier={1.2}>What wakes a volcano up?</Text></View>;
+
+// three story scenes, fanned like photos: the same worlds as the doorway's, each made once into a picture
+function Story({ w, h }: { w: number; h: number }) {
+  const ch = Math.min(h * 0.74, w * 0.92), cw = ch * 9 / 16;
+  return <>{[0, 2, 1].map((n) => {
+    const side = [-1, 0, 1][n], uri = bake(`welcome:${n}:${Math.round(cw)}`, cw, ch, (cv) => { cv.clipRRect(Skia.RRectXY(Skia.XYWHRect(0, 0, cw, ch), 20, 20), ClipOp.Intersect, true); world(cv, WORLDS[n], cw / 2, ch * 0.78, 0.8, ch / 1250); });
+    return <View key={n} style={[SHADOW, { position: "absolute", left: (w - cw) / 2 + side * w * 0.24, top: (h - ch) / 2 + Math.abs(side) * 14, transform: [{ rotate: `${side * 7}deg` }] }]}><Image source={{ uri }} style={{ width: cw, height: ch, borderRadius: 20 }} fadeDuration={0} /></View>;
+  })}</>;
+}
+
+function Person({ w, h }: { w: number; h: number }) {
+  const [her] = useState(() => newActor(TESS.look)), wide = Math.max(w, h * 807 / 605 * 0.86); // her drawing's own shape; her hands meet the card's lower edge
+  return <View style={{ position: "absolute", bottom: 0, left: (w - wide) / 2 }}><CharacterView her={her} width={wide} quiet /></View>;
+}
+
 const s = themed(() => StyleSheet.create({
-  words: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 6 },
-  name: { fontSize: 36, fontWeight: "800", color: C.text, letterSpacing: -0.8, textAlign: "center", alignSelf: "stretch" },
-  tag: { fontSize: 16, color: C.muted, textAlign: "center" },
-  cardWrap: { position: "absolute", left: 14, right: 14, bottom: 30 },
-  card: { padding: 22, gap: 8 },
-  cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
-  cardIcon: { width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  cardTitle: { fontSize: 24, fontWeight: "800", color: C.text, letterSpacing: -0.4 },
-  cardText: { fontSize: 16, lineHeight: 23, color: C.muted },
-  cardFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
+  words: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 14 },
+  name: { fontSize: 27, fontWeight: "600", color: "#f5f5f6", letterSpacing: 4.6, marginRight: -4.6 },
+  tag: { fontSize: 17, color: "#a9acb4", textAlign: "center" },
+  page: { flex: 1, width: "100%", alignSelf: "center", paddingHorizontal: 20 },
+  top: { height: 44, alignItems: "flex-end" },
+  skip: { color: C.muted, fontWeight: "600", fontSize: 16, paddingHorizontal: 6 },
+  art: { flex: 1, borderRadius: 32, overflow: "hidden", alignItems: "center", justifyContent: "center", marginTop: 8 },
+  copy: { paddingTop: 26, gap: 8, minHeight: 132 },
+  title: { fontSize: 30, fontWeight: "700", letterSpacing: -0.8, color: C.text },
+  text: { fontSize: 17, lineHeight: 24, color: C.muted },
+  foot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 18 },
   dots: { flexDirection: "row", gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.line },
-  next: { paddingHorizontal: 26, height: 50, borderRadius: 25, backgroundColor: C.action },
-  nextText: { color: C.onAction, fontSize: 16, fontWeight: "700" },
-  skip: { color: C.muted, fontWeight: "700", fontSize: 15, paddingHorizontal: 6 },
+  dotOn: { width: 24, backgroundColor: C.indicator },
+  next: { paddingHorizontal: 30, height: 52, borderRadius: 26, backgroundColor: C.action },
+  nextText: { color: C.onAction, fontSize: 17, fontWeight: "600" },
+  ask: { ...SHADOW, flexDirection: "row", alignItems: "center", gap: 10, width: "100%", height: 60, borderRadius: 30, paddingLeft: 22, paddingRight: 8, backgroundColor: C.glassSolid, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  asks: { width: "86%", maxWidth: 340, gap: 26, alignItems: "center" },
+  other: { fontSize: 17, color: C.muted, opacity: 0.6 },
+  askText: { flex: 1, fontSize: 17, color: C.text },
+  send: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
 }));
