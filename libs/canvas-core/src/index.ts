@@ -35,6 +35,8 @@ export * from './lib/scenes';
 export * from './lib/session';
 export * from './lib/shapes';
 export * from './lib/stage';
+export * from './lib/staging';
+export * from './lib/stage-scene';
 export * from './lib/timeline';
 // Same name, different meaning in two modules: the bare name is the canvas one, the other gets a prefix.
 export type { Base, Rect, Scene } from './lib/session';

@@ -5,6 +5,7 @@
 // around (0, 0) at its natural size, then scaled into the room left under the headline.
 import { at, type Icon } from "./shapes";
 import { cleanAnim, type Anim } from "./anim";
+import type { StageAsk } from "./stage-scene";
 import type { PicPart } from "./board";
 
 export const REEL = { paper: "#f2f1ed", ink: "#1d1d1f", muted: "#8b8b8b", green: "#1f7a3a", blue: "#1f6fd1", purple: "#7b4fd0", red: "#d33a3a", amber: "#d6a21e", card: "#ffffff", edge: "#e2e0da" };
@@ -31,7 +32,7 @@ export const BACKGROUNDS = {
   navy: { glow: "#74c0fc", paper: "#0e1630" }, charcoal: { glow: "#ffa94d", paper: "#18181c" },
 } as const satisfies Record<string, { glow: string; paper?: string }>;
 export type Background = keyof typeof BACKGROUNDS;
-export type Scene = { kicker?: string; head: string; green?: string; widget?: Widget; anim?: Anim; bg?: Background; idea?: string; pic?: PicPart[]; lay?: number; again?: string }; // from anim on: Creative only. idea, pic: what to draw and its drawing; lay: how a clip arranges the scene (clip-scene.ts); again: the earlier scene whose object comes back
+export type Scene = { kicker?: string; head: string; green?: string; widget?: Widget; anim?: Anim; bg?: Background; idea?: string; pic?: PicPart[]; lay?: number; again?: string; stage?: StageAsk }; // from anim on: Creative only. idea, pic: what to draw and its drawing; lay: how a clip arranges the scene (clip-scene.ts); again: the earlier scene whose object comes back
 export const WIDGETS = ["number", "terminal", "tree", "agents", "flow", "progress", "checklist", "link", "live", "words", "code"] as const;
 
 // ---- checking what the AI sent ----

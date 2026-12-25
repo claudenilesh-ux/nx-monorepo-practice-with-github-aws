@@ -4,6 +4,7 @@
 import { BOLD_W, FACE_EM, FRAME_FILLS, HEAVY_EM, ITALIC_W, MONO_EM, SERIF_EM, advance } from "./board";
 import type { Icon, Shot } from "./shapes";
 import { drawAnim, type Anim } from "./anim";
+import { drawStage } from "./stage-scene";
 import { pose, type Move } from "./compose";
 import { componentOf, NODE_LOOK, type NodeLook } from "./catalog";
 import { CATALOG_ICONS } from "./catalog-icons";
@@ -302,6 +303,7 @@ function part(pts: Pt[], t: number): Pt[] {
 // canvas already has, so a whole page can fade (scene transitions)
 export function drawEl(ctx: Surface, e: El, pen: Pen, t = 1, sec = 0) {
   const fonts = pen.fonts;
+  if (e.type === "anim" && e.anim?.kind === "stage") { ctx.save(); ctx.globalAlpha *= (e.opacity / 100) * t; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + e.w, e.y); ctx.lineTo(e.x + e.w, e.y + e.h); ctx.lineTo(e.x, e.y + e.h); ctx.closePath(); ctx.clip(); drawStage(ctx, pen, e.anim, e, sec); ctx.restore(); return; }
   if (e.type === "anim") { if (e.anim) drawAnim(ctx, e.anim, e, sec, fonts, ctx.globalAlpha * (e.opacity / 100) * t); return; }
   ctx.save();
   if (e.enter && t < 1) {
