@@ -37,6 +37,9 @@ export function classify(error: ClerkLike): CodeError {
   return 'other';
 }
 
+/** O14: the code was right but no account exists yet. Clerk reports this as an error, not as a sign-in status. */
+export const needsSignUp = (error: ClerkLike) => (error?.errors?.[0]?.code ?? error?.code) === 'sign_up_if_missing_transfer';
+
 /** S2: a redirect_url is followed only when it is a same-origin path; anything else lands on the workspace (D-B8). */
 export function landing(redirect: string | null | undefined, origin: string): string {
   if (!redirect) return '/';

@@ -3,10 +3,11 @@
 // V3.01 LI-4: the UI-23 Clear Glass sign-in (mock 20a) on the UI-22 layout: brand, display title, one-line subtitle,
 // email field and a black Continue pill on the still ground; the code is six cells over one real input and is
 // checked on the sixth digit (no Verify button). Google is not offered here: this flow has no OAuth (UI-22 row 10,
-// email only: no divider). The Clerk calls and their order are unchanged.
+// email only: no divider).
+// 03A O14: one flow signs in or creates the account, as on the web (passwordless-sign-in.tsx).
 import { useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
-import { useSignIn } from "@clerk/expo";
+import { useSignIn, useSignUp } from "@clerk/expo";
 import { tokens } from "@nx-learning/design-tokens";
 import { haptic } from "./haptics.ts";
 import { Ground } from "./living.tsx";
@@ -15,8 +16,12 @@ import { Glass, Icon, Mark, Tap } from "./ui.tsx";
 
 const message = (e: { message?: string; longMessage?: string } | null | undefined) => e?.longMessage ?? e?.message ?? "Sign-in failed. Try again.";
 
+// Clerk reports "no account yet" as an error, not as a sign-in status
+const needsSignUp = (e: unknown) => { const x = e as { code?: string; errors?: { code?: string }[] } | null; return (x?.errors?.[0]?.code ?? x?.code) === "sign_up_if_missing_transfer"; };
+
 export default function SignIn() {
   const { signIn } = useSignIn();
+  const { signUp } = useSignUp();
   const [email, setEmail] = useState(""), [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email"), [busy, setBusy] = useState(false), [error, setError] = useState<string>();
   const cells = useRef<TextInputInstance>(null);
@@ -26,9 +31,15 @@ export default function SignIn() {
     try { const r = await work(); if (r && r.error) { failed = true; setError(message(r.error as never)); } } catch (e) { failed = true; setError(message(e as never)); } finally { setBusy(false); }
     return !failed;
   };
-  const send = () => { haptic("signin.continue"); void run(async () => { const r = await signIn.emailCode.sendCode({ emailAddress: email.trim() }); if (!r.error) setStep("code"); return r; }); };
+  const send = () => { haptic("signin.continue"); void run(async () => { const c = await signIn.create({ identifier: email.trim(), signUpIfMissing: true }); if (c.error) return c; const r = await signIn.emailCode.sendCode(); if (!r.error) setStep("code"); return r; }); };
   const verify = (typed: string) => void run(async () => {
     const r = await signIn.emailCode.verifyCode({ code: typed.trim() });
+    if (needsSignUp(r.error)) { // the code was right but no account exists yet: the same verification creates it, no second email
+      const up = await signUp.create({ transfer: true });
+      if (up.error) return up;
+      if (signUp.status !== "complete") return { error: { message: "Your account could not be created. Try again." } };
+      return signUp.finalize();
+    }
     if (r.error) return r;
     if (signIn.status !== "complete") return { error: { message: `This account needs another step (${signIn.status}); finish it on the web first.` } };
     return signIn.finalize();
