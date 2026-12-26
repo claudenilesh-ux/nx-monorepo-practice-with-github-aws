@@ -22,7 +22,7 @@ const write = (file, values) => writeFileSync(file, Object.entries(values).map((
 const diagram = pair(), notification = pair(), tutor = pair();
 const id = { diagram: 'local-development-live-1', notification: 'notification-live-1', tutor: 'tutor-live-1' };
 const keys = (kid, { publicKey }) => `'${JSON.stringify({ [kid]: publicKey })}'`;
-const publishable = 'FILL_IN_pk_live', secret = 'FILL_IN_sk_live';
+const publishable = 'FILL_IN_clerk_publishable_key', secret = 'FILL_IN_clerk_secret_key';
 
 write(files['express-api'], {
   POSTGRES_USER: 'archloom_local', POSTGRES_PASSWORD: password(), DATABASE_URL: url('archloom_project_dev', password(), 'archloom'), REDIS_PASSWORD: password(),

@@ -9,7 +9,9 @@ User=archloom
 WorkingDirectory=/srv/archloom
 Environment=COMPOSE_PROJECT_NAME=archloom
 Environment=COMPOSE_FILE=compose.yaml:deploy/compose.live.yaml
-ExecStart=/usr/bin/node tools/dev-archloom.cjs --live
+# live: production Clerk keys and an own domain. trial: development keys, a few invited people (deploy/README.md).
+Environment=ARCHLOOM_STAGE=live
+ExecStart=/usr/bin/node tools/dev-archloom.cjs --${ARCHLOOM_STAGE}
 # One service stopping stops them all, and systemd starts them again together.
 Restart=always
 RestartSec=10

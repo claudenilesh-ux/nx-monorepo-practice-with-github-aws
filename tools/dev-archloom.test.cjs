@@ -317,19 +317,21 @@ test('diagram persistence is off by default, checked completely before any app, 
   fs.rmSync(dir, { recursive:true, force:true });
 });
 
-test('--live takes no other option and starts nothing without a build made for its own address', async () => {
-  for (const flags of [['--live', '--local'], ['--live', '--live-email']]) {
+test('--live and --trial take no other option and start nothing without a build made for their own address', async () => {
+  for (const flags of [['--live', '--local'], ['--live', '--live-email'], ['--live', '--trial'], ['--trial', '--tutor']]) {
     const refused = await startStack(flags);
     assert.equal(await exited(refused.child), 1);
     assert.equal(fs.existsSync(refused.log), false);
     await refused.finish();
   }
-  const stack = await startStack(['--live'], { CORS_ORIGIN:'https://not-the-built-address.example.com' });
-  try {
-    assert.equal(await exited(stack.child), 1);
-    assert.match(stack.output.text, /LIVE_BUILD_MISSING/);
-    assert.doesNotMatch(fs.readFileSync(stack.log, 'utf8'), /^nx /m);
-  } finally { await stack.finish(); }
+  for (const flag of ['--live', '--trial']) {
+    const stack = await startStack([flag], { CORS_ORIGIN:'https://not-the-built-address.example.com' });
+    try {
+      assert.equal(await exited(stack.child), 1);
+      assert.match(stack.output.text, /LIVE_BUILD_MISSING/);
+      assert.doesNotMatch(fs.readFileSync(stack.log, 'utf8'), /^nx /m);
+    } finally { await stack.finish(); }
+  }
 });
 
 test('the live web server sends every service path to its own service, and never an internal one', () => {

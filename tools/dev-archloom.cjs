@@ -14,11 +14,13 @@ if (['status', 'start', 'stop', 'restart'].includes(args[0])) {
 }
 // `--live` runs the public one-server release (deploy/README.md): the same processes, databases and loopback ports as
 // --local --diagram-persistence --tutor, from finished builds (deploy/build.sh), with production Clerk keys and one https origin.
-const live = args.includes('--live');
+// `--trial` is the same release with Clerk development keys, for a few invited people before there is an own domain.
+const release = ['live', 'trial'].find(name => args.includes(`--${name}`));
+const live = Boolean(release);
 if (live) {
-  if (args.length > 1) { console.error('--live takes no other option.'); process.exit(1); }
+  if (args.length > 1) { console.error(`--${release} takes no other option.`); process.exit(1); }
   args.push('--local', '--diagram-persistence', '--tutor');
-  Object.assign(process.env, { ARCHLOOM_RELEASE:'live', NODE_ENV:'production' });
+  Object.assign(process.env, { ARCHLOOM_RELEASE:release, NODE_ENV:'production' });
 }
 // `--local` starts the whole local stack. Email is mock unless --live-email is given; --notifications and --mock-email
 // are accepted for compatibility (--notifications alone now means the default mock delivery, never real email).
@@ -72,7 +74,7 @@ function assertLiveBuild(project) {
   const { readFileSync } = require('node:fs');
   let built;
   try { built = readFileSync('dist/live-origin', 'utf8').trim(); } catch { /* reported below */ }
-  if (!built || built !== project.CORS_ORIGIN || !Object.values(BUILT).every(existsSync)) throw new Error('LIVE_BUILD_MISSING');
+  if (!built || built !== `${release} ${project.CORS_ORIGIN}` || !Object.values(BUILT).every(existsSync)) throw new Error('LIVE_BUILD_MISSING');
   if (!project.REDIS_PASSWORD) throw new Error('LIVE_REDIS_MISSING');
 }
 function signalChild(child, signal) {
@@ -110,7 +112,7 @@ function startApps(env, httpsOrigin) {
   const frontend = notifications ? { ...env } : env;
   if (notifications) for (const key of Object.keys(frontend)) if (key === 'DATABASE_URL' || key === 'DIRECT_URL' || key.startsWith('PG') || key.startsWith('NOTIFICATION_') || key.startsWith('PROJECT_MIGRATION_') || key.startsWith('REDIS_') || key.startsWith('DIAGRAM_') || key.startsWith('TUTOR_') || key.startsWith('LLM_') || key === 'RUN_DATABASE_TESTS' || key === 'POSTGRES_PASSWORD') delete frontend[key];
   // Always set, so a value left in the frontend's .env.local can never switch persistence on without the services.
-  if (notifications) frontend.NEXT_PUBLIC_DIAGRAM_PERSISTENCE = live ? 'live' : diagramPersistence ? 'local-development' : '';
+  if (notifications) frontend.NEXT_PUBLIC_DIAGRAM_PERSISTENCE = live ? release : diagramPersistence ? 'local-development' : '';
   if (diagramPersistence) Object.assign(frontend, { NEXT_PUBLIC_API_URL:live ? env.CORS_ORIGIN : 'http://localhost:3001', NEXT_PUBLIC_DIAGRAM_API_URL:live ? env.CORS_ORIGIN : 'http://localhost:3003' });
   if (notifications) frontend.NEXT_PUBLIC_TUTOR_API_URL = live ? env.CORS_ORIGIN : tutor ? 'http://localhost:3004' : '';
   if (!externalFrontend) {
@@ -429,8 +431,8 @@ async function startNotifications() {
   });
 }
 const appEnv = { ...process.env };
-function modeLabel() { return live ? 'live' : args.includes('--local') ? `${liveEmail ? 'local, live email' : 'local, mock email'}${diagramPersistence ? ', diagram persistence' : ''}${tutor ? ', tutor' : ''}` : 'cloud'; }
-const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend', '--diagram-persistence', '--tutor', '--live'];
+function modeLabel() { return live ? release : args.includes('--local') ? `${liveEmail ? 'local, live email' : 'local, mock email'}${diagramPersistence ? ', diagram persistence' : ''}${tutor ? ', tutor' : ''}` : 'cloud'; }
+const known = ['--local', '--cloud', '--notifications', '--mock-email', '--live-email', '--external-frontend', '--diagram-persistence', '--tutor', '--live', '--trial'];
 if (args.some(arg => !known.includes(arg)) || (args.includes('--local') && args.includes('--cloud')) || (!args.includes('--local') && args.some(arg => ['--notifications', '--mock-email', '--live-email', '--external-frontend'].includes(arg))) || (liveEmail && args.includes('--mock-email')) || (externalFrontend && !liveEmail) || (diagramPersistence && (!args.includes('--local') || liveEmail)) || (tutor && (!args.includes('--local') || liveEmail))) {
   console.error('Choose either --local or --cloud. --live-email and --external-frontend require --local (--external-frontend also requires --live-email). --diagram-persistence and --tutor require --local without --live-email.');
   process.exit(1);

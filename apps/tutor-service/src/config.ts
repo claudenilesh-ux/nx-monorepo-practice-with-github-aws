@@ -30,7 +30,7 @@ const D12 = /^D-12-[0-9]{8}-[a-z0-9-]{1,40}$/;
  */
 export function loadTutorConfig(env: NodeJS.ProcessEnv = process.env, directory = resolve(process.cwd(), 'apps/tutor-service')): TutorConfig {
   config({ path: resolve(directory, '.env.local'), processEnv: env, quiet: true });
-  if (env.NODE_ENV === 'production' && env.ARCHLOOM_RELEASE !== 'live') throw new Error('tutor-service runs in local development only (NODE_ENV=production)');
+  if (env.NODE_ENV === 'production' && !env.ARCHLOOM_RELEASE) throw new Error('tutor-service runs in local development only (NODE_ENV=production)');
   // G2-A: Groq or Gemini, each at its one fixed URL; a key is never sent to the other company
   if (env.LLM_PROVIDER && !Object.hasOwn(PROVIDERS, env.LLM_PROVIDER)) throw new Error('Invalid LLM_PROVIDER: groq or gemini');
   const ai = provider(env), llmKey = env.LLM_API_KEY?.trim();

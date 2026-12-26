@@ -39,6 +39,10 @@ describe('tutor-service configuration', () => {
       ...['http://app.example.com', 'https://localhost', 'https://app.example.com:8443', 'https://10.0.0.1', 'https://app.localhost', 'https://app.internal'].map((o): [Record<string, string>, string] => [{ TUTOR_CORS_ORIGIN: o }, 'public https origin']),
     ];
     for (const [change, message] of refused) expect(() => loadTutorConfig({ ...live, ...change } as NodeJS.ProcessEnv, directory)).toThrow(message);
+    const trial = { ...live, ARCHLOOM_RELEASE: 'trial', TUTOR_CLERK_PUBLISHABLE_KEY: valid.TUTOR_CLERK_PUBLISHABLE_KEY, TUTOR_CLERK_SECRET_KEY: 'sk_test_example' };
+    expect(loadTutorConfig({ ...trial } as NodeJS.ProcessEnv, directory).dailyLimit).toBe(30);
+    for (const [change, message] of [...refused.filter(([, m]) => m !== 'Clerk production keys'), [{ TUTOR_CLERK_PUBLISHABLE_KEY: live.TUTOR_CLERK_PUBLISHABLE_KEY, TUTOR_CLERK_SECRET_KEY: 'sk_live_example' }, 'Clerk development keys'] as const])
+      expect(() => loadTutorConfig({ ...trial, ...change } as NodeJS.ProcessEnv, directory)).toThrow(message);
     for (const value of ['Live', 'production', '1']) expect(() => loadTutorConfig({ ...valid, ARCHLOOM_RELEASE: value }, directory)).toThrow('Invalid ARCHLOOM_RELEASE');
   });
   it('V3.05: the paid characters key is a second Gemini key, never the shared one', () => {

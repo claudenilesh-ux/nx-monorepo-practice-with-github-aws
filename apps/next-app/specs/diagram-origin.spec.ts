@@ -32,6 +32,12 @@ describe('diagramOrigin', () => {
     ['a loopback address', { NEXT_PUBLIC_DIAGRAM_API_URL: 'https://localhost', NEXT_PUBLIC_API_URL: 'https://localhost' }],
     ['two origins', { NEXT_PUBLIC_API_URL: 'https://api.example.com' }],
   ])('live stays off with %s', (_name, patch) => { enable({ ...live, ...patch }); expect(diagramOrigin()).toBeNull(); });
+  it('trial is the live configuration with development Clerk keys, and nothing else', () => {
+    const trial = { ...live, NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'trial', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_test_x' };
+    enable(trial); expect(diagramOrigin()).toBe('https://app.example.com');
+    enable({ ...trial, NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_live_x' }); expect(diagramOrigin()).toBeNull();
+    enable({ ...trial, NEXT_PUBLIC_API_URL: 'https://api.example.com' }); expect(diagramOrigin()).toBeNull();
+  });
   // 13.07 R8: the ordinary local-development profile, bound to exactly the development pair.
   const local = { NEXT_PUBLIC_DIAGRAM_PERSISTENCE: 'local-development', NEXT_PUBLIC_DIAGRAM_API_URL: 'http://localhost:3003', NEXT_PUBLIC_API_URL: 'http://localhost:3001' };
   it('is on for the complete local development configuration', () => { enable(local); expect(diagramOrigin()).toBe('http://localhost:3003'); });

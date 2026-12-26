@@ -25,17 +25,15 @@ grants and topics, and these rules on top. It refuses to start unless all of the
 The names `local-development` and `_dev` stay in the settings, roles and stored rows: every guard and grant uses them, and a
 rename would need a database migration.
 
+`--trial` is the same release with Clerk **development** keys (`pk_test_`, `sk_test_`), see "Trial on a free address".
+
 ## First time
 
-Server: Ubuntu 24.04, 4 GB memory or more plus 4 GB swap (the web build needs it), ports 22, 80 and 443 open only. Point the
-domain at the server first. Install Node 22, Docker with the compose plugin, and Caddy from their official packages.
+Server on AWS: Lightsail, Mumbai (`ap-south-1`), Ubuntu 24.04, 8 GB plan, with a static IP and automatic snapshots. Its
+firewall: 80 and 443 open to everyone, 22 only from your own address. Give it `deploy/first-boot.sh` as the launch script: it
+installs Node 22, Docker, Caddy and swap, makes the `archloom` user and fetches the code. Point the web address at the static IP.
 
-```bash
-sudo useradd --create-home --shell /bin/bash archloom && sudo usermod -aG docker archloom
-sudo install -d -o archloom -g archloom -m 700 /srv/archloom /srv/archloom-backups
-```
-
-As `archloom`, with the code checked out in `/srv/archloom`:
+As `archloom` (`sudo -iu archloom`), in `/srv/archloom`:
 
 ```bash
 npm ci
@@ -57,6 +55,28 @@ sudo systemctl restart caddy
 ```
 
 Then sign in, make a project, draw, reload, delete it, and run one backup: `sudo systemctl start archloom-backup`.
+
+## Trial on a free address
+
+Clerk gives production keys only to a domain you own. Until there is one, run a small trial on a free name such as
+`archloom.duckdns.org`: make the name on duckdns.org, type the static IP beside it, and use it wherever this guide says
+`app.example.com`. Caddy gets the https certificate the same way. Then:
+
+- Make a **separate** Clerk application for the trial and use its development keys. Never use the one for local work.
+- In that application turn **test mode off**. While it is on, anyone can sign in with a `+clerk_test` email and a public code.
+- Clerk allows at most 100 users there, and its sessions are less strict. Do not put anything private in a trial.
+- `sudo systemctl edit archloom`, add `[Service]` and `Environment=ARCHLOOM_STAGE=trial`.
+
+Moving to an own domain later keeps every project's data on the server, but Clerk's production application starts with no users,
+and each project belongs to a Clerk user id. People sign up again, and their trial projects do not follow them by themselves.
+
+```bash
+# as archloom, with the service stopped
+sed -i 's#https://archloom.duckdns.org#https://app.example.com#' apps/*/.env.local   # then put in the live Clerk keys
+deploy/build.sh
+```
+
+Then remove `ARCHLOOM_STAGE=trial`, change `ARCHLOOM_DOMAIN` for Caddy, and restart both.
 
 ## A new version
 

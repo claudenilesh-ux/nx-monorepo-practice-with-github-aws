@@ -13,13 +13,16 @@ export const isPublishableKey = (value: string) => /^pk_(test|live)_[A-Za-z0-9+/
  * The public one-server release: ARCHLOOM_RELEASE=live, set only by `tools/dev-archloom.cjs --live`. Every service still
  * listens on loopback behind one web server, so the loopback, database and Kafka guards stay as they are; what changes is
  * who may sign in and from where. Live needs production Clerk keys, one public https origin and NODE_ENV=production.
+ * ARCHLOOM_RELEASE=trial (`--trial`) is the same release for a few invited people before there is an own domain: every rule
+ * holds, but the keys must be Clerk development keys, because Clerk gives production keys only to a domain you own.
  * Unset: false, and each service keeps its own local rules. Any other value stops startup. Errors never echo a value.
  */
 export function liveRelease(env: NodeJS.ProcessEnv, clerk: { publishableKey: string; secretKey: string; origin: string }): boolean {
   if (!env.ARCHLOOM_RELEASE) return false;
-  if (env.ARCHLOOM_RELEASE !== 'live') throw new Error('Invalid ARCHLOOM_RELEASE');
+  if (env.ARCHLOOM_RELEASE !== 'live' && env.ARCHLOOM_RELEASE !== 'trial') throw new Error('Invalid ARCHLOOM_RELEASE');
   if (env.NODE_ENV !== 'production' || env.RUN_DATABASE_TESTS !== undefined) throw new Error('A live release needs NODE_ENV=production and no test mode');
-  if (!clerk.publishableKey.startsWith('pk_live_') || !clerk.secretKey.startsWith('sk_live_')) throw new Error('A live release needs Clerk production keys');
+  const [kind, name] = env.ARCHLOOM_RELEASE === 'live' ? ['live', 'production'] : ['test', 'development'];
+  if (!clerk.publishableKey.startsWith(`pk_${kind}_`) || !clerk.secretKey.startsWith(`sk_${kind}_`)) throw new Error(`A ${env.ARCHLOOM_RELEASE} release needs Clerk ${name} keys`);
   if (!isPublicOrigin(clerk.origin)) throw new Error('A live release needs a public https origin');
   return true;
 }
