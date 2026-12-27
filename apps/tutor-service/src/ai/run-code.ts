@@ -365,8 +365,17 @@ export function runCode(tree: Program, call: string, hook?: Hook): { result: unk
 
   try {
     if (!call) { on = true; block(tree.body, root); return { result: undefined }; }
-    block(tree.body.filter((n) => n.type !== "ExpressionStatement" || /^(?:Assignment)/.test(n.expression.type)), root);
-    const c = readExpression(call);
+    const c = readExpression(call), name = c.type === "CallExpression" && c.callee.type === "Identifier" ? c.callee.name : undefined;
+    // the example itself ("const answer = f(nums)") is not run ahead of the call: it would show the answer from the start, or change the list first
+    const calls = (n: unknown): boolean => {
+      if (Array.isArray(n)) return n.some(calls);
+      if (!n || typeof n !== "object") return false;
+      const o = n as AnyNode;
+      return (o.type === "CallExpression" && o.callee.type === "Identifier" && o.callee.name === name) || Object.values(o).some(calls);
+    };
+    const makes = (n: AnyNode) => n.type === "FunctionDeclaration" || (n.type === "VariableDeclaration" && n.declarations.every((d) => /Function/.test(d.init?.type ?? "")));
+    const example = tree.body.findIndex((n) => !makes(n) && calls(n));
+    block(tree.body.filter((n, i) => (n.type !== "ExpressionStatement" || /^(?:Assignment)/.test(n.expression.type)) && (example < 0 || i < example || makes(n))), root);
     if (c.type !== "CallExpression") return cannot("that example");
     const f = fn(ev(c.callee, root)), args = many(c.arguments, root);
     on = true;

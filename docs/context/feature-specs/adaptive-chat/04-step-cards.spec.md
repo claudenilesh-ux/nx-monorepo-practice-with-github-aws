@@ -1,6 +1,6 @@
 # Feature AC.04: Step cards for coding problems
 
-- Status: **Stage 1 approved 2026-12-27** (developer, project thread: "Yes implement") and implemented on web and iPhone, not committed. **D4 failed on 2026-12-27**, so cards are off for learners (`CHAT_STEP_CARDS`).
+- Status: **Stage 1 approved 2026-12-27** (developer, project thread: "Yes implement") and implemented on web and iPhone, not committed. D4 failed on 2026-12-27, so the developer chose the same day: **"Every line" is on for the learner's own JavaScript, and the short view that the AI writes stays off** (see R13).
 - Request (developer, project thread, 2026-12-27): "Lets add this interactive feature in archloom. to visualize any DSA problem like this easy".
 - Base: `dev` at `6b9b23c`. Visual contract: [UI-29 V01](../../ui-design/contracts/UI-29.md).
 
@@ -71,6 +71,7 @@ All 3 agreed AI calls are used. One problem is far too few to state a success ra
 | R10 | A saved chat reopens with its card and makes no new AI call. |
 | R11 | Added 2026-12-27 on the developer's request: an "Every line" view of the learner's JavaScript. Each executed line is a step, with a button per loop, a tile per variable, Play and Pause, and the running line lit. Its sentences are built from the code and the run, with no AI. |
 | R12 | If the AI's plan fails but the code runs, the card shows "Every line" alone. |
+| R13 | Default since 2026-12-27 (developer: "yes"): pasted JavaScript is shown with "Every line" only, with no extra AI call. Without an example call, or when the code cannot run, a note says what to do. Other languages, and a problem without code, get the usual answer and no card. `CHAT_STEP_CARDS=on` adds the short view, for tests only; `off` turns every card off. |
 
 ## Build
 

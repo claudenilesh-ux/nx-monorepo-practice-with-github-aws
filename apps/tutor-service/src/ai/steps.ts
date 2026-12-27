@@ -78,8 +78,8 @@ function ownCall(tree: Program, code: string): string | undefined {
     if (o.type === "CallExpression" && o.callee.type === "Identifier" && made.has(o.callee.name)) { calls.push(code.slice(o.start, o.end)); return; }
     for (const [k, v] of Object.entries(o)) if (k !== "loc" && v && typeof v === "object") go(v);
   };
-  go(tree.body.filter((n) => n.type === "ExpressionStatement"));
-  return calls[0];
+  go(tree.body.flatMap((n): AnyNode[] => (n.type === "ExpressionStatement" ? [n] : n.type === "VariableDeclaration" ? n.declarations.filter((d) => !/Function/.test(d.init?.type ?? "")) : [])));
+  return calls[0] ?? (made.size ? undefined : ""); // "": code without a function runs from top to bottom
 }
 
 /** Runs the code by the plan and returns the card, on the learner's own example when that fits. Throws Wrong (the plan) or Stop (the code).
@@ -248,6 +248,22 @@ const javascript = (code: string) => { try { return readCode(code).body.some((n)
 const noRun = (what: string) => `This code uses ${what}, which the step-by-step view cannot run yet.`;
 
 export type StepsAnswer = { card?: StepCard; why?: string } | undefined;
+const stopped = (e: Stop, example: string) => (e.why === "unsupported" ? noRun(e.message) : `ARCHLOOM ran your code${example ? ` as ${example.slice(0, 120)}` : ""} and ${e.why === "loop" ? "it never finished" : `it stopped: ${e.message}`}.`);
+/** The learner's own JavaScript, every line that runs. No AI: a value and its moment both come from the run. undefined: not JavaScript. */
+export function lineCard(code: string): StepsAnswer {
+  const own = code && javascript(code);
+  if (!own) return undefined;
+  const tree = readCode(own), odd = unreadable(tree.body), call = ownCall(tree, own);
+  if (odd) return { why: noRun(odd) };
+  if (call === undefined) return { why: "To see every line run, add a line that calls your function with a small example, and send the code again." };
+  try {
+    const lines = recordLines(own, call), card = lines && cleanSteps({ title: "Your code, line by line", tiles: [], frames: [], lines });
+    return card ? { card } : { why: "This code or its example is too long to show line by line. Try a smaller example." };
+  } catch (e) {
+    if (e instanceof Stop) return { why: stopped(e, call) }; // the learner's own mistake is worth knowing
+    console.error("line card failed"); return { why: "This code could not be shown line by line." };
+  }
+}
 /** Plans, runs and checks a card: at most 2 AI calls that answer. {why}: an honest reason for the learner. undefined: no card could be made. */
 export async function writeSteps(ai: Llm, ask: { question: string; code: string; problem: string; answer: string }, stop: AbortSignal): Promise<StepsAnswer> {
   const signal = AbortSignal.any([stop, AbortSignal.timeout(STEPS_MS)]), own = ask.code && javascript(ask.code);
@@ -289,7 +305,7 @@ export async function writeSteps(ai: Llm, ask: { question: string; code: string;
       else if (e instanceof Stop) {
         const example = str(plan.call).slice(0, 120);
         problem = `running ${example || "the code"} failed: ${e.message}`;
-        if (own) why = e.why === "unsupported" ? noRun(e.message) : `ARCHLOOM ran your code${example ? ` as ${example}` : ""} and ${e.why === "loop" ? "it never finished" : `it stopped: ${e.message}`}.`; // the learner's own mistake is worth knowing
+        if (own) why = stopped(e, example); // the learner's own mistake is worth knowing
         if (own && e.why === "unsupported") return { why: why! }; // another plan would not help
       } else problem = "the plan could not be read";
     }

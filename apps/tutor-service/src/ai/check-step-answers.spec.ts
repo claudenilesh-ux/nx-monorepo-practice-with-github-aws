@@ -30,10 +30,36 @@ test("the words first, then the card; drawings of the model are left out", async
   assert.deepEqual(lines[2].steps.frames.map((f: { say: string }) => f.say), ["Start with 0.", "Add 4.", "Add 5.", "The total is 9."]);
   assert.match(sent[0].messages[1].content, /<code>\nfunction total/); assert.equal(sent.length, 2);
 });
-test("off by default: the code is still explained, and no card or extra call is made", async () => {
+test("by default: the learner's own JavaScript, every line, and no extra AI call", async () => {
+  delete process.env.CHAT_STEP_CARDS; model(`${TEXT}{"flow":["a","b"]}\n`);
+  const lines = await ask({ question: "Visualize this code", code: `${CODE}\nconsole.log(total([4, 5]));` }), card = lines.at(-1).steps;
+  assert.deepEqual(keys(lines), ["p", "building", "steps"]); assert.equal(sent.length, 1); assert.doesNotMatch(sent[0].messages[0].content, /"steps"/);
+  assert.deepEqual([card.first, card.frames.length], ["lines", 0]); assert.match(card.lines.frames.at(-1).say, /9/);
+});
+test("by default: an example kept in a variable, and code without a function, are run too", async () => {
   delete process.env.CHAT_STEP_CARDS; model(TEXT);
-  const lines = await ask({ question: "Visualize this code", code: CODE });
-  assert.ok(!keys(lines).includes("steps") && !keys(lines).includes("building")); assert.doesNotMatch(sent[0].messages[0].content, /"steps"/);
+  for (const code of [`${CODE}\nconst answer = total([4, 5]);\nconsole.log(answer);`, "const nums = [4, 5];\nlet t = 0;\nfor (let i = 0; i < nums.length; i++) {\n  t += nums[i];\n}"])
+    assert.match(JSON.stringify((await ask({ question: "Visualize this code", code })).at(-1).steps), /4 \+ 5 = 9/);
+});
+test("an example kept in a variable is not run ahead: no answer on the first step, and its list is still unchanged", async () => {
+  delete process.env.CHAT_STEP_CARDS; model(TEXT);
+  const swap = "function flip(a) {\n  const t = a[0];\n  a[0] = a[1];\n  a[1] = t;\n  return a;\n}\nconst list = [1, 2];\nconst answer = flip(list);\nconst size = answer.length;\nconsole.log(answer, size);";
+  const lines = (await ask({ question: "Visualize this code", code: swap })).at(-1).steps.lines;
+  assert.match(lines.frames[0].say, /^Take 1 from box 0/); assert.match(lines.frames.at(-1).say, /\[2, 1\]/);
+  assert.ok(lines.frames.every((f: { views: { label: string }[] }) => f.views.every((v) => v.label !== "answer")) && !lines.tiles.includes("size"));
+});
+test("by default: code that cannot be shown says what to do; other languages get the usual answer", async () => {
+  delete process.env.CHAT_STEP_CARDS; model(TEXT);
+  const note = async (code: string) => (await ask({ question: "Visualize this code", code })).at(-1).note?.text;
+  assert.match(await note(CODE), /add a line that calls your function/);
+  assert.match(await note(`${CODE.replace("i++", "i += 0")}\ntotal([4, 5]);`), /never finished/);
+  assert.match(await note("class A {\n  run() { return 1; }\n}\nnew A().run();"), /classes/);
+  assert.deepEqual(keys(await ask({ question: "Visualize this code", code: "def f(n):\n    return n\nprint(f(2))" })), ["p"]);
+  assert.ok(sent.every((b) => b.stream), "no planning call");
+});
+test("CHAT_STEP_CARDS=off: no card at all", async () => {
+  process.env.CHAT_STEP_CARDS = "off"; model(TEXT);
+  assert.deepEqual(keys(await ask({ question: "Visualize this code", code: `${CODE}\ntotal([4, 5]);` })), ["p"]);
 });
 test("a learner who wants only words gets only words", async () => {
   model(TEXT); assert.ok(!keys(await ask({ question: "Explain this code, no diagram", code: CODE })).includes("steps"));
