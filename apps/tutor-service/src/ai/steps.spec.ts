@@ -1,4 +1,5 @@
 // AC.04: the recorder and its checks. A made-up provider answers here: no AI call leaves.
+import { recordLines } from "./lines";
 import assert from "node:assert/strict";
 import { recordSteps, refusesSteps, stepsWish, wantsSteps, writeSteps } from "./steps";
 import { resetSpent } from "./usage";
@@ -149,4 +150,10 @@ test("a change nobody tells, a true or false in a sentence and a tile that point
   assert.match(found([{ after: iff, say: "Is it zero? {nums[i] === 0}." }]).weak, /reads as true/);
   const out = (await write(`${MOVE}\nmove([0, 1, 0, 3]);`, { ...plan, steps: [skip] }, { ...plan, steps: [skip] })).out;
   assert.deepEqual(out?.card?.frames, [], "still silent after the repair: every line is shown instead"); assert.ok(out?.card?.lines);
+});
+
+test("every line: a variable keeps its own spelling at the start of a sentence", () => {
+  const said = JSON.stringify(recordLines("function f(n) {\n  const dp = [[1, 1], [1, 1]];\n  for (let j = 1; j < n; j++) {\n    dp[1][j] = dp[0][j] + dp[1][j - 1];\n  }\n  return dp[1][1];\n}", "f(2)"));
+  assert.match(said, /dp\[1\]\[1\] becomes 2\./);
+  assert.doesNotMatch(said, /Dp/);
 });

@@ -3,6 +3,7 @@
 // cards are printed for reading. Live provider calls: refused unless STEPS_EVAL_LIVE=approved (a developer's recorded OK).
 //   npx esbuild apps/tutor-service/eval/steps-eval.ts --bundle --platform=node --outfile=<tmp>/steps.js
 //   STEPS_EVAL_LIVE=approved AI_PROVIDER_CALL_LIMIT=40 node <tmp>/steps.js <out.json> [id,id]
+// STEPS_EVAL_SET=steps-eval-2.json: the second set, 20 problems that were not used while the planner was being fixed
 import { config } from "dotenv";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -18,7 +19,7 @@ if (process.env.STEPS_EVAL_LIVE !== "approved") throw new Error("Live provider c
 
 type Problem = { id: string; q: string; code?: string };
 const [out = "steps-eval.json", only] = process.argv.slice(2), ids = only?.split(",");
-const problems = (JSON.parse(readFileSync(resolve(process.cwd(), "apps/tutor-service/eval/steps-eval.json"), "utf8")) as Problem[]).filter((p) => !ids || ids.includes(p.id));
+const problems = (JSON.parse(readFileSync(resolve(process.cwd(), "apps/tutor-service/eval", process.env.STEPS_EVAL_SET ?? "steps-eval.json"), "utf8")) as Problem[]).filter((p) => !ids || ids.includes(p.id));
 const rows: unknown[] = [], replies = new Map<string, string[]>(), realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: string, init: RequestInit) => { // what the planner wrote, refused plans included
   const res = await realFetch(url, init), asked = JSON.parse(String(init.body)).messages, p = problems.find((x) => String(asked[1].content).startsWith(`The learner asked: ${x.q}\n`));

@@ -111,7 +111,7 @@ export function recordLines(code: string, call: string): LineView | undefined {
       }
       if (to) {
         const from = box(bare(right)), same = from?.list && from.list === to.list ? `box ${to.at}` : to.name;
-        return (after) => (from?.list && add !== undefined ? `Copy ${v} from ${from.list === to.list ? `box ${from.at}` : from.name} into ${same}.` : right.type === "Identifier" ? `Put ${right.name}, which is ${v}, into ${to.name}.` : `${to.name[0].toUpperCase()}${to.name.slice(1)} becomes ${add === undefined ? then(after).val(left) : v}.`);
+        return (after) => (from?.list && add !== undefined ? `Copy ${v} from ${from.list === to.list ? `box ${from.at}` : from.name} into ${same}.` : right.type === "Identifier" ? `Put ${right.name}, which is ${v}, into ${to.name}.` : `${to.name.replace(/^box /, "Box ")} becomes ${add === undefined ? then(after).val(left) : v}.`);
       }
       return left.type === "Identifier" ? into(left, right, false) : () => "A value changes.";
     }

@@ -1,6 +1,6 @@
 # Feature AC.04: Step cards for coding problems
 
-- Status: **Stage 1 approved 2026-12-27** (developer, project thread: "Yes implement") and implemented on web and iPhone, not committed. **D4 is not passed**, so cards are off for learners (`CHAT_STEP_CARDS`).
+- Status: **Stage 1 approved 2026-12-27** (developer, project thread: "Yes implement") and implemented on web and iPhone, not committed. **D4 failed on 2026-12-27**, so cards are off for learners (`CHAT_STEP_CARDS`).
 - Request (developer, project thread, 2026-12-27): "Lets add this interactive feature in archloom. to visualize any DSA problem like this easy".
 - Base: `dev` at `6b9b23c`. Visual contract: [UI-29 V01](../../ui-design/contracts/UI-29.md).
 
@@ -113,10 +113,26 @@ Typing your own numbers, comparing two solutions, video export. (Automatic play 
 | D1 | PASS | Recorder test; signed-in web chat and iPhone Simulator (Expo Go), both with a prepared AI reply so no quota was used; the code really ran |
 | D2 | PASS | 20 known problems equal real JavaScript (`run-code.spec.ts`) |
 | D3 | PARTIAL | Hostile, endless and oversized code refused in tests. A separate security review is NOT RUN |
-| D4 | **NOT PASSED** | The first live runs were below the bar. After the fixes, 19 of 20 came out right when the saved Gemini answers were replayed. The fixes were made with those same problems, so this does not count as the gate. A fresh live run on new problems is needed; the free quota was used up |
+| D4 | **FAIL** | Live run on 20 new problems (`steps-eval-2.json`), 35 free Gemini calls. See below |
 | D5 | PASS | `check-step-answers.spec.ts`; browser |
 | D6 | PARTIAL | Web desktop and 390 px, light and dark checked. 768 px and developer sign-off open |
 | D7 | PARTIAL | Tests 913 passed (tutor 188, core 282, web 10, next-app 433), typecheck clean, lint 0 errors. tutor-service and next-app builds pass. CI NOT RUN |
+
+### D4: live run on 20 new problems (2026-12-27)
+
+Judged by reading every card (the agent's reading; the developer has not reviewed it).
+
+| Outcome of the short view | Count | Problems |
+|---|---|---|
+| Right card, or right not to show one | 7 | remove-dup, insertion, product-except, unique-paths, dutch-flag, java-reverse, sql |
+| Understandable, clumsy wording | 1 | cpp-jump |
+| Wrong picture or sentence | 5 | rob (marks the wrong house), min-window-len ("a new best" when it only ties; the last picture is an older moment), rpn (stack drawn empty just after a push), ask-prefix ("flow does not start with flow"), ask-intersection ("Add 2 to [2]") |
+| No short view: plan refused twice | 2 | ask-queue (line view shown), ask-pascal (no card) |
+| No short view: other | 5 | anagram (line view, no AI call), rotated-search, lis, buggy-max (rate limit, line view shown), py-majority (rate limit, no card) |
+
+At most 13 of 20 could pass even if every rate-limited problem had come out right, so the 18 of 20 bar is out of reach for this version. The wrong cards name real values, but from the wrong moment.
+
+**"Every line" on the same problems:** 12 of 12 problems with the learner's own JavaScript had the right values, picture and sentence at every step. It needs no AI. One spelling fault was found and fixed ("Dp[1][1]").
 
 Known limits: "Every line" needs JavaScript from the learner, and some of its sentences are stiff ("Is pairs[ch] false or missing? Yes.").
 
