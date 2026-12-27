@@ -8,6 +8,6 @@ import { Session, type Options } from "@nx-learning/canvas-core";
 export function useSession(options: () => Options, Kind: new (opts: Options) => Session = Session): Session {
   const [session] = useState(() => new Kind(options()));
   useSyncExternalStore(session.subscribe, session.getVersion, session.getVersion);
-  useEffect(() => { void session.load(); return () => session.stop(); }, [session]);
+  useEffect(() => { session.loading = session.load(); return () => session.stop(); }, [session]);
   return session;
 }

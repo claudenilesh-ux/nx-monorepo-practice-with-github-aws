@@ -25,7 +25,7 @@ export const SUBJECTS: Record<Subject, { label: string; words: readonly string[]
 const ORDER: Subject[] = ["systems", "nature", "science"];
 /** The subject of a title by whole-word stems from the table; none when nothing matches. */
 export function subjectOf(...titles: (string | undefined)[]): Subject | undefined {
-  const words = titles.join(" ").toLowerCase().match(/[a-z]+/g) ?? [];
+  const words: string[] = titles.join(" ").toLowerCase().match(/[a-z]+/g) ?? [];
   let best: Subject | undefined, score = 0;
   for (const s of ORDER) {
     const n = words.filter((w) => SUBJECTS[s].words.some((k) => w === k || (w.startsWith(k) && w.length - k.length <= 3))).length;
@@ -118,7 +118,7 @@ export const quizzesOf = (parts?: readonly AnswerPart[]): QuizPart[] => (parts ?
 /** The word of a question shown bold (UI-23 20d): the longest word of the question that no option repeats. */
 export function emphasisWord(q: QuizPart): string | undefined {
   const opts = q.options.join(" ").toLowerCase();
-  return (q.q.match(/[A-Za-z][A-Za-z'-]{3,}/g) ?? [])
+  return (q.q.match(/[A-Za-z][A-Za-z'-]{3,}/g) ?? ([] as string[]))
     .filter((w) => !opts.includes(w.toLowerCase()) && !/^(what|which|where|when|does|would|could|should|about|their|there|these|those|usually)$/i.test(w))
     .sort((a, b) => b.length - a.length)[0];
 }

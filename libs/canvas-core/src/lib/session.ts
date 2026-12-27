@@ -14,6 +14,7 @@ import { H, W } from "./shapes";
 import { readSeconds, type Film, type FilmSource } from "./timeline";
 import { parseExport, refineExport, type ExportAsk, type ExportFile } from "./exportAsk";
 import { cleanPart, partsText, type Part } from "./answer";
+import { codeMessage } from "./steps";
 
 // file: an export ready to download (not saved). ready: a lesson built as a preview, waiting for Play; asks: changes to offer
 // a reply's text as blocks to show: steps are paragraphs (a blank line apart), "## " starts a heading (a new page)
@@ -96,11 +97,12 @@ export const storyBody = (r: StoryRequest, rehearse = false) => {
 // the last few exchanges sent with a chat question, so a follow-up ("explain that more simply") continues the conversation
 // instead of restarting it: each question with the tutor's answer as plain text, shortened. Notes and failed replies are skipped
 const MATERIAL_QUESTION = "Teach me this material, in its own words."; // what a document sent without a question asks
+const CODE_QUESTION = "Explain this code."; // what code sent without a question asks
 export function recentTurns(messages: Msg[], count = 4): { q: string; a: string }[] {
   const turns: { q: string; a: string }[] = [];
   messages.forEach((m, i) => {
     const next = messages[i + 1];
-    const q = m.text || (m.doc ? MATERIAL_QUESTION : "");
+    const said = m.role === "user" ? codeMessage(m.text) : undefined, q = (said ? said.words || CODE_QUESTION : m.text) || (m.doc ? MATERIAL_QUESTION : "");
     if (m.role !== "user" || !q || next?.role !== "tutor" || next.error) return;
     const a = (next.parts?.length ? partsText(next.parts) : next.text).replace(/\s+/g, " ").trim();
     if (a) turns.push({ q: q.slice(0, 300), a: a.length > 1200 ? `${a.slice(0, 1200)}…` : a });
@@ -217,6 +219,7 @@ export class Session {
   // where the camera looks on a page: the step's box (page units, `pad` around it), else the whole page
   protected focusIn(page: Rect, rect?: Rect, pad = 36): Rect { return rect ? near(page, { x: page.x + rect.x - pad, y: page.y + rect.y - pad, w: rect.w + 2 * pad, h: rect.h + 2 * pad }) : page; }
 
+  loading?: Promise<void>; // the load of the saved chat (useSession starts it); a question must wait for it
   async load() {
     const { store, storeKey = "tutor" } = this.opts;
     if (!store) return;
@@ -381,7 +384,9 @@ export class Session {
     this.messages.push({ role: "user", text, ...(doc && { doc }) }, reply);
     this.changed();
     let problem = "";
-    await this.read({ question: text || MATERIAL_QUESTION, turns, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
+    // AC.04 R8: code travels apart from the words; a follow-up ("now show it step by step") is about the code of the last few messages
+    const said = codeMessage(text), code = source ? undefined : said?.code ?? this.messages.slice(-9, -2).reverse().map((m) => (m.role === "user" ? codeMessage(m.text)?.code : undefined)).find(Boolean);
+    await this.read({ question: (said ? said.words || CODE_QUESTION : text) || MATERIAL_QUESTION, ...(code && { code }), turns, prefs: this.memory.prefs, ...(source && { source: source.text }), ...(this.rehearse && { rehearse: true }) }, abort.signal,
       (raw) => { const r = obj(raw); if (typeof r.error === "string") { problem ||= r.error; return; } if (r.building) { this.building = true; this.changed(false); return; } const part = cleanPart(raw); if (part) { (reply.parts ??= []).push(part); this.changed(false); } }, this.opts.answer)
       .catch(() => { problem ||= abort.signal.aborted ? "Stopped." : "Connection lost. Please ask again."; });
     if (!reply.parts?.length) { reply.text = problem || "I could not answer that. Try asking another way."; reply.error = true; }

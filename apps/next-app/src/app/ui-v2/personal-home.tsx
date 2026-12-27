@@ -3,7 +3,7 @@
 // Continue card from this browser's "last opened" record, up to three subject chips, the project list with procedural
 // covers, and the Ask bar. Only data the workspace already has; nothing new is sent anywhere.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { SUBJECTS, greeting, relativeDay, roleLabel, subjectCounts, subjectOf, type Resume } from '@nx-learning/canvas-core';
+import { SUBJECTS, codeIn, greeting, relativeDay, roleLabel, subjectCounts, subjectOf, type Resume } from '@nx-learning/canvas-core';
 import { coverUrl, recordVoice } from '@nx-learning/canvas-web';
 import { tokens } from '@nx-learning/design-tokens';
 import { clearResume, readResume, resumeAt, usePrefs } from './personal';
@@ -16,7 +16,7 @@ const IDEAS = ['How does a CDN work?', 'Explain photosynthesis for kids'];
 
 /** A project name for a question asked on Home (project names allow letters, numbers, spaces and hyphens). */
 export function projectNameFor(question: string, taken: (name: string) => boolean): string | null {
-  const base = question.replace(/[^A-Za-z0-9 -]+/g, ' ').replace(/ +/g, ' ').trim().slice(0, 60).trim();
+  const base = (codeIn(question)?.words || question).replace(/[^A-Za-z0-9 -]+/g, ' ').replace(/ +/g, ' ').trim().slice(0, 60).trim();
   if (!/[A-Za-z0-9]/.test(base)) return null;
   for (let n = 1; n < 50; n++) { const name = n === 1 ? base : `${base.slice(0, 56)} ${n}`; if (!taken(name)) return name; }
   return null;
@@ -132,7 +132,9 @@ export default function PersonalHome({ userId, firstName, projects, status, onOp
       <div className="ph-field glass focus-host">
         <button type="button" className="ph-in" aria-label="Add a picture or a document" title="Add a picture or a document (PDF, TXT, MD)" disabled={asking || !!recording} onClick={() => picker.current?.click()}><Plus /></button>
         <input ref={picker} type="file" accept={ACCEPT} hidden onChange={(e) => { setFile(e.target.files?.[0]); e.target.value = ''; }} />
-        <input id="ph-question" className="ph-input" placeholder={recording ? 'Listening…' : 'Ask anything…'} autoComplete="off" maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        {/* a textarea, as in the chat: pasted code keeps its lines */}
+        <textarea id="ph-question" className="ph-input" rows={1} placeholder={recording ? 'Listening…' : 'Ask anything…'} autoComplete="off" maxLength={12000} value={question} onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
         <button type="button" className={`ph-in${recording ? ' is-on' : ''}`} aria-label={recording ? 'Stop and send voice' : 'Speak'} aria-pressed={!!recording} title="Speak" disabled={asking} onClick={() => void mic()}><Mic /></button>
       </div>
       <button type="submit" className="ph-send" aria-label="Send" disabled={(!question.trim() && !file) || asking || !!recording}><Up /></button>

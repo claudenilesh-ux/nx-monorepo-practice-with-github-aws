@@ -185,7 +185,7 @@ export default function Projects({ api, top, bottom, userId, firstName, onOpen, 
             <View style={s.askField}>
               <Tap label="Add a picture or a document" style={s.askBtn} disabled={!askIn || rec} onPress={add}><Icon name="plus" size={22} color={C.text} /></Tap>
               <TextInput style={s.askInput} value={ask} onChangeText={setAsk} placeholder={rec ? "Listening… tap the mic to send" : askIn ? "Ask anything…" : "Make a project to ask"} placeholderTextColor={C.muted}
-                editable={!!askIn && !rec} returnKeyType="send" onSubmitEditing={sendAsk} accessibilityLabel="Ask anything" />
+                editable={!!askIn && !rec} returnKeyType="send" multiline submitBehavior="submit" maxLength={12000} onSubmitEditing={sendAsk} accessibilityLabel="Ask anything" />
               {VOICE && <Tap label={rec ? "Stop and send voice" : "Speak"} selected={rec} style={[s.askBtn, rec && s.recOn]} disabled={!askIn} onPress={() => void talk()}><Icon name="mic" size={22} color={rec ? C.onStatus : C.text} /></Tap>}
             </View>
           </Glass>
@@ -338,7 +338,7 @@ const s = themed(() => StyleSheet.create({
   dock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16 },
   askRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   askField: { flexDirection: "row", alignItems: "center", paddingHorizontal: 3 },
-  askInput: { flex: 1, minHeight: 54, paddingHorizontal: 4, fontSize: 17, color: C.text },
+  askInput: { flex: 1, minHeight: 54, maxHeight: 140, paddingHorizontal: 4, paddingTop: 16, paddingBottom: 14, fontSize: 17, lineHeight: 22, color: C.text },
   askBtn: { width: 48, height: 48, minWidth: 48, minHeight: 48, borderRadius: 24 },
   recOn: { backgroundColor: C.error },
   sendBack: { borderRadius: 28, backgroundColor: C.surface },

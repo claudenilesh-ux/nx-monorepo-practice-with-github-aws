@@ -2,6 +2,7 @@
 // note looks. The answer model writes one part per JSON line; cleanPart checks and clips each one, so a renderer (web or
 // React Native) can trust every field. Platform-free.
 import { cleanDemo, demoText, type Demo } from "./demo";
+import { cleanSteps, stepsText, type StepCard } from "./steps";
 
 export type Tone = "blue" | "green" | "amber" | "red" | "violet";
 export type Node = { t: string; s?: string; icon?: string; tone?: Tone };
@@ -15,6 +16,7 @@ export type Part =
   | { kind: "cards"; items: Node[] }
   | { kind: "sim"; title: string; intro?: string; nodes: Node[]; runs: { label: string; path: number[]; result: string; tone?: Tone }[] } // each press plays the next run; the last repeats
   | { kind: "demo"; demo: Demo }                                            // AC.03: an interactive demo or a free diagram, checked by cleanDemo
+  | { kind: "steps"; card: StepCard }                                      // AC.04: a coding problem, run and shown one step at a time
   | { kind: "quiz"; q: string; options: string[]; answer: number; why?: string }
   | { kind: "code"; lang: string; lines: string[] }
   | { kind: "note"; tone: "example" | "tip" | "warn" | "key"; title?: string; text: string };
@@ -62,6 +64,7 @@ export function cleanPart(raw: unknown): Part | undefined {
     const runs = arr(s.runs, 5).map((r) => { const ro = obj(r); return opt({ label: str(ro.label, 40), path: arr(ro.path, 12).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < ns.length), result: str(ro.result, 120), tone: tone(ro.tone) }); }).filter((r) => r.label && r.result && r.path.length >= 2);
     return ns.length >= 2 && runs.length ? opt({ kind: "sim" as const, title: str(s.title, 50) || "Try it", intro: str(s.intro, 200), nodes: ns, runs }) : undefined;
   }
+  if (o.steps && !Array.isArray(o.steps)) { const card = cleanSteps(o.steps); return card && { kind: "steps", card }; }
   if (o.demo) { const demo = cleanDemo(o.demo); return demo && { kind: "demo", demo }; }
   if (o.quiz || (typeof o.q === "string" && Array.isArray(o.options))) { // a model sometimes leaves out the "quiz" wrapper
     const q = obj(o.quiz ?? o), options = strs(q.options, 4, 90), answer = Number(q.answer);
@@ -90,6 +93,7 @@ export const partsText = (parts: Part[]) => parts.map((p) => {
     case "cards": return p.items.map((n) => `• ${n.t}${n.s ? ` — ${n.s}` : ""}`).join("\n");
     case "sim": return [p.title, ...p.runs.map((r) => `${r.label}: ${r.result}`)].join("\n"); // what each run shows, so a follow-up and a copy keep it
     case "demo": return demoText(p.demo);
+    case "steps": return stepsText(p.card);
     case "quiz": return `Quick check: ${p.q}`;
     case "code": return p.lines.join("\n");
     case "note": return [p.title, p.text].filter(Boolean).join(": ");

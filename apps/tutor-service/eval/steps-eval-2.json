@@ -1,0 +1,98 @@
+[
+ {
+  "id": "remove-dup",
+  "q": "Visualize this code step by step",
+  "code": "function removeDuplicates(nums) {\n  let slow = 0;\n  for (let fast = 1; fast < nums.length; fast++) {\n    if (nums[fast] !== nums[slow]) {\n      slow++;\n      nums[slow] = nums[fast];\n    }\n  }\n  return slow + 1;\n}\nconsole.log(removeDuplicates([1, 1, 2, 3, 3, 4]));"
+ },
+ {
+  "id": "insertion",
+  "q": "Show me each step of this sort",
+  "code": "function insertionSort(arr) {\n  for (let i = 1; i < arr.length; i++) {\n    const key = arr[i];\n    let j = i - 1;\n    while (j >= 0 && arr[j] > key) {\n      arr[j + 1] = arr[j];\n      j--;\n    }\n    arr[j + 1] = key;\n  }\n  return arr;\n}\ninsertionSort([4, 2, 5, 1]);"
+ },
+ {
+  "id": "anagram",
+  "q": "dry run please",
+  "code": "function isAnagram(s, t) {\n  if (s.length !== t.length) return false;\n  const count = {};\n  for (const c of s) count[c] = (count[c] || 0) + 1;\n  for (const c of t) {\n    if (!count[c]) return false;\n    count[c]--;\n  }\n  return true;\n}\nisAnagram(\"care\", \"race\");"
+ },
+ {
+  "id": "product-except",
+  "q": "Can you visualize this in a simple way?",
+  "code": "var productExceptSelf = function(nums) {\n  const res = new Array(nums.length).fill(1);\n  let left = 1;\n  for (let i = 0; i < nums.length; i++) {\n    res[i] = left;\n    left *= nums[i];\n  }\n  let right = 1;\n  for (let i = nums.length - 1; i >= 0; i--) {\n    res[i] *= right;\n    right *= nums[i];\n  }\n  return res;\n};\nconsole.log(productExceptSelf([1, 2, 3, 4]));"
+ },
+ {
+  "id": "rob",
+  "q": "step by step",
+  "code": "const rob = (nums) => {\n  let prev = 0, curr = 0;\n  for (const n of nums) {\n    const next = Math.max(curr, prev + n);\n    prev = curr;\n    curr = next;\n  }\n  return curr;\n};"
+ },
+ {
+  "id": "min-window-len",
+  "q": "Walk me through it",
+  "code": "function minSubArrayLen(target, nums) {\n  let left = 0, sum = 0, best = Infinity;\n  for (let right = 0; right < nums.length; right++) {\n    sum += nums[right];\n    while (sum >= target) {\n      best = Math.min(best, right - left + 1);\n      sum -= nums[left];\n      left++;\n    }\n  }\n  return best === Infinity ? 0 : best;\n}\nconsole.log(minSubArrayLen(7, [2, 3, 1, 2, 4, 3]));"
+ },
+ {
+  "id": "unique-paths",
+  "q": "show me how the table fills",
+  "code": "function uniquePaths(m, n) {\n  const dp = Array.from({ length: m }, () => Array(n).fill(1));\n  for (let i = 1; i < m; i++) {\n    for (let j = 1; j < n; j++) {\n      dp[i][j] = dp[i - 1][j] + dp[i][j - 1];\n    }\n  }\n  return dp[m - 1][n - 1];\n}\nuniquePaths(3, 4);"
+ },
+ {
+  "id": "rpn",
+  "q": "How does this work? show the stack",
+  "code": "function evalRPN(tokens) {\n  const stack = [];\n  for (const t of tokens) {\n    if (t === \"+\" || t === \"-\" || t === \"*\") {\n      const b = stack.pop();\n      const a = stack.pop();\n      if (t === \"+\") stack.push(a + b);\n      else if (t === \"-\") stack.push(a - b);\n      else stack.push(a * b);\n    } else {\n      stack.push(Number(t));\n    }\n  }\n  return stack[0];\n}\nevalRPN([\"2\", \"1\", \"+\", \"3\", \"*\"]);"
+ },
+ {
+  "id": "rotated-search",
+  "q": "visualize",
+  "code": "function findMin(nums) {\n  let lo = 0, hi = nums.length - 1;\n  while (lo < hi) {\n    const mid = (lo + hi) >> 1;\n    if (nums[mid] > nums[hi]) lo = mid + 1;\n    else hi = mid;\n  }\n  return nums[lo];\n}\nfindMin([4, 5, 6, 7, 0, 1, 2]);"
+ },
+ {
+  "id": "dutch-flag",
+  "q": "Animate this for me",
+  "code": "function sortColors(nums) {\n  let low = 0, mid = 0, high = nums.length - 1;\n  while (mid <= high) {\n    if (nums[mid] === 0) {\n      [nums[low], nums[mid]] = [nums[mid], nums[low]];\n      low++;\n      mid++;\n    } else if (nums[mid] === 1) {\n      mid++;\n    } else {\n      [nums[mid], nums[high]] = [nums[high], nums[mid]];\n      high--;\n    }\n  }\n  return nums;\n}\nsortColors([2, 0, 1, 2, 0]);"
+ },
+ {
+  "id": "lis",
+  "q": "I don't get this. Show the steps",
+  "code": "function lengthOfLIS(nums) {\n  const dp = new Array(nums.length).fill(1);\n  for (let i = 1; i < nums.length; i++) {\n    for (let j = 0; j < i; j++) {\n      if (nums[j] < nums[i]) dp[i] = Math.max(dp[i], dp[j] + 1);\n    }\n  }\n  return Math.max(...dp);\n}\nconsole.log(lengthOfLIS([3, 1, 4, 2, 5]));"
+ },
+ {
+  "id": "buggy-max",
+  "q": "This should find the largest number but gives 0. Show me what happens",
+  "code": "function largest(nums) {\n  let max = 0;\n  for (let i = 0; i < nums.length; i++) {\n    if (nums[i] > max) max = nums[i];\n  }\n  return max;\n}\nconsole.log(largest([-4, -2, -9]));"
+ },
+ {
+  "id": "py-majority",
+  "q": "visualize this python code",
+  "code": "def majority_element(nums):\n    count = 0\n    candidate = None\n    for n in nums:\n        if count == 0:\n            candidate = n\n        count += 1 if n == candidate else -1\n    return candidate\n\nprint(majority_element([2, 2, 1, 1, 2]))"
+ },
+ {
+  "id": "java-reverse",
+  "q": "Show how this reverses the string",
+  "code": "public void reverseString(char[] s) {\n    int left = 0, right = s.length - 1;\n    while (left < right) {\n        char tmp = s[left];\n        s[left] = s[right];\n        s[right] = tmp;\n        left++;\n        right--;\n    }\n}"
+ },
+ {
+  "id": "cpp-jump",
+  "q": "step through this",
+  "code": "bool canJump(vector<int>& nums) {\n    int reach = 0;\n    for (int i = 0; i < nums.size(); i++) {\n        if (i > reach) return false;\n        reach = max(reach, i + nums[i]);\n    }\n    return true;\n}"
+ },
+ {
+  "id": "ask-prefix",
+  "q": "Longest common prefix of a list of words. Visualize it step by step"
+ },
+ {
+  "id": "ask-intersection",
+  "q": "Show me step by step how to find the common numbers in two arrays with a set"
+ },
+ {
+  "id": "ask-queue",
+  "q": "Visualize how a queue is built from two stacks"
+ },
+ {
+  "id": "ask-pascal",
+  "q": "Build Pascal's triangle, 5 rows, step by step"
+ },
+ {
+  "id": "sql",
+  "q": "visualize this step by step",
+  "code": "SELECT customer_id, COUNT(*) AS orders\nFROM orders\nWHERE status = 'paid'\nGROUP BY customer_id\nHAVING COUNT(*) > 3\nORDER BY orders DESC;"
+ }
+]
