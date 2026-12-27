@@ -5,6 +5,7 @@ import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { emphasisWord, inline, type AnswerPart as Part, type Node, type QuizPart, type Tone } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 import DemoCard from "./demo.tsx";
+import StepCard from "./steps.tsx";
 import { haptic } from "./haptics.ts";
 import { Ground } from "./living.tsx";
 import { C, isDark, themed } from "./theme.ts";
@@ -151,6 +152,7 @@ const PartView = memo(function PartView({ p, i }: { p: Part; i: number; dark: bo
       case "cards": return <View key={i} style={s.cards}>{p.items.map((n, k) => <View key={k} style={s.cardCell}><Box n={n} left /></View>)}</View>;
       case "sim": return <Sim key={i} p={p} />;
       case "demo": return <DemoCard key={i} demo={p.demo} />;
+      case "steps": return <StepCard key={i} card={p.card} />;
       case "quiz": return <Quiz key={i} p={p} />;
       case "code": return <ScrollView key={i} horizontal style={s.codeBox}><Text style={s.codeText}>{p.lines.join("\n")}</Text></ScrollView>;
       case "note": return (

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import PersonalHome from '../src/app/ui-v2/personal-home';
+import PersonalHome, { projectNameFor } from '../src/app/ui-v2/personal-home';
 
 jest.mock('@nx-learning/canvas-web', () => ({ coverUrl: () => '', recordVoice: jest.fn() }));
 
@@ -29,4 +29,15 @@ it('Home Ask bar: the attachment can be removed, and a plain question sends no f
   fireEvent.click(screen.getByLabelText('Send'));
   expect(onAsk).toHaveBeenCalledWith('Hi', undefined);
   expect(screen.getByLabelText('Speak')).toBeTruthy();
+});
+
+it('Home Ask bar: pasted code keeps its lines, Enter sends it, and the project is named after the words', () => {
+  const onAsk = home(), box = screen.getByLabelText('Ask anything');
+  const code = 'function f(a) {\n  // twice\n  return a * 2;\n}\nVisualize this simply';
+  fireEvent.change(box, { target: { value: code } });
+  fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+  expect(onAsk).not.toHaveBeenCalled();
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(onAsk).toHaveBeenCalledWith(code, undefined);
+  expect(projectNameFor(code, () => false)).toBe('Visualize this simply');
 });

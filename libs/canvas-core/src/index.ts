@@ -35,6 +35,7 @@ export * from './lib/scenes';
 export * from './lib/session';
 export * from './lib/shapes';
 export * from './lib/stage';
+export * from './lib/steps';
 export * from './lib/staging';
 export * from './lib/stage-scene';
 export * from './lib/timeline';

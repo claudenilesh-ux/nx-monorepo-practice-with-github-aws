@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
-import { answerSource, blocks, quizzesOf, type AiState, type Msg, type QuizPart, type Session } from "@nx-learning/canvas-core";
+import { answerSource, blocks, codeMessage, quizzesOf, type AiState, type Msg, type QuizPart, type Session } from "@nx-learning/canvas-core";
 import { shareFile } from "./export.ts";
 import { partsText } from "@nx-learning/canvas-core";
 import Parts, { QuickCheck } from "./parts.tsx";
@@ -33,6 +33,20 @@ function stateLabel(state: AiState, status: string, busy: boolean, messages: rea
   if (busy || state !== "idle") return status;
   const last = messages.findLast((m) => m.role === "tutor");
   return last && !last.error && (last.ready || !!last.parts?.length || !!last.text) ? "Done" : "";
+}
+
+// AC.04 R8: the learner's code is folded under its size; the words stay in view
+function Said({ text }: { text: string }) {
+  const [open, setOpen] = useState(false), c = codeMessage(text);
+  if (!c) return <Text style={s.userText}>{text}</Text>;
+  const size = `Your code, ${c.lines} line${c.lines > 1 ? "s" : ""}`;
+  return (
+    <View>
+      <Tap label={`${size}. ${open ? "Hide" : "Show"}`} style={s.codeTap} onPress={() => setOpen(!open)}><Text style={[s.userText, s.codeSize]}>{size}</Text></Tap>
+      {open && <Text style={[s.userText, s.codeText]} selectable>{c.code}</Text>}
+      {!!c.words && <Text style={s.userText}>{c.words}</Text>}
+    </View>
+  );
 }
 
 // top, bottom: the status bar's and the home bar's (or the keyboard's) height. The messages fill the whole screen and
@@ -78,7 +92,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
 
   const send = (words = text) => {
     if (busy || (!words.trim() && !att)) return;
-    const pasted = words.trim().length > LONG ? { name: "Pasted text", text: words } : undefined;
+    const pasted = words.trim().length > LONG && !codeMessage(words) ? { name: "Pasted text", text: words } : undefined;
     if (att && "doc" in att) void session.ask(words, undefined, att.doc); // answered from the document, in its words
     else if (att?.design) void session.reference([att.pic], words);
     else if (att) { setStory({ brief: words.trim().slice(0, 500), image: att.pic }); setAtt(undefined); setStatus(""); return; } // Q2: a picture starts a story, explicitly
@@ -94,7 +108,9 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
     // after the app has set this project's transcribe route (a parent's effect runs after this one)
     if (incoming?.clip && !disabled) { const uri = incoming.clip; setTimeout(() => void hear(uri), 0); return; }
     if (!ask) return;
-    if (disabled || busy) setText(ask); else send(ask);
+    if (disabled || busy) { setText(ask); return; }
+    // once the saved chat is in: its load replaces the messages, so a question asked before it was lost (this effect runs before the load starts)
+    setTimeout(() => void (session.loading ?? Promise.resolve()).then(() => send(ask)), 0);
   }, []);
   const picture = async () => {
     try { const pic = await pickPicture(); if (pic) { setAtt({ pic, design: false }); setStatus("Pictures can start a visual story: send to open Create visual story."); } }
@@ -212,7 +228,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
             {m.title && !m.parts?.length && <Text style={s.title}>{m.title}</Text>}
             {m.parts?.length ? <Parts parts={m.parts.filter((p) => p.kind !== "quiz")} /> : !!m.text && (m.role === "tutor" && !m.error
               ? <View style={{ gap: 10 }}>{blocks(m.text).map((b, k) => <Text key={k} style={b.head ? s.head : s.text}>{b.text}</Text>)}</View>
-              : <Text style={m.role === "user" ? s.userText : m.role === "note" ? s.noteText : s.text}>{m.text}</Text>)}
+              : m.role === "user" ? <Said text={m.text} /> : <Text style={m.role === "note" ? s.noteText : s.text}>{m.text}</Text>)}
             {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && <Working label={session.building ? "Preparing the visual" : aiText} />}
             {m.role === "tutor" && !m.error && !m.lesson && !m.file && !!m.parts?.length && !(busy && i === messages.length - 1) && (
               <View style={s.answerActs}>
@@ -397,6 +413,9 @@ const s = themed(() => StyleSheet.create({
   muted: { color: C.muted, fontSize: 13 },
   pic: { width: 200, height: 150, borderRadius: 12, resizeMode: "cover" },
   acts: { flexDirection: "row", gap: 2, marginLeft: -10 },
+  codeTap: { minHeight: 44, justifyContent: "center" },
+  codeSize: { fontSize: 14, fontWeight: "600", textDecorationLine: "underline" },
+  codeText: { fontFamily: "Menlo", fontSize: 12.5, lineHeight: 19, marginBottom: 6 },
   turn: { alignItems: "flex-end", gap: 2 },
   qActs: { flexDirection: "row", gap: 2, marginRight: -6 },
   qAct: { width: 40, height: 36, minHeight: 36, borderRadius: 18 },

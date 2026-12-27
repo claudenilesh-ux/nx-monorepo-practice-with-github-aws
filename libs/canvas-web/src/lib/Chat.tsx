@@ -4,7 +4,7 @@
 // shows exactly what is sent. A picture can start a story there, or (ticked) be read as a design reference; a video is
 // always a design reference, sent as a few still frames.
 import { Fragment, useEffect, useRef, useState, type ElementType, type ReactNode } from "react";
-import { STORY_LABEL, STYLES, answerSource, blocks, quizzesOf, type PageShape, type Session, type StoryLength, type StoryRequest } from "@nx-learning/canvas-core";
+import { STORY_LABEL, STYLES, answerSource, blocks, codeMessage, quizzesOf, type PageShape, type Session, type StoryLength, type StoryRequest } from "@nx-learning/canvas-core";
 import { Steps } from "./Waiting";
 import Parts, { QuickCheck } from "./Parts";
 import { useAiState } from "./Living";
@@ -30,6 +30,12 @@ export type Incoming = { text: string; file?: File; clip?: Blob };
 // the phone app's first questions (apps/mobile chat.tsx)
 const IDEAS = ["Explain 9 AI Engineering Concepts", "How does a CDN work?", "Explain photosynthesis for kids", "How does a letter travel by post?"];
 const LONG = 500; // characters: a longer message is lesson material
+
+// AC.04 R8: the learner's code is folded under its size; the words stay in view
+const Said = ({ text }: { text: string }) => {
+  const c = codeMessage(text);
+  return c ? <><details className="tutor-code"><summary>Your code, {c.lines} line{c.lines > 1 ? "s" : ""}</summary><pre tabIndex={0}>{c.code}</pre></details>{c.words && <p>{c.words}</p>}</> : <p>{text}</p>;
+};
 
 export default function Chat({ session, transcribeUrl, fetch: post = fetch, exports = true, disabled, newStory, incoming, onBoard }: Props) {
   const [text, setText] = useState("");
@@ -65,7 +71,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
   const send = (words = text) => {
     if (busy || (!words.trim() && !att)) return;
     // a long paste is the learner's own lesson material, not a question
-    const pasted = !att?.doc && words.trim().length > LONG ? { name: "Pasted text", text: words } : undefined;
+    const pasted = !att?.doc && words.trim().length > LONG && !codeMessage(words) ? { name: "Pasted text", text: words } : undefined;
     if (att?.design) void session.reference(att.pics, words);
     else if (att?.pics.length) { setStory({ brief: words.trim().slice(0, 500), image: att.pics[0] }); setAtt(undefined); setStatus(""); return; } // Q2: a picture starts a story, explicitly
     else void session.ask(pasted ? "" : words, undefined, att?.doc ?? pasted);
@@ -125,7 +131,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             {m.doc && <i className="tutor-doc">{m.doc}</i>}
             {m.image ? <img src={m.image} alt="Picture you sent" /> : m.pic ? <i>🖼 picture</i> : null}
             {m.title && !m.parts?.length && <b>{m.title}</b>}
-            {m.parts?.length ? <Parts parts={m.parts} /> : m.text && (m.role === "tutor" ? blocks(m.text).map((b, k) => b.head ? <h4 key={k} className="tutor-h">{b.text}</h4> : <p key={k}>{b.text}</p>) : <p>{m.text}</p>)}
+            {m.parts?.length ? <Parts parts={m.parts} /> : m.text && (m.role === "tutor" ? blocks(m.text).map((b, k) => b.head ? <h4 key={k} className="tutor-h">{b.text}</h4> : <p key={k}>{b.text}</p>) : <Said text={m.text} />)}
             {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">{session.building ? "Preparing the visual" : "Writing"}<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps state={ai.state} status={ai.status} />)}
             {m.ready && i === lastReady && ( // a story is on the canvas: play it
               <div className="tutor-ready">

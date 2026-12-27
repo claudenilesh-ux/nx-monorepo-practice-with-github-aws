@@ -112,7 +112,7 @@
 .ph-ask { grid-column: 1 / -1; align-self: end; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: min(100%, 720px); margin-top: 24px; position: sticky; bottom: 0; z-index: 1; } /* sticky: in reach however long the project list is */
 /* the field: + and the mic inside one glass pill, the lime send beside it (same order as the mobile composer) */
 .ph-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 0 4px; border-radius: 999px; color: var(--text-primary); }
-.ph-input { flex: 1; min-width: 0; height: 52px; padding: 0 8px; border: 0; background: none; color: inherit; font: 400 16px var(--font-sans); }
+.ph-input { flex: 1; min-width: 0; box-sizing: border-box; min-height: 52px; max-height: 140px; field-sizing: content; padding: 14px 8px; border: 0; background: none; color: inherit; font: 400 16px/24px var(--font-sans); resize: none; }
 .ph-in {
   display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%;
   background: none; color: var(--text-secondary, var(--text-primary)); cursor: pointer;
