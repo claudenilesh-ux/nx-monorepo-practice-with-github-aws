@@ -4,6 +4,7 @@ import { ClipOp, ImageFormat, Skia, type SkCanvas } from "@shopify/react-native-
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { drawClipPage, drawEl, drawFlow, drawnFilm, film as makeFilm, pdf, type AnyCanvasDocument, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type FilmSource } from "@nx-learning/canvas-core";
+import { expiredExport } from "./export-age.ts";
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
 
 const STILL = 2, STRIP = 36, WATERMARK = "Made with Archloom"; // as the web: 2 px per world unit, a strip under each page for the mark
@@ -62,6 +63,7 @@ export async function nativeExport(source: FilmSource | DrawnLesson, ask: Export
     bytes = s.image.encodeToBytes(ask.kind === "png" ? ImageFormat.PNG : ImageFormat.JPEG, 92);
     ({ w, h } = s);
   }
+  try { for (const f of Paths.cache.list()) if (f instanceof File && expiredExport(f.name)) f.delete(); } catch { /* the next export tries again */ }
   const name = `${slug(source.title)}-${stamp()}.${ask.kind}`, out = new File(Paths.cache, name);
   out.create({ overwrite: true });
   await out.write(bytes);

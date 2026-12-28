@@ -19,7 +19,7 @@ const blobOf = (c: HTMLCanvasElement, type: string) => new Promise<Blob>((ok, no
 
 export function webExporter(fonts: Record<Font, string>, speechUrl: string, send: typeof fetch = fetch) {
   const paths = new Map<string, Path2D>();
-  const pen: Pen = { fonts, path: (d) => { let p = paths.get(d); if (!p) paths.set(d, (p = new Path2D(d))); return p; } };
+  const pen: Pen = { fonts, path: (d) => { let p = paths.get(d); if (!p) { if (paths.size > 3000) paths.clear(); paths.set(d, (p = new Path2D(d))); } return p; } };
 
   // source: a lesson's saved steps (Session), or a lesson as drawn on the canvas (CanvasSession, V2.03C-U2): its film
   // as drawn, and "Fit to video" (a labelled re-layout) only when asked for and offered for an unedited lesson

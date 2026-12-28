@@ -12,6 +12,7 @@ export function tonesOf(fill: string): Tones {
   let t = tones.get(fill); if (t) return t;
   const n = parseInt(fill.length === 4 ? [...fill.slice(1)].map((c) => c + c).join("") : fill.slice(1), 16), rgb = [n >> 16, (n >> 8) & 255, n & 255].map((v) => v / 255);
   const css = (f: (v: number) => number) => `#${rgb.map((v) => Math.round(Math.min(1, Math.max(0, f(v))) * 255).toString(16).padStart(2, "0")).join("")}`;
+  if (tones.size > 2000) tones.clear();
   tones.set(fill, (t = { light: css((v) => 1 - (1 - v) * 0.74), base: css((v) => v), deep: css((v) => v ** 1.2 * 0.9) })); // deep: a power keeps the colour rich where plain black would grey it
   return t;
 }

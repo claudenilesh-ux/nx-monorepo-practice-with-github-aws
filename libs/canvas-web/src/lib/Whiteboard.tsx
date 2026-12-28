@@ -85,7 +85,7 @@ export default function Whiteboard({ session, fonts, readOnly = false, design, a
   useEffect(() => {
     const canvas = ref.current!, ctx = canvas.getContext("2d")!, v = view.current;
     const paths = new Map<string, Path2D>();
-    const pen: Pen = { fonts, path: (d) => { let p = paths.get(d); if (!p) paths.set(d, (p = new Path2D(d))); return p; } };
+    const pen: Pen = { fonts, path: (d) => { let p = paths.get(d); if (!p) { if (paths.size > 3000) paths.clear(); paths.set(d, (p = new Path2D(d))); } return p; } };
     const born = new Map<string, number>();
     let raf = 0, last = performance.now() / 1000, queued = 0, wasBusy = false;
     const unsub = session.subscribe(() => {
