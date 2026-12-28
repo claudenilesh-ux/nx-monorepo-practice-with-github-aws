@@ -4,7 +4,7 @@
 // a Clear Glass field with add (picture, document, new story) and the mic, and the send button beside it.
 // Not here: PDF/text documents and video (they need a document picker and PDF.js). Exports: PNG, JPG, PDF (export.ts); MP4 in the web app.
 import { useEffect, useRef, useState } from "react";
-import { Alert, Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
+import { Alert, Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, PixelRatio, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 import { answerSource, blocks, codeMessage, quizzesOf, type AiState, type Msg, type QuizPart, type Session } from "@nx-learning/canvas-core";
 import { shareFile } from "./export.ts";
@@ -321,7 +321,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
             <View style={s.field}>
               <Tap label="Add a picture, a document or a new story" style={s.inBtn} onPress={attach}><Icon name="plus" size={22} color={C.text} /></Tap>
               {talk === "idle"
-                ? <TextInput ref={input} style={s.input} multiline maxLength={12000} value={text} onChangeText={setText} placeholder={messages.length ? "Ask a follow-up…" : "Ask anything…"} placeholderTextColor={C.muted} accessibilityLabel="Message" />
+                ? <TextInput ref={input} style={[s.input, !text && s.inputEmpty]} multiline maxLength={12000} value={text} onChangeText={setText} placeholder={messages.length ? "Ask a follow-up…" : "Ask anything…"} placeholderTextColor={C.muted} accessibilityLabel="Message" />
                 : <View style={s.recRow} accessibilityLiveRegion="polite">
                     {/* recording: the time and the live waveform; slid to cancel: both turn red, nothing to read */}
                     <Text maxFontSizeMultiplier={1.1} style={[s.recTime, cancel && { color: C.error }]}>{clock(heard.durationMillis ?? 0)}</Text>
@@ -434,6 +434,7 @@ const s = themed(() => StyleSheet.create({
   thumb: { width: 44, height: 44, borderRadius: 10 },
   status: { color: C.muted, fontSize: 13, paddingHorizontal: 12 },
   input: { flex: 1, minHeight: 56, maxHeight: 140, paddingHorizontal: 4, paddingTop: 17, paddingBottom: 15, fontSize: 17, lineHeight: 22, color: C.text },
+  inputEmpty: { maxHeight: Math.max(56, 32 + 22 * PixelRatio.getFontScale()) }, // iOS keeps the old height when the text is cleared by code: after sending pasted code the empty box covered the answer
   goBack: { borderRadius: 28, backgroundColor: C.surface },
   go: { width: 56, height: 56, minWidth: 56, minHeight: 56, borderRadius: 28, backgroundColor: C.accent },
   micOn: { backgroundColor: C.learning, transform: [{ scale: 1.15 }] },
