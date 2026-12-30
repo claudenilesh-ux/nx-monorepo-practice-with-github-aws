@@ -226,7 +226,7 @@ export default function Chat({ session, top = 0, bottom = 0, disabled, ask, inco
             {m.doc && <Text style={s.muted}>📄 {m.doc}</Text>}
             {m.image ? <Image source={{ uri: m.image }} style={s.pic} accessibilityLabel="Picture you sent" /> : m.pic ? <Text style={s.muted}>Picture</Text> : null}
             {m.title && !m.parts?.length && <Text style={s.title}>{m.title}</Text>}
-            {m.parts?.length ? <Parts parts={m.parts.filter((p) => p.kind !== "quiz")} /> : !!m.text && (m.role === "tutor" && !m.error
+            {m.parts?.length ? <Parts parts={m.parts.filter((p) => p.kind !== "quiz")} run={session.rerun} /> : !!m.text && (m.role === "tutor" && !m.error
               ? <View style={{ gap: 10 }}>{blocks(m.text).map((b, k) => <Text key={k} style={b.head ? s.head : s.text}>{b.text}</Text>)}</View>
               : m.role === "user" ? <Said text={m.text} /> : <Text style={m.role === "note" ? s.noteText : s.text}>{m.text}</Text>)}
             {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && <Working label={session.building ? "Preparing the visual" : aiText} />}

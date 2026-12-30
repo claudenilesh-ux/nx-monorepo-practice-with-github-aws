@@ -113,8 +113,8 @@ test("no code, or another language: the AI's version is run, and the card says s
 test("code that cannot be shown gets an honest reason", async () => {
   const endless = await write(WINDOW.replace("right++", ""), WINDOW_PLAN, WINDOW_PLAN);
   assert.deepEqual(endless.out, { why: "ARCHLOOM ran your code as maxSumFixedWindow([2, 1, 5, 1, 3, 2], 3) and it never finished." });
-  const klass = await write("class A {}\nfunction f() { return new A(); }", { ...WINDOW_PLAN, call: "f()" });
-  assert.deepEqual(klass.out, { why: "This code uses classes, which the step-by-step view cannot run yet." }); assert.equal(klass.sent.length, 0);
+  const regex = await write("function f(s) { return /a/.test(s); }", { ...WINDOW_PLAN, call: "f('a')" }); // classes run since AC.05
+  assert.match(regex.out?.why ?? "", /which the step-by-step view cannot run yet\.$/); assert.equal(regex.sent.length, 0);
   assert.deepEqual((await write("", { none: "This is a web page." })).out, { why: "This is a web page." });
 });
 

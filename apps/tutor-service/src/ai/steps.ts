@@ -1,11 +1,14 @@
 // AC.04: the step card of a chat answer. The AI plans it (the example, the picture, where to stop, the sentences with
 // blanks); this file runs the code (run-code.ts), records what really happens and fills in every blank. The AI never
 // supplies a value: a digit typed in a sentence fails the check. A plan that fails gets one repair with the reasons.
+import { stripTypeScriptTypes } from "node:module";
 import type { AnyNode, Program } from "acorn";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { STEP_LIMITS, cleanSteps, type StepCard, type StepFrame, type StepView } from "../../../../libs/canvas-core/src";
+import { EXAMPLE_MAX, STEP_LIMITS, cleanSteps, type Example, type ExampleArg, type LineView, type StepCard, type StepFrame, type StepView } from "../../../../libs/canvas-core/src";
 import { extras, type Llm } from "./key";
-import { Stop, readCode, readExpression, runCode, unreadable, type Look } from "./run-code";
+import { examples } from "./example";
+import { linked } from "./pictures";
+import { Stop, readCode, readExpression, runCode, unreadable, type Given, type Look } from "./run-code";
 import { recordLines, shown } from "./lines";
 import { patient, provider } from "./usage";
 
@@ -79,7 +82,8 @@ function ownCall(tree: Program, code: string): string | undefined {
     for (const [k, v] of Object.entries(o)) if (k !== "loc" && v && typeof v === "object") go(v);
   };
   go(tree.body.flatMap((n): AnyNode[] => (n.type === "ExpressionStatement" ? [n] : n.type === "VariableDeclaration" ? n.declarations.filter((d) => !/Function/.test(d.init?.type ?? "")) : [])));
-  return calls[0] ?? (made.size ? undefined : ""); // "": code without a function runs from top to bottom
+  const uses = tree.body.some((n) => n.type !== "FunctionDeclaration" && n.type !== "ClassDeclaration" && !(n.type === "VariableDeclaration" && n.declarations.every((d) => /Function|Class/.test(d.init?.type ?? "")))); // the code makes an object and uses it
+  return calls[0] ?? (made.size || !uses ? undefined : ""); // "": code without a function runs from top to bottom
 }
 
 /** Runs the code by the plan and returns the card, on the learner's own example when that fits. Throws Wrong (the plan) or Stop (the code).
@@ -249,26 +253,99 @@ const noRun = (what: string) => `This code uses ${what}, which the step-by-step 
 
 export type StepsAnswer = { card?: StepCard; why?: string } | undefined;
 const stopped = (e: Stop, example: string) => (e.why === "unsupported" ? noRun(e.message) : `ARCHLOOM ran your code${example ? ` as ${example.slice(0, 120)}` : ""} and ${e.why === "loop" ? "it never finished" : `it stopped: ${e.message}`}.`);
-/** The learner's own JavaScript, every line that runs. No AI: a value and its moment both come from the run. undefined: not JavaScript. */
+
+const TITLE = "Your code, line by line", ASK = "Add a line that calls your function with a small example, and send the code again.";
+/** The learner's JavaScript, or their TypeScript without its types: every line keeps its number. undefined: another language. */
+function readable(code: string): { js: string } | { odd: string } | undefined {
+  const js = javascript(code); if (js) return { js };
+  try { const plain = stripTypeScriptTypes(code), own = javascript(plain); return own ? { js: own } : undefined; }
+  catch (e) { return (e as { code?: string }).code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" ? { odd: "a TypeScript enum, namespace or constructor shortcut" } : undefined; }
+}
+const stuck = (code: string, why: string, todo: string, line = 0): StepsAnswer => ({ card: { title: "These steps cannot be shown", tiles: [], frames: [], stuck: { why, todo, line, code: code.split("\n").slice(0, STEP_LIMITS.code).map((l) => l.replace(/\t/g, "  ").slice(0, STEP_LIMITS.codeLine)) } } });
+const NET = /^(?:fetch|XMLHttpRequest|WebSocket|async code|await)$/;
+const cannotRun = (code: string, what: string, line: number) => stuck(code, NET.test(what) ? `Line ${line} waits for something outside the code, such as the internet. ARCHLOOM runs your code in a closed space.` : `${line ? `Line ${line}` : "This code"} uses ${what}, which the step-by-step view cannot run yet.`, NET.test(what) ? "Put a small list in the code in place of that line, then send it again." : "Write that line another way, or ask for the steps in words.", line);
+
+/** What the code calls the value of a node. */
+const valueName = (code: string) => /\.(val|value|data|key)\b/.exec(code)?.[1] ?? "val";
+/** One example value as the learner typed it. Throws a message for them. */
+function given(a: ExampleArg, code: string): Given["args"][number] {
+  const t = a.text.trim(); if (!t) return wrong(`Type a value for ${a.name}.`); if (t.length > EXAMPLE_MAX) wrong(`The value of ${a.name} is too long. Use a smaller example.`);
+  if (a.is === "value") { try { readExpression(t); } catch { wrong(`${a.name} is not written like a value. Try ${/^[[{]/.test(t) ? "[1, 2, 3]" : 'a number, or text in quotes such as "abc"'}.`); } return { code: t }; }
+  let l: unknown; try { l = JSON.parse(/^\[/.test(t) ? t : `[${t}]`); } catch { return wrong(`Write ${a.name} as numbers with commas, such as [1, 2, 3].`); }
+  if (!Array.isArray(l) || !l.every((x) => (x === null && a.is === "tree") || ["number", "string"].includes(typeof x))) return wrong(`Write ${a.name} as numbers with commas, such as [1, 2, 3].`);
+  if (l.length > (a.is === "tree" ? 31 : 12)) wrong(a.is === "tree" ? "Use at most 31 places." : "Use at most 12 numbers.");
+  if (a.is === "tree" && l.length && l[0] === null) wrong("The first value is the top of the tree, so it cannot be empty.");
+  const values = l, is = a.is; return { is: () => linked(values, is, valueName(code)) };
+}
+const cardOf = (lines: LineView | undefined, example?: Example): StepCard | undefined => lines && cleanSteps({ title: TITLE, tiles: [], frames: [], lines: { ...lines, ...(example && { example }) } });
+
+/** Every value of the learner's own call, to be changed in the card. Undefined when the call cannot be split into values. */
+function ownExample(js: string, call: string): Example | undefined {
+  if (!call) return undefined;
+  const n = readExpression(call); if (n.type !== "CallExpression" || n.arguments.some((a) => a.type === "SpreadElement")) return undefined;
+  const of = call.slice(n.callee.start, n.callee.end), tree = readCode(js), names: string[] = [], consts = new Map<string, string>();
+  for (const d of tree.body) {
+    if (d.type === "FunctionDeclaration" && d.id?.name === of) names.push(...d.params.map((p) => (p.type === "Identifier" ? p.name : "")));
+    if (d.type === "VariableDeclaration") for (const v of d.declarations) if (v.id.type === "Identifier" && v.init) { if (v.id.name === of && /Function/.test(v.init.type)) names.push(...(v.init as unknown as { params: AnyNode[] }).params.map((p) => (p.type === "Identifier" ? p.name : ""))); else if (/^(?:Array|Object)Expression$|^Literal$/.test(v.init.type)) consts.set(v.id.name, js.slice(v.init.start, v.init.end)); }
+  }
+  const changed = (x: string) => tree.body.some((s) => s.type === "ExpressionStatement" && new RegExp(`^${x}\\b(?!\\()`).test(js.slice(s.start, s.end))); // filled by later lines, so its first value is not the example
+  const args = n.arguments.map((a, i): ExampleArg => { const t = call.slice(a.start, a.end), known = a.type === "Identifier" && !changed(a.name) ? consts.get(a.name) : undefined; return { name: names[i] || `value ${i + 1}`, text: (known ?? t).replace(/\s+/g, " "), is: "value" }; });
+  return args.length && args.length <= 4 && args.every((a) => a.text.length <= EXAMPLE_MAX) ? { of, args } : undefined;
+}
+
+/** The learner's own JavaScript or TypeScript, every line that runs. No AI: a value and its moment both come from the run. undefined: another language. */
 export function lineCard(code: string): StepsAnswer {
-  const own = code && javascript(code);
+  const own = code ? readable(code) : undefined;
   if (!own) return undefined;
-  const tree = readCode(own), odd = unreadable(tree.body), call = ownCall(tree, own);
-  if (odd) return { why: noRun(odd) };
-  if (call === undefined) return { why: "To see every line run, add a line that calls your function with a small example, and send the code again." };
+  if ("odd" in own) return cannotRun(code, own.odd, 0);
+  const { js } = own, tree = readCode(js), odd = unreadable(tree.body), call = ownCall(tree, js);
+  if (odd) return cannotRun(code, odd.what, odd.line);
+  if (code.split("\n").length > STEP_LIMITS.code) return stuck(code, `This code is longer than ${STEP_LIMITS.code} lines.`, "Send only the function you want to see, with a small example.");
   try {
-    const lines = recordLines(own, call), card = lines && cleanSteps({ title: "Your code, line by line", tiles: [], frames: [], lines });
-    return card ? { card } : { why: "This code or its example is too long to show line by line. Try a smaller example." };
+    if (call === undefined) return picked(code, js, tree) ?? stuck(code, "This code has no example to run, and ARCHLOOM could not pick one.", ASK);
+    const card = cardOf(recordLines(js, call, code), ownExample(js, call));
+    return card ? { card } : stuck(code, "There is nothing to step through in this code.", ASK);
   } catch (e) {
-    if (e instanceof Stop) return { why: stopped(e, call) }; // the learner's own mistake is worth knowing
+    if (e instanceof Stop) return e.why === "unsupported" ? cannotRun(code, e.message, e.line ?? 0) : stuck(code, stopped(e, call ?? ""), "Check that line, then send the code again.", e.line);
     console.error("line card failed"); return { why: "This code could not be shown line by line." };
+  }
+}
+/** Up to three examples are tried. The first with a real answer is shown; one that runs but finds nothing is the second choice. */
+function picked(code: string, js: string, tree: Program): StepsAnswer {
+  const found = examples(tree, js); let spare: StepCard | undefined, broke: Stop | undefined;
+  for (const args of found?.tries ?? []) {
+    try {
+      const run: Given = { of: found!.of, args: args.map((a) => given(a, js)) }, r = runCode(tree, run).result, lines = recordLines(js, run, code), card = cardOf(lines, { of: found!.of, args, picked: true });
+      if (!card || !lines || lines.frames.length > STEP_LIMITS.lines) { spare ??= card; continue; }
+      if (r !== null && r !== -1 && r !== false && r !== 0 && r !== "" && !(Array.isArray(r) && !r.length) && !(typeof r === "number" && !Number.isFinite(r)) && lines.frames.length > 3) return { card };
+      spare ??= card;
+    } catch (e) { if (!(e instanceof Stop)) throw e; if (e.why === "unsupported") broke ??= e; }
+  }
+  if (!spare && broke) throw broke;
+  return spare && { card: spare };
+}
+
+/** POST /steps: the card again, with the example the learner typed. No AI call. {error}: what to change in it. */
+export async function handleSteps(req: Request): Promise<Response> {
+  const body = bag(await req.json().catch(() => null)), code = typeof body.code === "string" ? body.code.slice(0, 12_000) : "", asked = cleanSteps({ title: "x", lines: { code: ["x"], frames: [{ say: "x" }, { say: "x" }], example: body.example } })?.lines?.example;
+  const say = (error: string) => Response.json({ error }, { status: 422 }), own = code ? readable(code) : undefined;
+  if (!asked || !own || "odd" in own || code.split("\n").length > STEP_LIMITS.code) return Response.json({ error: "Send the code again to see its steps." }, { status: 400 });
+  try {
+    const tree = readCode(own.js), odd = unreadable(tree.body); if (odd) return say(noRun(odd.what));
+    if (!/^(?:\w+|new \w+\(\)\.\w+)$/.test(asked.of)) return say("Send the code again to see its steps.");
+    const card = cardOf(recordLines(own.js, { of: asked.of, args: asked.args.map((a) => given(a, own.js)) }, code), { ...asked, picked: undefined });
+    return card ? Response.json({ steps: card }) : say("There is nothing to step through with this example. Try another one.");
+  } catch (e) {
+    if (e instanceof Wrong) return say(e.message);
+    if (e instanceof Stop) return say(e.why === "loop" ? "This example needs too much work. Use a smaller one." : e.why === "crash" ? `The code stops with this example: ${e.message}.` : noRun(e.message));
+    console.error("steps route failed"); return say("This example could not be shown. Try another one.");
   }
 }
 /** Plans, runs and checks a card: at most 2 AI calls that answer. {why}: an honest reason for the learner. undefined: no card could be made. */
 export async function writeSteps(ai: Llm, ask: { question: string; code: string; problem: string; answer: string }, stop: AbortSignal): Promise<StepsAnswer> {
   const signal = AbortSignal.any([stop, AbortSignal.timeout(STEPS_MS)]), own = ask.code && javascript(ask.code);
   const odd = own && unreadable(readCode(own).body);
-  if (odd) return { why: noRun(odd) }; // known without an AI call
+  if (odd) return { why: noRun(odd.what) }; // known without an AI call
   const note = own ? "" : ask.code ? "ARCHLOOM wrote this in JavaScript from your code and ran it." : "You sent no code, so ARCHLOOM wrote the usual solution and ran it.";
   const first = LINES.test(`${ask.question} ${ask.problem}`) ? { first: "lines" as const } : {}, title = own ? "Your code, line by line" : "The code, line by line";
   // every line that ran, on the first example that fits: the learner's own, then the plan's

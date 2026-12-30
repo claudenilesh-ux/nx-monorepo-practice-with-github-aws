@@ -50,10 +50,10 @@ test("an example kept in a variable is not run ahead: no answer on the first ste
 });
 test("by default: code that cannot be shown says what to do; other languages get the usual answer", async () => {
   delete process.env.CHAT_STEP_CARDS; model(TEXT);
-  const note = async (code: string) => (await ask({ question: "Visualize this code", code })).at(-1).note?.text;
-  assert.match(await note(CODE), /add a line that calls your function/);
-  assert.match(await note(`${CODE.replace("i++", "i += 0")}\ntotal([4, 5]);`), /never finished/);
-  assert.match(await note("class A {\n  run() { return 1; }\n}\nnew A().run();"), /classes/);
+  const last = async (code: string) => (await ask({ question: "Visualize this code", code })).at(-1), note = async (code: string) => { const { note, steps } = await last(code); return note?.text ?? `${steps?.stuck?.why} ${steps?.stuck?.todo}`; };
+  assert.equal((await last(CODE)).steps.lines.example.picked, true, "AC.05 R4: no call in the code, so ARCHLOOM picks an example");
+  assert.match((await last(`${CODE.replace("i++", "i += 0")}\ntotal([4, 5]);`)).steps.lines.frames.at(-1).say, /^This never finishes, so ARCHLOOM stopped it here/);
+  assert.match(await note("async function f() {\n  return await fetch('x');\n}\nf();"), /waits for something outside the code/);
   assert.deepEqual(keys(await ask({ question: "Visualize this code", code: "def f(n):\n    return n\nprint(f(2))" })), ["p"]);
   assert.ok(sent.every((b) => b.stream), "no planning call");
 });
