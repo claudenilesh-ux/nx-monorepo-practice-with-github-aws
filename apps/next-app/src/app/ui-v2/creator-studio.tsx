@@ -42,7 +42,7 @@ const timing = (s: SceneInfo) => s.requestedMs === undefined ? '' : ` · ${s.req
 /** The shape that suits a story page best (the preview's default). */
 const aspectOf = (f?: { w: number; h: number }): Aspect => (!f ? '16:9' : f.w / f.h >= 1.2 ? '16:9' : f.w / f.h <= 0.84 ? '9:16' : '1:1');
 // ponytail: one Path2D per distinct icon path for the Studio's lifetime, the same cache the exporter and board keep
-const penOf = (fonts: Record<Font, string>): Pen => { const paths = new Map<string, Path2D>(); return { fonts, path: (d) => { let p = paths.get(d); if (!p) paths.set(d, (p = new Path2D(d))); return p; } }; };
+const penOf = (fonts: Record<Font, string>): Pen => { const paths = new Map<string, Path2D>(); return { fonts, path: (d) => { let p = paths.get(d); if (!p) { if (paths.size > 3000) paths.clear(); paths.set(d, (p = new Path2D(d))); } return p; } }; };
 const refuse = (async () => { throw new Error('The Studio export makes no network call'); }) as unknown as typeof fetch;
 const KIND: Record<string, string> = { text: 'Text', rect: 'Box', ellipse: 'Ellipse', diamond: 'Diamond', arrow: 'Arrow', line: 'Line', note: 'Note', table: 'Table', path: 'Picture', draw: 'Drawing', node: 'Component', anim: 'Animation' };
 

@@ -10,8 +10,12 @@ const RATE = 48000, MAX_SPEECH = 200; // audio sample rate; the voice model's li
 const pieces = (text: string) => text.split(" ").reduce<string[]>((out, w) => (out.length && `${out[out.length - 1]} ${w}`.length <= MAX_SPEECH ? (out[out.length - 1] += ` ${w}`) : out.push(w.slice(0, MAX_SPEECH)), out), []);
 
 // each sentence spoken (cached per voice and text, so a second export or preview costs nothing); throws the server's message.
-// signal stops the waiting; requests already sent finish and stay cached
-const cache = new Map<string, Promise<AudioBuffer>>();
+// signal stops the waiting; requests already sent finish and stay cached. A clip expires 10 minutes after its last use
+// (about 0.2 MB for each second of speech)
+export const KEEP_CLIP_MS = 10 * 60_000;
+const cache = new Map<string, Promise<AudioBuffer>>(), expiry = new Map<string, ReturnType<typeof setTimeout>>();
+const drop = (key: string) => { clearTimeout(expiry.get(key)); expiry.delete(key); cache.delete(key); };
+const keep = (key: string) => { clearTimeout(expiry.get(key)); expiry.set(key, setTimeout(() => drop(key), KEEP_CLIP_MS)); };
 export async function speakAll(url: string, texts: string[], voice: string, signal: AbortSignal, progress: (done: number) => void, send: typeof fetch = fetch): Promise<Map<string, AudioBuffer>> {
   const ctx = new OfflineAudioContext(1, 1, RATE), out = new Map<string, AudioBuffer>();
   const one = async (text: string) => {
@@ -31,7 +35,8 @@ export async function speakAll(url: string, texts: string[], voice: string, sign
     for (let text; (text = todo.shift()) !== undefined;) {
       if (signal.aborted) throw new DOMException("Stopped.", "AbortError");
       const key = `${voice}|${text}`;
-      if (!cache.has(key)) cache.set(key, one(text).catch((e) => { cache.delete(key); throw e; }));
+      if (!cache.has(key)) cache.set(key, one(text).catch((e) => { drop(key); throw e; }));
+      keep(key);
       out.set(text, await cache.get(key)!);
       progress(++done);
     }

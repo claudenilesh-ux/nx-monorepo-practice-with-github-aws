@@ -51,6 +51,7 @@ export function coverUrl(id: string, title: string, w: number, h: number, story?
   field(w * (0.75 + rnd() * 0.2), h * (0.85 + rnd() * 0.1), Math.max(w, h) * 0.45, pal.pale, 0.8);
   field(w * (0.6 + rnd() * 0.3), h * 1.05, Math.max(w, h) * 0.3, pal.highlight, 0.5);
   const url = cv.toDataURL("image/png");
+  if (coverCache.size > 400) coverCache.clear(); // as the phone (ui.tsx): drop all when full
   coverCache.set(key, url);
   return url;
 }

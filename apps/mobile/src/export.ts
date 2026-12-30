@@ -4,6 +4,7 @@ import { ClipOp, ImageFormat, Skia, type SkCanvas } from "@shopify/react-native-
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { drawClipPage, drawEl, drawFlow, drawnFilm, film as makeFilm, pdf, type AnyCanvasDocument, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type FilmSource } from "@nx-learning/canvas-core";
+import { expiredExport } from "./export-age.ts";
 import { makeVideo } from "./film.tsx";
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
 
@@ -53,6 +54,7 @@ function picture(f: Film, pages: number[], mark: boolean) {
 
 export async function nativeExport(source: FilmSource | DrawnLesson, ask: ExportAsk, progress: (share: number) => void, signal?: AbortSignal): Promise<{ text: string; file?: ExportFile }> {
   const f = "film" in source ? source.film() : makeFilm(source), n = f.pages.length, all = f.pages.map((_, p) => p);
+  try { for (const f of Paths.cache.list()) if (f instanceof File && expiredExport(f.name)) f.delete(); } catch { /* the next export tries again */ }
   if (ask.kind === "mp4") {
     const fps = Math.min(30, ask.fps), name = `${slug(source.title)}-${stamp()}.mp4`, out = new File(Paths.cache, name); // ponytail: 30 frames a second at most; 60 takes a phone twice as long
     const bytes = await makeVideo(f, { ...ask, fps }, WATERMARK, out, progress, signal);
