@@ -1,10 +1,14 @@
 // AC.04 a coding problem one step at a time in a chat answer (UI-29). The tutor service ran the code and recorded every
 // step; this file only shows them. The React Native twin of libs/canvas-web/src/lib/StepCard.tsx.
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
-import { STACK_SLOTS, keeps, litIn, marksAt, stepText, turnsOf, viewText, wraps, type StepCard as Card, type StepView } from "@nx-learning/canvas-core";
+import { AccessibilityInfo, Animated, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import { Canvas, Circle, Path, RoundedRect } from "@shopify/react-native-skia";
+import { DRAW_W, EXAMPLE_MAX, STACK_SLOTS, drawing, keeps, litIn, marksAt, stepText, turnsOf, viewText, wraps, type Example, type StepCard as Card, type StepLook, type StepView } from "@nx-learning/canvas-core";
 import { C, themed } from "./theme.ts";
 import { Tap } from "./ui.tsx";
+
+/** Runs the code again with another example: the new card, or what to change in the example. */
+export type Rerun = (code: string, example: Example) => Promise<Card | string>;
 
 const GAP = 6, MAX = 56; // between boxes; the widest box
 type Row = Extract<StepView, { kind: "row" }>;
@@ -33,12 +37,29 @@ function Boxes({ v, keep, still, width, count }: { v: Row; count: boolean; keep:
 }
 const Chip = ({ t, on, sub }: { t: string; on?: boolean; sub?: string }) => <View style={[s.chip, on && s.at]}><Text style={[s.chipT, on && s.atT]}>{t}</Text>{!!sub && <Text style={[s.mark, on && s.atT]}>{sub}</Text>}</View>;
 
+const fill = (is?: StepLook) => (is === "at" ? C.accent : is === "done" ? C.inverse : is === "wait" ? C.surface : C.hover), ink = (is?: StepLook) => (is === "at" ? C.onAccent : is === "done" ? C.onInverse : C.text);
+/** A linked list, tree or graph: canvas-core places every line, box and name. */
+function Drawing({ v, width }: { v: Extract<StepView, { kind: "list" | "tree" | "graph" }>; width: number }) {
+  const { h, shapes } = drawing(v), k = Math.min(width, 440) / DRAW_W;
+  return (
+    <View style={{ width: DRAW_W * k, height: h * k }}>
+      <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">{shapes.flatMap((x, i) => {
+        if (x.s === "path") return [<Path key={i} path={x.d} transform={[{ scale: k }]} style="stroke" strokeWidth={x.on ? 2.6 : 1.6} strokeCap="round" strokeJoin="round" color={x.on ? C.text : C.control} />];
+        if (x.s === "box") return [<RoundedRect key={i} x={x.x * k} y={x.y * k} width={x.w * k} height={x.h * k} r={12 * k} color={fill(x.is)} />];
+        return x.s === "dot" ? [<Circle key={i} cx={x.x * k} cy={x.y * k} r={x.r * k} color={fill(x.is)} />, ...(x.is === "wait" ? [<Circle key={`${i}o`} cx={x.x * k} cy={x.y * k} r={x.r * k} style="stroke" strokeWidth={2} color={C.text} />] : [])] : [];
+      })}</Canvas>
+      {shapes.map((x, i) => x.s === "text" && <Text key={i} allowFontScaling={false} numberOfLines={1} style={{ position: "absolute", left: (x.x - 45) * k, width: 90 * k, top: (x.y - x.size * 0.65) * k, fontSize: x.size * k, lineHeight: x.size * 1.3 * k, textAlign: "center", fontWeight: x.small ? "600" : "700", color: x.small ? C.text : ink(x.is) }}>{x.t}</Text>)}
+    </View>
+  );
+}
 function Picture({ v, keep, still, count }: { v: StepView; count: boolean; keep: { marks: boolean; window: boolean }; still: boolean }) {
   const [width, setWidth] = useState(0);
   return (
     <View accessible accessibilityLabel={viewText(v)} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 6 }}>
       {!!v.label && <Text style={s.label}>{v.label}</Text>}
       {v.kind === "map" ? <View style={s.chips}>{v.pairs.length ? v.pairs.map(([k, x]) => <Chip key={k} t={x ? `${k} → ${x}` : k} on={v.at === k} />) : <View style={[s.chip, s.empty]}><Text style={s.dim}>empty</Text></View>}</View>
+        : v.kind === "list" || v.kind === "tree" || v.kind === "graph" ? width > 0 && <Drawing v={v} width={width} />
+        : v.kind === "calls" ? <View style={s.chips}>{v.items.length ? v.items.map((x, i) => <Chip key={i} t={x} on={i === v.items.length - 1} />) : <View style={[s.chip, s.empty]}><Text style={s.dim}>none</Text></View>}</View>
         : v.kind === "row" ? (wraps(v.items) ? <View style={s.chips}>{v.items.map((x, i) => <Chip key={i} t={x} on={litIn(v, i)} sub={marksAt(v, i)} />)}</View> : width > 0 && <Boxes v={v} keep={keep} still={still} width={width} count={count} />)
           : width > 0 && v.rows.map((r, i) => <View key={i} style={{ flexDirection: "row", gap: GAP }}>{r.map((x, j) => {
             const at = v.at?.[0] === i && v.at[1] === j, from = v.from.some(([p, q]) => p === i && q === j);
@@ -64,7 +85,40 @@ function Code({ code, line, still }: { code: string[]; line: number; still: bool
 }
 const Pill = ({ t, on, onPress }: { t: string; on: boolean; onPress: () => void }) => <Tap label={on ? `${t}, shown` : t} style={[s.pill, on && s.next]} onPress={onPress}><Text style={[s.pillT, on && { color: C.onInverse }]}>{t}</Text></Tap>;
 
-export default function StepCard({ card: c }: { card: Card }) {
+/** AC.05 R3: the example in boxes, and Run. A mistake is told under it and the old steps stay. */
+function Try({ code, example, run, done }: { code: string[]; example: Example; run: Rerun; done: (c: Card) => void }) {
+  const [args, setArgs] = useState(example.args), [wrong, setWrong] = useState(""), [busy, setBusy] = useState(false);
+  const go = async () => {
+    if (busy) return;
+    setBusy(true); setWrong("");
+    const got = await run(code.join("\n"), { of: example.of, args });
+    setBusy(false); if (typeof got !== "string") { done(got); return; }
+    setWrong(got); AccessibilityInfo.announceForAccessibility(got);
+  };
+  return (
+    <View style={s.tryBox}>
+      {args.map((a, i) => <View key={i} style={{ gap: 4 }}><Text style={s.label}>{a.name}</Text>
+        <TextInput accessibilityLabel={`Example, ${a.name}`} style={s.input} value={a.text} maxLength={EXAMPLE_MAX} autoCapitalize="none" autoCorrect={false} spellCheck={false} smartInsertDelete={false} returnKeyType="go" onSubmitEditing={() => void go()} onChangeText={(text) => setArgs(args.map((x, k) => (k === i ? { ...x, text } : x)))} /></View>)}
+      {!!wrong && <Text style={s.wrong}>{wrong}</Text>}
+      <Tap label="Run with this example" style={[s.button, { flex: undefined }]} onPress={() => void go()}><Text style={s.buttonT}>{busy ? "Running" : "Run"}</Text></Tap>
+    </View>
+  );
+}
+
+export default function StepCard({ card, run }: { card: Card; run?: Rerun }) {
+  const [again, setAgain] = useState<Card>(), c = again ?? card;
+  return c.stuck ? <Stopped c={c} k={c.stuck} /> : <Steps key={again ? JSON.stringify(again.lines?.example) : ""} c={c} run={run} done={(got) => setAgain({ ...got, title: card.title })} />;
+}
+/** AC.05 R8: code that cannot run: the line, the reason and what to do. */
+const Stopped = ({ c, k }: { c: Card; k: NonNullable<Card["stuck"]> }) => (
+  <View style={s.card}>
+    <Text style={s.title} accessibilityRole="header">{c.title}</Text><Text style={s.stuck}>{k.why}</Text>
+    {k.code.length > 0 && <Code code={k.code} line={k.line} still />}
+    {!!k.todo && <Text style={s.stuck}><Text style={{ fontWeight: "700" }}>What you can do: </Text>{k.todo}</Text>}
+  </View>
+);
+
+function Steps({ c, run, done }: { c: Card; run?: Rerun; done: (c: Card) => void }) {
   const [every, setEvery] = useState(!!c.lines && (c.first === "lines" || !c.frames.length)), [n, setN] = useState(0), [playing, setPlaying] = useState(false), [still, setStill] = useState(false);
   const lines = every ? c.lines : undefined, track = lines ?? c, f = track.frames[n], end = track.frames.length - 1, step = lines?.frames[n];
   useEffect(() => { void AccessibilityInfo.isReduceMotionEnabled().then(setStill); const l = AccessibilityInfo.addEventListener("reduceMotionChanged", setStill); return () => l.remove(); }, []);
@@ -77,6 +131,7 @@ export default function StepCard({ card: c }: { card: Card }) {
   return (
     <View style={s.card}>
       <Text style={s.title} accessibilityRole="header">{c.title}</Text>
+      {lines?.example && lines.example.args.length > 0 && run && <Try code={lines.code} example={lines.example} run={run} done={done} />}
       {!!c.lines && c.frames.length > 0 && <View style={s.pick}>{[false, true].map((x) => <Pill key={String(x)} t={x ? "Every line" : "Short"} on={every === x} onPress={() => { setPlaying(false); setN(0); setEvery(x); }} />)}</View>}
       {lines && turnsOf(lines).length > 1 && <View style={s.pick}>{turnsOf(lines).map((t) => <Pill key={t.turn} t={`Loop ${t.turn}`} on={step?.turn === t.turn} onPress={() => go(t.at)} />)}</View>}
       {f.views.map((v, i) => <Picture key={`${every}${i}`} v={v} keep={keeps(track, i)} still={still} count={every} />)}
@@ -89,6 +144,7 @@ export default function StepCard({ card: c }: { card: Card }) {
       </View>
       {lines && <Tap label={playing ? "Pause" : "Play"} style={[s.button, { flex: undefined }]} onPress={() => { if (!playing && n === end) setN(0); setPlaying(!playing); }}><Text style={s.buttonT}>{playing ? "Pause" : "Play"}</Text></Tap>}
       {lines && step && <Code code={lines.code} line={step.line} still={still} />}
+      {lines?.example?.picked && <Text style={s.small}>Your code had no example, so ARCHLOOM picked one{run && lines.example.args.length > 0 ? ". Change it above" : ""}.</Text>}
       {!!c.note && <Text style={s.small}>{c.note}</Text>}
     </View>
   );
@@ -97,6 +153,10 @@ export default function StepCard({ card: c }: { card: Card }) {
 const s = themed(() => StyleSheet.create({
   card: { gap: 14, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
   title: { fontWeight: "700", fontSize: 17, lineHeight: 22, color: C.text },
+  tryBox: { gap: 10 },
+  input: { minHeight: 44, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: C.control, color: C.text, fontSize: 16 },
+  wrong: { color: C.text, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  stuck: { color: C.text, fontSize: 16, lineHeight: 24 },
   label: { color: C.muted, fontSize: 13, lineHeight: 18, fontWeight: "600" },
   small: { color: C.muted, fontSize: 13, lineHeight: 18 },
   count0: { color: C.muted, fontSize: 12, lineHeight: 16, textAlign: "center", fontVariant: ["tabular-nums"] },

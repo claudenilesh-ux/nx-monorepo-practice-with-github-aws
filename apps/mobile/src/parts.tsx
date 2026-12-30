@@ -5,7 +5,7 @@ import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { emphasisWord, inline, type AnswerPart as Part, type Node, type QuizPart, type Tone } from "@nx-learning/canvas-core";
 import { tokens } from "@nx-learning/design-tokens";
 import DemoCard from "./demo.tsx";
-import StepCard from "./steps.tsx";
+import StepCard, { type Rerun } from "./steps.tsx";
 import { haptic } from "./haptics.ts";
 import { Ground } from "./living.tsx";
 import { C, isDark, themed } from "./theme.ts";
@@ -120,7 +120,7 @@ export function QuickCheck({ quizzes, top = 0, bottom = 0, onClose }: { quizzes:
 
 // memo: a part never changes once it has arrived, so typing or a streaming answer does not render the whole chat again.
 // dark: the styles are read while rendering, so a theme change must render every part
-const PartView = memo(function PartView({ p, i }: { p: Part; i: number; dark: boolean }) {
+const PartView = memo(function PartView({ p, i, run }: { p: Part; i: number; dark: boolean; run?: Rerun }) {
     switch (p.kind) {
       case "h": return <Text key={i} style={i === 0 ? s.h1 : s.h2}>{p.text}</Text>;
       case "p": return <Rich key={i} text={p.text} />;
@@ -152,7 +152,7 @@ const PartView = memo(function PartView({ p, i }: { p: Part; i: number; dark: bo
       case "cards": return <View key={i} style={s.cards}>{p.items.map((n, k) => <View key={k} style={s.cardCell}><Box n={n} left /></View>)}</View>;
       case "sim": return <Sim key={i} p={p} />;
       case "demo": return <DemoCard key={i} demo={p.demo} />;
-      case "steps": return <StepCard key={i} card={p.card} />;
+      case "steps": return <StepCard key={i} card={p.card} run={run} />;
       case "quiz": return <Quiz key={i} p={p} />;
       case "code": return <ScrollView key={i} horizontal style={s.codeBox}><Text style={s.codeText}>{p.lines.join("\n")}</Text></ScrollView>;
       case "note": return (
@@ -162,8 +162,8 @@ const PartView = memo(function PartView({ p, i }: { p: Part; i: number; dark: bo
     }
 });
 
-export default function Parts({ parts }: { parts: Part[] }) {
-  return <View style={{ gap: 12 }}>{parts.map((p, i) => <PartView key={i} p={p} i={i} dark={isDark()} />)}</View>;
+export default function Parts({ parts, run }: { parts: Part[]; run?: Rerun }) {
+  return <View style={{ gap: 12 }}>{parts.map((p, i) => <PartView key={i} p={p} i={i} dark={isDark()} run={run} />)}</View>;
 }
 
 const s = themed(() => StyleSheet.create({

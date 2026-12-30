@@ -6,8 +6,8 @@ const client = (token: string | null = 'tok') => tutorClient({ baseUrl: 'http://
 beforeEach(() => { sent.length = 0; });
 
 it('maps every canvas path to the project-scoped route and adds the bearer token', async () => {
-  for (const path of ['/api/lesson', '/api/answer', '/api/tutor/icons', '/api/reference', '/api/speech', '/api/transcribe']) await client()(path, { method: 'POST' });
-  expect(sent.map((s) => s.url)).toEqual(['lesson', 'answer', 'icons', 'reference', 'speech', 'transcribe'].map((op) => `http://localhost:3004/api/v1/projects/p%201/tutor/${op}`));
+  for (const path of ['/api/lesson', '/api/answer', '/api/tutor/icons', '/api/reference', '/api/steps', '/api/speech', '/api/transcribe']) await client()(path, { method: 'POST' });
+  expect(sent.map((s) => s.url)).toEqual(['lesson', 'answer', 'icons', 'reference', 'steps', 'speech', 'transcribe'].map((op) => `http://localhost:3004/api/v1/projects/p%201/tutor/${op}`));
   expect(new Headers(sent[0].init.headers).get('authorization')).toBe('Bearer tok');
 });
 

@@ -9,6 +9,7 @@ import { handleEdit } from './ai/edit';
 import { handleLesson } from './ai/lesson';
 import { handleReference } from './ai/reference';
 import { handleSpeech } from './ai/speech';
+import { handleSteps } from './ai/steps';
 import { handleIcons } from './ai/studio';
 import { handleTranscribe } from './ai/transcribe';
 import type { EditPlanner } from './config';
@@ -31,6 +32,7 @@ export const ROUTES: Record<string, [Handler, number, 'heavy' | 'light', number]
   answer: [handleAnswer, 64 * KB, 'heavy', 120 * S], // AC.03: the text, then up to 100 s for its demo (DEMO_MS)
   icons: [handleIcons, 16 * KB, 'light', 60 * S],
   reference: [handleReference, 5 * MB, 'light', 20 * S],
+  steps: [handleSteps, 32 * KB, 'light', 10 * S], // AC.05 R3: a step card with the learner's own example; no AI call
   speech: [handleSpeech, 4 * KB, 'light', 15 * S],
   transcribe: [handleTranscribe, 10.5 * MB, 'light', 30 * S],
   edit: [handleEdit, 32 * KB, 'heavy', 30 * S], // C3.3: 32 KB (EDIT_LIMITS.body)
