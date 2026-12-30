@@ -27,6 +27,7 @@ function fontOf(css: string): SkFont {
   if (f) return f;
   const m = /(?:(\d{3})\s+)?([\d.]+)px\s+(.+)$/.exec(css), key = (m?.[3] ?? "sans").trim();
   f = Skia.Font(face(SYSTEM[key] ? key : "sans", Number(m?.[1] ?? 400)), Number(m?.[2] ?? 16));
+  if (skFonts.size > 1000) skFonts.clear();
   skFonts.set(css, f);
   return f;
 }
@@ -45,6 +46,7 @@ function covering(f: SkFont, text: string): SkFont {
     const g = t && Skia.Font(t, f.getSize());
     if (g && !g.getGlyphIDs(text).includes(0)) { got = g; break; }
   }
+  if (covered.size > 1000) covered.clear(); // keyed by the text itself
   covered.set(id, got);
   return got;
 }
