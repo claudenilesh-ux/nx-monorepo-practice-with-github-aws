@@ -60,6 +60,7 @@ export const JOIN = 1; // seconds the camera takes from one scene into the next
 const IN = 0.8; // seconds an object takes to arrive
 const TRAVEL = 1.3; // seconds between two views of one scene
 const plans = new WeakMap<Film, ClipPlan>();
+const SHOWN = ["laser", "floorplan", "shoe", "stairs"]; // the things a story has only to show them
 const staged = (e: El) => (e.anim?.kind === "stage" ? e.anim : undefined);
 const ofEl = (e: El) => (e as { of?: string[] }).of;
 const bounds = (els: El[]): Rect | undefined => { if (!els.length) return undefined; const x = Math.min(...els.map((e) => e.x)), y = Math.min(...els.map((e) => e.y)); return { x, y, w: Math.max(...els.map((e) => e.x + e.w)) - x, h: Math.max(...els.map((e) => e.y + e.h)) - y }; };
@@ -71,10 +72,11 @@ export function clipPlan(f: Film): ClipPlan {
   f.shots.forEach((s, i) => {
     const page = Math.max(0, f.pages.findIndex((p) => p.x === s.rect.x && p.y === s.rect.y)), p = f.pages[page], end = f.shots[i + 1]?.at ?? f.duration, L = end - s.at;
     const els = f.els.filter((e) => { const cx = e.x + e.w / 2, cy = e.y + e.h / 2; return cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.h; });
-    const things = els.filter((e) => ofEl(e)?.[2] === "pic" || (e.type === "anim" && !staged(e))), stage = els.map(staged).find((x) => x), focus = stage && stageFocus(stage, p), drawn = bounds(things), both = drawn && focus && stage.place !== "phone" ? bounds([...things, focus as El]) : undefined, thing = both ?? drawn ?? focus; // a person beside the drawing is never cut by a close view
+    const things = els.filter((e) => ofEl(e)?.[2] === "pic" || (e.type === "anim" && !staged(e))), stage = els.map(staged).find((x) => x), focus = stage && stageFocus(stage, p), drawn = bounds(things), both = drawn && focus && stage.place !== "phone" ? bounds([...things, focus as El]) : undefined, thing = both ?? drawn ?? focus; // a person beside the drawing, or a long animal, is never cut by a close view
     const whole: Pose = { cx: p.x + p.w / 2, cy: p.y + p.h / 2, z: 1 };
     const drawing = !!stage || things.some((e) => e.type !== "anim"); // a drawing may fill the frame and more; a diagram has words, so it is never cut
-    const near = (more: number, dx: number): Pose => { if (!thing) return { ...whole, z: 1.04 }; const fit = Math.min((p.w * (drawing ? 1.02 : 0.9)) / thing.w, (p.h * 0.74) / thing.h); let z = drawing ? Math.min(1.75, Math.max(1.14, fit)) * more : (fit < 1.1 ? 1.04 : Math.min(1.5, fit)); if (!drawing) dx = 0; if (both) { dx = 0; z = Math.min(z, Math.max(1.05, (p.w * (more > 1.1 ? 1 : 0.94)) / thing.w)); } return { z, cx: thing.x + thing.w * (0.5 + dx), cy: thing.y + thing.h / 2 + (0.05 * p.h) / z }; };
+    const shows = !drawn && !!stage?.props.length && stage.who.some((w) => w.act === "point" && (w.is || SHOWN.includes(stage.props[0]))); // somebody pointing at the thing the words are about: it stays in view
+    const near = (more: number, dx: number): Pose => { if (!thing) return { ...whole, z: 1.04 }; if (shows) return { ...whole, z: more > 1.1 ? 1.12 : 1.06 }; const fit = Math.min((p.w * (drawing ? 1.02 : 0.9)) / thing.w, (p.h * 0.74) / thing.h); let z = drawing ? Math.min(1.75, Math.max(1.14, fit)) * more : (fit < 1.1 ? 1.04 : Math.min(1.5, fit)); if (!drawing) dx = 0; const long = !both && stage?.who.some((w) => w.four); if (both || long) { dx = 0; z = Math.min(z, Math.max(long ? 1 : 1.05, (p.w * (more > 1.1 && !long ? 1 : 0.94)) / thing.w)); } return { z, cx: thing.x + thing.w * (0.5 + dx), cy: thing.y + thing.h / 2 + (0.05 * p.h) / z }; };
     // the views: whole, close, a detail, whole ... never the same one for more than 4 s, and whole again before the scene ends
     const foot = Math.min(...els.filter((e) => ofEl(e)?.[1] === "footer").map((e) => f.born.get(e.id) ?? Infinity)); // the closing line is read on the whole page
     const keys: Key[] = [{ ...whole, at: s.at }], last = Math.min(L - 1.6, foot - s.at - 0.4), side = i % 2 ? 1 : -1;

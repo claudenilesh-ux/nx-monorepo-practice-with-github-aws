@@ -18,6 +18,7 @@ import { BoardApi, BoardApiError, CanvasApi, CanvasStore, ProjectsApi, accessChe
 import { editStory, tutorClient } from "@nx-learning/tutor-api";
 import { useSession } from "@nx-learning/canvas-react";
 import { nativeExport } from "./export.ts";
+import { FilmMaker } from "./film.tsx";
 import Board from "./board.tsx";
 import Characters from "./characters.tsx";
 import Chat from "./chat.tsx";
@@ -315,7 +316,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
   const send = useMemo(() => tutorClient(tutor), [tutor]);
   const session = useSession(() => ({
     endpoint: "/api/lesson", answer: "/api/answer", speak, pauseSpeech, storeKey: canvasStoreKey(userId, project.id), store,
-    exporter: (lesson, ask, progress) => nativeExport(lesson, ask, progress), // PNG, JPG, PDF to the share sheet; MP4 in the web app
+    exporter: (lesson, ask, progress, signal) => nativeExport(lesson, ask, progress, signal), // PNG, JPG, PDF and MP4, to the share sheet
     fetch: send,
   }), CanvasSession as never) as CanvasSession;
   // C3.5: the Studio's planner (POST /api/edit with exactly base, scope, summary and instruction)
@@ -424,6 +425,7 @@ function Main({ project, opening, userId, token, store, writable, saving, notice
           ))}
         </Glass>
       )}
+      <FilmMaker />
       <Modal visible={settings} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setSettings(false)}>
         <Settings session={session} look={account.look} onLook={account.onLook} paper={paper} onPaper={choosePaper} email={account.email} onSignOut={account.onSignOut} onClose={() => setSettings(false)} />
       </Modal>

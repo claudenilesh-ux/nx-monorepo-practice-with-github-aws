@@ -17,4 +17,11 @@ config.resolver.resolveRequest = (ctx, name, platform) => {
   if (lib) return { type: "sourceFile", filePath: path.join(root, lib) };
   return (resolve ?? ctx.resolveRequest)(single(name) ? { ...ctx, originModulePath: path.join(__dirname, "index.ts") } : ctx, name, platform);
 };
+
+// The page that makes videos (src/film.tsx): the web exporter as one HTML file, inside a module. Made each time Metro starts.
+// ponytail: a change to canvas-web's exporter shows after a restart of Metro
+const { buildSync } = require("esbuild"), fs = require("node:fs");
+const js = buildSync({ entryPoints: [path.join(root, "libs/canvas-web/src/lib/film-page.ts")], tsconfig: path.join(root, "tsconfig.base.json"), bundle: true, minify: true, write: false, format: "iife", target: "safari16", define: { "process.env.NODE_ENV": '"production"' } }).outputFiles[0].text;
+fs.mkdirSync(path.join(__dirname, ".film"), { recursive: true });
+fs.writeFileSync(path.join(__dirname, ".film/page.js"), `module.exports = ${JSON.stringify({ html: `<!doctype html><meta charset="utf-8"><body><script>${js.replace(/<\/script/gi, "<\\/script")}</script>` })};`);
 module.exports = config;

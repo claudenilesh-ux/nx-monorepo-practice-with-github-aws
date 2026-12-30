@@ -1,10 +1,10 @@
 // Lesson handler: a standard Request -> Response function, so it mounts in a Next route, Expo Router API route,
 // Express (via a fetch adapter) or any edge runtime. Streams JSON Lines from an OpenAI-compatible model.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { ANIM_GUIDE, STAGE_GUIDE } from "../../../../libs/canvas-core/src";
+import { ANIM_GUIDE, CAST_GUIDE, STAGE_GUIDE, wantsAnimals } from "../../../../libs/canvas-core/src";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { ICON_NAMES, STYLES, liner, processSlots, styleOf, type StyleId } from "../../../../libs/canvas-core/src";
-import { meant } from "./meant";
+import { acted, meant, type Story } from "./meant";
 import { rehearsal } from "./rehearsal";
 import { NO_KEY, errorOf, extras, llm, refusal, type Llm } from "./key";
 import { patient, provider } from "./usage";
@@ -193,7 +193,7 @@ export async function handleLesson(req: Request): Promise<Response> {
   if (!question || question.length > 500) return Response.json({ error: "Ask a question of up to 500 characters." }, { status: 400 });
   const content = [`Question now: ${question}`, source && `<material>\n${source}\n</material>`].filter(Boolean).join("\n");
   const creative = body.creative === true || body.style === "creative", style: StyleId | undefined = creative ? undefined : styleOf(body.style);
-  const system = [TEACH, SCRIPT, creative ? CREATIVE_FORMAT : FORMAT, !creative && EXAMPLE_GUIDE, !creative && DRAW, creative && CREATIVE, (source || image) && SOURCE, image && PICTURE,
+  const system = [TEACH, SCRIPT, creative ? CREATIVE_FORMAT : FORMAT, !creative && EXAMPLE_GUIDE, !creative && DRAW, creative && CREATIVE, creative && wantsAnimals(question) && CAST_GUIDE, (source || image) && SOURCE, image && PICTURE,
     style && `The creator chose the ${style} style: line 1 uses "style":"${style}".`,
     typeof body.length === "string" && `LENGTH: the creator chose a ${body.length} story. Use about ${STORY_LENGTHS[body.length]} steps${creative ? " (one scene each)" : ""}, about ${STORY_LENGTHS[body.length] * (creative ? 35 : 65)} words in all; this overrides the step and word counts above.`].filter(Boolean).join("\n\n");
 
@@ -233,11 +233,11 @@ export async function handleLesson(req: Request): Promise<Response> {
           const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
           let buffer = "", text = "", refused = false, stopped = false;
           const lineUp = liner();
-          let part = "", title = ""; // a Creative story goes out line by line, its pictures checked against its words
+          const story: Story = { cast: [] }; let part = "", title = ""; // a Creative story goes out line by line, its pictures checked against its words
           const pass = (some: string, end = false) => {
             if (!creative) return send(some);
             const all = (part + some).split("\n"); part = end ? "" : (all.pop() as string);
-            for (const l of all) { title ||= /"board"/.test(l) ? /"title"\s*:\s*"([^"]*)"/.exec(l)?.[1] ?? "" : ""; send(`${meant(l, title)}\n`); }
+            for (const l of all) { title ||= /"board"/.test(l) ? /"title"\s*:\s*"([^"]*)"/.exec(l)?.[1] ?? "" : ""; send(`${acted(meant(l, title), story)}\n`); }
           };
           for (;;) {
             const { value, done } = await reader.read();

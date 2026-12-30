@@ -5,9 +5,9 @@
 import { cleanPic, compose, liner, type PicPart } from "../../../../libs/canvas-core/src";
 import { NO_KEY, errorOf, extras, llm, type Llm } from "./key";
 import { provider } from "./usage";
-import { dye, faults, readyFor, readyIn, withEmoji } from "./emoji";
+import { clear, dye, faults, named, plainPic, readyFor, readyIn, withEmoji } from "./emoji";
 
-export type Card = { id: string; title: string; sub?: string; say?: string; idea: string }; // say: what the viewer hears and reads while the picture shows
+export type Card = { id: string; title: string; sub?: string; say?: string; idea: string; scene?: boolean }; // scene: it fills a scene of a video, so it must be recognised at once; say: what the viewer hears and reads while the picture shows
 
 const SHAPES = `Parts: a thing is made of parts, drawn back to front; each part says its shape, size, colour and WHERE it sits. You never write coordinates; the computer places them. The canvas is 100 x 100.
 {"id":"base","s":"circle","w":70,"fill":"#e8c58a","at":"center"}
@@ -63,7 +63,8 @@ Example where the motion IS the idea, idea "a jug pouring water into a glass": $
 const GOOD_SHAPES = 5;
 const enough = (pic?: PicPart[]) => !!pic && pic.length >= GOOD_SHAPES && new Set(pic.map((p) => p.fill ?? p.color)).size >= 3 && pic.some((p) => p.move);
 const ready = (c: Card) => [...new Set([...readyIn(c.idea), ...readyFor(`${c.title}. ${c.say ?? ""}`)])].slice(0, 4);
-type Try = { pic: PicPart[]; faults: string[] };
+const plain = (c: Card) => { const thing = [c.idea, c.title, c.say ?? ""].map((w) => named(w)[0]).find(Boolean); return thing && plainPic(thing.of); };
+type Try = { pic: PicPart[]; faults: string[]; clear: boolean };
 const score = (t?: Try) => (t ? t.pic.length + (t.pic.some((p) => p.move) ? 100 : 0) - 50 * t.faults.length : -Infinity); // a moving picture beats a busier still one, a well arranged one beats both
 
 // The app's own free Groq key limits tokens per minute PER MODEL, and a lesson uses most of its model's share: the illustrator
@@ -103,7 +104,7 @@ async function ask(ai: Llm, lesson: string, cards: Card[], hint: string, signal:
   }
   const text = String(json?.choices?.[0]?.message?.content ?? "").replace(/```(?:json)?/g, "");
   for (const line of liner()(text).split("\n")) { // models run the objects together on one line
-    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), card = cards.find((c) => c.id === o.id), parts = dye(o?.parts ?? o?.pic, `${card?.idea}. ${card?.title}`), pic = cleanPic(withEmoji(compose(parts))); if (pic && card) found.set(o.id, { pic, faults: faults(parts, readyIn(card.idea)) }); } catch { /* not a line of ours */ }
+    try { const o = JSON.parse(line.trim().replace(/^[,[\s]+|[,\]\s]+$/g, "")), card = cards.find((c) => c.id === o.id), parts = dye(o?.parts ?? o?.pic, `${card?.idea}. ${card?.title}`), pic = cleanPic(withEmoji(compose(parts))); if (pic && card) found.set(o.id, { pic, faults: faults(parts, readyIn(card.idea)), clear: clear(parts) }); } catch { /* not a line of ours */ }
   }
   return found;
 }
@@ -119,7 +120,11 @@ export async function drawIcons(ai: Llm, lesson: string, cards: Card[], left: Ab
     const second = await ask(ai, lesson, poor, `\nYour first drawing of these had faults. Draw each again and fix them:\n${why.join("\n")}`, signal, group);
     for (const [id, t] of second) if (score(t) >= score(first.get(id))) first.set(id, t);
   }
-  return new Map([...first].map(([id, t]) => [id, t.pic]));
+  // a scene shows a drawing only when it can be recognised; else the finished picture of what its words name, else its animated diagram
+  return new Map(cards.flatMap((c): [string, PicPart[]][] => {
+    const t = first.get(c.id), pic = !c.scene || (t?.clear && enough(t.pic) && !t.faults.length) ? t?.pic : plain(c) ?? (t?.clear ? t.pic : undefined);
+    return pic ? [[c.id, pic]] : [];
+  }));
 }
 
 // POST {lesson, cards:[{id,title,sub,idea}]} -> {pics:{id:[shapes]}}. Always 200 with whatever could be drawn: a card without a
@@ -129,7 +134,7 @@ export async function handleIcons(req: Request): Promise<Response> {
   const body = await req.json().catch(() => null);
   const cards: Card[] = (Array.isArray(body?.cards) ? body.cards.slice(0, 6) : []).flatMap((c: Record<string, unknown>) => {
     const id = clip(c?.id, 20), idea = clip(c?.idea, 80);
-    return id && idea ? [{ id, title: clip(c.title, 30), ...(clip(c.sub, 70) && { sub: clip(c.sub, 70) }), ...(clip(c.say, 240) && { say: clip(c.say, 240) }), idea }] : [];
+    return id && idea ? [{ id, ...(c.scene === true && { scene: true }), title: clip(c.title, 30), ...(clip(c.sub, 70) && { sub: clip(c.sub, 70) }), ...(clip(c.say, 240) && { say: clip(c.say, 240) }), idea }] : [];
   });
   const ai = llm();
   if (!cards.length) return Response.json({ pics: {} });
