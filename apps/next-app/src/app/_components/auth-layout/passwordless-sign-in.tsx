@@ -4,7 +4,7 @@
 import { HandleSSOCallback, useSignIn, useSignUp } from "@clerk/nextjs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ERROR_COPY, classify, clock, codeDigits, cooldownLeft, emailProblem, landing, type CodeError } from "./passwordless";
+import { ERROR_COPY, classify, clock, codeDigits, cooldownLeft, emailProblem, landing, needsSignUp, type CodeError } from "./passwordless";
 
 type Step = "email" | "code";
 type Navigate = Parameters<import("@clerk/shared/types").SetActiveNavigate>[0];
@@ -76,14 +76,15 @@ export function PasswordlessSignIn({ google }: { google: boolean }) {
       try {
         const r = await signIn.emailCode.verifyCode({ code: value });
         if (gen !== generation.current) return; // O23: an abandoned attempt never activates a session
-        if (r.error) {
+        const missing = needsSignUp(r.error);
+        if (r.error && !missing) {
           const k = classify(r.error);
           setError({ kind: k, text: ERROR_COPY[k] });
           if (k !== "network") { setCode(""); codeInput.current?.focus(); } // O8/O19: definitive answers clear the field
           return;
         }
         if (signIn.status === "complete" && signIn.createdSessionId) { await signIn.finalize({ navigate: go }); return; }
-        if (signIn.isTransferable) { // O14: no account yet: the same verification becomes the sign-up, no second email
+        if (missing || signIn.isTransferable) { // O14: no account yet: the same verification becomes the sign-up, no second email
           const up = await signUp.create({ transfer: true });
           if (gen !== generation.current) return;
           if (!up.error && signUp.status === "complete" && signUp.createdSessionId) { await signUp.finalize({ navigate: go }); return; }

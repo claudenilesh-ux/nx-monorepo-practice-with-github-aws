@@ -1,4 +1,4 @@
-import { ERROR_COPY, classify, clock, codeDigits, cooldownLeft, emailProblem, landing } from '../src/app/_components/auth-layout/passwordless';
+import { ERROR_COPY, classify, clock, codeDigits, cooldownLeft, emailProblem, landing, needsSignUp } from '../src/app/_components/auth-layout/passwordless';
 
 // 03A U1/U2 pure rules: O1 email shape, O3 digits, O10 cooldown, O8/O9/O12 error mapping by code only, S2 landing.
 describe('passwordless sign-in rules', () => {
@@ -24,6 +24,11 @@ describe('passwordless sign-in rules', () => {
     expect(classify(new TypeError('Failed to fetch'))).toBe('network');
     expect(classify({ code: 'something_else' })).toBe('other');
     expect(ERROR_COPY.invalid).toBe('That code is incorrect. Check the latest email and try again.');
+  });
+  it('O14: tells "no account yet" apart from a real error', () => {
+    expect(needsSignUp({ errors: [{ code: 'sign_up_if_missing_transfer' }] })).toBe(true);
+    expect(needsSignUp({ code: 'sign_up_if_missing_transfer' })).toBe(true);
+    for (const e of [null, undefined, {}, { code: 'form_code_incorrect' }, new TypeError('Failed to fetch')]) expect(needsSignUp(e as never)).toBe(false);
   });
   it('S2: follows only same-origin redirect paths', () => {
     const o = 'http://localhost:3000';
