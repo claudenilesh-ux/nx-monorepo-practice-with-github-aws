@@ -1013,6 +1013,7 @@ export function liner() {
         open.pop();
         if (ch === "}" && !open.length) { out += "}\n"; continue; }
       }
+      else if ((ch === "}" || ch === "]") && open.length) continue; // a closer nothing is waiting for ("add":{...}]})
       out += ch;
     }
     return out;

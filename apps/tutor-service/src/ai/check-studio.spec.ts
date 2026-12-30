@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
 import { channels, cleanPic, primitive } from "../../../../libs/canvas-core/src";
 import { STUDIO, STUDIO_TIME, drawIcons, wakeStudio } from "./studio";
-import { meant } from "./meant";
+import { acted, meant } from "./meant";
 import { dye, faults, readyFor, readyIn, withEmoji } from "./emoji";
 
 // every shape kind gives a path the board accepts
@@ -73,6 +73,12 @@ test('studio checks', async () => {
     assert.deepEqual(of(meant(step("A worker tags the bag.", { stage: { place: "airport", who: [{ as: "Leo", holds: "parcel" }], props: ["parcel", "desk"] } }), TITLE)).stage, { place: "airport", who: [{ as: "Leo", holds: "suitcase" }], props: ["suitcase", "desk"] });
     assert.deepEqual(of(meant(step("Leo waits.", { stage: { who: [{ as: "Leo", holds: "parcel" }], props: ["parcel"] } }), "Why we sleep")).stage, { who: [{ as: "Leo" }], props: [] });
     assert.equal(of(meant(step("Heat turns them brown.", {}), "Coffee")).idea, "Scanned", "a scene of words only is drawn from its headline");
+    // V3.07: what no library picture shows clearly is acted out beside a drawing of the thing
+    const told = () => ({ cast: [{ as: "Pip", is: "robot" }], place: "home" }), props = (say: string, idea: string) => (of(acted(step(say, { idea }), told())).stage as { props?: string[] } | undefined)?.props;
+    assert.deepEqual(props("It builds a digital map.", "a glowing blue floor plan appearing on a screen"), ["floorplan"]);
+    assert.deepEqual(props("It uses a spinning laser on top.", "a light beam scanning a dark room"), ["laser"]);
+    assert.deepEqual(props("If it hits a shoe or nears stairs, it turns away.", "a little robot turning away from a stray shoe"), ["shoe"], "one thing, the one the picture is about");
+    assert.equal(of(acted(step("A bee lands.", { idea: "a sunflower" }), told())).idea, "a sunflower", "a clear picture of its own is kept");
     for (const same of [step("The courier brings it.", { idea: "a box on a bike" }), "{broken box", '{"type":"footer","text":"box"}']) assert.equal(meant(same, "How your suitcase flies"), same);
   }
 

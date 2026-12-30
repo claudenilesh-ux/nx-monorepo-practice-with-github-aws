@@ -62,3 +62,6 @@ coverage/
 .DS_Store
 # Prisma generated client
 /apps/express-api/src/generated/prisma/
+
+# the video page Metro builds (apps/mobile/metro.config.js)
+apps/mobile/.film

@@ -1,16 +1,18 @@
 // "Export it as PDF / PNG / JPG" in the chat: the web exporter's stills (libs/canvas-web exporter.ts), drawn with Skia
-// into a file in the app's cache, then offered to the iOS share sheet from the chat. MP4 stays in the web app (N3).
+// into a file in the app's cache, then offered to the iOS share sheet from the chat. MP4: film.tsx.
 import { ClipOp, ImageFormat, Skia, type SkCanvas } from "@shopify/react-native-skia";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { drawClipPage, drawEl, drawFlow, drawnFilm, film as makeFilm, pdf, type AnyCanvasDocument, type DrawnLesson, type ExportAsk, type ExportFile, type Film, type FilmSource } from "@nx-learning/canvas-core";
 import { expiredExport } from "./export-age.ts";
+import { makeVideo } from "./film.tsx";
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
 
 const STILL = 2, STRIP = 36, WATERMARK = "Made with Archloom"; // as the web: 2 px per world unit, a strip under each page for the mark
 const MAX_SIDE = 8192; // V3.03 D1: as the web exporter: a larger page is drawn smaller
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "archloom-story";
 const stamp = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14); // a new name each time
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
 const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
 
 const scaleOf = (f: Film) => Math.min(STILL, MAX_SIDE / Math.max(...f.pages.map((r) => Math.max(r.w, r.h + STRIP))));
@@ -50,9 +52,16 @@ function picture(f: Film, pages: number[], mark: boolean) {
   return { image: surf.makeImageSnapshot(), w, h };
 }
 
-export async function nativeExport(source: FilmSource | DrawnLesson, ask: ExportAsk, progress: (share: number) => void): Promise<{ text: string; file?: ExportFile }> {
-  if (ask.kind === "mp4") return { text: "Video (MP4) is made in the web app for now. Ask me for a PDF or PNG here." };
+export async function nativeExport(source: FilmSource | DrawnLesson, ask: ExportAsk, progress: (share: number) => void, signal?: AbortSignal): Promise<{ text: string; file?: ExportFile }> {
   const f = "film" in source ? source.film() : makeFilm(source), n = f.pages.length, all = f.pages.map((_, p) => p);
+  try { for (const f of Paths.cache.list()) if (f instanceof File && expiredExport(f.name)) f.delete(); } catch { /* the next export tries again */ }
+  if (ask.kind === "mp4") {
+    const fps = Math.min(30, ask.fps), name = `${slug(source.title)}-${stamp()}.mp4`, out = new File(Paths.cache, name); // ponytail: 30 frames a second at most; 60 takes a phone twice as long
+    const bytes = await makeVideo(f, { ...ask, fps }, WATERMARK, out, progress, signal);
+    progress(1);
+    return { text: `Your video is ready.${ask.voice ? " It has no voice: videos with a voice are made in the web app." : ""}`, file: { url: out.uri, name, size: bytes, kind: "mp4",
+      details: [`${ask.width} × ${ask.height}`, `${fps} fps`, clock(f.duration), mb(bytes), ask.captions ? "Subtitles" : "No subtitles", ask.watermark ? "Watermark" : "No watermark"] } };
+  }
   let bytes: Uint8Array, w: number, h: number;
   if (ask.kind === "pdf") {
     const shots = all.map((p) => { const s = picture(f, [p], ask.watermark); progress((p + 1) / (n + 1)); return s; });
@@ -63,7 +72,6 @@ export async function nativeExport(source: FilmSource | DrawnLesson, ask: Export
     bytes = s.image.encodeToBytes(ask.kind === "png" ? ImageFormat.PNG : ImageFormat.JPEG, 92);
     ({ w, h } = s);
   }
-  try { for (const f of Paths.cache.list()) if (f instanceof File && expiredExport(f.name)) f.delete(); } catch { /* the next export tries again */ }
   const name = `${slug(source.title)}-${stamp()}.${ask.kind}`, out = new File(Paths.cache, name);
   out.create({ overwrite: true });
   await out.write(bytes);

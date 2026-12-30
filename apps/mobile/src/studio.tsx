@@ -8,10 +8,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type GestureResponderEvent, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { Canvas, ClipOp, PaintStyle, Picture, Skia, type SkCanvas } from "@shopify/react-native-skia";
 import { APPEAR, FILLS, clipView, colourName, STROKES, drawClip, drawEl, drawFlow, enterSeconds, filmOf, lookAt, mustConfirm, pick, sceneIndexAt, scenesOf, storiesOf,
-  type AnyCanvasDocument, type CanvasSession, type El, type Film, type Loss, type Op, type SceneInfo, type Scope } from "@nx-learning/canvas-core";
+  type AnyCanvasDocument, type CanvasSession, type El, type ExportFile, type Film, type Loss, type Op, type SceneInfo, type Scope } from "@nx-learning/canvas-core";
 import { EDIT_TEXT, LOSS_TEXT, changeCount, holdNotes, lossLabel, lossProperty, objectName, two, useStudioEdit, type PlanEdit, type ScopeChoice, type StudioEditState } from "@nx-learning/canvas-react";
 import type { BoardState } from "@nx-learning/canvas-sync";
 import { backdrop, skiaPen, skiaSurface } from "./skia-surface.ts";
+import { nativeExport, shareFile } from "./export.ts";
 import { haptic } from "./haptics.ts";
 import { C, themed } from "./theme.ts";
 import { Icon, Tap, Toggle } from "./ui.tsx";
@@ -157,6 +158,8 @@ export default function Studio({ session, writable, saving, notice, planEdit, on
           </>}
         </View>
 
+        <SaveVideo key={key} title={story.title} film={() => filmOf(session.doc, story.key) as Film} aspect={fr ? fr.w / fr.h : 1} />
+
         {writable && <Banner edit={edit} before={doc} />}
 
         {/* the storyboard */}
@@ -211,6 +214,31 @@ function Actions({ edit }: { edit: StudioEditState<TextInputInstance> }) {
     <Tap label="Cancel the preview" style={s.btn} onPress={edit.cancel}><Text style={s.btnText}>Cancel</Text></Tap>
     {stale ? <Tap label="Revalidate" style={[s.btn, s.primary]} onPress={() => void edit.revalidate()}><Text style={[s.btnText, { color: C.onAction }]}>Revalidate</Text></Tap>
       : <Tap label="Apply" disabled={needsTick} style={[s.btn, s.primary, needsTick && { opacity: 0.45 }]} onPress={() => void edit.apply()}><Text style={[s.btnText, { color: C.onAction }]}>Apply</Text></Tap>}
+  </View>;
+}
+
+/** The story as an MP4 in its own shape, then the share sheet (Save Video, AirDrop, Files). As saved: an AI preview is not in it. */
+function SaveVideo({ title, film, aspect }: { title: string; film: () => Film; aspect: number }) {
+  const [share, setShare] = useState<number>(), [error, setError] = useState(""), [file, setFile] = useState<ExportFile>(), abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+  const send = (f: ExportFile) => shareFile(f).catch(() => setError("The video could not be shared. Try again."));
+  const run = async () => {
+    const mine = (abort.current = new AbortController()), [x, y] = aspect > 1.2 ? [16, 9] : aspect < 0.8 ? [9, 16] : [1, 1], long = 1080 * Math.max(x / y, y / x);
+    setError(""); setFile(undefined); setShare(0);
+    try {
+      const made = await nativeExport({ title, film }, { kind: "mp4", width: x > y ? long : 1080, height: y > x ? long : 1080, fps: 30, quality: "high", captions: true, watermark: true, ratio: [x, y], res: 1080 }, (v) => { if (!mine.signal.aborted) setShare(v); }, mine.signal);
+      if (made.file && !mine.signal.aborted) { setFile(made.file); void send(made.file); }
+    } catch (e) { if (!mine.signal.aborted) setError(`The video was not made: ${e instanceof Error ? e.message : "try again."}`); }
+    if (!mine.signal.aborted) setShare(undefined);
+  };
+  const busy = share !== undefined;
+  return <View style={{ gap: 6 }}>
+    <View style={s.row}>
+      <Tap label={busy ? "Making the video" : file ? "Share the video" : "Save as video"} disabled={busy} style={[s.btn, { flex: 1 }]} onPress={() => (file ? void send(file) : void run())}><Text style={s.btnText}>{busy ? `Making the video… ${Math.floor(share * 100)}%` : file ? "Share the video" : "Save as video"}</Text></Tap>
+      {busy && <Tap label="Stop making the video" style={s.btn} onPress={() => { abort.current?.abort(); setShare(undefined); }}><Text style={s.btnText}>Stop</Text></Tap>}
+    </View>
+    {busy && <Text style={s.muted}>Keep the app open until it is ready.</Text>}
+    {!!error && <Text style={[s.muted, { color: C.error }]} accessibilityRole="alert">{error}</Text>}
   </View>;
 }
 

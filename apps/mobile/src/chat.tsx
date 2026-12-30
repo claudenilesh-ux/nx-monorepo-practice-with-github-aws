@@ -2,7 +2,7 @@
 // server: hold the mic, a live waveform shows, release sends) or attach a picture (taught from, or read as a design to copy). Replies stream in while the canvas draws.
 // A header with the sidebar button and, on the right, New board and the board; the composer floats over the messages:
 // a Clear Glass field with add (picture, document, new story) and the mic, and the send button beside it.
-// Not here: PDF/text documents and video (they need a document picker and PDF.js). Exports: PNG, JPG, PDF (export.ts); MP4 in the web app.
+// Not here: PDF/text documents and video (they need a document picker and PDF.js). Exports: PNG, JPG, PDF (export.ts) and MP4 (film.tsx).
 import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Easing, Image, LayoutAnimation, Modal, PanResponder, PixelRatio, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";

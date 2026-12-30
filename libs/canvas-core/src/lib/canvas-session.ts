@@ -286,7 +286,7 @@ export class CanvasSession extends Session {
       if (known.length) pics = Object.fromEntries(known.map((i) => [String(i.id), recallIcon(this.memory, String(i.idea))]));
       else try {
         const res = await (this.opts.fetch ?? fetch)(url, { method: "POST", headers: { "content-type": "application/json" }, signal,
-          body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title ?? i.head, sub: i.sub, say: said(i), idea: i.idea })) }) });
+          body: JSON.stringify({ lesson: title, cards: batch.map((i) => ({ id: i.id, title: i.title ?? i.head, sub: i.sub, say: said(i), idea: i.idea, ...(i.type === "scene" && { scene: true }) })) }) });
         pics = res.ok ? obj(obj(await res.json().catch(() => null)).pics) : {};
       } catch { /* offline or stopped: the cards keep their icon or motion */ }
       while ((this.busy || this.editLocked) && live()) await wait(500, signal); // a Play or a staged AI edit: the pictures land after it

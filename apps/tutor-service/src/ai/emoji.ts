@@ -3,7 +3,7 @@
 // becomes plain path parts, so the board, the phone and every export draw, light and move it as they do the AI's own shapes.
 import { readFileSync } from "node:fs";
 // eslint-disable-next-line @nx/enforce-module-boundaries -- Runtime TypeScript output uses relative workspace imports.
-import { MAX_PARTS, MAX_PATH, channels, compose, mixed } from "../../../../libs/canvas-core/src";
+import { MAX_PARTS, MAX_PATH, channels, cleanPic, compose, mixed, type PicPart } from "../../../../libs/canvas-core/src";
 
 type Obj = Record<string, unknown>;
 type Piece = { fill: string; path: Seg[] };
@@ -129,7 +129,7 @@ const nameOf = (of: unknown) => {
 };
 
 // everyday words the library files under another name
-const ALSO: Record<string, string> = { suitcase: "luggage", baggage: "luggage", parcel: "package", box: "package", plane: "airplane", aircraft: "airplane", jet: "airplane", car: "automobile", phone: "mobile-phone", smartphone: "mobile-phone", computer: "desktop-computer", truck: "delivery-truck", lorry: "delivery-truck", van: "delivery-truck", bee: "honeybee", tag: "label", padlock: "locked", letter: "envelope", clock: "alarm-clock", bulb: "light-bulb", lightbulb: "light-bulb", lightning: "high-voltage", tree: "deciduous-tree", plant: "potted-plant", boat: "sailboat", bin: "wastebasket", coffee: "hot-beverage", earth: "globe-showing-europe-africa", globe: "globe-showing-europe-africa", heart: "red-heart" };
+const ALSO: Record<string, string> = { suitcase: "luggage", baggage: "luggage", parcel: "package", box: "package", plane: "airplane", aircraft: "airplane", jet: "airplane", car: "automobile", phone: "mobile-phone", smartphone: "mobile-phone", computer: "desktop-computer", truck: "delivery-truck", lorry: "delivery-truck", van: "delivery-truck", bee: "honeybee", tag: "label", padlock: "locked", letter: "envelope", clock: "alarm-clock", bulb: "light-bulb", lightbulb: "light-bulb", lightning: "high-voltage", map: "world-map", tree: "deciduous-tree", plant: "potted-plant", boat: "sailboat", bin: "wastebasket", coffee: "hot-beverage", earth: "globe-showing-europe-africa", globe: "globe-showing-europe-africa", heart: "red-heart" };
 const NOUN = /\b(?:an?|the|of|your|its|his|her|their|each|every|this|that|one|two|three)\s+(?=((?:[a-z]+\s+){0,4}[a-z]+))/g; // "flying to the hive" names no fly
 /** The things these words name that the library has a picture of, first named first. loose: also before a plain verb ("your suitcase flies"), so sometimes the first half of a "coffee grinder". */
 export function named(words: string, loose = false): { said: string; of: string; name: string }[] {
@@ -179,6 +179,11 @@ export function withEmoji(parts: Obj[]): Obj[] {
     return drawn.map(({ fill: own }, i) => { const fill = typeof o.dye === "string" ? dyed(own, o.dye) : own; return { s: "path", fill, color: fill, d: paths[i], ...(move && { move }) }; });
   });
 }
+
+/** A picture made without the AI: one finished library picture, large, on a soft round ground (or bare, to stand beside somebody). */
+export const plainPic = (of: string, bare = false): PicPart[] | undefined => cleanPic(withEmoji(compose([...(bare ? [] : [{ s: "circle", w: 96, fill: "#eaf2fb", at: "center" }]), { s: "emoji", of, w: bare ? 88 : 62, at: "center", move: "bob" }])));
+/** Can a viewer tell what it is? Only finished library pictures are sure to be recognised; what a model builds from plain shapes is not. */
+export const clear = (parts: unknown) => Array.isArray(parts) && compose(parts).some((o) => o.s === "emoji" && Number(o.w) >= 30 && withEmoji([o]).length > 0);
 
 /** What is wrong with how an illustrator's parts are arranged, each as one sentence it can act on. Empty: nothing found. ready: pictures of what the idea names (readyFor). */
 export function faults(parts: unknown, asked: string[] = []): string[] {
