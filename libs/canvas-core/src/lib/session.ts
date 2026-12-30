@@ -14,7 +14,8 @@ import { H, W } from "./shapes";
 import { readSeconds, type Film, type FilmSource } from "./timeline";
 import { parseExport, refineExport, type ExportAsk, type ExportFile } from "./exportAsk";
 import { cleanPart, partsText, type Part } from "./answer";
-import { codeMessage } from "./steps";
+import { cleanSteps, codeMessage } from "./steps";
+import type { Example, StepCard } from "./steps";
 
 // file: an export ready to download (not saved). ready: a lesson built as a preview, waiting for Play; asks: changes to offer
 // a reply's text as blocks to show: steps are paragraphs (a blank line apart), "## " starts a heading (a new page)
@@ -588,6 +589,15 @@ export class Session {
     this.save();
     this.changed();
   }
+
+  // AC.05 R3: a step card again, with the example the learner typed. No AI call. A string: what to change in the example
+  rerun = async (code: string, example: Example): Promise<StepCard | string> => {
+    try {
+      const res = await (this.opts.fetch ?? fetch)(this.opts.endpoint.replace(/[^/]*$/, "steps"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, example }) });
+      const data = obj(await res.json().catch(() => null)), card = res.ok ? cleanSteps(data.steps) : undefined;
+      return card ?? (typeof data.error === "string" ? data.error : "This example could not be run. Try again.");
+    } catch { return "ARCHLOOM could not be reached. Check your connection and try again."; }
+  };
 
   // POST the question and hand every complete JSON line to `line`
   private async read(body: unknown, signal: AbortSignal, line: (raw: unknown) => void, url = this.opts.endpoint) {

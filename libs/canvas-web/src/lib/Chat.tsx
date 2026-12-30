@@ -131,7 +131,7 @@ export default function Chat({ session, transcribeUrl, fetch: post = fetch, expo
             {m.doc && <i className="tutor-doc">{m.doc}</i>}
             {m.image ? <img src={m.image} alt="Picture you sent" /> : m.pic ? <i>🖼 picture</i> : null}
             {m.title && !m.parts?.length && <b>{m.title}</b>}
-            {m.parts?.length ? <Parts parts={m.parts} /> : m.text && (m.role === "tutor" ? blocks(m.text).map((b, k) => b.head ? <h4 key={k} className="tutor-h">{b.text}</h4> : <p key={k}>{b.text}</p>) : <Said text={m.text} />)}
+            {m.parts?.length ? <Parts parts={m.parts} run={session.rerun} /> : m.text && (m.role === "tutor" ? blocks(m.text).map((b, k) => b.head ? <h4 key={k} className="tutor-h">{b.text}</h4> : <p key={k}>{b.text}</p>) : <Said text={m.text} />)}
             {m.role === "tutor" && busy && i === messages.length - 1 && !m.file && (m.text || m.parts?.length ? <p className="tutor-typing">{session.building ? "Preparing the visual" : "Writing"}<b aria-hidden className="tutor-dots"><span /><span /><span /></b></p> : <Steps state={ai.state} status={ai.status} />)}
             {m.ready && i === lastReady && ( // a story is on the canvas: play it
               <div className="tutor-ready">

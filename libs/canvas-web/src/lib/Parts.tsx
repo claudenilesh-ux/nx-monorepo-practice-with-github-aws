@@ -4,7 +4,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { emphasisWord, inline, type Node, type AnswerPart as Part, type QuizPart } from "@nx-learning/canvas-core";
 import DemoCard from "./Demo";
-import StepCard from "./StepCard";
+import StepCard, { type Rerun } from "./StepCard";
 
 const Text = ({ text }: { text: string }) => <>{inline(text).map((r, i) => r.b ? <strong key={i}>{r.t}</strong> : r.c ? <code key={i}>{r.t}</code> : r.t)}</>;
 const Box = ({ n, lit }: { n: Node; lit?: boolean }) => (
@@ -82,7 +82,7 @@ export function QuickCheck({ quizzes, onClose }: { quizzes: QuizPart[]; onClose:
 }
 
 // memo: a part never changes once it has arrived, so a streaming answer renders only its new part
-const PartView = memo(function PartView({ p, i }: { p: Part; i: number }) {
+const PartView = memo(function PartView({ p, i, run }: { p: Part; i: number; run?: Rerun }) {
     switch (p.kind) {
       case "h": return i === 0 ? <h3 key={i}><Text text={p.text} /></h3> : <h4 key={i}><Text text={p.text} /></h4>;
       case "p": return <p key={i}><Text text={p.text} /></p>;
@@ -106,13 +106,13 @@ const PartView = memo(function PartView({ p, i }: { p: Part; i: number }) {
       case "cards": return <div key={i} className="tp-cards">{p.items.map((n, k) => <Box key={k} n={n} />)}</div>;
       case "sim": return <Sim key={i} p={p} />;
       case "demo": return <DemoCard key={i} demo={p.demo} />;
-      case "steps": return <StepCard key={i} card={p.card} />;
+      case "steps": return <StepCard key={i} card={p.card} run={run} />;
       case "quiz": return <Quiz key={i} p={p} />;
       case "code": return <pre key={i} className="tp-code" data-lang={p.lang}>{p.lines.join("\n")}</pre>;
       case "note": return <div key={i} className={`tp-note ${p.tone}`}>{p.title && <strong>{p.title}</strong>}<p><Text text={p.text} /></p></div>;
     }
 });
 
-export default function Parts({ parts }: { parts: Part[] }) {
-  return <div className="tp">{parts.map((p, i) => <PartView key={i} p={p} i={i} />)}</div>;
+export default function Parts({ parts, run }: { parts: Part[]; run?: Rerun }) {
+  return <div className="tp">{parts.map((p, i) => <PartView key={i} p={p} i={i} run={run} />)}</div>;
 }
